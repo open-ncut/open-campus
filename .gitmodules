@@ -1,0 +1,4 @@
+[submodule "social-app"]
+	path = social-app
+	url = ../social-app.git
+	branch = open-campus

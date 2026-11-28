@@ -1,0 +1,252 @@
+pub mod actor;
+pub mod feed;
+pub mod graph;
+pub mod misc;
+pub mod repo;
+pub mod server;
+
+use crate::state::AppState;
+use axum::{
+    Json, Router,
+    http::StatusCode,
+    response::{IntoResponse, Response},
+    routing::{get, post},
+};
+use serde_json::json;
+
+#[derive(Debug)]
+pub struct XrpcError {
+    pub status: StatusCode,
+    pub error: &'static str,
+    pub message: String,
+}
+
+impl XrpcError {
+    pub fn bad_request(msg: impl Into<String>) -> Self {
+        Self {
+            status: StatusCode::BAD_REQUEST,
+            error: "InvalidRequest",
+            message: msg.into(),
+        }
+    }
+
+    pub fn unauthorized(msg: impl Into<String>) -> Self {
+        Self {
+            status: StatusCode::UNAUTHORIZED,
+            error: "AuthenticationRequired",
+            message: msg.into(),
+        }
+    }
+
+    pub fn not_found(msg: impl Into<String>) -> Self {
+        Self {
+            status: StatusCode::NOT_FOUND,
+            error: "NotFound",
+            message: msg.into(),
+        }
+    }
+
+    pub fn internal(msg: impl Into<String>) -> Self {
+        Self {
+            status: StatusCode::INTERNAL_SERVER_ERROR,
+            error: "InternalServerError",
+            message: msg.into(),
+        }
+    }
+}
+
+impl IntoResponse for XrpcError {
+    fn into_response(self) -> Response {
+        (
+            self.status,
+            Json(json!({
+                "error": self.error,
+                "message": self.message,
+            })),
+        )
+            .into_response()
+    }
+}
+
+pub type XrpcResult<T> = Result<T, XrpcError>;
+
+pub fn build_router(state: AppState) -> Router {
+    Router::new()
+        // Health & Admin
+        .route("/health", get(misc::health))
+        .route("/admin/sync/dlxy", post(misc::trigger_dlxy_sync))
+        .route("/admin/sync/status", get(misc::dlxy_sync_status))
+        // Blobs & Image Proxy
+        .route("/blobs/{cid}", get(misc::serve_blob_path))
+        .route("/proxy/image", get(misc::proxy_image))
+        // com.atproto.server.* & identity.*
+        .route(
+            "/xrpc/com.atproto.server.describeServer",
+            get(server::describe_server),
+        )
+        .route(
+            "/xrpc/com.atproto.server.createAccount",
+            post(server::create_account),
+        )
+        .route(
+            "/xrpc/com.atproto.server.createSession",
+            post(server::create_session),
+        )
+        .route(
+            "/xrpc/com.atproto.server.getSession",
+            get(server::get_session),
+        )
+        .route(
+            "/xrpc/com.atproto.server.refreshSession",
+            post(server::refresh_session),
+        )
+        .route(
+            "/xrpc/com.atproto.server.deleteSession",
+            post(server::delete_session),
+        )
+        .route(
+            "/xrpc/com.atproto.identity.resolveHandle",
+            get(server::resolve_handle),
+        )
+        // com.atproto.repo.* & sync.*
+        .route("/xrpc/com.atproto.repo.uploadBlob", post(repo::upload_blob))
+        .route(
+            "/xrpc/com.atproto.repo.createRecord",
+            post(repo::create_record),
+        )
+        .route(
+            "/xrpc/com.atproto.repo.deleteRecord",
+            post(repo::delete_record),
+        )
+        .route("/xrpc/com.atproto.repo.putRecord", post(repo::put_record))
+        .route("/xrpc/com.atproto.repo.getRecord", get(repo::get_record))
+        .route(
+            "/xrpc/com.atproto.repo.listRecords",
+            get(repo::list_records),
+        )
+        .route("/xrpc/com.atproto.sync.getBlob", get(misc::serve_blob_xrpc))
+        // app.bsky.actor.*
+        .route("/xrpc/app.bsky.actor.getProfile", get(actor::get_profile))
+        .route("/xrpc/app.bsky.actor.getProfiles", get(actor::get_profiles))
+        .route(
+            "/xrpc/app.bsky.actor.getPreferences",
+            get(actor::get_preferences),
+        )
+        .route(
+            "/xrpc/app.bsky.actor.putPreferences",
+            post(actor::put_preferences),
+        )
+        .route(
+            "/xrpc/app.bsky.actor.searchActors",
+            get(actor::search_actors),
+        )
+        .route(
+            "/xrpc/app.bsky.actor.searchActorsTypeahead",
+            get(actor::search_actors),
+        )
+        .route(
+            "/xrpc/app.bsky.actor.getSuggestions",
+            get(actor::get_suggestions),
+        )
+        // app.bsky.feed.*
+        .route("/xrpc/app.bsky.feed.getTimeline", get(feed::get_timeline))
+        .route("/xrpc/app.bsky.feed.getFeed", get(feed::get_feed))
+        .route(
+            "/xrpc/app.bsky.feed.getFeedGenerator",
+            get(feed::get_feed_generator),
+        )
+        .route(
+            "/xrpc/app.bsky.feed.getFeedGenerators",
+            get(feed::get_feed_generators),
+        )
+        .route(
+            "/xrpc/app.bsky.feed.getSuggestedFeeds",
+            get(feed::get_suggested_feeds),
+        )
+        .route(
+            "/xrpc/app.bsky.feed.getAuthorFeed",
+            get(feed::get_author_feed),
+        )
+        .route(
+            "/xrpc/app.bsky.feed.getPostThread",
+            get(feed::get_post_thread),
+        )
+        .route("/xrpc/app.bsky.feed.getPosts", get(feed::get_posts))
+        .route("/xrpc/app.bsky.feed.getLikes", get(feed::get_likes))
+        .route(
+            "/xrpc/app.bsky.feed.getRepostedBy",
+            get(feed::get_reposted_by),
+        )
+        .route(
+            "/xrpc/app.bsky.feed.getActorLikes",
+            get(feed::get_actor_likes),
+        )
+        .route("/xrpc/app.bsky.feed.searchPosts", get(feed::search_posts))
+        .route(
+            "/xrpc/app.bsky.feed.getActorFeeds",
+            get(feed::get_actor_feeds),
+        )
+        // app.bsky.graph.*
+        .route("/xrpc/app.bsky.graph.getFollows", get(graph::get_follows))
+        .route(
+            "/xrpc/app.bsky.graph.getFollowers",
+            get(graph::get_followers),
+        )
+        .route("/xrpc/app.bsky.graph.getLists", get(graph::empty_lists))
+        .route("/xrpc/app.bsky.graph.getMutes", get(graph::empty_mutes))
+        .route("/xrpc/app.bsky.graph.getBlocks", get(graph::empty_blocks))
+        .route(
+            "/xrpc/app.bsky.graph.getSuggestedFollowsByActor",
+            get(graph::empty_suggestions),
+        )
+        .route(
+            "/xrpc/app.bsky.graph.getActorStarterPacks",
+            get(graph::empty_starter_packs),
+        )
+        // app.bsky.notification.*, labeler.*, unspecced.*
+        .route(
+            "/xrpc/app.bsky.notification.getUnreadCount",
+            get(misc::get_unread_count),
+        )
+        .route(
+            "/xrpc/app.bsky.notification.listNotifications",
+            get(misc::list_notifications),
+        )
+        .route(
+            "/xrpc/app.bsky.notification.updateSeen",
+            post(misc::update_seen),
+        )
+        .route(
+            "/xrpc/app.bsky.notification.getPreferences",
+            get(misc::notification_preferences),
+        )
+        .route(
+            "/xrpc/app.bsky.labeler.getServices",
+            get(misc::get_labeler_services),
+        )
+        .route(
+            "/xrpc/app.bsky.unspecced.getConfig",
+            get(misc::unspecced_config),
+        )
+        .route(
+            "/xrpc/app.bsky.unspecced.getTrendingTopics",
+            get(misc::unspecced_trending),
+        )
+        .route(
+            "/xrpc/app.bsky.unspecced.getPopularFeedGenerators",
+            get(feed::get_suggested_feeds),
+        )
+        .route(
+            "/xrpc/app.bsky.unspecced.getAgeAssuranceState",
+            get(misc::unspecced_age_assurance),
+        )
+        .route(
+            "/xrpc/app.bsky.unspecced.getPostThreadV2",
+            get(feed::get_post_thread_v2),
+        )
+        .route(
+            "/xrpc/app.bsky.unspecced.getPostThreadOtherV2",
+            get(feed::get_post_thread_other_v2),
+        )
+        .with_state(state)
+}

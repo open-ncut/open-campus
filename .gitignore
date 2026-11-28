@@ -1,0 +1,9 @@
+/server/target/
+/server/data/
+/data/
+/social-app/dist/
+/social-app/node_modules/
+*.db
+*.db-shm
+*.db-wal
+.DS_Store
