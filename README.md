@@ -1,45 +1,40 @@
 # Open Campus
 
-基于 [`bluesky-social/social-app`](https://github.com/bluesky-social/social-app) 定制的最小可用校园社交软件，后端采用自研轻量 **Rust (Axum + SQLite)** ATProto XRPC 服务，并原生集成 [`open-ncut/dlxy-reader`](https://github.com/open-ncut/dlxy-reader) 作为校圈数据源。
+基于 [`Bluesky`](https://github.com/bluesky-social/social-app) 的轻量校园社交软件。
+
+后端用 [`dlxy-reader`](https://github.com/open-ncut/dlxy-reader) 自动同步校圈帖子。
 
 ## 目录结构
 
-- `server/` — Rust (Axum + SQLite) ATProto 兼容 XRPC 后端与 `dlxy-reader` 增量同步器
-- `social-app/` — [`open-ncut/social-app`](https://github.com/open-ncut/social-app)（定制后的 `bluesky-social/social-app` Web 客户端，git submodule）
-- `scripts/dev.sh` — 一键同时启动后端与 Web 前端
+- `server/`：Rust 后端（兼容 ATProto XRPC）和校圈同步任务
+- `social-app/`：Web 前端（git submodule）
+- `scripts/dev.sh`：一键启动前后端
 
 ## 快速启动
 
 ```bash
 git clone --recursive https://github.com/open-ncut/open-campus.git
-cd open-campus
-just dev
-# 或直接运行 ./scripts/dev.sh
+cd open-campus && just dev
 ```
 
-常用开发命令（通过 `just` 查看全部 `just --list`）：
+常用命令：`just server` / `just web` 单独启动、`just check` 代码检查、`just test` 测试、`just build` 打包、`just sync` 手动同步。
 
-- `just dev` — 同时启动 Rust 后端与 Web 开发服务器
-- `just server` / `just web` — 分别启动后端或前端
-- `just check` — 运行 Rust `fmt` + `clippy -D warnings` 与 Web TypeScript 检查
-- `just test` — 运行后端测试
-- `just build` — 构建后端与 Web 静态包
-- `just sync` / `just sync-status` — 手动触发或查看 `dlxy-reader` 同步状态
+## 调试接口
 
-## 常用接口与调试
+- 健康检查：`GET /health`
+- 手动同步：`POST /admin/sync/dlxy?pages=2`
+- 同步状态：`GET /admin/sync/status`
 
-- 健康检查：`GET http://localhost:3000/health`
-- 手动触发校圈同步：`POST http://localhost:3000/admin/sync/dlxy?pages=2`
-- 查看同步状态：`GET http://localhost:3000/admin/sync/status`
-- 服务描述：`GET http://localhost:3000/xrpc/com.atproto.server.describeServer`
+默认地址为 `http://localhost:3000`。
 
-## 环境变量（后端）
+## 后端环境变量
 
 | 变量 | 默认值 | 说明 |
 | :--- | :--- | :--- |
-| `OPEN_CAMPUS_PORT` | `3000` | 监听端口 |
-| `OPEN_CAMPUS_PUBLIC_URL` | `http://localhost:3000` | 对外访问地址（用于生成图片/Blob URL） |
-| `OPEN_CAMPUS_DOMAIN` | `campus.local` | 默认用户 Handle 后缀 |
-| `OPEN_CAMPUS_DLXY_ENABLED` | `true` | 是否启用 `dlxy-reader` 自动同步 |
-| `OPEN_CAMPUS_DLXY_INTERVAL_SECS` | `300` | 增量同步间隔（秒） |
-| `OPEN_CAMPUS_DLXY_SCHOOL_ID` | `12` | 哆啦校园学校 ID |
+| `OPEN_CAMPUS_PORT` | `3000` | 端口 |
+| `OPEN_CAMPUS_PUBLIC_URL` | `http://localhost:3000` | 对外地址 |
+| `OPEN_CAMPUS_DOMAIN` | `campus.local` | 默认域名后缀 |
+| `OPEN_CAMPUS_DLXY_ENABLED` | `true` | 开启自动同步 |
+| `OPEN_CAMPUS_DLXY_INTERVAL_SECS` | `300` | 同步间隔（秒） |
+| `OPEN_CAMPUS_DLXY_SCHOOL_ID` | `12` | 学校 ID |
+
