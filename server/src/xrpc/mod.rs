@@ -53,6 +53,14 @@ impl XrpcError {
             message: msg.into(),
         }
     }
+
+    pub fn bad_gateway(msg: impl Into<String>) -> Self {
+        Self {
+            status: StatusCode::BAD_GATEWAY,
+            error: "UpstreamUnavailable",
+            message: msg.into(),
+        }
+    }
 }
 
 impl IntoResponse for XrpcError {
@@ -75,7 +83,10 @@ pub fn build_router(state: AppState) -> Router {
         // Health & Admin
         .route("/health", get(misc::health))
         .route("/admin/sync/dlxy", post(misc::trigger_dlxy_sync))
+        .route("/admin/sync/xym", post(misc::trigger_xym_sync))
         .route("/admin/sync/status", get(misc::dlxy_sync_status))
+        .route("/admin/sync/xym/status", get(misc::xym_sync_status))
+        .route("/admin/sync/status/all", get(misc::all_sync_status))
         // Blobs & Image Proxy
         .route("/blobs/{cid}", get(misc::serve_blob_path))
         .route("/proxy/image", get(misc::proxy_image))
@@ -123,6 +134,10 @@ pub fn build_router(state: AppState) -> Router {
         .route(
             "/xrpc/com.atproto.repo.listRecords",
             get(repo::list_records),
+        )
+        .route(
+            "/xrpc/com.atproto.repo.applyWrites",
+            post(repo::apply_writes),
         )
         .route("/xrpc/com.atproto.sync.getBlob", get(misc::serve_blob_xrpc))
         // app.bsky.actor.*
@@ -221,6 +236,28 @@ pub fn build_router(state: AppState) -> Router {
             get(misc::notification_preferences),
         )
         .route(
+            "/xrpc/app.bsky.notification.putPreferencesV2",
+            post(misc::notification_preferences),
+        )
+        .route(
+            "/xrpc/app.bsky.notification.getGroupedNotifications",
+            get(misc::get_grouped_notifications),
+        )
+        .route(
+            "/xrpc/app.bsky.ageassurance.getConfig",
+            get(misc::age_assurance_config),
+        )
+        .route(
+            "/xrpc/app.bsky.ageassurance.getState",
+            get(misc::age_assurance_state),
+        )
+        .route("/xrpc/app.bsky.draft.getDrafts", get(misc::empty_drafts))
+        .route(
+            "/xrpc/app.bsky.bookmark.getBookmarks",
+            get(misc::empty_bookmarks),
+        )
+        .route("/xrpc/app.bsky.feed.sendInteractions", post(misc::empty_ok))
+        .route(
             "/xrpc/app.bsky.labeler.getServices",
             get(misc::get_labeler_services),
         )
@@ -233,7 +270,15 @@ pub fn build_router(state: AppState) -> Router {
             get(misc::unspecced_trending),
         )
         .route(
+            "/xrpc/app.bsky.unspecced.getTrends",
+            get(misc::unspecced_trends),
+        )
+        .route(
             "/xrpc/app.bsky.unspecced.getPopularFeedGenerators",
+            get(feed::get_suggested_feeds),
+        )
+        .route(
+            "/xrpc/app.bsky.unspecced.getSuggestedFeeds",
             get(feed::get_suggested_feeds),
         )
         .route(

@@ -3,6 +3,10 @@ use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
+/// ATProto lexicons (`app.bsky.embed.images` and its `#view`) allow at most 4 images.
+/// Upstream sync sources can exceed this, so views and ingestion must clamp to it.
+pub const MAX_EMBED_IMAGES: usize = 4;
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct StoredImage {
     pub url: String,
@@ -189,52 +193,25 @@ pub fn build_post_view(
     let author = get_user_by_actor(conn, &post.author_did).ok()??;
     let author_view = build_profile_basic(conn, &author, viewer_did);
 
-    let local_likes: i64 = conn
+    let (local_likes, repost_count, reply_count, viewer_like, viewer_repost): (
+        i64,
+        i64,
+        i64,
+        Option<String>,
+        Option<String>,
+    ) = conn
         .query_row(
-            "SELECT COUNT(*) FROM likes WHERE post_uri = ?1",
-            params![post.uri],
-            |r| r.get(0),
+            "SELECT
+                (SELECT COUNT(*) FROM likes WHERE post_uri = ?1),
+                (SELECT COUNT(*) FROM reposts WHERE post_uri = ?1),
+                (SELECT COUNT(*) FROM posts WHERE reply_parent_uri = ?1),
+                CASE WHEN ?2 IS NOT NULL THEN (SELECT uri FROM likes WHERE user_did = ?2 AND post_uri = ?1) END,
+                CASE WHEN ?2 IS NOT NULL THEN (SELECT uri FROM reposts WHERE user_did = ?2 AND post_uri = ?1) END",
+            params![post.uri, viewer_did],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)),
         )
-        .unwrap_or(0);
+        .unwrap_or((0, 0, 0, None, None));
     let like_count = post.external_like_count + local_likes;
-
-    let repost_count: i64 = conn
-        .query_row(
-            "SELECT COUNT(*) FROM reposts WHERE post_uri = ?1",
-            params![post.uri],
-            |r| r.get(0),
-        )
-        .unwrap_or(0);
-
-    let reply_count: i64 = conn
-        .query_row(
-            "SELECT COUNT(*) FROM posts WHERE reply_parent_uri = ?1",
-            params![post.uri],
-            |r| r.get(0),
-        )
-        .unwrap_or(0);
-
-    let viewer_like: Option<String> = viewer_did.and_then(|v| {
-        conn.query_row(
-            "SELECT uri FROM likes WHERE user_did = ?1 AND post_uri = ?2",
-            params![v, post.uri],
-            |r| r.get(0),
-        )
-        .optional()
-        .ok()
-        .flatten()
-    });
-
-    let viewer_repost: Option<String> = viewer_did.and_then(|v| {
-        conn.query_row(
-            "SELECT uri FROM reposts WHERE user_did = ?1 AND post_uri = ?2",
-            params![v, post.uri],
-            |r| r.get(0),
-        )
-        .optional()
-        .ok()
-        .flatten()
-    });
 
     let mut viewer = json!({
         "threadMuted": false,
@@ -287,11 +264,14 @@ pub fn build_post_view(
     if !images.is_empty() {
         let embed_images: Vec<Value> = images
             .iter()
+            .take(MAX_EMBED_IMAGES)
             .map(|img| {
                 let resolved_url = if let Some(cid) = &img.cid {
                     cfg.blob_url(cid)
                 } else if img.url.starts_with("http://") || img.url.starts_with("https://") {
-                    if img.url.starts_with(&cfg.public_url) {
+                    if img.url == cfg.public_url
+                        || img.url.starts_with(&format!("{}/", cfg.public_url))
+                    {
                         img.url.clone()
                     } else {
                         cfg.proxy_image_url(&img.url)
@@ -393,7 +373,7 @@ pub fn build_feed_generators(cfg: &Config) -> Vec<Value> {
             "did": cfg.service_did,
             "creator": creator,
             "displayName": "全部动态",
-            "description": "站内原创与校圈墙的全部最新动态",
+            "description": "站内原创、校圈墙与校园喵的全部最新动态",
             "likeCount": 0,
             "indexedAt": now,
             "labels": []
@@ -405,6 +385,17 @@ pub fn build_feed_generators(cfg: &Config) -> Vec<Value> {
             "creator": creator,
             "displayName": "校圈墙 (dlxy)",
             "description": "来自哆啦校园「校圈」的实时同步内容",
+            "likeCount": 0,
+            "indexedAt": now,
+            "labels": []
+        }),
+        json!({
+            "uri": cfg.feed_uri("xym"),
+            "cid": "bafkreihdwdcefgh4dqkjv67uzcmw7ojee6xedzdetojuzjevtenxquvykx",
+            "did": cfg.service_did,
+            "creator": creator,
+            "displayName": "校园喵 (xym)",
+            "description": "来自校园喵「校园社区」的实时同步内容",
             "likeCount": 0,
             "indexedAt": now,
             "labels": []
@@ -441,6 +432,12 @@ pub fn default_preferences(cfg: &Config) -> Value {
                     "pinned": true
                 },
                 {
+                    "id": "feed-xym",
+                    "type": "feed",
+                    "value": cfg.feed_uri("xym"),
+                    "pinned": true
+                },
+                {
                     "id": "feed-following",
                     "type": "timeline",
                     "value": "following",
@@ -449,4 +446,75 @@ pub fn default_preferences(cfg: &Config) -> Value {
             ]
         }
     ])
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::db::Db;
+
+    fn post_with_images(count: usize) -> (Db, Config, PostRow) {
+        let db = Db::open_in_memory().unwrap();
+        let cfg = Config::from_env();
+        let uri = "at://did:web:campus.local/app.bsky.feed.post/test6".to_string();
+        let images: Vec<StoredImage> = (0..count)
+            .map(|i| StoredImage {
+                url: format!("https://example.com/{i}.jpg"),
+                alt: format!("图 {i}"),
+                cid: None,
+                width: Some(10),
+                height: Some(10),
+            })
+            .collect();
+        db.with_conn(|conn| {
+            conn.execute(
+                "INSERT INTO users (did, handle, created_at) VALUES (?1, ?2, ?3)",
+                params!["did:web:campus.local", "system.campus.local", "2026-01-01T00:00:00Z"],
+            )
+            .unwrap();
+            conn.execute(
+                "INSERT INTO posts (uri, rkey, cid, author_did, text, images_json, source, created_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, 'dlxy', ?7)",
+                params![
+                    uri,
+                    "test6",
+                    "bafkreitest",
+                    "did:web:campus.local",
+                    "六张图",
+                    serde_json::to_string(&images).unwrap(),
+                    "2026-01-01T00:00:00Z"
+                ],
+            )
+            .unwrap();
+        });
+        let post = db.with_conn(|conn| get_post_by_uri(conn, &uri).unwrap().unwrap());
+        (db, cfg, post)
+    }
+
+    fn embed_images(view: &Value) -> &Vec<Value> {
+        assert_eq!(view["embed"]["$type"], "app.bsky.embed.images#view");
+        view["embed"]["images"].as_array().unwrap()
+    }
+
+    #[test]
+    fn post_view_truncates_more_than_four_images() {
+        let (db, cfg, post) = post_with_images(6);
+        let view = db
+            .with_conn(|conn| build_post_view(conn, &cfg, &post, None))
+            .unwrap();
+        let images = embed_images(&view);
+        assert_eq!(images.len(), MAX_EMBED_IMAGES);
+        assert_eq!(images[3]["alt"], "图 3");
+    }
+
+    #[test]
+    fn post_view_keeps_four_or_fewer_images() {
+        let (db, cfg, post) = post_with_images(3);
+        let view = db
+            .with_conn(|conn| build_post_view(conn, &cfg, &post, None))
+            .unwrap();
+        let images = embed_images(&view);
+        assert_eq!(images.len(), 3);
+        assert_eq!(images[2]["alt"], "图 2");
+    }
 }

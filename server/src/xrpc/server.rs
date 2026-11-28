@@ -1,6 +1,7 @@
 use crate::auth::{
-    SCOPE_REFRESH, extract_bearer, hash_password, issue_tokens, normalize_handle,
-    require_viewer_did, verify_password, verify_token,
+    SCOPE_REFRESH, decode_any_token, extract_bearer, hash_password, issue_tokens, normalize_handle,
+    require_viewer_did, revoke_session, try_revoke_jti, validate_handle, verify_password,
+    verify_token,
 };
 use crate::state::AppState;
 use crate::xrpc::{XrpcError, XrpcResult};
@@ -37,14 +38,12 @@ pub async fn create_account(
     Json(body): Json<CreateAccountInput>,
 ) -> XrpcResult<Json<Value>> {
     let handle = normalize_handle(&body.handle, &state.config.domain);
-    if handle.len() < 3 {
-        return Err(XrpcError::bad_request("Handle is too short"));
-    }
+    validate_handle(&handle, &state.config.domain).map_err(XrpcError::bad_request)?;
     let password = body
         .password
         .as_deref()
-        .filter(|p| p.len() >= 4)
-        .ok_or_else(|| XrpcError::bad_request("Password must be at least 4 characters"))?;
+        .filter(|p| p.len() >= 8)
+        .ok_or_else(|| XrpcError::bad_request("Password must be at least 8 characters"))?;
     let email = body
         .email
         .as_deref()
@@ -52,7 +51,18 @@ pub async fn create_account(
         .filter(|e| !e.is_empty())
         .map(str::to_lowercase);
 
-    let password_hash = hash_password(password).map_err(XrpcError::internal)?;
+    let password_owned = password.to_string();
+    let password_hash = {
+        let _permit = state
+            .password_semaphore
+            .acquire()
+            .await
+            .map_err(|_| XrpcError::internal("Password hashing unavailable"))?;
+        tokio::task::spawn_blocking(move || hash_password(&password_owned))
+            .await
+            .map_err(|e| XrpcError::internal(format!("password hash task failed: {e}")))?
+            .map_err(XrpcError::internal)?
+    };
     let did = format!(
         "did:plc:{}",
         Uuid::new_v4().simple().to_string()[..24].to_lowercase()
@@ -69,9 +79,16 @@ pub async fn create_account(
     });
 
     if let Err(err) = insert_res {
-        return Err(XrpcError::bad_request(format!(
-            "Account already exists or invalid input: {err}"
-        )));
+        let is_constraint = matches!(
+            err,
+            rusqlite::Error::SqliteFailure(ref f, _)
+                if f.code == rusqlite::ErrorCode::ConstraintViolation
+        );
+        if is_constraint {
+            return Err(XrpcError::bad_request("Handle or email already exists"));
+        }
+        tracing::error!("create_account insert failed: {err}");
+        return Err(XrpcError::internal("Failed to create account"));
     }
 
     let (access_jwt, refresh_jwt) =
@@ -121,7 +138,19 @@ pub async fn create_session(
         return Err(XrpcError::unauthorized("Invalid identifier or password"));
     };
 
-    if !verify_password(&body.password, &hash) {
+    let password_owned = body.password.clone();
+    let hash_owned = hash.clone();
+    let valid = {
+        let _permit = state
+            .password_semaphore
+            .acquire()
+            .await
+            .map_err(|_| XrpcError::internal("Password verification unavailable"))?;
+        tokio::task::spawn_blocking(move || verify_password(&password_owned, &hash_owned))
+            .await
+            .map_err(|e| XrpcError::internal(format!("password verify task failed: {e}")))?
+    };
+    if !valid {
         return Err(XrpcError::unauthorized("Invalid identifier or password"));
     }
 
@@ -193,6 +222,10 @@ pub async fn refresh_session(
         return Err(XrpcError::unauthorized("User not found"));
     };
 
+    if !try_revoke_jti(&state.db, &claims) {
+        return Err(XrpcError::unauthorized("Refresh token already used"));
+    }
+
     let (access_jwt, refresh_jwt) =
         issue_tokens(&claims.sub, &state.config.jwt_secret).map_err(XrpcError::internal)?;
 
@@ -205,7 +238,12 @@ pub async fn refresh_session(
     })))
 }
 
-pub async fn delete_session() -> Json<Value> {
+pub async fn delete_session(State(state): State<AppState>, headers: HeaderMap) -> Json<Value> {
+    if let Some(token) = extract_bearer(&headers)
+        && let Some(claims) = decode_any_token(token, &state.config.jwt_secret)
+    {
+        revoke_session(&state.db, &claims);
+    }
     Json(json!({}))
 }
 

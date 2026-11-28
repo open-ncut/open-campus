@@ -29,11 +29,13 @@ pub async fn get_timeline(
     Query(q): Query<FeedPageQuery>,
 ) -> Json<Value> {
     let viewer = optional_viewer_did(&headers, &state.config.jwt_secret);
-    let limit = q.limit.unwrap_or(30).min(100) as i64;
+    let limit = q.limit.unwrap_or(30).min(100);
+    let fetch_limit = (limit + 1) as i64;
     let cursor = q.cursor.as_deref();
+    let (cursor_ts, cursor_uri) = parse_cursor(cursor);
 
     let (feed, next_cursor) = state.db.with_conn(|conn| {
-        let posts = if let Some(ref v_did) = viewer {
+        let raw_posts = if let Some(ref v_did) = viewer {
             let has_follows: i64 = conn
                 .query_row(
                     "SELECT COUNT(*) FROM follows WHERE follower_did = ?1",
@@ -46,28 +48,30 @@ pub async fn get_timeline(
                     "SELECT {POST_SELECT_COLS} FROM posts p
                      WHERE p.reply_parent_uri IS NULL
                        AND (p.author_did = ?1 OR p.author_did IN (SELECT followee_did FROM follows WHERE follower_did = ?1))
-                       AND (?2 IS NULL OR p.created_at < ?2)
-                     ORDER BY p.created_at DESC
-                     LIMIT ?3"
+                       AND (?2 IS NULL OR p.created_at < ?2 OR (?3 IS NOT NULL AND p.created_at = ?2 AND p.uri < ?3))
+                     ORDER BY p.created_at DESC, p.uri DESC
+                     LIMIT ?4"
                 );
-                let mut stmt = conn.prepare(&sql).unwrap();
-                stmt.query_map(params![v_did, cursor, limit], row_to_post)
-                    .unwrap()
-                    .filter_map(Result::ok)
-                    .collect::<Vec<_>>()
+                conn.prepare(&sql)
+                    .ok()
+                    .and_then(|mut stmt| {
+                        stmt.query_map(
+                            params![v_did, cursor_ts, cursor_uri, fetch_limit],
+                            row_to_post,
+                        )
+                        .ok()
+                        .map(|it| it.filter_map(Result::ok).collect::<Vec<_>>())
+                    })
+                    .unwrap_or_default()
             } else {
                 // Fallback to all community posts if user hasn't followed anyone yet
-                query_root_posts(conn, None, cursor, limit)
+                query_root_posts(conn, None, cursor, fetch_limit)
             }
         } else {
-            query_root_posts(conn, None, cursor, limit)
+            query_root_posts(conn, None, cursor, fetch_limit)
         };
 
-        let next = if posts.len() as i64 == limit {
-            posts.last().map(|p| p.created_at.clone())
-        } else {
-            None
-        };
+        let (posts, next) = paginate_posts(raw_posts, limit);
         let items: Vec<Value> = posts
             .iter()
             .filter_map(|p| build_feed_view_post(conn, &state.config, p, viewer.as_deref()))
@@ -95,11 +99,14 @@ pub async fn get_feed(
     Query(q): Query<GetFeedQuery>,
 ) -> Json<Value> {
     let viewer = optional_viewer_did(&headers, &state.config.jwt_secret);
-    let limit = q.limit.unwrap_or(30).min(100) as i64;
+    let limit = q.limit.unwrap_or(30).min(100);
+    let fetch_limit = (limit + 1) as i64;
     let cursor = q.cursor.as_deref();
 
     let source_filter = if q.feed.ends_with("/campus-wall") {
         Some("dlxy")
+    } else if q.feed.ends_with("/xym") {
+        Some("xym")
     } else if q.feed.ends_with("/local") {
         Some("local")
     } else {
@@ -107,12 +114,8 @@ pub async fn get_feed(
     };
 
     let (feed, next_cursor) = state.db.with_conn(|conn| {
-        let posts = query_root_posts(conn, source_filter, cursor, limit);
-        let next = if posts.len() as i64 == limit {
-            posts.last().map(|p| p.created_at.clone())
-        } else {
-            None
-        };
+        let raw_posts = query_root_posts(conn, source_filter, cursor, fetch_limit);
+        let (posts, next) = paginate_posts(raw_posts, limit);
         let items: Vec<Value> = posts
             .iter()
             .filter_map(|p| build_feed_view_post(conn, &state.config, p, viewer.as_deref()))
@@ -192,8 +195,9 @@ pub async fn get_author_feed(
     Query(q): Query<AuthorFeedQuery>,
 ) -> XrpcResult<Json<Value>> {
     let viewer = optional_viewer_did(&headers, &state.config.jwt_secret);
-    let limit = q.limit.unwrap_or(30).min(100) as i64;
-    let cursor = q.cursor.as_deref();
+    let limit = q.limit.unwrap_or(30).min(100);
+    let fetch_limit = (limit + 1) as i64;
+    let (cursor_ts, cursor_uri) = parse_cursor(q.cursor.as_deref());
     let include_replies = q.filter.as_deref() == Some("posts_with_replies");
 
     let (feed, next_cursor) = state.db.with_conn(|conn| {
@@ -208,21 +212,23 @@ pub async fn get_author_feed(
         let sql = format!(
             "SELECT {POST_SELECT_COLS} FROM posts p
              WHERE p.author_did = ?1 {reply_clause}
-               AND (?2 IS NULL OR p.created_at < ?2)
-             ORDER BY p.created_at DESC
-             LIMIT ?3"
+               AND (?2 IS NULL OR p.created_at < ?2 OR (?3 IS NOT NULL AND p.created_at = ?2 AND p.uri < ?3))
+             ORDER BY p.created_at DESC, p.uri DESC
+             LIMIT ?4"
         );
-        let mut stmt = conn.prepare(&sql).unwrap();
-        let posts: Vec<_> = stmt
-            .query_map(params![user.did, cursor, limit], row_to_post)
-            .unwrap()
-            .filter_map(Result::ok)
-            .collect();
-        let next = if posts.len() as i64 == limit {
-            posts.last().map(|p| p.created_at.clone())
-        } else {
-            None
-        };
+        let raw_posts: Vec<_> = conn
+            .prepare(&sql)
+            .ok()
+            .and_then(|mut stmt| {
+                stmt.query_map(
+                    params![user.did, cursor_ts, cursor_uri, fetch_limit],
+                    row_to_post,
+                )
+                .ok()
+                .map(|it| it.filter_map(Result::ok).collect())
+            })
+            .unwrap_or_default();
+        let (posts, next) = paginate_posts(raw_posts, limit);
         let items: Vec<Value> = posts
             .iter()
             .filter_map(|p| build_feed_view_post(conn, &state.config, p, viewer.as_deref()))
@@ -253,26 +259,50 @@ pub async fn get_post_thread(
 
     let thread = state.db.with_conn(|conn| {
         let root_post = get_post_by_uri(conn, &q.uri).ok()??;
+        let mut visited: HashSet<String> = HashSet::new();
+        visited.insert(root_post.uri.clone());
         let mut node = build_thread_node(
             conn,
             &state.config,
             &root_post,
             viewer.as_deref(),
             max_depth,
+            &mut visited,
         )?;
 
-        // Walk parent chain upward if this post is a reply
-        if let Some(parent_uri) = &root_post.reply_parent_uri
-            && let Some(parent_post) = get_post_by_uri(conn, parent_uri).ok().flatten()
-            && let Some(parent_view) =
+        // Walk full parent chain upward (up to MAX_PARENTS) with cycle guard
+        const MAX_PARENTS: usize = 20;
+        let mut ancestors: Vec<Value> = Vec::new();
+        let mut current_parent_uri = root_post.reply_parent_uri.clone();
+
+        while let Some(parent_uri) = current_parent_uri {
+            if ancestors.len() >= MAX_PARENTS || !visited.insert(parent_uri.clone()) {
+                break;
+            }
+            let Some(parent_post) = get_post_by_uri(conn, &parent_uri).ok().flatten() else {
+                break;
+            };
+            let next_parent = parent_post.reply_parent_uri.clone();
+            if let Some(parent_view) =
                 build_post_view(conn, &state.config, &parent_post, viewer.as_deref())
-        {
-            node["parent"] = json!({
-                "$type": "app.bsky.feed.defs#threadViewPost",
-                "post": parent_view,
-                "replies": []
-            });
+            {
+                ancestors.push(json!({
+                    "$type": "app.bsky.feed.defs#threadViewPost",
+                    "post": parent_view,
+                    "replies": []
+                }));
+            }
+            current_parent_uri = next_parent;
         }
+
+        if let Some(mut parent_chain) = ancestors.pop() {
+            while let Some(mut closer_parent) = ancestors.pop() {
+                closer_parent["parent"] = parent_chain;
+                parent_chain = closer_parent;
+            }
+            node["parent"] = parent_chain;
+        }
+
         Some(node)
     });
 
@@ -288,6 +318,7 @@ fn build_thread_node(
     post: &crate::views::PostRow,
     viewer: Option<&str>,
     depth: usize,
+    visited: &mut HashSet<String>,
 ) -> Option<Value> {
     let post_view = build_post_view(conn, cfg, post, viewer)?;
     let replies: Vec<Value> = if depth > 0 {
@@ -305,7 +336,13 @@ fn build_thread_node(
             .collect();
         child_posts
             .iter()
-            .filter_map(|c| build_thread_node(conn, cfg, c, viewer, depth - 1))
+            .filter_map(|c| {
+                if visited.insert(c.uri.clone()) {
+                    build_thread_node(conn, cfg, c, viewer, depth - 1, visited)
+                } else {
+                    None
+                }
+            })
             .collect()
     } else {
         vec![]
@@ -462,7 +499,10 @@ fn append_thread_v2_subtree(
         .unwrap_or(0)
         .max(0) as usize;
 
-    let child_posts: Vec<crate::views::PostRow> = if depth < max_below && branching_factor > 0 {
+    // In ATProto getPostThreadV2, `branchingFactor` limits sub-branches (depth >= 1),
+    // not direct top-level replies to the anchor post (depth == 0).
+    let child_limit: usize = if depth == 0 { 500 } else { branching_factor };
+    let child_posts: Vec<crate::views::PostRow> = if depth < max_below && child_limit > 0 {
         let order_clause = match sort {
             "newest" => "p.created_at DESC",
             "top" => {
@@ -479,7 +519,7 @@ fn append_thread_v2_subtree(
         conn.prepare(&sql)
             .ok()
             .and_then(|mut stmt| {
-                stmt.query_map(params![post.uri, branching_factor as i64], row_to_post)
+                stmt.query_map(params![post.uri, child_limit as i64], row_to_post)
                     .ok()
                     .map(|it| it.filter_map(Result::ok).collect())
             })
@@ -640,34 +680,56 @@ pub async fn get_actor_likes(
     Query(q): Query<AuthorFeedQuery>,
 ) -> Json<Value> {
     let viewer = optional_viewer_did(&headers, &state.config.jwt_secret);
-    let limit = q.limit.unwrap_or(30).min(100) as i64;
-    let feed: Vec<Value> = state.db.with_conn(|conn| {
+    let limit = q.limit.unwrap_or(30).min(100);
+    let fetch_limit = (limit + 1) as i64;
+    let (cursor_ts, cursor_uri) = parse_cursor(q.cursor.as_deref());
+    let (feed, next_cursor) = state.db.with_conn(|conn| {
         let Some(user) = get_user_by_actor(conn, &q.actor).ok().flatten() else {
-            return vec![];
+            return (vec![], None);
         };
         let sql = format!(
-            "SELECT {POST_SELECT_COLS} FROM likes l
+            "SELECT {POST_SELECT_COLS}, l.created_at FROM likes l
              JOIN posts p ON p.uri = l.post_uri
              WHERE l.user_did = ?1
-             ORDER BY l.created_at DESC
-             LIMIT ?2"
+               AND (?2 IS NULL OR l.created_at < ?2 OR (?3 IS NOT NULL AND l.created_at = ?2 AND l.post_uri < ?3))
+             ORDER BY l.created_at DESC, l.post_uri DESC
+             LIMIT ?4"
         );
-        let mut stmt = match conn.prepare(&sql) {
-            Ok(s) => s,
-            Err(_) => return vec![],
-        };
-        stmt.query_map(params![user.did, limit], row_to_post)
+        let mut raw_rows: Vec<(crate::views::PostRow, String)> = conn
+            .prepare(&sql)
             .ok()
-            .map(|it| {
-                it.filter_map(Result::ok)
-                    .filter_map(|p| {
-                        build_feed_view_post(conn, &state.config, &p, viewer.as_deref())
-                    })
-                    .collect()
+            .and_then(|mut stmt| {
+                stmt.query_map(
+                    params![user.did, cursor_ts, cursor_uri, fetch_limit],
+                    |row| {
+                        let post = row_to_post(row)?;
+                        let liked_at: String = row.get(14)?;
+                        Ok((post, liked_at))
+                    },
+                )
+                .ok()
+                .map(|it| it.filter_map(Result::ok).collect())
             })
-            .unwrap_or_default()
+            .unwrap_or_default();
+        let next = if raw_rows.len() > limit {
+            raw_rows.truncate(limit);
+            raw_rows
+                .last()
+                .map(|(p, liked_at)| format!("{liked_at}|{}", p.uri))
+        } else {
+            None
+        };
+        let items: Vec<Value> = raw_rows
+            .iter()
+            .filter_map(|(p, _)| build_feed_view_post(conn, &state.config, p, viewer.as_deref()))
+            .collect();
+        (items, next)
     });
-    Json(json!({ "feed": feed }))
+    let mut resp = json!({ "feed": feed });
+    if let Some(c) = next_cursor {
+        resp["cursor"] = json!(c);
+    }
+    Json(resp)
 }
 
 #[derive(Debug, Deserialize)]
@@ -682,12 +744,20 @@ pub async fn search_posts(
     Query(q): Query<SearchPostsQuery>,
 ) -> Json<Value> {
     let viewer = optional_viewer_did(&headers, &state.config.jwt_secret);
-    let pattern = format!("%{}%", q.q.trim());
+    let trimmed = q.q.trim();
+    if trimmed.is_empty() {
+        return Json(json!({ "posts": [] }));
+    }
+    let escaped = trimmed
+        .replace('\\', "\\\\")
+        .replace('%', "\\%")
+        .replace('_', "\\_");
+    let pattern = format!("%{escaped}%");
     let limit = q.limit.unwrap_or(25).min(50) as i64;
     let posts: Vec<Value> = state.db.with_conn(|conn| {
         let sql = format!(
             "SELECT {POST_SELECT_COLS} FROM posts p
-             WHERE p.text LIKE ?1
+             WHERE p.text LIKE ?1 ESCAPE '\\'
              ORDER BY p.created_at DESC
              LIMIT ?2"
         );
@@ -707,25 +777,52 @@ pub async fn search_posts(
     Json(json!({ "posts": posts }))
 }
 
+fn parse_cursor(cursor: Option<&str>) -> (Option<&str>, Option<&str>) {
+    match cursor {
+        Some(c) if !c.is_empty() => match c.split_once('|') {
+            Some((ts, uri)) => (Some(ts), Some(uri)),
+            None => (Some(c), None),
+        },
+        _ => (None, None),
+    }
+}
+
+fn paginate_posts(
+    mut posts: Vec<crate::views::PostRow>,
+    limit: usize,
+) -> (Vec<crate::views::PostRow>, Option<String>) {
+    if posts.len() > limit {
+        posts.truncate(limit);
+        let next = posts.last().map(|p| format!("{}|{}", p.created_at, p.uri));
+        (posts, next)
+    } else {
+        (posts, None)
+    }
+}
+
 fn query_root_posts(
     conn: &rusqlite::Connection,
     source: Option<&str>,
     cursor: Option<&str>,
-    limit: i64,
+    fetch_limit: i64,
 ) -> Vec<crate::views::PostRow> {
+    let (cursor_ts, cursor_uri) = parse_cursor(cursor);
     let sql = format!(
         "SELECT {POST_SELECT_COLS} FROM posts p
          WHERE p.reply_parent_uri IS NULL
            AND (?1 IS NULL OR p.source = ?1)
-           AND (?2 IS NULL OR p.created_at < ?2)
-         ORDER BY p.created_at DESC
-         LIMIT ?3"
+           AND (?2 IS NULL OR p.created_at < ?2 OR (?3 IS NOT NULL AND p.created_at = ?2 AND p.uri < ?3))
+         ORDER BY p.created_at DESC, p.uri DESC
+         LIMIT ?4"
     );
     let Ok(mut stmt) = conn.prepare(&sql) else {
         return vec![];
     };
-    stmt.query_map(params![source, cursor, limit], row_to_post)
-        .ok()
-        .map(|it| it.filter_map(Result::ok).collect())
-        .unwrap_or_default()
+    stmt.query_map(
+        params![source, cursor_ts, cursor_uri, fetch_limit],
+        row_to_post,
+    )
+    .ok()
+    .map(|it| it.filter_map(Result::ok).collect())
+    .unwrap_or_default()
 }

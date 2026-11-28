@@ -15,7 +15,9 @@ impl Db {
             let _ = std::fs::create_dir_all(parent);
         }
         let conn = Connection::open(path)?;
+        conn.busy_timeout(std::time::Duration::from_secs(5))?;
         conn.execute_batch(SCHEMA_SQL)?;
+        crate::auth::load_revoked_tokens(&conn);
         Ok(Self {
             conn: Arc::new(Mutex::new(conn)),
         })
@@ -24,6 +26,7 @@ impl Db {
     #[cfg(test)]
     pub fn open_in_memory() -> rusqlite::Result<Self> {
         let conn = Connection::open_in_memory()?;
+        conn.busy_timeout(std::time::Duration::from_secs(5))?;
         conn.execute_batch(SCHEMA_SQL)?;
         Ok(Self {
             conn: Arc::new(Mutex::new(conn)),

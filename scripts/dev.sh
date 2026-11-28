@@ -3,10 +3,18 @@ set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
+if [ ! -x "$ROOT_DIR/social-app/node_modules/.bin/expo" ]; then
+  echo "Error: social-app/node_modules is missing. Run 'just setup' first." >&2
+  exit 1
+fi
+
+echo "Building Open Campus Rust XRPC backend..."
+cargo build --manifest-path "$ROOT_DIR/server/Cargo.toml"
+
 echo "Starting Open Campus Rust XRPC backend on http://localhost:3000 ..."
 (
   cd "$ROOT_DIR/server"
-  cargo run
+  exec ./target/debug/open-campus-server
 ) &
 SERVER_PID=$!
 
@@ -25,11 +33,6 @@ echo "Using Node $(node -v)"
 export EXPO_PUBLIC_OPEN_CAMPUS_SERVICE="${EXPO_PUBLIC_OPEN_CAMPUS_SERVICE:-http://localhost:3000}"
 export EXPO_PUBLIC_OPEN_CAMPUS_DID="${EXPO_PUBLIC_OPEN_CAMPUS_DID:-did:web:campus.local}"
 export EXPO_PUBLIC_BLUESKY_PROXY_DID="${EXPO_PUBLIC_BLUESKY_PROXY_DID:-did:web:campus.local}"
-
-if [ ! -x "./node_modules/.bin/expo" ]; then
-  echo "Error: social-app/node_modules is missing. Run pnpm install in social-app first." >&2
-  exit 1
-fi
 
 export BROWSER="${BROWSER:-none}"
 ./node_modules/.bin/expo start --web

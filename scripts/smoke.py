@@ -1,0 +1,270 @@
+#!/usr/bin/env python3
+"""Live HTTP smoke test for the Open Campus XRPC backend.
+
+Usage:
+    python3 scripts/smoke.py [BASE_URL]
+    BASE_URL=http://localhost:3000 python3 scripts/smoke.py
+"""
+import json
+import os
+import sys
+import urllib.error
+import urllib.parse
+import urllib.request
+import uuid
+
+BASE = (sys.argv[1] if len(sys.argv) > 1 else os.environ.get("BASE_URL", "http://localhost:3000")).rstrip("/")
+FAILURES = []
+
+
+def req(method, path, body=None, token=None, content_type="application/json", expect_status=200):
+    url = BASE + path
+    headers = {}
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
+    data = None
+    if body is not None:
+        if isinstance(body, (dict, list)):
+            data = json.dumps(body).encode("utf-8")
+            headers["Content-Type"] = content_type
+        elif isinstance(body, bytes):
+            data = body
+            headers["Content-Type"] = content_type
+        else:
+            data = str(body).encode("utf-8")
+            headers["Content-Type"] = content_type
+
+    r = urllib.request.Request(url, data=data, headers=headers, method=method)
+    try:
+        with urllib.request.urlopen(r, timeout=15) as resp:
+            raw = resp.read()
+            status = resp.status
+            ct = resp.headers.get("Content-Type", "")
+    except urllib.error.HTTPError as e:
+        raw = e.read()
+        status = e.code
+        ct = e.headers.get("Content-Type", "")
+    except Exception as e:
+        FAILURES.append(f"{method} {path}: {e}")
+        return None, 0, ""
+
+    parsed = raw
+    if "application/json" in ct:
+        try:
+            parsed = json.loads(raw.decode("utf-8"))
+        except Exception as e:
+            FAILURES.append(f"{method} {path}: invalid JSON ({e})")
+            return None, status, ct
+
+    if expect_status is not None and status != expect_status:
+        FAILURES.append(f"{method} {path}: expected {expect_status}, got {status}: {str(parsed)[:200]}")
+    return parsed, status, ct
+
+
+def check(cond, label):
+    if cond:
+        print(f"  [OK] {label}")
+    else:
+        print(f"  [FAIL] {label}")
+        FAILURES.append(label)
+
+
+def main():
+    suffix = uuid.uuid4().hex[:8]
+    print(f"Running Open Campus smoke test against {BASE} (run={suffix})")
+
+    # 1. Health & Sync
+    health, _, _ = req("GET", "/health")
+    check(isinstance(health, dict) and health.get("status") == "ok", "GET /health")
+
+    sync_status, _, _ = req("GET", "/admin/sync/status")
+    check(isinstance(sync_status, dict) and sync_status.get("source") == "dlxy", f"GET /admin/sync/status ({sync_status})")
+
+    xym_status, _, _ = req("GET", "/admin/sync/xym/status")
+    check(isinstance(xym_status, dict) and xym_status.get("source") == "xym", f"GET /admin/sync/xym/status ({xym_status})")
+
+    all_status, _, _ = req("GET", "/admin/sync/status/all")
+    check(
+        isinstance(all_status, dict)
+        and all_status.get("dlxy", {}).get("source") == "dlxy"
+        and all_status.get("xym", {}).get("source") == "xym",
+        f"GET /admin/sync/status/all ({all_status})",
+    )
+
+    desc, _, _ = req("GET", "/xrpc/com.atproto.server.describeServer")
+    check(isinstance(desc, dict) and bool(desc.get("availableUserDomains")), "describeServer")
+
+    # 2. Auth flow
+    handle_a = f"smokea{suffix}.campus.local"
+    handle_b = f"smokeb{suffix}.campus.local"
+    a, _, _ = req("POST", "/xrpc/com.atproto.server.createAccount", {
+        "handle": handle_a,
+        "email": f"smokea{suffix}@campus.local",
+        "password": "password123",
+    })
+    b, _, _ = req("POST", "/xrpc/com.atproto.server.createAccount", {
+        "handle": handle_b,
+        "email": f"smokeb{suffix}@campus.local",
+        "password": "password123",
+    })
+    check(bool(a and a.get("accessJwt")), f"createAccount {handle_a}")
+    check(bool(b and b.get("accessJwt")), f"createAccount {handle_b}")
+    if not (a and b and a.get("accessJwt") and b.get("accessJwt")):
+        sys.exit(1)
+
+    tok_a, did_a = a["accessJwt"], a["did"]
+    tok_b, did_b = b["accessJwt"], b["did"]
+
+    sess, _, _ = req("POST", "/xrpc/com.atproto.server.createSession", {
+        "identifier": handle_a,
+        "password": "password123",
+    })
+    check(bool(sess and sess.get("did") == did_a), "createSession")
+
+    gs, _, _ = req("GET", "/xrpc/com.atproto.server.getSession", token=tok_a)
+    check(bool(gs and gs.get("did") == did_a), "getSession")
+
+    rf, _, _ = req("POST", "/xrpc/com.atproto.server.refreshSession", token=a["refreshJwt"])
+    check(bool(rf and rf.get("accessJwt")), "refreshSession")
+
+    # 3. Blob upload & serve
+    png = b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01\x08\x02\x00\x00\x00\x90wS\xde"
+    blob_res, _, _ = req("POST", "/xrpc/com.atproto.repo.uploadBlob", body=png, token=tok_a, content_type="image/png")
+    blob_cid = blob_res["blob"]["ref"]["$link"] if isinstance(blob_res, dict) else None
+    check(bool(blob_cid), "uploadBlob")
+    raw_blob, st_b, _ = req("GET", f"/blobs/{blob_cid}")
+    check(st_b == 200 and raw_blob == png, "GET /blobs/{cid}")
+
+    # 4. applyWrites (the path social-app composer uses to post/reply/update)
+    rkey = f"3ksmoke{suffix[:6]}"
+    aw, _, _ = req("POST", "/xrpc/com.atproto.repo.applyWrites", {
+        "repo": did_a,
+        "validate": True,
+        "writes": [
+            {
+                "$type": "com.atproto.repo.applyWrites#create",
+                "collection": "app.bsky.feed.post",
+                "rkey": rkey,
+                "value": {
+                    "$type": "app.bsky.feed.post",
+                    "text": f"Smoke post {suffix}",
+                    "embed": {
+                        "$type": "app.bsky.embed.images",
+                        "images": [{
+                            "alt": "smoke",
+                            "image": {"$type": "blob", "ref": {"$link": blob_cid}},
+                        }],
+                    },
+                },
+            },
+            {
+                "$type": "com.atproto.repo.applyWrites#update",
+                "collection": "app.bsky.actor.profile",
+                "rkey": "self",
+                "value": {
+                    "$type": "app.bsky.actor.profile",
+                    "displayName": f"SmokeA {suffix}",
+                },
+            },
+        ],
+    }, token=tok_a)
+    post_uri = aw["results"][0]["uri"] if isinstance(aw, dict) and aw.get("results") else None
+    post_cid = aw["results"][0]["cid"] if isinstance(aw, dict) and aw.get("results") else None
+    check(bool(post_uri and post_cid), "applyWrites create post + update profile")
+
+    # 5. Interactions (follow, like, repost, reply) + notifications
+    req("POST", "/xrpc/com.atproto.repo.createRecord", {
+        "repo": did_b,
+        "collection": "app.bsky.graph.follow",
+        "record": {"$type": "app.bsky.graph.follow", "subject": did_a},
+    }, token=tok_b)
+    lk, _, _ = req("POST", "/xrpc/com.atproto.repo.createRecord", {
+        "repo": did_b,
+        "collection": "app.bsky.feed.like",
+        "record": {"$type": "app.bsky.feed.like", "subject": {"uri": post_uri, "cid": post_cid}},
+    }, token=tok_b)
+    req("POST", "/xrpc/com.atproto.repo.applyWrites", {
+        "repo": did_b,
+        "writes": [
+            {
+                "$type": "com.atproto.repo.applyWrites#create",
+                "collection": "app.bsky.feed.post",
+                "value": {
+                    "$type": "app.bsky.feed.post",
+                    "text": f"Smoke reply 1 {suffix}",
+                    "reply": {
+                        "root": {"uri": post_uri, "cid": post_cid},
+                        "parent": {"uri": post_uri, "cid": post_cid},
+                    },
+                },
+            },
+            {
+                "$type": "com.atproto.repo.applyWrites#create",
+                "collection": "app.bsky.feed.post",
+                "value": {
+                    "$type": "app.bsky.feed.post",
+                    "text": f"Smoke reply 2 {suffix}",
+                    "reply": {
+                        "root": {"uri": post_uri, "cid": post_cid},
+                        "parent": {"uri": post_uri, "cid": post_cid},
+                    },
+                },
+            },
+        ],
+    }, token=tok_b)
+
+    unread, _, _ = req("GET", "/xrpc/app.bsky.notification.getUnreadCount", token=tok_a)
+    check(isinstance(unread, dict) and unread.get("count", 0) >= 4, f"unread notifications >= 4 ({unread})")
+
+    # 6. Feeds, ThreadV2 (with handle URI & branchingFactor=1), Search
+    tl, _, _ = req("GET", "/xrpc/app.bsky.feed.getTimeline", token=tok_b)
+    check(isinstance(tl, dict) and any(i["post"]["uri"] == post_uri for i in tl.get("feed", [])), "getTimeline contains smoke post")
+
+    handle_uri = f"at://{handle_a}/app.bsky.feed.post/{rkey}"
+    t2_qs = urllib.parse.urlencode({"anchor": handle_uri, "below": 10, "branchingFactor": 1, "sort": "oldest"})
+    t2, _, _ = req("GET", f"/xrpc/app.bsky.unspecced.getPostThreadV2?{t2_qs}", token=tok_b)
+    check(isinstance(t2, dict) and len(t2.get("thread", [])) == 3, "getPostThreadV2 (branchingFactor=1 returns root + both replies)")
+
+    sp, _, _ = req("GET", f"/xrpc/app.bsky.feed.searchPosts?{urllib.parse.urlencode({'q': suffix})}", token=tok_b)
+    check(isinstance(sp, dict) and len(sp.get("posts", [])) >= 2, "searchPosts")
+
+    # 7. v1.139 social-app endpoints
+    for ep in [
+        "/xrpc/app.bsky.ageassurance.getConfig",
+        "/xrpc/app.bsky.ageassurance.getState",
+        "/xrpc/app.bsky.notification.getGroupedNotifications",
+        "/xrpc/app.bsky.unspecced.getTrends",
+        "/xrpc/app.bsky.unspecced.getSuggestedFeeds",
+        "/xrpc/app.bsky.draft.getDrafts",
+        "/xrpc/app.bsky.bookmark.getBookmarks",
+    ]:
+        _, st, _ = req("GET", ep, token=tok_a)
+        check(st == 200, f"GET {ep}")
+
+    # 8. /proxy/image SSRF guard
+    for blocked in ["http://127.0.0.1:3000/health", "http://localhost/test", "http://192.168.1.1/x.jpg"]:
+        _, st, _ = req("GET", f"/proxy/image?{urllib.parse.urlencode({'url': blocked})}", expect_status=400)
+        check(st == 400, f"SSRF blocked: {blocked}")
+
+    # 9. Cleanup like & post via applyWrites delete
+    like_rkey = lk["uri"].rsplit("/", 1)[-1]
+    req("POST", "/xrpc/com.atproto.repo.applyWrites", {
+        "repo": did_b,
+        "writes": [{"$type": "com.atproto.repo.applyWrites#delete", "collection": "app.bsky.feed.like", "rkey": like_rkey}],
+    }, token=tok_b)
+    req("POST", "/xrpc/com.atproto.repo.applyWrites", {
+        "repo": did_a,
+        "writes": [{"$type": "com.atproto.repo.applyWrites#delete", "collection": "app.bsky.feed.post", "rkey": rkey}],
+    }, token=tok_a)
+    check(True, "applyWrites delete cleanup")
+
+    if FAILURES:
+        print(f"\nFAILED ({len(FAILURES)} failures):")
+        for f in FAILURES:
+            print(f"  - {f}")
+        sys.exit(1)
+    print("\nALL SMOKE CHECKS PASSED")
+
+
+if __name__ == "__main__":
+    main()

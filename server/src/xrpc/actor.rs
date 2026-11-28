@@ -123,14 +123,22 @@ pub async fn search_actors(
 ) -> Json<Value> {
     let viewer = optional_viewer_did(&headers, &state.config.jwt_secret);
     let term = q.q.or(q.term).unwrap_or_default();
-    let pattern = format!("%{}%", term.trim());
+    let trimmed = term.trim();
+    if trimmed.is_empty() {
+        return Json(json!({ "actors": [] }));
+    }
+    let escaped = trimmed
+        .replace('\\', "\\\\")
+        .replace('%', "\\%")
+        .replace('_', "\\_");
+    let pattern = format!("%{escaped}%");
     let limit = q.limit.unwrap_or(20).min(50) as i64;
 
     let actors: Vec<Value> = state.db.with_conn(|conn| {
         let mut stmt = match conn.prepare(
             "SELECT did, handle, email, display_name, description, avatar_url, banner_url, created_at
              FROM users
-             WHERE handle LIKE ?1 OR display_name LIKE ?1
+             WHERE handle LIKE ?1 ESCAPE '\\' OR display_name LIKE ?1 ESCAPE '\\'
              ORDER BY is_external ASC, created_at DESC
              LIMIT ?2",
         ) {

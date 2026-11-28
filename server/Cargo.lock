@@ -313,7 +313,7 @@ dependencies = [
 [[package]]
 name = "dlxy-reader"
 version = "0.1.0"
-source = "git+https://github.com/open-ncut/dlxy-reader.git?branch=main#8425226811442cd3fe7539248db3106f3133c448"
+source = "git+https://github.com/open-ncut/dlxy-reader.git?branch=main#35f0e25a5831f48c91cd2b237f4e22fe6eceb2eb"
 dependencies = [
  "aes",
  "base64 0.22.1",
@@ -919,6 +919,7 @@ dependencies = [
  "tracing-subscriber",
  "urlencoding",
  "uuid",
+ "xym-reader",
 ]
 
 [[package]]
@@ -2009,6 +2010,18 @@ name = "writeable"
 version = "0.6.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3ad82d2a33cdc9674dc7465672f271e096168fcdbe0f799d9e6db8c5892679dc"
+
+[[package]]
+name = "xym-reader"
+version = "0.1.0"
+source = "git+https://github.com/open-ncut/xym-reader.git?branch=main#d36f09b6c178c24ac8e9ce1b7059e207a111a70c"
+dependencies = [
+ "chrono",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "thiserror",
+]
 
 [[package]]
 name = "yoke"
