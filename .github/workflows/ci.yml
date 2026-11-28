@@ -73,5 +73,8 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      - name: Compile locales
+        run: pnpm intl:compile
+
       - name: Typecheck Web
-        run: ./node_modules/.bin/tsc --project ./tsconfig.check.web.json
+        run: pnpm typecheck:web
