@@ -313,7 +313,7 @@ dependencies = [
 [[package]]
 name = "dlxy-reader"
 version = "0.1.0"
-source = "git+https://github.com/open-ncut/dlxy-scrape.git#8425226811442cd3fe7539248db3106f3133c448"
+source = "git+https://github.com/open-ncut/dlxy-reader.git?branch=main#8425226811442cd3fe7539248db3106f3133c448"
 dependencies = [
  "aes",
  "base64 0.22.1",

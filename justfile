@@ -55,11 +55,11 @@ check-web:
 fmt:
     cargo fmt --manifest-path server/Cargo.toml
 
-# 手动触发一次 dlxy-scrape 校圈同步（需后端正在运行）
+# 手动触发一次 dlxy-reader 校圈同步（需后端正在运行）
 sync pages="2":
     curl -sS -X POST "http://localhost:3000/admin/sync/dlxy?pages={{pages}}" | jq .
 
-# 查看 dlxy-scrape 同步状态
+# 查看 dlxy-reader 同步状态
 sync-status:
     curl -sS "http://localhost:3000/admin/sync/status" | jq .
 

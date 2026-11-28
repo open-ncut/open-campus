@@ -34,7 +34,7 @@ async fn main() {
         let sync_db = db.clone();
         let sync_cfg = cfg.clone();
         tokio::spawn(async move {
-            info!("Starting initial dlxy-scrape sync...");
+            info!("Starting initial dlxy-reader sync...");
             match run_dlxy_sync_once(
                 sync_db.clone(),
                 sync_cfg.clone(),

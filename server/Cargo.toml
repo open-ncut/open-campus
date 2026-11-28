@@ -5,7 +5,7 @@ edition = "2024"
 description = "Open Campus ATProto-compatible XRPC backend with dlxy-reader integration"
 
 [dependencies]
-dlxy-reader = { git = "https://github.com/open-ncut/dlxy-scrape.git" }
+dlxy-reader = { git = "https://github.com/open-ncut/dlxy-reader.git", branch = "main" }
 
 axum = { version = "0.8", features = ["macros"] }
 tower-http = { version = "0.6", features = ["cors", "trace"] }
