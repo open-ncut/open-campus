@@ -1,41 +1,29 @@
-# Closed deployment
+# 封闭部署
 
-This directory contains the executable egress boundary for open-campus. The
-Rust API has no route to the internet. The public edge is a trusted listener;
-an optional nftables output rule keeps it from egressing, but systemd cannot
-express public-in/loopback-only-out. `campus-sync` is the only application unit
-allowed to fetch external content.
+本目录提供可直接安装的出网隔离方案：API 只监听回环，edge 对外，`campus-sync` 是唯一能出网的单元。
 
-## Topology
+## 拓扑
 
-```
-users ──TLS──> open-campus-edge (nginx, public port)
-                  ├── /            /srv/open-campus/web (Expo dist)
-                  └── /xrpc,/blobs,/plc,/health -> 127.0.0.1:3000
-                                                     │
-                                             open-campus.service
-                                             IPAddressDeny=any
-                                             IPAddressAllow=localhost
-                                                     │
-                                     /var/lib/open-campus/{db,blobs}
-                                                     │
-                                             campus-sync.service
-                                             (no egress restriction)
+```text
+用户 ──TLS──> open-campus-edge (nginx)
+                 ├── /                         /srv/open-campus/web
+                 └── /xrpc,/blobs,/plc,/health -> 127.0.0.1:3000
+                                                        │
+                                                open-campus.service
+                                                IPAddressDeny=any
+                                                IPAddressAllow=localhost
+                                                        │
+                                        /var/lib/open-campus/{db,blobs}
+                                                        │
+                                                campus-sync.service
+                                                （唯一允许出网）
 ```
 
-The API binds `127.0.0.1`. systemd's cgroup/eBPF address filter
-(`IPAddressDeny=any` with `IPAddressAllow=localhost`) blocks every non-loopback
-packet for the unit, so a compromised or buggy open-campus process cannot reach
-the internet or the campus LAN. The edge must accept public ingress, and
-systemd's IP filter applies to both directions, so the edge cannot use
-`IPAddressDeny`. It is a trusted listener; when nftables is available,
-`nftables-open-campus-edge.nft` drops its non-loopback output. `campus-sync` is
-the only application unit intended to fetch external content, and the only one
-with unrestricted systemd networking.
+API 用 systemd 地址过滤阻断非回环流量；edge 必须接受公网入站，因此 systemd 不能做双向过滤，需要时用 nftables 单独阻断出站。TLS 在本机 nginx 或前置负载均衡终止。
 
-## Install
+## 安装
 
-1. Create the service accounts and shared group:
+1. 创建服务账号和共享组：
 
    ```bash
    groupadd --system open-campus
@@ -45,11 +33,7 @@ with unrestricted systemd networking.
    useradd --system --gid open-campus-edge --home /var/lib/open-campus-edge --shell /usr/sbin/nologin open-campus-edge
    ```
 
-2. Build the web export against the public origin, then install binaries:
-
-   `EXPO_PUBLIC_OPEN_CAMPUS_SERVICE` is baked into the JavaScript bundle. It
-   must match the public URL and the server's `OPEN_CAMPUS_PUBLIC_URL`, or the
-   browser CSP and the API's absolute Blob URLs will disagree.
+2. 按公开地址构建 Web，并安装二进制：
 
    ```bash
    export EXPO_PUBLIC_OPEN_CAMPUS_SERVICE=https://campus.example.edu
@@ -58,9 +42,13 @@ with unrestricted systemd networking.
    export OPEN_CAMPUS_PUBLIC_URL=https://campus.example.edu
 
    cd social-app
+   pnpm install --frozen-lockfile
    pnpm intl:compile
    pnpm build-web
    cd ..
+
+   cargo build --release --manifest-path server/Cargo.toml
+   cargo build --release --manifest-path ../campus-sync/Cargo.toml
 
    install -m 0755 server/target/release/open-campus-server /usr/local/bin/open-campus-server
    install -m 0755 ../campus-sync/target/release/campus-sync /usr/local/bin/campus-sync
@@ -68,33 +56,20 @@ with unrestricted systemd networking.
    cp -a social-app/dist/. /srv/open-campus/web/
    ```
 
-   Do not ship a bundle built with the default `http://localhost:3000` service
-   URL. It would point API, PLC, and Blob requests at the user's machine.
+   `EXPO_PUBLIC_OPEN_CAMPUS_SERVICE` 必须与 `OPEN_CAMPUS_PUBLIC_URL` 一致，不要用默认的 localhost 地址构建。
 
-3. Install configuration:
+3. 安装并编辑配置：
 
    ```bash
    install -d -m 0750 /etc/open-campus
    install -m 0600 deploy/closed/server.env.example /etc/open-campus/server.env
-   # edit OPEN_CAMPUS_PUBLIC_URL, OPEN_CAMPUS_DOMAIN, JWT_SECRET, KEY_SECRET
    install -m 0644 deploy/closed/nginx.conf /etc/open-campus/nginx.conf
    install -m 0644 ../campus-sync/sources.toml /etc/open-campus/sources.toml
-   # edit [storage] domain and public_url in sources.toml
    ```
 
-   Both `open-campus.service` and `campus-sync.service` load
-   `/etc/open-campus/server.env`, so `OPEN_CAMPUS_JWT_SECRET` and
-   `OPEN_CAMPUS_KEY_SECRET` are identical for both. This is required for the
-   shadow users' PLC KEK. Do not give the two units different secret files.
+   `server.env` 填公共地址、域名和密钥；`sources.toml` 的 `domain`/`public_url` 要与服务端一致，两个服务共用同一份 `server.env`。
 
-   `campus-sync` has no domain environment override: its `[storage] domain` in
-   `sources.toml` is what it uses for shadow handles. Set it to the same value
-   as `OPEN_CAMPUS_DOMAIN` (for example `campus.example.edu`). The example
-   `sources.toml` ships with `campus.local`, so editing it is mandatory before
-   the first production sync. Also set `[storage] public_url` to
-   `OPEN_CAMPUS_PUBLIC_URL`.
-
-4. Install units:
+4. 安装并启动单元：
 
    ```bash
    install -m 0644 deploy/closed/systemd/*.service /etc/systemd/system/
@@ -104,65 +79,24 @@ with unrestricted systemd networking.
    systemctl enable --now campus-sync.service
    ```
 
-## Data and startup order
+   启动顺序是 API → edge → sync；`campus-sync` 已声明 `After=` 和 `Requires=open-campus.service`。两个服务共享 `/var/lib/open-campus`；外部媒体只由 `campus-sync` 写入，API 只写本地上传的 Blob。
 
-Both services share `/var/lib/open-campus`:
-
-- `open-campus.db` (SQLite, WAL) is written by the API and by campus-sync.
-- External assets are written only by campus-sync after download/verification.
-- The API writes `blobs/<cid>` only for local user uploads. It never downloads
-  or backfills media from an external source.
-
-Start order is API, then edge, then sync. `campus-sync.service` has
-`After=open-campus.service` and `Requires=open-campus.service` so the database
-exists before the first sync. Do not run a second sync process: campus-sync is
-the sole external media writer, while the API's user-upload writes still go
-through SQLite locking.
-
-## Verification
+## 验证
 
 ```bash
 cd deploy/closed
 ./verify.sh
 ```
 
-This runs `systemd-analyze verify` on every unit and asserts:
-
-- open-campus has `IPAddressDeny=any` and `IPAddressAllow=localhost`
-- open-campus binds `127.0.0.1`
-- campus-sync has no `IPAddressDeny`/`IPAddressAllow`
-- the edge has no bidirectional IP filter (public ingress must work)
-- both units load `/etc/open-campus/server.env` and the example defines
-  `OPEN_CAMPUS_JWT_SECRET` / `OPEN_CAMPUS_KEY_SECRET`
-- nginx proxies only to `127.0.0.1:3000`, including `/.well-known/` for
-  DID/handle discovery
-- `nft -c -f` for both nftables files when `nft` is installed (otherwise it
-  reports a skip; the systemd filter on open-campus is still enforced)
-
-Runtime confirmation after starting the services:
+`verify.sh` 检查单元语法、地址过滤、nginx 回环反代和共享密钥，并在装有 `nft` 时校验 nftables。启动后确认：
 
 ```bash
 systemctl show open-campus.service -p IPAddressDeny -p IPAddressAllow
 systemd-analyze security open-campus.service
 ```
 
-From inside the API unit, non-loopback egress fails; from campus-sync it
-succeeds. There is no application-level fallback or proxy path.
+API 访问非回环地址会失败，`campus-sync` 会成功；应用层没有代理或回源兜底。
 
-## nftables fallback
+## nftables 兜底
 
-`nftables-open-campus.nft` drops non-loopback egress for the `open-campus` UID;
-`nftables-open-campus-edge.nft` does the same for the public edge UID. They are
-optional defence-in-depth and must not be used to loosen the systemd filter.
-Apply with:
-
-```bash
-nft -f deploy/closed/nftables-open-campus.nft
-nft -f deploy/closed/nftables-open-campus-edge.nft
-```
-
-## Legacy Go shell
-
-`social-app/bskyweb` is not on this deployment path. If it is revived, serve it
-behind the same edge and keep its CSP/theme script in sync; it must not be given
-direct internet egress.
+两个 nftables 文件按 UID 阻断非回环出站，属于可选纵深防御，不能放宽 systemd 过滤。`social-app/bskyweb` 不在部署路径；重新启用时要保持同等 CSP。
