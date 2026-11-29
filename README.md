@@ -25,6 +25,8 @@ just dev
 
 - [封闭模式](docs/closed-mode.md)：媒体与前端如何隔断外网。
 - [本地开发](docs/development.md)：项目结构、常用命令、调试接口和环境变量。
+- [竞品分析](docs/competitive-analysis.md)：竞品分层、功能对比、定位与策略建议。
+- [私信调研](docs/dm-user-research.md)：校园墙用户行为、私信场景与 MVP 建议。
 - [生产部署](deploy/closed/README.md)：systemd + nginx 安装与验证。
 
 ## 参与贡献
