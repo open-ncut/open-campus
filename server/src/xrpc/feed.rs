@@ -746,7 +746,7 @@ pub async fn get_actor_likes(
                     params![user.did, cursor_ts, cursor_uri, fetch_limit],
                     |row| {
                         let post = row_to_post(row)?;
-                        let liked_at: String = row.get(14)?;
+                        let liked_at: String = row.get(15)?;
                         Ok((post, liked_at))
                     },
                 )

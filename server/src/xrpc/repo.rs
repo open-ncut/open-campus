@@ -1,7 +1,10 @@
 use crate::auth::require_viewer_did;
 use crate::cid::{cid_from_bytes, next_tid};
 use crate::state::AppState;
-use crate::views::{MAX_EMBED_IMAGES, StoredImage, get_post_by_uri, image_dimensions};
+use crate::views::{
+    EMBED_TYPE_GALLERY, EMBED_TYPE_IMAGES, MAX_EMBED_IMAGES, MAX_GALLERY_IMAGES, StoredImage,
+    gallery_embed_metadata, get_post_by_uri, image_dimensions, is_gallery_embed,
+};
 use crate::xrpc::{XrpcError, XrpcResult};
 use axum::{
     Json,
@@ -193,8 +196,9 @@ fn perform_create_record(
             let facets_json = record
                 .get("facets")
                 .map(|f| serde_json::to_string(f).unwrap_or_default());
-            let images = extract_embed_images(conn, record);
+            let (embed_kind, images) = extract_embed_media(conn, record);
             let images_json = serde_json::to_string(&images).unwrap_or_else(|_| "[]".into());
+            let embed_json = embed_kind.metadata(&images);
 
             let reply = record.get("reply");
             let reply_root_uri = reply
@@ -224,8 +228,8 @@ fn perform_create_record(
                 "INSERT INTO posts (
                     uri, rkey, cid, author_did, text, images_json, facets_json,
                     reply_root_uri, reply_root_cid, reply_parent_uri, reply_parent_cid,
-                    source, created_at
-                 ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, 'local', ?12)",
+                    source, created_at, embed_json
+                 ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, 'local', ?12, ?13)",
                 params![
                     uri,
                     rkey,
@@ -239,6 +243,7 @@ fn perform_create_record(
                     reply_parent_uri,
                     reply_parent_cid,
                     created_at,
+                    embed_json,
                 ],
             )
             .map_err(|e| match e {
@@ -573,8 +578,9 @@ fn perform_put_record(
             let facets_json = record
                 .get("facets")
                 .map(|f| serde_json::to_string(f).unwrap_or_default());
-            let images = extract_embed_images(conn, record);
+            let (embed_kind, images) = extract_embed_media(conn, record);
             let images_json = serde_json::to_string(&images).unwrap_or_else(|_| "[]".into());
+            let embed_json = embed_kind.metadata(&images);
 
             let reply = record.get("reply");
             let reply_root_uri = reply
@@ -619,8 +625,9 @@ fn perform_put_record(
                         reply_root_uri = ?5,
                         reply_root_cid = ?6,
                         reply_parent_uri = ?7,
-                        reply_parent_cid = ?8
-                     WHERE uri = ?9 AND author_did = ?10",
+                        reply_parent_cid = ?8,
+                        embed_json = ?9
+                     WHERE uri = ?10 AND author_did = ?11",
                     params![
                         cid,
                         text,
@@ -630,6 +637,7 @@ fn perform_put_record(
                         reply_root_cid,
                         reply_parent_uri,
                         reply_parent_cid,
+                        embed_json,
                         uri,
                         viewer_did,
                     ],
@@ -640,8 +648,8 @@ fn perform_put_record(
                     "INSERT INTO posts (
                         uri, rkey, cid, author_did, text, images_json, facets_json,
                         reply_root_uri, reply_root_cid, reply_parent_uri, reply_parent_cid,
-                        source, created_at
-                     ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, 'local', ?12)",
+                        source, created_at, embed_json
+                     ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, 'local', ?12, ?13)",
                     params![
                         uri,
                         rkey,
@@ -655,6 +663,7 @@ fn perform_put_record(
                         reply_parent_uri,
                         reply_parent_cid,
                         created_at,
+                        embed_json,
                     ],
                 )
                 .map_err(|e| XrpcError::internal(format!("insert post failed: {e}")))?;
@@ -858,27 +867,49 @@ pub async fn get_record(
 
             let images: Vec<StoredImage> =
                 serde_json::from_str(&post.images_json).unwrap_or_default();
-            let embed_images: Vec<Value> = images
+            let gallery = is_gallery_embed(post.embed_json.as_deref());
+            let embed_items: Vec<Value> = images
                 .iter()
+                .take(if gallery {
+                    MAX_GALLERY_IMAGES
+                } else {
+                    MAX_EMBED_IMAGES
+                })
                 .filter_map(|img| {
                     let cid = img.cid.as_deref().filter(|cid| blob_exists(conn, cid))?;
                     let blob = blob_ref_from_cid(conn, cid);
-                    let mut item = json!({
-                        "alt": img.alt,
-                        "image": blob
-                    });
-                    if let Some((w, h)) = image_dimensions(conn, img) {
-                        item["aspectRatio"] = json!({ "width": w, "height": h });
+                    if gallery {
+                        let (w, h) = image_dimensions(conn, img).unwrap_or((1, 1));
+                        Some(json!({
+                            "$type": "app.bsky.embed.gallery#image",
+                            "alt": img.alt,
+                            "image": blob,
+                            "aspectRatio": { "width": w, "height": h }
+                        }))
+                    } else {
+                        let mut item = json!({
+                            "alt": img.alt,
+                            "image": blob
+                        });
+                        if let Some((w, h)) = image_dimensions(conn, img) {
+                            item["aspectRatio"] = json!({ "width": w, "height": h });
+                        }
+                        Some(item)
                     }
-                    Some(item)
                 })
-                .take(MAX_EMBED_IMAGES)
                 .collect();
-            if !embed_images.is_empty() {
-                value["embed"] = json!({
-                    "$type": "app.bsky.embed.images",
-                    "images": embed_images
-                });
+            if !embed_items.is_empty() {
+                value["embed"] = if gallery {
+                    json!({
+                        "$type": EMBED_TYPE_GALLERY,
+                        "items": embed_items
+                    })
+                } else {
+                    json!({
+                        "$type": EMBED_TYPE_IMAGES,
+                        "images": embed_items
+                    })
+                };
             }
 
             Ok(json!({
@@ -942,18 +973,54 @@ pub async fn list_records() -> Json<Value> {
     Json(json!({ "records": [] }))
 }
 
-fn extract_embed_images(conn: &rusqlite::Connection, record: &Value) -> Vec<StoredImage> {
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum EmbedMediaKind {
+    Images,
+    Gallery,
+}
+
+impl EmbedMediaKind {
+    /// Persist the gallery discriminator so views and getRecord keep the
+    /// author's embed shape. Legacy images embeds stay `NULL`.
+    fn metadata(self, images: &[StoredImage]) -> Option<String> {
+        (self == Self::Gallery && !images.is_empty()).then(gallery_embed_metadata)
+    }
+}
+
+/// Extract image media from a post record. Supports both the legacy
+/// `app.bsky.embed.images` shape (max 4) and the newer
+/// `app.bsky.embed.gallery` shape (max 20), including both as the `media` of
+/// an `app.bsky.embed.recordWithMedia` embed.
+fn extract_embed_media(
+    conn: &rusqlite::Connection,
+    record: &Value,
+) -> (EmbedMediaKind, Vec<StoredImage>) {
     let mut out = Vec::new();
     let Some(embed) = record.get("embed") else {
-        return out;
+        return (EmbedMediaKind::Images, out);
     };
-    let images_arr = embed
-        .get("images")
-        .or_else(|| embed.pointer("/media/images"))
-        .and_then(|v| v.as_array());
+    let media = embed.get("media").unwrap_or(embed);
 
-    if let Some(arr) = images_arr {
-        for item in arr {
+    let kind = match media.get("$type").and_then(Value::as_str) {
+        Some(EMBED_TYPE_GALLERY) => EmbedMediaKind::Gallery,
+        Some(EMBED_TYPE_IMAGES) => EmbedMediaKind::Images,
+        // Be tolerant of missing `$type` and discriminate on the fields.
+        _ if media.get("items").is_some() => EmbedMediaKind::Gallery,
+        _ => EmbedMediaKind::Images,
+    };
+    let (items, max) = match kind {
+        EmbedMediaKind::Gallery => (
+            media.get("items").and_then(Value::as_array),
+            MAX_GALLERY_IMAGES,
+        ),
+        EmbedMediaKind::Images => (
+            media.get("images").and_then(Value::as_array),
+            MAX_EMBED_IMAGES,
+        ),
+    };
+
+    if let Some(arr) = items {
+        for item in arr.iter().take(max) {
             let cid = item
                 .pointer("/image/ref/$link")
                 .and_then(|v| v.as_str())
@@ -984,7 +1051,7 @@ fn extract_embed_images(conn: &rusqlite::Connection, record: &Value) -> Vec<Stor
             }
         }
     }
-    out
+    (kind, out)
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -1025,5 +1092,78 @@ fn create_notification_for_post(
                 created_at
             ],
         );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::db::Db;
+
+    fn gallery_items(cids: &[String]) -> Vec<Value> {
+        cids.iter()
+            .enumerate()
+            .map(|(i, cid)| {
+                json!({
+                    "$type": "app.bsky.embed.gallery#image",
+                    "alt": format!("g{i}"),
+                    "image": { "$type": "blob", "ref": { "$link": cid } },
+                    "aspectRatio": { "width": 100 + i, "height": 100 }
+                })
+            })
+            .collect()
+    }
+
+    #[test]
+    fn extract_embed_media_handles_gallery_images_and_record_with_media() {
+        let db = Db::open_in_memory().unwrap();
+        let cids: Vec<String> = (0..6)
+            .map(|i| crate::cid::cid_from_bytes(format!("gallery-test-{i}").as_bytes()))
+            .collect();
+        db.with_conn(|conn| {
+            for cid in &cids {
+                conn.execute(
+                    "INSERT INTO blobs (cid, mime_type, size, file_path, uploader_did, created_at)
+                     VALUES (?1, 'image/png', 48, '/tmp/unused', 'did:web:campus.local', '2026-01-01T00:00:00Z')",
+                    params![cid],
+                )
+                .unwrap();
+            }
+
+            let gallery = json!({
+                "$type": "app.bsky.embed.gallery",
+                "items": gallery_items(&cids)
+            });
+            let (kind, images) = extract_embed_media(conn, &json!({ "embed": gallery }));
+            assert_eq!(kind, EmbedMediaKind::Gallery);
+            assert_eq!(images.len(), 6);
+            assert_eq!(images[2].alt, "g2");
+            assert_eq!(images[0].width, Some(100));
+            assert_eq!(images[0].height, Some(100));
+
+            let legacy = json!({
+                "$type": "app.bsky.embed.images",
+                "images": cids.iter().map(|cid| json!({
+                    "alt": "legacy",
+                    "image": { "$type": "blob", "ref": { "$link": cid } }
+                })).collect::<Vec<_>>()
+            });
+            let (kind, images) = extract_embed_media(conn, &json!({ "embed": legacy }));
+            assert_eq!(kind, EmbedMediaKind::Images);
+            assert_eq!(images.len(), MAX_EMBED_IMAGES);
+
+            let record_with_media = json!({
+                "$type": "app.bsky.embed.recordWithMedia",
+                "record": { "$type": "app.bsky.embed.record", "record": {} },
+                "media": {
+                    "$type": "app.bsky.embed.gallery",
+                    "items": gallery_items(&cids)
+                }
+            });
+            let (kind, images) =
+                extract_embed_media(conn, &json!({ "embed": record_with_media }));
+            assert_eq!(kind, EmbedMediaKind::Gallery);
+            assert_eq!(images.len(), 6);
+        });
     }
 }

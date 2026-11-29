@@ -212,6 +212,27 @@ def main():
                 },
             },
             {
+                "$type": "com.atproto.repo.applyWrites#create",
+                "collection": "app.bsky.feed.post",
+                "rkey": f"3kgallery{suffix[:6]}",
+                "value": {
+                    "$type": "app.bsky.feed.post",
+                    "text": f"Smoke gallery {suffix}",
+                    "embed": {
+                        "$type": "app.bsky.embed.gallery",
+                        "items": [
+                            {
+                                "$type": "app.bsky.embed.gallery#image",
+                                "alt": f"gallery {i}",
+                                "image": {"$type": "blob", "ref": {"$link": blob_cid}},
+                                "aspectRatio": {"width": 100 + i, "height": 100},
+                            }
+                            for i in range(5)
+                        ],
+                    },
+                },
+            },
+            {
                 "$type": "com.atproto.repo.applyWrites#update",
                 "collection": "app.bsky.actor.profile",
                 "rkey": "self",
@@ -224,7 +245,25 @@ def main():
     }, token=tok_a)
     post_uri = aw["results"][0]["uri"] if isinstance(aw, dict) and aw.get("results") else None
     post_cid = aw["results"][0]["cid"] if isinstance(aw, dict) and aw.get("results") else None
+    gallery_uri = aw["results"][1]["uri"] if isinstance(aw, dict) and aw.get("results") else None
     check(bool(post_uri and post_cid), "applyWrites create post + update profile")
+    check(bool(gallery_uri), "applyWrites create gallery post")
+    if gallery_uri:
+        gallery_rkey = gallery_uri.rsplit("/", 1)[-1]
+        rec, _, _ = req(
+            "GET",
+            f"/xrpc/com.atproto.repo.getRecord?{urllib.parse.urlencode({'repo': did_a, 'collection': 'app.bsky.feed.post', 'rkey': gallery_rkey})}",
+        )
+        rec_embed = rec.get("value", {}).get("embed", {}) if isinstance(rec, dict) else {}
+        check(
+            rec_embed.get("$type") == "app.bsky.embed.gallery"
+            and len(rec_embed.get("items", [])) == 5
+            and all(
+                item.get("$type") == "app.bsky.embed.gallery#image"
+                for item in rec_embed.get("items", [])
+            ),
+            "getRecord preserves gallery embed",
+        )
 
     # 5. Interactions (follow, like, repost, reply) + notifications
     req("POST", "/xrpc/com.atproto.repo.createRecord", {
@@ -273,6 +312,23 @@ def main():
     # 6. Feeds, ThreadV2 (with handle URI & branchingFactor=1), Search
     tl, _, _ = req("GET", "/xrpc/app.bsky.feed.getTimeline", token=tok_b)
     check(isinstance(tl, dict) and any(i["post"]["uri"] == post_uri for i in tl.get("feed", [])), "getTimeline contains smoke post")
+    gallery_post = next(
+        (i["post"] for i in tl.get("feed", []) if i["post"]["uri"] == gallery_uri),
+        None,
+    ) if isinstance(tl, dict) else None
+    gallery_view = (gallery_post or {}).get("embed", {})
+    check(
+        gallery_view.get("$type") == "app.bsky.embed.gallery#view"
+        and len(gallery_view.get("items", [])) == 5
+        and all(
+            item.get("$type") == "app.bsky.embed.gallery#viewImage"
+            and item.get("thumbnail", "").endswith(blob_cid)
+            and item.get("fullsize", "").endswith(blob_cid)
+            and item.get("aspectRatio", {}).get("width", 0) > 0
+            for item in gallery_view.get("items", [])
+        ),
+        "getTimeline renders gallery view",
+    )
 
     handle_uri = f"at://{handle_a}/app.bsky.feed.post/{rkey}"
     t2_qs = urllib.parse.urlencode({"anchor": handle_uri, "below": 10, "branchingFactor": 1, "sort": "oldest"})
@@ -313,6 +369,11 @@ def main():
         "repo": did_a,
         "writes": [{"$type": "com.atproto.repo.applyWrites#delete", "collection": "app.bsky.feed.post", "rkey": rkey}],
     }, token=tok_a)
+    if gallery_uri:
+        req("POST", "/xrpc/com.atproto.repo.applyWrites", {
+            "repo": did_a,
+            "writes": [{"$type": "com.atproto.repo.applyWrites#delete", "collection": "app.bsky.feed.post", "rkey": gallery_uri.rsplit("/", 1)[-1]}],
+        }, token=tok_a)
     check(True, "applyWrites delete cleanup")
 
     if FAILURES:

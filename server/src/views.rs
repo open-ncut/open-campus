@@ -7,6 +7,12 @@ use serde_json::{Value, json};
 /// Upstream sync sources can exceed this, so views and ingestion must clamp to it.
 pub const MAX_EMBED_IMAGES: usize = 4;
 
+/// `app.bsky.embed.gallery` is the >4-image embed used by the composer. The
+/// lexicon allows up to 20 items even though authoring UIs currently cap at 10.
+pub const MAX_GALLERY_IMAGES: usize = 20;
+pub const EMBED_TYPE_IMAGES: &str = "app.bsky.embed.images";
+pub const EMBED_TYPE_GALLERY: &str = "app.bsky.embed.gallery";
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct StoredImage {
     /// Legacy source URL. Ignored at render time; only `cid` is trusted.
@@ -45,6 +51,10 @@ pub struct PostRow {
     pub text: String,
     pub images_json: String,
     pub facets_json: Option<String>,
+    /// Stored media embed discriminator. `app.bsky.embed.gallery` marks posts
+    /// authored with the >4-image gallery embed; synced rows use the legacy
+    /// `app.bsky.embed.images` shape and leave this `NULL`.
+    pub embed_json: Option<String>,
     pub reply_root_uri: Option<String>,
     pub reply_root_cid: Option<String>,
     pub reply_parent_uri: Option<String>,
@@ -158,6 +168,7 @@ pub fn row_to_post(row: &rusqlite::Row<'_>) -> rusqlite::Result<PostRow> {
         text: row.get(4)?,
         images_json: row.get(5)?,
         facets_json: row.get(6)?,
+        embed_json: row.get(14)?,
         reply_root_uri: row.get(7)?,
         reply_root_cid: row.get(8)?,
         reply_parent_uri: row.get(9)?,
@@ -168,7 +179,21 @@ pub fn row_to_post(row: &rusqlite::Row<'_>) -> rusqlite::Result<PostRow> {
     })
 }
 
-pub const POST_SELECT_COLS: &str = "p.uri, p.rkey, p.cid, p.author_did, p.text, p.images_json, p.facets_json, p.reply_root_uri, p.reply_root_cid, p.reply_parent_uri, p.reply_parent_cid, p.source, p.external_like_count, p.created_at";
+pub const POST_SELECT_COLS: &str = "p.uri, p.rkey, p.cid, p.author_did, p.text, p.images_json, p.facets_json, p.reply_root_uri, p.reply_root_cid, p.reply_parent_uri, p.reply_parent_cid, p.source, p.external_like_count, p.created_at, p.embed_json";
+
+/// Whether a stored media embed should be rendered with the gallery shape.
+/// Rows without metadata (all campus-sync rows and pre-gallery local posts)
+/// keep the legacy `app.bsky.embed.images` view capped at four images.
+pub fn is_gallery_embed(embed_json: Option<&str>) -> bool {
+    embed_json
+        .and_then(|raw| serde_json::from_str::<Value>(raw).ok())
+        .and_then(|v| v.get("$type").and_then(Value::as_str).map(str::to_owned))
+        .is_some_and(|t| t == EMBED_TYPE_GALLERY)
+}
+
+pub fn gallery_embed_metadata() -> String {
+    json!({ "$type": EMBED_TYPE_GALLERY }).to_string()
+}
 
 /**
  * Returns the dimensions stored with an image embed, falling back to the
@@ -418,29 +443,56 @@ pub fn build_post_view(
     });
 
     if !images.is_empty() {
-        let embed_images: Vec<Value> = images
-            .iter()
-            .take(MAX_EMBED_IMAGES)
-            .filter_map(|img| {
-                let resolved_url = img
-                    .cid
-                    .as_deref()
-                    .and_then(|cid| cfg.local_asset_url(cid))?;
-                let mut item = json!({
-                    "thumb": resolved_url,
-                    "fullsize": resolved_url,
-                    "alt": img.alt,
+        if is_gallery_embed(post.embed_json.as_deref()) {
+            let items: Vec<Value> = images
+                .iter()
+                .take(MAX_GALLERY_IMAGES)
+                .filter_map(|img| {
+                    let resolved_url = img
+                        .cid
+                        .as_deref()
+                        .and_then(|cid| cfg.local_asset_url(cid))?;
+                    let (w, h) = image_dimensions(conn, img).unwrap_or((1, 1));
+                    Some(json!({
+                        "$type": "app.bsky.embed.gallery#viewImage",
+                        "alt": img.alt,
+                        "thumbnail": resolved_url,
+                        "fullsize": resolved_url,
+                        "aspectRatio": { "width": w, "height": h },
+                    }))
+                })
+                .collect();
+            if !items.is_empty() {
+                post_view["embed"] = json!({
+                    "$type": "app.bsky.embed.gallery#view",
+                    "items": items,
                 });
-                if let Some((w, h)) = image_dimensions(conn, img) {
-                    item["aspectRatio"] = json!({ "width": w, "height": h });
-                }
-                Some(item)
-            })
-            .collect();
-        post_view["embed"] = json!({
-            "$type": "app.bsky.embed.images#view",
-            "images": embed_images,
-        });
+            }
+        } else {
+            let embed_images: Vec<Value> = images
+                .iter()
+                .take(MAX_EMBED_IMAGES)
+                .filter_map(|img| {
+                    let resolved_url = img
+                        .cid
+                        .as_deref()
+                        .and_then(|cid| cfg.local_asset_url(cid))?;
+                    let mut item = json!({
+                        "thumb": resolved_url,
+                        "fullsize": resolved_url,
+                        "alt": img.alt,
+                    });
+                    if let Some((w, h)) = image_dimensions(conn, img) {
+                        item["aspectRatio"] = json!({ "width": w, "height": h });
+                    }
+                    Some(item)
+                })
+                .collect();
+            post_view["embed"] = json!({
+                "$type": "app.bsky.embed.images#view",
+                "images": embed_images,
+            });
+        }
     }
 
     Some(post_view)
@@ -718,6 +770,13 @@ mod tests {
     use crate::db::Db;
 
     fn post_with_images(count: usize) -> (Db, Config, PostRow) {
+        post_with_images_and_embed(count, None)
+    }
+
+    fn post_with_images_and_embed(
+        count: usize,
+        embed_json: Option<String>,
+    ) -> (Db, Config, PostRow) {
         let db = Db::open_in_memory().unwrap();
         let cfg = Config::from_env();
         let uri = "at://did:web:campus.local/app.bsky.feed.post/test6".to_string();
@@ -739,8 +798,8 @@ mod tests {
             )
             .unwrap();
             conn.execute(
-                "INSERT INTO posts (uri, rkey, cid, author_did, text, images_json, source, created_at)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, 'dlxy', ?7)",
+                "INSERT INTO posts (uri, rkey, cid, author_did, text, images_json, source, created_at, embed_json)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, 'dlxy', ?7, ?8)",
                 params![
                     uri,
                     "test6",
@@ -748,7 +807,8 @@ mod tests {
                     "did:web:campus.local",
                     "六张图",
                     serde_json::to_string(&images).unwrap(),
-                    "2026-01-01T00:00:00Z"
+                    "2026-01-01T00:00:00Z",
+                    embed_json,
                 ],
             )
             .unwrap();
@@ -782,6 +842,39 @@ mod tests {
         let images = embed_images(&view);
         assert_eq!(images.len(), 3);
         assert_eq!(images[2]["alt"], "图 2");
+    }
+
+    #[test]
+    fn post_view_uses_gallery_shape_for_gallery_posts() {
+        let (db, cfg, post) = post_with_images_and_embed(6, Some(gallery_embed_metadata()));
+        let view = db
+            .with_conn(|conn| build_post_view(conn, &cfg, &post, None))
+            .unwrap();
+        assert_eq!(view["embed"]["$type"], "app.bsky.embed.gallery#view");
+        let items = view["embed"]["items"].as_array().unwrap();
+        assert_eq!(items.len(), 6);
+        assert_eq!(items[0]["$type"], "app.bsky.embed.gallery#viewImage");
+        assert_eq!(items[5]["alt"], "图 5");
+        assert_eq!(
+            items[0]["thumbnail"],
+            cfg.blob_url(post_image_cid(0).as_str())
+        );
+        assert_eq!(items[0]["aspectRatio"]["width"], 10);
+        assert_eq!(items[0]["aspectRatio"]["height"], 10);
+    }
+
+    fn post_image_cid(index: usize) -> String {
+        crate::cid::cid_from_bytes(format!("example-image-{index}").as_bytes())
+    }
+
+    #[test]
+    fn legacy_post_view_still_caps_images_embed_at_four() {
+        let (db, cfg, post) = post_with_images(6);
+        let view = db
+            .with_conn(|conn| build_post_view(conn, &cfg, &post, None))
+            .unwrap();
+        assert_eq!(view["embed"]["$type"], "app.bsky.embed.images#view");
+        assert_eq!(view["embed"]["images"].as_array().unwrap().len(), 4);
     }
 
     #[test]
