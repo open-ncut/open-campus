@@ -1,9 +1,18 @@
 #!/usr/bin/env bash
-# Enforce the open-campus closed-web invariants on production frontend code.
+# Enforce the open-campus closed-web invariants on production frontend code
+# (and optionally on exported `social-app/dist` when `--dist` is passed).
 #
 # Test files, fixtures, and Storybook are exempt because they intentionally
 # contain external URLs to prove the guards reject them.
 set -euo pipefail
+
+check_dist=0
+if [[ "${1:-}" == "--dist" ]]; then
+  check_dist=1
+elif [[ $# -gt 0 ]]; then
+  echo "Usage: $0 [--dist]" >&2
+  exit 1
+fi
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 app="$root/social-app"
@@ -14,8 +23,40 @@ if [[ ! -d "$app/src" ]]; then
 fi
 
 exclude_re='(^|/)(__tests__|__fixtures__|fixtures|Storybook|storybook)(/|\.)|\.test\.|\.spec\.|\.stories\.'
-
 forbidden_re='cdn\.bsky\.app|cardyb\.bsky\.app|gifs\.bsky\.app|video\.bsky\.app|/proxy/image|ogcard\.cdn\.bsky\.app'
+
+check_html_csp() {
+  local html_file="$1" label="$2"
+  if [[ ! -f "$html_file" ]]; then
+    echo "error: missing $label ($html_file)" >&2
+    exit 1
+  fi
+
+  if ! grep -q 'http-equiv="Content-Security-Policy"' "$html_file"; then
+    echo "error: $label has no Content-Security-Policy meta tag" >&2
+    exit 1
+  fi
+
+  if ! grep -q "frame-src 'none'" "$html_file" ||
+    ! grep -q "object-src 'none'" "$html_file" ||
+    ! grep -q "img-src 'self' blob: data:" "$html_file" ||
+    ! grep -q "connect-src 'self' blob: data:" "$html_file" ||
+    ! grep -q "script-src 'self'" "$html_file"; then
+    echo "error: $label CSP is missing required closed-mode directives" >&2
+    echo "error: connect-src must include blob: and data: for local image upload compression" >&2
+    exit 1
+  fi
+
+  if grep -qE "connect-src[^;]*[[:space:]]\*([[:space:];]|$)|img-src[^;]*[[:space:]]\*([[:space:];]|$)" "$html_file"; then
+    echo "error: $label CSP must not use wildcard connect-src or img-src" >&2
+    exit 1
+  fi
+
+  if grep -qE "<script(>|[[:space:]]*>)" "$html_file"; then
+    echo "error: $label contains inline scripts; use a same-origin file" >&2
+    exit 1
+  fi
+}
 
 hits="$(
   grep -RInE "$forbidden_re" \
@@ -34,35 +75,27 @@ if [[ -n "$hits" ]]; then
   exit 1
 fi
 
-index_html="$app/public/index.html"
-if [[ ! -f "$index_html" ]]; then
-  echo "error: missing public/index.html" >&2
-  exit 1
-fi
+check_html_csp "$app/public/index.html" "public/index.html"
 
-if ! grep -q 'http-equiv="Content-Security-Policy"' "$index_html"; then
-  echo "error: public/index.html has no Content-Security-Policy meta tag" >&2
-  exit 1
-fi
+if [[ "$check_dist" -eq 1 ]]; then
+  dist_dir="$app/dist"
+  dist_html="$dist_dir/index.html"
+  check_html_csp "$dist_html" "dist/index.html"
 
-if ! grep -q "frame-src 'none'" "$index_html" ||
-  ! grep -q "object-src 'none'" "$index_html" ||
-  ! grep -q "img-src 'self' blob: data:" "$index_html" ||
-  ! grep -q "connect-src 'self' blob: data:" "$index_html" ||
-  ! grep -q "script-src 'self'" "$index_html"; then
-  echo "error: public/index.html CSP is missing required closed-mode directives" >&2
-  echo "error: connect-src must include blob: and data: for local image upload compression" >&2
-  exit 1
-fi
+  if grep -q '/assets/assets/fonts/inter/InterVariable\.woff2' "$dist_html"; then
+    echo "error: dist/index.html still references unhashed InterVariable.woff2 (did post-web-build.js run?)" >&2
+    exit 1
+  fi
 
-if grep -qE "connect-src[^;]*[[:space:]]\*([[:space:];]|$)|img-src[^;]*[[:space:]]\*([[:space:];]|$)" "$index_html"; then
-  echo "error: CSP must not use wildcard connect-src or img-src" >&2
-  exit 1
-fi
+  while IFS= read -r font_rel; do
+    [[ -n "$font_rel" ]] || continue
+    if [[ ! -f "$dist_dir$font_rel" ]]; then
+      echo "error: dist/index.html references missing font file $dist_dir$font_rel" >&2
+      exit 1
+    fi
+  done < <(grep -oE '/assets/assets/fonts/inter/[^")]+' "$dist_html" | sort -u)
 
-if grep -qE "<script(>|[[:space:]]*>)" "$index_html"; then
-  echo "error: inline scripts are not allowed; use a same-origin file" >&2
-  exit 1
+  echo "closed-web check passed (source + dist)"
+else
+  echo "closed-web check passed"
 fi
-
-echo "closed-web check passed"

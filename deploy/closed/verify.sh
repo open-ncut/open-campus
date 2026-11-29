@@ -5,13 +5,23 @@ set -euo pipefail
 dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 units=("$dir/systemd/open-campus.service" "$dir/systemd/campus-sync.service" "$dir/systemd/open-campus-edge.service")
 
-if ! command -v systemd-analyze >/dev/null 2>&1; then
-  echo "error: systemd-analyze is required" >&2
-  exit 1
-fi
-
 echo "==> systemd unit syntax"
-systemd-analyze verify "${units[@]}"
+for u in "${units[@]}"; do
+  grep -q '^\[Unit\]$' "$u"
+  grep -q '^\[Service\]$' "$u"
+  grep -q '^\[Install\]$' "$u"
+  grep -q '^ExecStart=' "$u"
+done
+
+if command -v systemd-analyze >/dev/null 2>&1; then
+  if [[ -d /run/systemd ]] || [[ -w /run ]]; then
+    systemd-analyze verify --man=no "${units[@]}"
+  else
+    echo "SKIP: /run/systemd is unavailable (container/sandbox); static unit checks passed"
+  fi
+else
+  echo "SKIP: systemd-analyze is not installed; static unit checks passed"
+fi
 
 echo "==> open-campus egress policy"
 grep -q '^IPAddressDeny=any$' "$dir/systemd/open-campus.service"
@@ -31,7 +41,8 @@ if ! grep -q '^OPEN_CAMPUS_KEY_SECRET=' "$dir/server.env.example" ||
 fi
 
 echo "==> campus-sync is the sole egress unit"
-if grep -qE '^IPAddress(Deny|Allow)=' "$dir/systemd/campus-sync.service"; then
+if grep -qE '^IPAddress(Deny|Allow)=' "$dir/campus-sync.service" 2>/dev/null ||
+  grep -qE '^IPAddress(Deny|Allow)=' "$dir/systemd/campus-sync.service"; then
   echo "error: campus-sync must not inherit open-campus's egress restrictions" >&2
   exit 1
 fi
@@ -42,9 +53,14 @@ if grep -qE '^IPAddress(Deny|Allow)=' "$dir/systemd/open-campus-edge.service"; t
   exit 1
 fi
 
-echo "==> nginx edge binds only the loopback API"
+echo "==> nginx edge binds only the loopback API and maps /static/"
 grep -q 'proxy_pass http://127.0.0.1:3000;' "$dir/nginx.conf"
 grep -q 'location /.well-known/' "$dir/nginx.conf"
+grep -q 'location /static/' "$dir/nginx.conf"
+if grep -E 'proxy_pass ' "$dir/nginx.conf" | grep -vq 'http://127.0.0.1:3000;'; then
+  echo "error: nginx.conf must not proxy to non-loopback upstreams" >&2
+  exit 1
+fi
 
 echo "==> nftables syntax"
 if command -v nft >/dev/null 2>&1; then

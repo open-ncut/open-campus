@@ -2,8 +2,11 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-SERVER_PORT="${OPEN_CAMPUS_PORT:-3000}"
-WEB_PORT="${OPEN_CAMPUS_WEB_PORT:-8081}"
+# shellcheck source=./web-env.sh
+source "$ROOT_DIR/scripts/web-env.sh"
+
+SERVER_PORT="$OPEN_CAMPUS_PORT"
+WEB_PORT="$OPEN_CAMPUS_WEB_PORT"
 SERVER_PID=""
 
 if [ ! -x "$ROOT_DIR/social-app/node_modules/.bin/expo" ]; then
@@ -120,18 +123,6 @@ if [ "$ready" -ne 1 ]; then
 fi
 
 echo "Starting Open Campus Web client (social-app) on http://localhost:$WEB_PORT ..."
-cd "$ROOT_DIR/social-app"
-if [ -d "$ROOT_DIR/social-app/node_modules/node/bin" ]; then
-  export PATH="$ROOT_DIR/social-app/node_modules/node/bin:$PATH"
-fi
+cd "$SOCIAL_APP_DIR"
 echo "Using Node $(node -v)"
-export EXPO_PUBLIC_OPEN_CAMPUS_SERVICE="${EXPO_PUBLIC_OPEN_CAMPUS_SERVICE:-http://localhost:$SERVER_PORT}"
-export EXPO_PUBLIC_OPEN_CAMPUS_DID="${EXPO_PUBLIC_OPEN_CAMPUS_DID:-did:web:campus.local}"
-export EXPO_PUBLIC_BLUESKY_PROXY_DID="${EXPO_PUBLIC_BLUESKY_PROXY_DID:-did:web:campus.local}"
-export EXPO_PUBLIC_PLC_DIRECTORY_URL="${EXPO_PUBLIC_PLC_DIRECTORY_URL:-${EXPO_PUBLIC_OPEN_CAMPUS_SERVICE}/plc}"
-
-export BROWSER="${BROWSER:-none}"
-# Metro's lazy dev loader evaluates split bundles with eval(), which the
-# closed-mode CSP forbids. Bundle them up front like the production export.
-export EXPO_NO_METRO_LAZY=1
-./node_modules/.bin/expo start --web --port "$WEB_PORT"
+expo start --web --port "$WEB_PORT"

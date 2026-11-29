@@ -1,0 +1,58 @@
+#!/usr/bin/env bash
+# Open Campus 前端统一运行环境（支持被 source，也可直接作为命令包装器执行）。
+#
+# 用法：
+#   source ./scripts/web-env.sh
+#   ./scripts/web-env.sh expo start --web
+#   ./scripts/web-env.sh pnpm install --frozen-lockfile
+
+OPEN_CAMPUS_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+SOCIAL_APP_DIR="$OPEN_CAMPUS_ROOT/social-app"
+
+if [ -d "$SOCIAL_APP_DIR/node_modules/.bin" ]; then
+  export PATH="$SOCIAL_APP_DIR/node_modules/.bin:$PATH"
+fi
+if [ -d "$SOCIAL_APP_DIR/node_modules/node/bin" ]; then
+  export PATH="$SOCIAL_APP_DIR/node_modules/node/bin:$PATH"
+fi
+
+export OPEN_CAMPUS_PORT="${OPEN_CAMPUS_PORT:-3000}"
+export OPEN_CAMPUS_WEB_PORT="${OPEN_CAMPUS_WEB_PORT:-8081}"
+export OPEN_CAMPUS_DOMAIN="${OPEN_CAMPUS_DOMAIN:-campus.local}"
+
+export EXPO_PUBLIC_OPEN_CAMPUS_SERVICE="${EXPO_PUBLIC_OPEN_CAMPUS_SERVICE:-http://localhost:${OPEN_CAMPUS_PORT}}"
+export EXPO_PUBLIC_OPEN_CAMPUS_CLOSED="${EXPO_PUBLIC_OPEN_CAMPUS_CLOSED:-true}"
+export EXPO_PUBLIC_OPEN_CAMPUS_DID="${EXPO_PUBLIC_OPEN_CAMPUS_DID:-did:web:${OPEN_CAMPUS_DOMAIN}}"
+export EXPO_PUBLIC_BLUESKY_PROXY_DID="${EXPO_PUBLIC_BLUESKY_PROXY_DID:-${EXPO_PUBLIC_OPEN_CAMPUS_DID}}"
+export EXPO_PUBLIC_PLC_DIRECTORY_URL="${EXPO_PUBLIC_PLC_DIRECTORY_URL:-${EXPO_PUBLIC_OPEN_CAMPUS_SERVICE}/plc}"
+
+export BROWSER="${BROWSER:-none}"
+# Metro 的懒加载拆包依赖 eval()，会被封闭模式 CSP 拦截，统一关闭。
+export EXPO_NO_METRO_LAZY="${EXPO_NO_METRO_LAZY:-1}"
+
+oc_pnpm() {
+  if command -v pnpm >/dev/null 2>&1; then
+    pnpm "$@"
+  else
+    npx --yes pnpm@12.16.1 "$@"
+  fi
+}
+
+if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
+  set -euo pipefail
+  if [ $# -eq 0 ]; then
+    echo "Usage: $0 <command> [args...]" >&2
+    exit 1
+  fi
+  if [ ! -f "$SOCIAL_APP_DIR/package.json" ]; then
+    echo "error: social-app 子模块未初始化，请先运行 git submodule update --init --recursive" >&2
+    exit 1
+  fi
+  cd "$SOCIAL_APP_DIR"
+  if [ "$1" = "pnpm" ]; then
+    shift
+    oc_pnpm "$@"
+  else
+    exec "$@"
+  fi
+fi

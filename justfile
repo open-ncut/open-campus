@@ -4,13 +4,14 @@
 
 set shell := ["bash", "-euo", "pipefail", "-c"]
 
-pnpm := "npx -y pnpm@12.16.1"
+web_env := "./scripts/web-env.sh"
 server_manifest := "server/Cargo.toml"
 sync_manifest := "../campus-sync/Cargo.toml"
 sync_config := "../campus-sync/sources.toml"
+dlxy_local := "../dlxy-reader"
+xym_local := "../xym-reader"
 sync := "cargo run --quiet --manifest-path " + sync_manifest + " -- --config " + sync_config + " --db server/data/open-campus.db --blob-dir server/data/blobs"
 
-# 显示可用命令
 [private]
 default:
     @echo "Open Campus 开发命令（首次运行：just dev）"
@@ -20,8 +21,8 @@ default:
 # 安装前端依赖并编译多语言资源（首次使用）
 [group('开始')]
 setup: _check-submodule
-    {{ pnpm }} --dir social-app install --frozen-lockfile
-    {{ pnpm }} --dir social-app intl:compile
+    {{ web_env }} pnpm install --frozen-lockfile
+    {{ web_env }} pnpm intl:compile
     rm -rf /tmp/metro-cache /tmp/metro-file-map-*
 
 # 启动完整开发环境（后端 + Web，首次会自动安装依赖）
@@ -29,29 +30,17 @@ setup: _check-submodule
 dev: _ensure-deps
     ./scripts/dev.sh
 
-# 只启动 Rust 后端（http://localhost:3000）
+# 只启动 Rust 后端（默认 http://localhost:3000）
 [group('运行')]
 server:
     cd server && cargo run
 
-# 只启动 Web 前端
+# 只启动 Web 前端（默认 http://localhost:8081）
 [group('运行')]
-[script('bash')]
 web: _ensure-deps
-    set -euo pipefail
-    cd social-app
-    export PATH="$PWD/node_modules/node/bin:$PATH"
-    export EXPO_PUBLIC_OPEN_CAMPUS_SERVICE="${EXPO_PUBLIC_OPEN_CAMPUS_SERVICE:-http://localhost:3000}"
-    export EXPO_PUBLIC_OPEN_CAMPUS_CLOSED="${EXPO_PUBLIC_OPEN_CAMPUS_CLOSED:-true}"
-    export EXPO_PUBLIC_OPEN_CAMPUS_DID="${EXPO_PUBLIC_OPEN_CAMPUS_DID:-did:web:campus.local}"
-    export EXPO_PUBLIC_BLUESKY_PROXY_DID="${EXPO_PUBLIC_BLUESKY_PROXY_DID:-did:web:campus.local}"
-    export EXPO_PUBLIC_PLC_DIRECTORY_URL="${EXPO_PUBLIC_PLC_DIRECTORY_URL:-${EXPO_PUBLIC_OPEN_CAMPUS_SERVICE}/plc}"
-    export BROWSER="${BROWSER:-none}"
-    # Avoid Metro's eval-based lazy bundle loader; the CSP forbids eval().
-    export EXPO_NO_METRO_LAZY=1
-    ./node_modules/.bin/expo start --web --port "${OPEN_CAMPUS_WEB_PORT:-8081}"
+    {{ web_env }} expo start --web --port "${OPEN_CAMPUS_WEB_PORT:-8081}"
 
-# 同步一次校园动态与媒体（可加 --pages 1）
+# 同步一次校园动态与媒体（可加 --pages 1 / --retry-media-failures）
 [group('校园源')]
 sync *args: _ensure-sync
     {{ sync }} sync {{ args }}
@@ -61,10 +50,10 @@ sync *args: _ensure-sync
 watch *args: _ensure-sync
     {{ sync }} daemon {{ args }}
 
-# 查看同步进度与媒体统计
+# 查看同步进度与媒体统计（默认显示最近 5 次运行）
 [group('校园源')]
-status: _ensure-sync
-    {{ sync }} status --history 5
+status *args: _ensure-sync
+    {{ sync }} status {{ args }}
 
 # 查看学校源与启用状态
 [group('校园源')]
@@ -83,8 +72,8 @@ disable +keys: _ensure-sync
 
 # 校验本地媒体文件完整性
 [group('校园源')]
-verify: _ensure-sync
-    {{ sync }} verify
+verify *args: _ensure-sync
+    {{ sync }} verify {{ args }}
 
 # 回填旧库中的外链图片/头像为本地 Blob（可加 --dry-run）
 [group('校园源')]
@@ -96,58 +85,125 @@ sync-backfill *args: _ensure-sync
 audit *args: _ensure-sync
     {{ sync }} audit {{ args }}
 
+# 查看/清理媒体下载失败负缓存（可加 --all / --source ncut-dlxy / --clear）
+[group('校园源')]
+media-failures *args: _ensure-sync
+    {{ sync }} media-failures {{ args }}
+
 # 导出帖子与评论为 JSONL 备份
 [group('校园源')]
 backup output="server/data/backup.jsonl" *args: _ensure-sync
     {{ sync }} export --output "{{ output }}" {{ args }}
 
-# 运行后端单元测试
-[group('测试与构建')]
-test:
-    cargo test --manifest-path "{{ server_manifest }}"
-
-# 格式、Clippy 与 TypeScript 检查
-[group('测试与构建')]
+# 封闭性策略、部署边界、Rust 格式/Clippy 与前端 Lint/TypeScript 全量检查
+[group('测试与检查')]
 check: _ensure-deps
     ./scripts/check-closed-web.sh
+    ./scripts/check-closed-server.sh
+    ./deploy/closed/verify.sh
     cargo fmt --manifest-path "{{ server_manifest }}" --check
     cargo clippy --manifest-path "{{ server_manifest }}" --all-targets -- -D warnings
-    cd social-app && PATH="$PWD/node_modules/node/bin:$PATH" ./node_modules/.bin/tsc --project ./tsconfig.check.web.json
+    just lint-web
 
-# 校验封闭部署的 systemd/nftables 出网边界
-[group('测试与构建')]
+# 前端 Oxlint 与 Web TypeScript 类型检查
+[group('测试与检查')]
+lint-web: _ensure-deps
+    {{ web_env }} oxlint --quiet src modules
+    {{ web_env }} node scripts/check-sentry-browser-version.mjs
+    {{ web_env }} tsc --project ./tsconfig.check.web.json
+
+# 校验封闭部署的 systemd/nginx/nftables 出网边界
+[group('测试与检查')]
 verify-deploy:
     ./deploy/closed/verify.sh
 
-# 格式化 Rust 代码
-[group('测试与构建')]
+# 格式化 Rust 后端代码
+[group('测试与检查')]
 fmt:
     cargo fmt --manifest-path "{{ server_manifest }}"
 
-# 对运行中的后端做冒烟测试
-[group('测试与构建')]
+# 运行后端单测与 Open Campus 前端核心单测
+[group('测试与检查')]
+test: test-server test-web
+
+# 只运行 Rust 后端单元测试
+[group('测试与检查')]
+test-server:
+    cargo test --manifest-path "{{ server_manifest }}"
+
+# 运行 Open Campus 封闭模式与信息流相关前端单测（快速）
+[group('测试与检查')]
+test-web *args: _ensure-deps
+    ./scripts/test-closed-web.sh {{ args }}
+
+# 运行 social-app 全量 230+ 组 Jest 单元测试
+[group('测试与检查')]
+test-web-all *args: _ensure-deps
+    ./scripts/test-closed-web.sh --all {{ args }}
+
+# 一键执行全部本地 CI 门禁（check + test + 隔离冒烟测试）
+[group('测试与检查')]
+ci: check test smoke-isolated
+
+# 对运行中的后端做 HTTP XRPC 冒烟测试
+[group('测试与检查')]
 smoke url="http://localhost:3000":
     python3 scripts/smoke.py "{{ url }}"
 
-# 全栈 E2E 测试（可加 --with-dlxy --with-xym）
-[group('测试与构建')]
+# 自动拉起临时隔离后端并跑完整 HTTP XRPC 冒烟测试（不污染本地数据）
+[group('测试与检查')]
+smoke-isolated:
+    python3 scripts/smoke.py --ephemeral
+
+# 全栈 E2E 测试（可加 --with-dlxy --with-xym --clear-metro-cache）
+[group('测试与检查')]
 e2e *args: _ensure-deps
     python3 scripts/e2e.py {{ args }}
 
-# 构建后端并打包 Web 静态文件
-[group('测试与构建')]
+# 使用同级 ../dlxy-reader 与 ../xym-reader 本地源码联调检查（不污染 Cargo.lock）
+[group('联调')]
+check-local:
+    @just _cargo-local clippy --manifest-path "{{ server_manifest }}" --all-targets -- -D warnings
+
+# 使用同级 ../dlxy-reader 与 ../xym-reader 本地源码联调测试（不污染 Cargo.lock）
+[group('联调')]
+test-local:
+    @just _cargo-local test --manifest-path "{{ server_manifest }}"
+
+# 拉取上游最新 dlxy-reader / xym-reader 提交并更新 server/Cargo.lock
+[group('联调')]
+update-readers:
+    cargo update --manifest-path "{{ server_manifest }}" -p dlxy-reader -p xym-reader
+
+# 构建开发版后端并打包校验 Web 静态产物
+[group('构建')]
 build: _ensure-deps
     cargo build --manifest-path "{{ server_manifest }}" --all-targets
-    cd social-app && PATH="$PWD/node_modules/node/bin:$PATH" \
-        EXPO_UNSTABLE_METRO_OPTIMIZE_GRAPH=1 \
-        EXPO_UNSTABLE_TREE_SHAKING=1 \
-        ./node_modules/.bin/expo export --platform web
+    just build-web
 
-# 清理构建产物（保留本地数据）
-[group('测试与构建')]
+# 打包生产级 Web 静态文件（含字体哈希重写与封闭性校验）
+[group('构建')]
+build-web: _ensure-deps
+    EXPO_UNSTABLE_METRO_OPTIMIZE_GRAPH=1 EXPO_UNSTABLE_TREE_SHAKING=1 {{ web_env }} expo export --platform web --source-maps
+    {{ web_env }} node ./scripts/post-web-build.js
+    ./scripts/check-closed-web.sh --dist
+
+# 构建生产部署全套产物（Release 后端 + campus-sync + Web 静态包 + 部署校验）
+[group('构建')]
+release: _ensure-deps
+    cargo build --release --manifest-path "{{ server_manifest }}"
+    @if [ -f "{{ sync_manifest }}" ]; then \
+        cargo build --release --manifest-path "{{ sync_manifest }}"; \
+    fi
+    just build-web
+    ./deploy/closed/verify.sh
+
+# 清理构建产物（保留 server/data 本地数据）
+[group('构建')]
 clean:
     cargo clean --manifest-path "{{ server_manifest }}"
-    rm -rf social-app/dist
+    rm -rf social-app/dist social-app/bskyweb/static/_expo social-app/bskyweb/static/assets
+    rm -f social-app/bskyweb/templates/scripts.html social-app/bskyweb/templates/fonts.html
 
 # 确认 social-app 子模块已初始化
 [private]
@@ -177,3 +233,21 @@ _ensure-sync:
         echo "未找到校园源配置，正在生成默认配置…"; \
         {{ sync }} init; \
     fi
+
+[private]
+_cargo-local +args:
+    @for dir in "{{dlxy_local}}" "{{xym_local}}"; do \
+        if [ ! -f "$dir/Cargo.toml" ]; then \
+            echo "error: 未找到本地仓库 $dir/Cargo.toml" >&2; \
+            exit 1; \
+        fi; \
+    done; \
+    dlxy_abs="$(cd "{{dlxy_local}}" && pwd)"; \
+    xym_abs="$(cd "{{xym_local}}" && pwd)"; \
+    lock_bak="$(mktemp)"; \
+    cp server/Cargo.lock "$lock_bak"; \
+    trap 'cp "$lock_bak" server/Cargo.lock && rm -f "$lock_bak"' EXIT INT TERM; \
+    cargo \
+        --config "patch.\"https://github.com/open-ncut/dlxy-reader.git\".dlxy-reader.path=\"$dlxy_abs\"" \
+        --config "patch.\"https://github.com/open-ncut/xym-reader.git\".xym-reader.path=\"$xym_abs\"" \
+        {{args}}

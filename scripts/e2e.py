@@ -203,6 +203,7 @@ def main():
             "EXPO_PUBLIC_OPEN_CAMPUS_CLOSED": "true",
             "EXPO_PUBLIC_OPEN_CAMPUS_DID": "did:web:campus.local",
             "EXPO_PUBLIC_BLUESKY_PROXY_DID": "did:web:campus.local",
+            "EXPO_PUBLIC_PLC_DIRECTORY_URL": f"{backend_url}/plc",
         })
         web_cmd = [str(expo_bin), "start", "--web", "--port", str(web_port)]
         if args.clear_metro_cache:

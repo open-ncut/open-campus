@@ -4,6 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -14,7 +15,7 @@ permissions:
 
 jobs:
   server:
-    name: Server (Rust)
+    name: Server & Deploy Boundary
     runs-on: ubuntu-latest
     env:
       CARGO_NET_GIT_FETCH_WITH_CLI: "true"
@@ -45,23 +46,23 @@ jobs:
       - name: Run Clippy
         run: cargo clippy --manifest-path server/Cargo.toml --all-targets -- -D warnings
 
-      - name: Enforce closed-server dependency policy
-        run: |
-          if cargo tree --manifest-path server/Cargo.toml -e normal \
-            | grep -E 'reqwest|dlxy-reader|xym-reader'; then
-            echo "::error::open-campus production dependencies must not include external HTTP clients or upstream readers"
-            exit 1
-          fi
+      - name: Enforce closed-server dependency & lockfile policy
+        run: ./scripts/check-closed-server.sh
 
-      - name: Run tests
+      - name: Verify closed deployment units & egress policy
+        run: ./deploy/closed/verify.sh
+
+      - name: Run unit & integration tests
         run: cargo test --manifest-path server/Cargo.toml
 
+      - name: Run live XRPC smoke suite (ephemeral instance)
+        run: python3 ./scripts/smoke.py --ephemeral
+
   web:
-    name: Web Client (TypeScript)
+    name: Web Client (Lint, Typecheck, Tests & Export)
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: social-app
+    env:
+      NODE_OPTIONS: --max-old-space-size=4096
     steps:
       - uses: actions/checkout@v4
         with:
@@ -79,13 +80,28 @@ jobs:
           cache-dependency-path: social-app/pnpm-lock.yaml
 
       - name: Install dependencies
+        working-directory: social-app
         run: pnpm install --frozen-lockfile
 
       - name: Compile locales
+        working-directory: social-app
         run: pnpm intl:compile
 
-      - name: Enforce closed-web media policy
-        run: ../scripts/check-closed-web.sh
+      - name: Enforce closed-web source policy
+        run: ./scripts/check-closed-web.sh
+
+      - name: Lint Web (Oxlint)
+        working-directory: social-app
+        run: pnpm lint
 
       - name: Typecheck Web
+        working-directory: social-app
         run: pnpm typecheck:web
+
+      - name: Run Open Campus Web unit tests
+        run: ./scripts/test-closed-web.sh
+
+      - name: Build production Web bundle & verify closed dist
+        run: |
+          ./scripts/web-env.sh pnpm build-web
+          ./scripts/check-closed-web.sh --dist

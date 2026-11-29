@@ -33,7 +33,7 @@ API 用 systemd 地址过滤阻断非回环流量；edge 必须接受公网入�
    useradd --system --gid open-campus-edge --home /var/lib/open-campus-edge --shell /usr/sbin/nologin open-campus-edge
    ```
 
-2. 按公开地址构建 Web，并安装二进制：
+2. 按公开地址构建 Web 与 Release 二进制，并安装产物：
 
    ```bash
    export EXPO_PUBLIC_OPEN_CAMPUS_SERVICE=https://campus.example.edu
@@ -41,14 +41,8 @@ API 用 systemd 地址过滤阻断非回环流量；edge 必须接受公网入�
    export EXPO_PUBLIC_PLC_DIRECTORY_URL=https://campus.example.edu/plc
    export OPEN_CAMPUS_PUBLIC_URL=https://campus.example.edu
 
-   cd social-app
-   pnpm install --frozen-lockfile
-   pnpm intl:compile
-   pnpm build-web
-   cd ..
-
-   cargo build --release --manifest-path server/Cargo.toml
-   cargo build --release --manifest-path ../campus-sync/Cargo.toml
+   just setup
+   just release
 
    install -m 0755 server/target/release/open-campus-server /usr/local/bin/open-campus-server
    install -m 0755 ../campus-sync/target/release/campus-sync /usr/local/bin/campus-sync

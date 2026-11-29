@@ -13,11 +13,14 @@
 | :--- | :--- |
 | `just dev` | 启动后端和 Web，首次自动安装依赖 |
 | `just server` / `just web` | 只启动后端 / 前端 |
-| `just check` | 封闭性、Rust 格式、Clippy 和 TypeScript 检查 |
-| `just test` / `just e2e` | 后端单测 / 全栈 E2E（可加 `--with-dlxy --with-xym`） |
+| `just check` | 封闭策略、部署边界、Rust 格式/Clippy、Oxlint 与 TypeScript 检查 |
+| `just test` / `just ci` | 后端与前端核心单测 / 全量本地 CI（含隔离冒烟测试） |
+| `just smoke-isolated` / `just e2e` | 隔离后端 XRPC 冒烟 / 全栈 E2E（可加 `--with-dlxy --with-xym`） |
+| `just build` / `just release` | 开发构建 / 生产构建（Release 二进制 + Web 静态包 + 校验） |
+| `just test-local` / `just update-readers` | 联调本地 `../dlxy-reader`、`../xym-reader` / 更新锁文件 |
 | `just sync` / `just watch` | 同步一次 / 持续同步校园源 |
 
-`just dev` 会自动停掉本项目遗留的旧实例；端口被其他程序占用时会直接报错。
+若在组织根目录 `open-ncut/` 下开发，也可直接运行根 `just ci`、`just test-local`、`just status` 跨仓统一执行。`just dev` 会自动停掉本项目遗留的旧实例；端口被其他程序占用时会直接报错。
 
 ## 调试接口
 

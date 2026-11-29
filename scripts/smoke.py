@@ -3,18 +3,82 @@
 
 Usage:
     python3 scripts/smoke.py [BASE_URL]
+    python3 scripts/smoke.py --ephemeral
     BASE_URL=http://localhost:3000 python3 scripts/smoke.py
 """
 import json
 import os
+import shutil
+import socket
+import subprocess
 import sys
+import tempfile
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
 import uuid
+from pathlib import Path
 
-BASE = (sys.argv[1] if len(sys.argv) > 1 else os.environ.get("BASE_URL", "http://localhost:3000")).rstrip("/")
+BASE = os.environ.get("BASE_URL", "http://localhost:3000").rstrip("/")
 FAILURES = []
+
+
+def _find_free_port() -> int:
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
+
+
+def _run_ephemeral() -> None:
+    global BASE
+    root = Path(__file__).resolve().parent.parent
+    manifest = root / "server" / "Cargo.toml"
+    server_bin = root / "server" / "target" / "debug" / "open-campus-server"
+    subprocess.run(["cargo", "build", "--manifest-path", str(manifest)], check=True)
+
+    port = _find_free_port()
+    BASE = f"http://127.0.0.1:{port}"
+    data_dir = Path(tempfile.mkdtemp(prefix="open-campus-smoke-"))
+    env = os.environ.copy()
+    env.update({
+        "OPEN_CAMPUS_HOST": "127.0.0.1",
+        "OPEN_CAMPUS_PORT": str(port),
+        "OPEN_CAMPUS_PUBLIC_URL": BASE,
+        "OPEN_CAMPUS_DATA_DIR": str(data_dir),
+    })
+    log_path = data_dir / "server.log"
+    proc = None
+    try:
+        with open(log_path, "w") as log_file:
+            proc = subprocess.Popen(
+                [str(server_bin)],
+                env=env,
+                stdout=log_file,
+                stderr=subprocess.STDOUT,
+            )
+            deadline = time.monotonic() + 15.0
+            while time.monotonic() < deadline:
+                if proc.poll() is not None:
+                    raise RuntimeError(f"open-campus-server exited early:\n{log_path.read_text(errors='replace')}")
+                try:
+                    with urllib.request.urlopen(f"{BASE}/health", timeout=2) as r:
+                        if r.status == 200:
+                            break
+                except Exception:
+                    time.sleep(0.1)
+            else:
+                raise RuntimeError(f"Timed out waiting for {BASE}/health")
+            run_suite()
+    finally:
+        if proc is not None and proc.poll() is None:
+            proc.terminate()
+            try:
+                proc.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+                proc.wait(timeout=3)
+        shutil.rmtree(data_dir, ignore_errors=True)
 
 
 def req(method, path, body=None, token=None, content_type="application/json", expect_status=200):
@@ -69,7 +133,7 @@ def check(cond, label):
         FAILURES.append(label)
 
 
-def main():
+def run_suite():
     suffix = uuid.uuid4().hex[:8]
     print(f"Running Open Campus smoke test against {BASE} (run={suffix})")
 
@@ -382,6 +446,16 @@ def main():
             print(f"  - {f}")
         sys.exit(1)
     print("\nALL SMOKE CHECKS PASSED")
+
+
+def main():
+    global BASE
+    if len(sys.argv) > 1 and sys.argv[1] == "--ephemeral":
+        _run_ephemeral()
+        return
+    if len(sys.argv) > 1:
+        BASE = sys.argv[1].rstrip("/")
+    run_suite()
 
 
 if __name__ == "__main__":
