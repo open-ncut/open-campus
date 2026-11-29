@@ -1,7 +1,7 @@
 use crate::config::Config;
 use crate::db::Db;
 use std::sync::Arc;
-use tokio::sync::{Mutex, Semaphore};
+use tokio::sync::Semaphore;
 
 const PASSWORD_HASH_CONCURRENCY: usize = 8;
 
@@ -9,8 +9,6 @@ const PASSWORD_HASH_CONCURRENCY: usize = 8;
 pub struct AppState {
     pub config: Config,
     pub db: Db,
-    pub dlxy_sync_lock: Arc<Mutex<()>>,
-    pub xym_sync_lock: Arc<Mutex<()>>,
     pub password_semaphore: Arc<Semaphore>,
 }
 
@@ -19,8 +17,6 @@ impl AppState {
         Self {
             config,
             db,
-            dlxy_sync_lock: Arc::new(Mutex::new(())),
-            xym_sync_lock: Arc::new(Mutex::new(())),
             password_semaphore: Arc::new(Semaphore::new(PASSWORD_HASH_CONCURRENCY)),
         }
     }

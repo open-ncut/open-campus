@@ -1,6 +1,7 @@
 pub mod actor;
 pub mod feed;
 pub mod graph;
+pub mod migration;
 pub mod misc;
 pub mod repo;
 pub mod server;
@@ -53,14 +54,6 @@ impl XrpcError {
             message: msg.into(),
         }
     }
-
-    pub fn bad_gateway(msg: impl Into<String>) -> Self {
-        Self {
-            status: StatusCode::BAD_GATEWAY,
-            error: "UpstreamUnavailable",
-            message: msg.into(),
-        }
-    }
 }
 
 impl IntoResponse for XrpcError {
@@ -80,16 +73,21 @@ pub type XrpcResult<T> = Result<T, XrpcError>;
 
 pub fn build_router(state: AppState) -> Router {
     Router::new()
-        // Health & Admin
+        // Self-hosted PLC Directory & DID Web well-known endpoints
+        .route("/.well-known/did.json", get(server::serve_well_known_did))
+        .route(
+            "/.well-known/atproto-did",
+            get(server::serve_well_known_atproto_did),
+        )
+        .route("/plc/{did}", get(server::serve_plc_did_doc))
+        .route("/plc/{did}/log", get(server::serve_plc_log))
+        // Health & Sync Status (populated externally by campus-sync)
         .route("/health", get(misc::health))
-        .route("/admin/sync/dlxy", post(misc::trigger_dlxy_sync))
-        .route("/admin/sync/xym", post(misc::trigger_xym_sync))
         .route("/admin/sync/status", get(misc::dlxy_sync_status))
         .route("/admin/sync/xym/status", get(misc::xym_sync_status))
         .route("/admin/sync/status/all", get(misc::all_sync_status))
-        // Blobs & Image Proxy
+        // Local blobs only. External media is localized by campus-sync.
         .route("/blobs/{cid}", get(misc::serve_blob_path))
-        .route("/proxy/image", get(misc::proxy_image))
         // com.atproto.server.* & identity.*
         .route(
             "/xrpc/com.atproto.server.describeServer",
@@ -118,6 +116,55 @@ pub fn build_router(state: AppState) -> Router {
         .route(
             "/xrpc/com.atproto.identity.resolveHandle",
             get(server::resolve_handle),
+        )
+        .route(
+            "/xrpc/com.atproto.identity.updateHandle",
+            post(server::update_handle),
+        )
+        .route(
+            "/xrpc/com.atproto.server.checkAccountStatus",
+            get(server::check_account_status),
+        )
+        .route(
+            "/xrpc/com.atproto.server.deactivateAccount",
+            post(server::deactivate_account),
+        )
+        .route(
+            "/xrpc/com.atproto.server.activateAccount",
+            post(server::activate_account),
+        )
+        .route(
+            "/xrpc/com.atproto.server.createAppPassword",
+            post(server::create_app_password),
+        )
+        .route(
+            "/xrpc/com.atproto.server.listAppPasswords",
+            get(server::list_app_passwords),
+        )
+        .route(
+            "/xrpc/com.atproto.server.revokeAppPassword",
+            post(server::revoke_app_password),
+        )
+        // org.openncut.migration.* (dual-platform warm-start claim / merge / opt-out)
+        .route(
+            "/xrpc/org.openncut.migration.searchShadow",
+            get(migration::search_shadow),
+        )
+        .route(
+            "/xrpc/org.openncut.migration.createChallenge",
+            post(migration::create_challenge),
+        )
+        .route(
+            "/xrpc/org.openncut.migration.verifyAndApply",
+            post(migration::verify_and_apply),
+        )
+        .route(
+            "/xrpc/org.openncut.migration.listBindings",
+            get(migration::list_bindings),
+        )
+        .route(
+            "/xrpc/org.openncut.migration.updateSyncMode",
+            post(migration::update_sync_mode),
         )
         // com.atproto.repo.* & sync.*
         .route("/xrpc/com.atproto.repo.uploadBlob", post(repo::upload_blob))

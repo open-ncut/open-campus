@@ -42,6 +42,13 @@ pub fn next_tid() -> String {
     String::from_utf8_lossy(&buf).into_owned()
 }
 
+/// Encode bytes as unpadded RFC 4648 lowercase base32 (`a-z2-7`).
+pub fn encode_base32_lower(input: &[u8]) -> String {
+    let mut out = String::with_capacity((input.len() * 8).div_ceil(5));
+    encode_base32(input, RFC4648_LOWER, &mut out);
+    out
+}
+
 fn encode_base32(input: &[u8], alphabet: &[u8; 32], out: &mut String) {
     let mut buffer: u32 = 0;
     let mut bits_left: u8 = 0;
@@ -60,15 +67,65 @@ fn encode_base32(input: &[u8], alphabet: &[u8; 32], out: &mut String) {
     }
 }
 
+/// Verify that `cid` is a canonical CIDv1 (raw codec 0x55 + sha2-256) in multibase base32lower.
+/// A 36-byte CIDv1 encodes to 58 base32 chars (`'b'` + 58 = 59 chars total); RFC 4648 canonical
+/// encoding requires the 2 unused trailing bits of the final char to be zero.
+#[allow(dead_code)]
+pub fn is_valid_cid_v1_raw(cid: &str) -> bool {
+    let bytes = cid.as_bytes();
+    if bytes.len() != 59 || !cid.starts_with("bafkrei") {
+        return false;
+    }
+    let Some(seventh_idx) = RFC4648_LOWER.iter().position(|&c| c == bytes[7]) else {
+        return false;
+    };
+    if seventh_idx >= 8 {
+        return false;
+    }
+    if !bytes[1..].iter().all(|b| RFC4648_LOWER.contains(b)) {
+        return false;
+    }
+    let Some(last_idx) = RFC4648_LOWER.iter().position(|&c| c == bytes[58]) else {
+        return false;
+    };
+    (last_idx & 0b11) == 0
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
     fn cid_has_valid_prefix() {
-        let cid = cid_from_bytes(b"hello open campus");
-        assert!(cid.starts_with("bafkrei"));
-        assert_eq!(cid.len(), 59);
+        for input in [
+            b"".as_slice(),
+            b"hello open campus",
+            b"at://did:web:campus.local/app.bsky.feed.generator/all",
+        ] {
+            let cid = cid_from_bytes(input);
+            assert!(cid.starts_with("bafkrei"));
+            assert_eq!(cid.len(), 59);
+            assert!(
+                is_valid_cid_v1_raw(&cid),
+                "generated CID must be canonical: {cid}"
+            );
+        }
+    }
+
+    #[test]
+    fn rejects_non_canonical_base32_cid_padding() {
+        assert!(is_valid_cid_v1_raw(
+            "bafkreihdwdcefgh4dqkjv67uzcmw7ojee6xedzdetojuzjevtenxquvyku"
+        ));
+        for bad in [
+            "bafkreihdwdcefgh4dqkjv67uzcmw7ojee6xedzdetojuzjevtenxquvykv",
+            "bafkreihdwdcefgh4dqkjv67uzcmw7ojee6xedzdetojuzjevtenxquvykw",
+            "bafkreihdwdcefgh4dqkjv67uzcmw7ojee6xedzdetojuzjevtenxquvykx",
+            "bafkreihdwdcefgh4dqkjv67uzcmw7ojee6xedzdetojuzjevtenxquvylb",
+            "",
+        ] {
+            assert!(!is_valid_cid_v1_raw(bad), "expected invalid CID: {bad}");
+        }
     }
 
     #[test]

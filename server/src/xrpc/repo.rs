@@ -1,7 +1,7 @@
 use crate::auth::require_viewer_did;
 use crate::cid::{cid_from_bytes, next_tid};
 use crate::state::AppState;
-use crate::views::{MAX_EMBED_IMAGES, StoredImage, get_post_by_uri};
+use crate::views::{MAX_EMBED_IMAGES, StoredImage, get_post_by_uri, image_dimensions};
 use crate::xrpc::{XrpcError, XrpcResult};
 use axum::{
     Json,
@@ -122,14 +122,7 @@ pub async fn create_record(
         require_viewer_did(&headers, &state.config.jwt_secret).map_err(XrpcError::unauthorized)?;
     verify_repo_owner(&state, &body.repo, &viewer_did)?;
     let (uri, cid) = state.db.with_conn(|conn| {
-        perform_create_record(
-            conn,
-            &state.config,
-            &viewer_did,
-            &body.collection,
-            body.rkey,
-            &body.record,
-        )
+        perform_create_record(conn, &viewer_did, &body.collection, body.rkey, &body.record)
     })?;
     Ok(Json(json!({
         "uri": uri,
@@ -178,7 +171,6 @@ fn extract_created_at(record: &Value) -> Result<String, XrpcError> {
 
 fn perform_create_record(
     conn: &rusqlite::Connection,
-    cfg: &crate::config::Config,
     viewer_did: &str,
     collection: &str,
     rkey: Option<String>,
@@ -201,7 +193,7 @@ fn perform_create_record(
             let facets_json = record
                 .get("facets")
                 .map(|f| serde_json::to_string(f).unwrap_or_default());
-            let images = extract_embed_images(record, cfg);
+            let images = extract_embed_images(conn, record);
             let images_json = serde_json::to_string(&images).unwrap_or_else(|_| "[]".into());
 
             let reply = record.get("reply");
@@ -426,6 +418,23 @@ fn perform_delete_record(
 
     match collection {
         "app.bsky.feed.post" => {
+            // If this post originated from an external sync source, tombstone its `external_id`
+            // so periodic sync will never resurrect a user-deleted post.
+            if let Ok(Some(ext_id)) = conn
+                .query_row(
+                    "SELECT external_id FROM posts WHERE uri = ?1 AND author_did = ?2 AND external_id IS NOT NULL",
+                    params![uri, viewer_did],
+                    |r| r.get::<_, String>(0),
+                )
+                .optional()
+            {
+                let now = Utc::now().to_rfc3339();
+                let _ = conn.execute(
+                    "INSERT OR REPLACE INTO suppressed_external_items (external_id, reason, actor_did, created_at)
+                     VALUES (?1, 'user_deleted', ?2, ?3)",
+                    params![ext_id, viewer_did, now],
+                );
+            }
             let _ = conn.execute(
                 "DELETE FROM posts WHERE uri = ?1 AND author_did = ?2",
                 params![uri, viewer_did],
@@ -529,10 +538,12 @@ fn perform_put_record(
             let avatar_url = record
                 .pointer("/avatar/ref/$link")
                 .and_then(|v| v.as_str())
+                .filter(|c| blob_exists(conn, c))
                 .map(|c| cfg.blob_url(c));
             let banner_url = record
                 .pointer("/banner/ref/$link")
                 .and_then(|v| v.as_str())
+                .filter(|c| blob_exists(conn, c))
                 .map(|c| cfg.blob_url(c));
 
             conn.execute(
@@ -562,7 +573,7 @@ fn perform_put_record(
             let facets_json = record
                 .get("facets")
                 .map(|f| serde_json::to_string(f).unwrap_or_default());
-            let images = extract_embed_images(record, cfg);
+            let images = extract_embed_images(conn, record);
             let images_json = serde_json::to_string(&images).unwrap_or_else(|_| "[]".into());
 
             let reply = record.get("reply");
@@ -713,14 +724,8 @@ pub async fn apply_writes(
                     let record = op
                         .value
                         .ok_or_else(|| XrpcError::bad_request("Missing value for create write"))?;
-                    let (uri, cid) = perform_create_record(
-                        &tx,
-                        &state.config,
-                        &viewer_did,
-                        &op.collection,
-                        op.rkey,
-                        &record,
-                    )?;
+                    let (uri, cid) =
+                        perform_create_record(&tx, &viewer_did, &op.collection, op.rkey, &record)?;
                     results.push(json!({
                         "$type": "com.atproto.repo.applyWrites#createResult",
                         "uri": uri,
@@ -856,13 +861,13 @@ pub async fn get_record(
             let embed_images: Vec<Value> = images
                 .iter()
                 .filter_map(|img| {
-                    let cid = img.cid.as_deref()?;
+                    let cid = img.cid.as_deref().filter(|cid| blob_exists(conn, cid))?;
                     let blob = blob_ref_from_cid(conn, cid);
                     let mut item = json!({
                         "alt": img.alt,
                         "image": blob
                     });
-                    if let (Some(w), Some(h)) = (img.width, img.height) {
+                    if let Some((w, h)) = image_dimensions(conn, img) {
                         item["aspectRatio"] = json!({ "width": w, "height": h });
                     }
                     Some(item)
@@ -908,19 +913,36 @@ fn blob_ref_from_cid(conn: &rusqlite::Connection, cid: &str) -> Value {
 }
 
 fn blob_ref_from_url(conn: &rusqlite::Connection, url: &str) -> Option<Value> {
-    let (_, rest) = url.rsplit_once("/blobs/")?;
-    let cid = rest.split(['?', '#']).next().unwrap_or(rest);
-    if cid.is_empty() {
+    let cid = if let Some(cid) = url.strip_prefix("cid:") {
+        cid
+    } else {
+        let (_, rest) = url.rsplit_once("/blobs/")?;
+        rest
+    };
+    let cid = cid.split(['?', '#']).next().unwrap_or(cid);
+    if cid.is_empty() || !crate::cid::is_valid_cid_v1_raw(cid) {
         return None;
     }
     Some(blob_ref_from_cid(conn, cid))
+}
+
+fn blob_exists(conn: &rusqlite::Connection, cid: &str) -> bool {
+    crate::cid::is_valid_cid_v1_raw(cid)
+        && conn
+            .query_row("SELECT 1 FROM blobs WHERE cid = ?1", params![cid], |r| {
+                r.get::<_, i64>(0)
+            })
+            .optional()
+            .ok()
+            .flatten()
+            .is_some()
 }
 
 pub async fn list_records() -> Json<Value> {
     Json(json!({ "records": [] }))
 }
 
-fn extract_embed_images(record: &Value, cfg: &crate::config::Config) -> Vec<StoredImage> {
+fn extract_embed_images(conn: &rusqlite::Connection, record: &Value) -> Vec<StoredImage> {
     let mut out = Vec::new();
     let Some(embed) = record.get("embed") else {
         return out;
@@ -949,9 +971,11 @@ fn extract_embed_images(record: &Value, cfg: &crate::config::Config) -> Vec<Stor
                 .pointer("/aspectRatio/height")
                 .and_then(|v| v.as_u64())
                 .map(|v| v as u32);
-            if let Some(c) = cid {
+            if let Some(c) = cid
+                && blob_exists(conn, &c)
+            {
                 out.push(StoredImage {
-                    url: cfg.blob_url(&c),
+                    url: String::new(),
                     alt,
                     cid: Some(c),
                     width,

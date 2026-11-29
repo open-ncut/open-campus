@@ -20,6 +20,10 @@ pub struct Claims {
     pub jti: String,
     #[serde(default)]
     pub sid: String,
+    #[serde(default)]
+    pub app_password: bool,
+    #[serde(default)]
+    pub privileged: bool,
 }
 
 pub const SCOPE_ACCESS: &str = "com.atproto.access";
@@ -167,6 +171,15 @@ pub fn verify_password(password: &str, hash: &str) -> bool {
 }
 
 pub fn issue_tokens(did: &str, secret: &str) -> Result<(String, String), String> {
+    issue_tokens_with_flags(did, secret, false, true)
+}
+
+pub fn issue_tokens_with_flags(
+    did: &str,
+    secret: &str,
+    app_password: bool,
+    privileged: bool,
+) -> Result<(String, String), String> {
     let now = Utc::now();
     let sid = Uuid::new_v4().to_string();
     let access_claims = Claims {
@@ -176,6 +189,8 @@ pub fn issue_tokens(did: &str, secret: &str) -> Result<(String, String), String>
         exp: (now + Duration::hours(24)).timestamp() as usize,
         jti: Uuid::new_v4().to_string(),
         sid: sid.clone(),
+        app_password,
+        privileged,
     };
     let refresh_claims = Claims {
         sub: did.to_string(),
@@ -184,6 +199,8 @@ pub fn issue_tokens(did: &str, secret: &str) -> Result<(String, String), String>
         exp: (now + Duration::days(30)).timestamp() as usize,
         jti: Uuid::new_v4().to_string(),
         sid,
+        app_password,
+        privileged,
     };
     let key = EncodingKey::from_secret(secret.as_bytes());
     let access =
@@ -239,6 +256,20 @@ pub fn require_viewer_did(headers: &HeaderMap, secret: &str) -> Result<String, &
         .ok_or("Invalid or expired access token")
 }
 
+/// Requires an access token that is NOT a non-privileged App Password.
+pub fn require_primary_session_did(
+    headers: &HeaderMap,
+    secret: &str,
+) -> Result<String, &'static str> {
+    let token = extract_bearer(headers).ok_or("Missing Authorization Bearer token")?;
+    let claims =
+        verify_token(token, secret, SCOPE_ACCESS).ok_or("Invalid or expired access token")?;
+    if claims.app_password && !claims.privileged {
+        return Err("App password does not have permission for this operation");
+    }
+    Ok(claims.sub)
+}
+
 pub fn normalize_handle(raw: &str, domain: &str) -> String {
     let cleaned = raw.trim().trim_start_matches('@').to_lowercase();
     if cleaned.contains('.') {
@@ -248,7 +279,46 @@ pub fn normalize_handle(raw: &str, domain: &str) -> String {
     }
 }
 
+/// Reserved campus subdomains and system handles that regular users cannot self-claim.
+pub fn is_reserved_handle(handle: &str, domain: &str) -> bool {
+    let lower = handle.to_ascii_lowercase();
+    let dom = domain.to_ascii_lowercase();
+    let Some(prefix) = lower.strip_suffix(&format!(".{dom}")) else {
+        return false;
+    };
+    if matches!(
+        prefix,
+        "system" | "admin" | "root" | "labeler" | "verify" | "plc" | "dlxy" | "xym" | "treehole"
+    ) {
+        return true;
+    }
+    if prefix.starts_with("dlxy-") || prefix.starts_with("xym-") || prefix.starts_with("anon-") {
+        return true;
+    }
+    for reserved_ns in [".dlxy", ".xym", ".treehole", ".official", ".club"] {
+        if prefix.ends_with(reserved_ns) {
+            return true;
+        }
+    }
+    false
+}
+
 pub fn validate_handle(handle: &str, domain: &str) -> Result<(), &'static str> {
+    validate_handle_syntax(handle)?;
+    let suffix = format!(".{}", domain.to_ascii_lowercase());
+    let Some(prefix) = handle.strip_suffix(&suffix) else {
+        return Err("Handle must end with the server domain");
+    };
+    if prefix.is_empty() || prefix.contains('.') {
+        return Err("Handle must contain a single non-empty label before the domain");
+    }
+    if is_reserved_handle(handle, domain) {
+        return Err("Handle is in a reserved namespace");
+    }
+    Ok(())
+}
+
+pub fn validate_handle_syntax(handle: &str) -> Result<(), &'static str> {
     if handle.len() < 3 || handle.len() > 253 {
         return Err("Handle length must be between 3 and 253 characters");
     }
@@ -266,17 +336,20 @@ pub fn validate_handle(handle: &str, domain: &str) -> Result<(), &'static str> {
     {
         return Err("Invalid handle syntax");
     }
-    for label in handle.split('.') {
+    let labels: Vec<&str> = handle.split('.').collect();
+    if labels.len() < 2 {
+        return Err("Handle must be a valid domain name");
+    }
+    for label in &labels {
         if label.is_empty() || label.len() > 63 || label.starts_with('-') || label.ends_with('-') {
             return Err("Invalid handle label");
         }
     }
-    let suffix = format!(".{}", domain.to_ascii_lowercase());
-    let Some(prefix) = handle.strip_suffix(&suffix) else {
-        return Err("Handle must end with the server domain");
-    };
-    if prefix.is_empty() {
-        return Err("Handle must contain a non-empty label before the domain");
+    if labels
+        .last()
+        .is_some_and(|tld| !tld.bytes().next().is_some_and(|b| b.is_ascii_alphabetic()))
+    {
+        return Err("Handle TLD must start with an ASCII letter");
     }
     Ok(())
 }

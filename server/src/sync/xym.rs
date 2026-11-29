@@ -1,112 +1,23 @@
 use crate::cid::cid_from_bytes;
 use crate::config::Config;
 use crate::db::Db;
-use crate::views::{MAX_EMBED_IMAGES, StoredImage};
-use chrono::Utc;
+use crate::labels::{emit_label, synced_post_label_for_platform};
+use crate::sync::identity::{
+    ExternalActorOutcome, is_challenge_comment, is_external_item_suppressed, resolve_external_actor,
+};
+use crate::views::StoredImage;
 use rusqlite::{OptionalExtension, params};
 use serde::Serialize;
-use sha2::{Digest, Sha256};
 use std::collections::HashMap;
-use std::time::Duration;
-use xym_reader::{Post as XymPost, SyncConfig as XymSyncConfig, XymClient};
+use xym_reader::Post as XymPost;
 
 #[derive(Debug, Clone, Serialize)]
+#[allow(dead_code)]
 pub struct SyncReport {
     pub posts_fetched: usize,
     pub posts_upserted: usize,
     pub comments_upserted: usize,
     pub warnings: Vec<String>,
-}
-
-pub async fn run_xym_sync_once(db: Db, cfg: Config, pages: usize) -> Result<SyncReport, String> {
-    let last_post_id: Option<String> = db.with_conn(|conn| {
-        match conn
-            .query_row(
-                "SELECT last_post_id FROM sync_state WHERE source = 'xym'",
-                [],
-                |r| r.get(0),
-            )
-            .optional()
-        {
-            Ok(v) => v,
-            Err(e) => {
-                tracing::warn!("Failed to read xym sync_state.last_post_id: {e}");
-                None
-            }
-        }
-    });
-
-    let school_id = cfg.xym_school_id;
-
-    let fetch_res = tokio::task::spawn_blocking(move || {
-        let sync_cfg = XymSyncConfig {
-            school_id,
-            pages: std::num::NonZeroUsize::new(pages.max(1)).expect("non-zero"),
-            with_comments: true,
-            all_comment_pages: true,
-            skip_invalid: true,
-            delay: Duration::from_millis(400),
-            ..XymSyncConfig::default()
-        };
-
-        let client = XymClient::new(sync_cfg)?;
-        // `since_id` is intentionally `None` so edits and new comments on recent posts are
-        // refreshed; `last_post_id` is still tracked in `sync_state` for monitoring.
-        client.fetch_timeline(None, None)
-    })
-    .await
-    .map_err(|e| format!("xym sync task panicked: {e}"))?;
-
-    match fetch_res {
-        Ok(page) => {
-            let report = ingest_xym_posts(&db, &cfg, &page.posts, page.warnings);
-            let newest_id = compute_next_last_post_id(&page.posts, last_post_id.as_deref());
-            let now = Utc::now().to_rfc3339();
-            db.with_conn(|conn| {
-                let total_xym_posts: i64 = match conn.query_row(
-                    "SELECT COUNT(*) FROM posts WHERE source = 'xym' AND reply_parent_uri IS NULL",
-                    [],
-                    |r| r.get(0),
-                ) {
-                    Ok(n) => n,
-                    Err(e) => {
-                        tracing::warn!("Failed to count xym posts for sync_state: {e}");
-                        0
-                    }
-                };
-                if let Err(e) = conn.execute(
-                    "INSERT INTO sync_state (source, last_post_id, posts_synced, last_synced_at, last_error)
-                     VALUES ('xym', ?1, ?2, ?3, NULL)
-                     ON CONFLICT(source) DO UPDATE SET
-                       last_post_id = COALESCE(excluded.last_post_id, sync_state.last_post_id),
-                       posts_synced = excluded.posts_synced,
-                       last_synced_at = excluded.last_synced_at,
-                       last_error = NULL",
-                    params![newest_id, total_xym_posts, now],
-                ) {
-                    tracing::warn!("Failed to update xym sync_state: {e}");
-                }
-            });
-            Ok(report)
-        }
-        Err(err) => {
-            let err_msg = err.to_string();
-            let now = Utc::now().to_rfc3339();
-            db.with_conn(|conn| {
-                if let Err(e) = conn.execute(
-                    "INSERT INTO sync_state (source, last_post_id, posts_synced, last_synced_at, last_error)
-                     VALUES ('xym', NULL, 0, ?1, ?2)
-                     ON CONFLICT(source) DO UPDATE SET
-                       last_synced_at = excluded.last_synced_at,
-                       last_error = excluded.last_error",
-                    params![now, err_msg],
-                ) {
-                    tracing::warn!("Failed to record xym sync_state error: {e}");
-                }
-            });
-            Err(err_msg)
-        }
-    }
 }
 
 pub fn ingest_xym_posts(
@@ -129,43 +40,60 @@ pub fn ingest_xym_posts(
         };
 
         for post in posts {
-            let (author_did, _handle) = ensure_external_user(
+            let ext_id = format!("xym:post:{}", post.id);
+            if is_external_item_suppressed(&tx, &ext_id) {
+                continue;
+            }
+            let created_at = post.created_at.to_rfc3339();
+            let (author_did, author_is_claimed) = match resolve_external_actor(
                 &tx,
                 cfg,
+                "xym",
                 post.author_id,
+                post.author_id.is_none(),
+                &post.id,
                 &post.author,
                 post.author_avatar.as_deref(),
-            );
+                &created_at,
+            ) {
+                ExternalActorOutcome::Skip => continue,
+                ExternalActorOutcome::Actor {
+                    did,
+                    is_claimed_owner,
+                } => (did, is_claimed_owner),
+            };
 
             let rkey = format!("xym{}", post.id);
             let candidate_post_uri = format!("at://{author_did}/app.bsky.feed.post/{rkey}");
             let text = format_xym_post_text(post);
             let candidate_post_cid =
                 cid_from_bytes(format!("{candidate_post_uri}:{text}").as_bytes());
-            let images: Vec<StoredImage> = post
-                .images
-                .iter()
-                .take(MAX_EMBED_IMAGES)
-                .map(|url| StoredImage {
-                    url: url.clone(),
-                    alt: String::new(),
-                    cid: None,
-                    width: None,
-                    height: None,
-                })
-                .collect();
+            // Test-only legacy path: no media localizer is available here, so
+            // external assets are never persisted.
+            let images: Vec<StoredImage> = Vec::new();
             let images_json = serde_json::to_string(&images).unwrap_or_else(|_| "[]".into());
-            let created_at = post.created_at.to_rfc3339();
-            let ext_id = format!("xym:post:{}", post.id);
+
+            let post_school_id = if post.school_id > 0 {
+                post.school_id
+            } else {
+                cfg.xym_school_id
+            };
+            let post_source_key = if post_school_id == crate::config::DEFAULT_XYM_SCHOOL_ID {
+                "ncut-xym".to_string()
+            } else {
+                format!("xym-{post_school_id}")
+            };
 
             let (post_uri, post_cid) = match tx.query_row(
                 "INSERT INTO posts (
                     uri, rkey, cid, author_did, text, images_json,
-                    source, external_id, topic_id, external_like_count, created_at
-                 ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, 'xym', ?7, ?8, ?9, ?10)
+                    source, school_id, source_key, external_id, topic_id, external_like_count, created_at
+                 ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, 'xym', ?7, ?8, ?9, ?10, ?11, ?12)
                  ON CONFLICT(external_id) DO UPDATE SET
                     text = excluded.text,
                     images_json = excluded.images_json,
+                    school_id = COALESCE(excluded.school_id, posts.school_id),
+                    source_key = COALESCE(excluded.source_key, posts.source_key),
                     external_like_count = excluded.external_like_count
                  RETURNING uri, cid",
                 params![
@@ -175,6 +103,8 @@ pub fn ingest_xym_posts(
                     author_did,
                     text,
                     images_json,
+                    post_school_id as i64,
+                    post_source_key,
                     ext_id,
                     post.topic_id.map(|v| v as i64),
                     post.like_count as i64,
@@ -184,6 +114,11 @@ pub fn ingest_xym_posts(
             ) {
                 Ok(canonical) => {
                     posts_upserted += 1;
+                    if author_is_claimed
+                        && let Some(lbl) = synced_post_label_for_platform("xym")
+                    {
+                        emit_label(&tx, cfg, &canonical.0, Some(&canonical.1), lbl);
+                    }
                     canonical
                 }
                 Err(e) => {
@@ -195,13 +130,31 @@ pub fn ingest_xym_posts(
             // Ingest comments as ATProto replies, preserving parent_id hierarchy
             let mut comment_refs: HashMap<String, (String, String)> = HashMap::new();
             for comment in &post.comments {
-                let (c_author_did, _) = ensure_external_user(
+                if is_challenge_comment(&comment.content) {
+                    continue;
+                }
+                let c_ext_id = format!("xym:comment:{}", comment.id);
+                if is_external_item_suppressed(&tx, &c_ext_id) {
+                    continue;
+                }
+                let c_created_at = comment.created_at.to_rfc3339();
+                let (c_author_did, c_author_is_claimed) = match resolve_external_actor(
                     &tx,
                     cfg,
+                    "xym",
                     comment.author_id,
+                    comment.author_id.is_none(),
+                    &post.id,
                     &comment.author,
                     comment.author_avatar.as_deref(),
-                );
+                    &c_created_at,
+                ) {
+                    ExternalActorOutcome::Skip => continue,
+                    ExternalActorOutcome::Actor {
+                        did,
+                        is_claimed_owner,
+                    } => (did, is_claimed_owner),
+                };
                 let c_rkey = format!("xymc{}", comment.id);
                 let c_uri = format!("at://{c_author_did}/app.bsky.feed.post/{c_rkey}");
                 let c_text = if let Some(reply_to) = &comment.reply_to {
@@ -214,22 +167,9 @@ pub fn ingest_xym_posts(
                     comment.content.clone()
                 };
                 let c_cid = cid_from_bytes(format!("{c_uri}:{c_text}").as_bytes());
-                let c_images: Vec<StoredImage> = comment
-                    .images
-                    .iter()
-                    .take(MAX_EMBED_IMAGES)
-                    .map(|url| StoredImage {
-                        url: url.clone(),
-                        alt: String::new(),
-                        cid: None,
-                        width: None,
-                        height: None,
-                    })
-                    .collect();
+                let c_images: Vec<StoredImage> = Vec::new();
                 let c_images_json =
                     serde_json::to_string(&c_images).unwrap_or_else(|_| "[]".into());
-                let c_created_at = comment.created_at.to_rfc3339();
-                let c_ext_id = format!("xym:comment:{}", comment.id);
 
                 let (parent_uri, parent_cid) = if let Some(parent_id) = &comment.parent_id {
                     if let Some((u, c)) = comment_refs.get(parent_id) {
@@ -263,11 +203,13 @@ pub fn ingest_xym_posts(
                     "INSERT INTO posts (
                         uri, rkey, cid, author_did, text, images_json,
                         reply_root_uri, reply_root_cid, reply_parent_uri, reply_parent_cid,
-                        source, external_id, external_like_count, created_at
-                     ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, 'xym', ?11, ?12, ?13)
+                        source, school_id, source_key, external_id, external_like_count, created_at
+                     ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, 'xym', ?11, ?12, ?13, ?14, ?15)
                      ON CONFLICT(external_id) DO UPDATE SET
                         text = excluded.text,
                         images_json = excluded.images_json,
+                        school_id = COALESCE(excluded.school_id, posts.school_id),
+                        source_key = COALESCE(excluded.source_key, posts.source_key),
                         reply_parent_uri = excluded.reply_parent_uri,
                         reply_parent_cid = excluded.reply_parent_cid,
                         external_like_count = excluded.external_like_count
@@ -283,6 +225,8 @@ pub fn ingest_xym_posts(
                         post_cid,
                         parent_uri,
                         parent_cid,
+                        post_school_id as i64,
+                        post_source_key,
                         c_ext_id,
                         comment.like_count as i64,
                         c_created_at,
@@ -291,6 +235,11 @@ pub fn ingest_xym_posts(
                 ) {
                     Ok((canonical_uri, canonical_cid)) => {
                         comments_upserted += 1;
+                        if c_author_is_claimed
+                            && let Some(lbl) = synced_post_label_for_platform("xym")
+                        {
+                            emit_label(&tx, cfg, &canonical_uri, Some(&canonical_cid), lbl);
+                        }
                         comment_refs.insert(comment.id.clone(), (canonical_uri, canonical_cid));
                     }
                     Err(e) => {
@@ -335,40 +284,6 @@ fn compute_next_last_post_id(posts: &[XymPost], prev: Option<&str>) -> Option<St
     }
 }
 
-fn ensure_external_user(
-    conn: &rusqlite::Connection,
-    cfg: &Config,
-    author_id: Option<u64>,
-    display_name: &str,
-    avatar_url: Option<&str>,
-) -> (String, String) {
-    let key = match author_id {
-        Some(id) => format!("u{id}"),
-        None => {
-            let digest = Sha256::digest(display_name.as_bytes());
-            let hash = hex::encode(&digest[..8]);
-            format!("n{hash}")
-        }
-    };
-    let did = format!("did:web:{}:xym:{}", cfg.domain, key);
-    let handle = format!("xym-{key}.{}", cfg.domain);
-    let proxied_avatar = avatar_url.map(|u| cfg.proxy_image_url(u));
-    let now = Utc::now().to_rfc3339();
-
-    if let Err(e) = conn.execute(
-        "INSERT INTO users (did, handle, display_name, avatar_url, description, is_external, created_at)
-         VALUES (?1, ?2, ?3, ?4, '来自校园喵「校园社区」', 1, ?5)
-         ON CONFLICT(did) DO UPDATE SET
-           display_name = excluded.display_name,
-           avatar_url = COALESCE(excluded.avatar_url, users.avatar_url)",
-        params![did, handle, display_name, proxied_avatar, now],
-    ) {
-        tracing::warn!("Failed to upsert external user {did}: {e}");
-    }
-
-    (did, handle)
-}
-
 fn format_xym_post_text(post: &XymPost) -> String {
     let mut parts = Vec::new();
     if !post.content.trim().is_empty() {
@@ -389,12 +304,13 @@ fn format_xym_post_text(post: &XymPost) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use chrono::Utc;
     use xym_reader::Comment as XymComment;
 
     fn sample_post() -> XymPost {
         XymPost {
             id: "9001".into(),
-            school_id: 1,
+            school_id: crate::config::DEFAULT_XYM_SCHOOL_ID,
             author: "测试同学".into(),
             author_id: Some(42),
             author_avatar: Some("https://img.xiaoyuancat.com/avatar.jpg".into()),
@@ -455,17 +371,19 @@ mod tests {
 
         let post = sample_post();
         ingest_xym_posts(&db, &cfg, &[post], vec![]);
-        let dids: Vec<String> = db.with_conn(|conn| {
-            let mut stmt = conn.prepare("SELECT did FROM users ORDER BY did").unwrap();
-            stmt.query_map([], |r| r.get(0))
+        let rows: Vec<(String, String)> = db.with_conn(|conn| {
+            let mut stmt = conn
+                .prepare("SELECT did, handle FROM users ORDER BY handle")
+                .unwrap();
+            stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))
                 .unwrap()
                 .filter_map(Result::ok)
                 .collect()
         });
-        assert_eq!(dids.len(), 2);
-        assert!(dids.iter().all(|did| did.contains(":xym:")));
-        assert!(dids.iter().any(|did| did.ends_with(":u42")));
-        assert!(dids.iter().any(|did| did.ends_with(":u43")));
+        assert_eq!(rows.len(), 2);
+        assert!(rows.iter().all(|(did, _)| did.starts_with("did:plc:")));
+        assert!(rows.iter().any(|(_, h)| h.starts_with("u42.xym.")));
+        assert!(rows.iter().any(|(_, h)| h.starts_with("u43.xym.")));
     }
 
     #[test]

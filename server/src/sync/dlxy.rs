@@ -1,112 +1,23 @@
 use crate::cid::cid_from_bytes;
 use crate::config::Config;
 use crate::db::Db;
-use crate::views::{MAX_EMBED_IMAGES, StoredImage};
-use chrono::Utc;
-use dlxy_reader::{Post as DlxyPost, SyncConfig, XiaoquanClient};
+use crate::labels::{emit_label, synced_post_label_for_platform};
+use crate::sync::identity::{
+    ExternalActorOutcome, is_challenge_comment, is_external_item_suppressed, resolve_external_actor,
+};
+use crate::views::StoredImage;
+use dlxy_reader::Post as DlxyPost;
 use rusqlite::{OptionalExtension, params};
 use serde::Serialize;
-use sha2::{Digest, Sha256};
 use std::collections::HashMap;
-use std::time::Duration;
 
 #[derive(Debug, Clone, Serialize)]
+#[allow(dead_code)]
 pub struct SyncReport {
     pub posts_fetched: usize,
     pub posts_upserted: usize,
     pub comments_upserted: usize,
     pub warnings: Vec<String>,
-}
-
-pub async fn run_dlxy_sync_once(db: Db, cfg: Config, pages: usize) -> Result<SyncReport, String> {
-    let last_post_id: Option<String> = db.with_conn(|conn| {
-        match conn
-            .query_row(
-                "SELECT last_post_id FROM sync_state WHERE source = 'dlxy'",
-                [],
-                |r| r.get(0),
-            )
-            .optional()
-        {
-            Ok(v) => v,
-            Err(e) => {
-                tracing::warn!("Failed to read dlxy sync_state.last_post_id: {e}");
-                None
-            }
-        }
-    });
-
-    let school_id = cfg.dlxy_school_id;
-
-    let fetch_res = tokio::task::spawn_blocking(move || {
-        let sync_cfg = SyncConfig {
-            school_id,
-            pages: std::num::NonZeroUsize::new(pages.max(1)).expect("non-zero"),
-            with_comments: true,
-            all_comment_pages: true,
-            skip_invalid: true,
-            delay: Duration::from_millis(400),
-            ..SyncConfig::default()
-        };
-
-        let client = XiaoquanClient::new(sync_cfg)?;
-        // `since_id` is intentionally `None` so edits and new comments on recent posts are
-        // refreshed; `last_post_id` is still tracked in `sync_state` for monitoring.
-        client.fetch_timeline(None, None)
-    })
-    .await
-    .map_err(|e| format!("dlxy sync task panicked: {e}"))?;
-
-    match fetch_res {
-        Ok(page) => {
-            let report = ingest_dlxy_posts(&db, &cfg, &page.posts, page.warnings);
-            let newest_id = compute_next_last_post_id(&page.posts, last_post_id.as_deref());
-            let now = Utc::now().to_rfc3339();
-            db.with_conn(|conn| {
-                let total_dlxy_posts: i64 = match conn.query_row(
-                    "SELECT COUNT(*) FROM posts WHERE source = 'dlxy' AND reply_parent_uri IS NULL",
-                    [],
-                    |r| r.get(0),
-                ) {
-                    Ok(n) => n,
-                    Err(e) => {
-                        tracing::warn!("Failed to count dlxy posts for sync_state: {e}");
-                        0
-                    }
-                };
-                if let Err(e) = conn.execute(
-                    "INSERT INTO sync_state (source, last_post_id, posts_synced, last_synced_at, last_error)
-                     VALUES ('dlxy', ?1, ?2, ?3, NULL)
-                     ON CONFLICT(source) DO UPDATE SET
-                       last_post_id = COALESCE(excluded.last_post_id, sync_state.last_post_id),
-                       posts_synced = excluded.posts_synced,
-                       last_synced_at = excluded.last_synced_at,
-                       last_error = NULL",
-                    params![newest_id, total_dlxy_posts, now],
-                ) {
-                    tracing::warn!("Failed to update dlxy sync_state: {e}");
-                }
-            });
-            Ok(report)
-        }
-        Err(err) => {
-            let err_msg = err.to_string();
-            let now = Utc::now().to_rfc3339();
-            db.with_conn(|conn| {
-                if let Err(e) = conn.execute(
-                    "INSERT INTO sync_state (source, last_post_id, posts_synced, last_synced_at, last_error)
-                     VALUES ('dlxy', NULL, 0, ?1, ?2)
-                     ON CONFLICT(source) DO UPDATE SET
-                       last_synced_at = excluded.last_synced_at,
-                       last_error = excluded.last_error",
-                    params![now, err_msg],
-                ) {
-                    tracing::warn!("Failed to record dlxy sync_state error: {e}");
-                }
-            });
-            Err(err_msg)
-        }
-    }
 }
 
 pub fn ingest_dlxy_posts(
@@ -129,43 +40,49 @@ pub fn ingest_dlxy_posts(
         };
 
         for post in posts {
-            let (author_did, _handle) = ensure_external_user(
+            let ext_id = format!("dlxy:post:{}", post.id);
+            if is_external_item_suppressed(&tx, &ext_id) {
+                continue;
+            }
+            let created_at = post.created_at.to_rfc3339();
+            let (author_did, author_is_claimed) = match resolve_external_actor(
                 &tx,
                 cfg,
+                "dlxy",
                 post.author_id,
+                post.is_anonymous,
+                &post.id,
                 &post.author,
                 post.author_avatar.as_deref(),
-            );
+                &created_at,
+            ) {
+                ExternalActorOutcome::Skip => continue,
+                ExternalActorOutcome::Actor {
+                    did,
+                    is_claimed_owner,
+                } => (did, is_claimed_owner),
+            };
 
             let rkey = format!("dlxy{}", post.id);
             let candidate_post_uri = format!("at://{author_did}/app.bsky.feed.post/{rkey}");
             let text = format_dlxy_post_text(post);
             let candidate_post_cid =
                 cid_from_bytes(format!("{candidate_post_uri}:{text}").as_bytes());
-            let images: Vec<StoredImage> = post
-                .images
-                .iter()
-                .take(MAX_EMBED_IMAGES)
-                .map(|url| StoredImage {
-                    url: url.clone(),
-                    alt: String::new(),
-                    cid: None,
-                    width: None,
-                    height: None,
-                })
-                .collect();
+            // Test-only legacy path: no media localizer is available here, so
+            // external assets are never persisted.
+            let images: Vec<StoredImage> = Vec::new();
             let images_json = serde_json::to_string(&images).unwrap_or_else(|_| "[]".into());
-            let created_at = post.created_at.to_rfc3339();
-            let ext_id = format!("dlxy:post:{}", post.id);
 
             let (post_uri, post_cid) = match tx.query_row(
                 "INSERT INTO posts (
                     uri, rkey, cid, author_did, text, images_json,
-                    source, external_id, topic_id, external_like_count, created_at
-                 ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, 'dlxy', ?7, ?8, ?9, ?10)
+                    source, school_id, source_key, external_id, topic_id, external_like_count, created_at
+                 ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, 'dlxy', ?7, ?8, ?9, ?10, ?11, ?12)
                  ON CONFLICT(external_id) DO UPDATE SET
                     text = excluded.text,
                     images_json = excluded.images_json,
+                    school_id = COALESCE(excluded.school_id, posts.school_id),
+                    source_key = COALESCE(excluded.source_key, posts.source_key),
                     external_like_count = excluded.external_like_count
                  RETURNING uri, cid",
                 params![
@@ -175,6 +92,12 @@ pub fn ingest_dlxy_posts(
                     author_did,
                     text,
                     images_json,
+                    cfg.dlxy_school_id as i64,
+                    if cfg.dlxy_school_id == crate::config::DEFAULT_DLXY_SCHOOL_ID {
+                        "ncut-dlxy".to_string()
+                    } else {
+                        format!("dlxy-{}", cfg.dlxy_school_id)
+                    },
                     ext_id,
                     post.topic_id.map(|v| v as i64),
                     post.like_count as i64,
@@ -184,6 +107,11 @@ pub fn ingest_dlxy_posts(
             ) {
                 Ok(canonical) => {
                     posts_upserted += 1;
+                    if author_is_claimed
+                        && let Some(lbl) = synced_post_label_for_platform("dlxy")
+                    {
+                        emit_label(&tx, cfg, &canonical.0, Some(&canonical.1), lbl);
+                    }
                     canonical
                 }
                 Err(e) => {
@@ -195,7 +123,31 @@ pub fn ingest_dlxy_posts(
             // Ingest comments as ATProto replies, preserving parent_id hierarchy
             let mut comment_refs: HashMap<String, (String, String)> = HashMap::new();
             for comment in &post.comments {
-                let (c_author_did, _) = ensure_external_user(&tx, cfg, None, &comment.author, None);
+                if is_challenge_comment(&comment.content) {
+                    continue;
+                }
+                let c_ext_id = format!("dlxy:comment:{}", comment.id);
+                if is_external_item_suppressed(&tx, &c_ext_id) {
+                    continue;
+                }
+                let c_created_at = comment.created_at.to_rfc3339();
+                let (c_author_did, c_author_is_claimed) = match resolve_external_actor(
+                    &tx,
+                    cfg,
+                    "dlxy",
+                    comment.author_id,
+                    comment.is_anonymous,
+                    &post.id,
+                    &comment.author,
+                    comment.author_avatar.as_deref(),
+                    &c_created_at,
+                ) {
+                    ExternalActorOutcome::Skip => continue,
+                    ExternalActorOutcome::Actor {
+                        did,
+                        is_claimed_owner,
+                    } => (did, is_claimed_owner),
+                };
                 let c_rkey = format!("dlxyc{}", comment.id);
                 let c_uri = format!("at://{c_author_did}/app.bsky.feed.post/{c_rkey}");
                 let c_text = if let Some(reply_to) = &comment.reply_to {
@@ -208,22 +160,9 @@ pub fn ingest_dlxy_posts(
                     comment.content.clone()
                 };
                 let c_cid = cid_from_bytes(format!("{c_uri}:{c_text}").as_bytes());
-                let c_images: Vec<StoredImage> = comment
-                    .images
-                    .iter()
-                    .take(MAX_EMBED_IMAGES)
-                    .map(|url| StoredImage {
-                        url: url.clone(),
-                        alt: String::new(),
-                        cid: None,
-                        width: None,
-                        height: None,
-                    })
-                    .collect();
+                let c_images: Vec<StoredImage> = Vec::new();
                 let c_images_json =
                     serde_json::to_string(&c_images).unwrap_or_else(|_| "[]".into());
-                let c_created_at = comment.created_at.to_rfc3339();
-                let c_ext_id = format!("dlxy:comment:{}", comment.id);
 
                 let (parent_uri, parent_cid) = if let Some(parent_id) = &comment.parent_id {
                     if let Some((u, c)) = comment_refs.get(parent_id) {
@@ -257,11 +196,13 @@ pub fn ingest_dlxy_posts(
                     "INSERT INTO posts (
                         uri, rkey, cid, author_did, text, images_json,
                         reply_root_uri, reply_root_cid, reply_parent_uri, reply_parent_cid,
-                        source, external_id, external_like_count, created_at
-                     ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, 'dlxy', ?11, ?12, ?13)
+                        source, school_id, source_key, external_id, external_like_count, created_at
+                     ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, 'dlxy', ?11, ?12, ?13, ?14, ?15)
                      ON CONFLICT(external_id) DO UPDATE SET
                         text = excluded.text,
                         images_json = excluded.images_json,
+                        school_id = COALESCE(excluded.school_id, posts.school_id),
+                        source_key = COALESCE(excluded.source_key, posts.source_key),
                         reply_parent_uri = excluded.reply_parent_uri,
                         reply_parent_cid = excluded.reply_parent_cid,
                         external_like_count = excluded.external_like_count
@@ -277,6 +218,12 @@ pub fn ingest_dlxy_posts(
                         post_cid,
                         parent_uri,
                         parent_cid,
+                        cfg.dlxy_school_id as i64,
+                        if cfg.dlxy_school_id == crate::config::DEFAULT_DLXY_SCHOOL_ID {
+                            "ncut-dlxy".to_string()
+                        } else {
+                            format!("dlxy-{}", cfg.dlxy_school_id)
+                        },
                         c_ext_id,
                         comment.like_count as i64,
                         c_created_at,
@@ -285,6 +232,11 @@ pub fn ingest_dlxy_posts(
                 ) {
                     Ok((canonical_uri, canonical_cid)) => {
                         comments_upserted += 1;
+                        if c_author_is_claimed
+                            && let Some(lbl) = synced_post_label_for_platform("dlxy")
+                        {
+                            emit_label(&tx, cfg, &canonical_uri, Some(&canonical_cid), lbl);
+                        }
                         comment_refs.insert(comment.id.clone(), (canonical_uri, canonical_cid));
                     }
                     Err(e) => {
@@ -329,40 +281,6 @@ fn compute_next_last_post_id(posts: &[DlxyPost], prev: Option<&str>) -> Option<S
     }
 }
 
-fn ensure_external_user(
-    conn: &rusqlite::Connection,
-    cfg: &Config,
-    author_id: Option<u64>,
-    display_name: &str,
-    avatar_url: Option<&str>,
-) -> (String, String) {
-    let key = match author_id {
-        Some(id) => format!("u{id}"),
-        None => {
-            let digest = Sha256::digest(display_name.as_bytes());
-            let hash = hex::encode(&digest[..8]);
-            format!("n{hash}")
-        }
-    };
-    let did = format!("did:web:{}:dlxy:{}", cfg.domain, key);
-    let handle = format!("dlxy-{key}.{}", cfg.domain);
-    let proxied_avatar = avatar_url.map(|u| cfg.proxy_image_url(u));
-    let now = Utc::now().to_rfc3339();
-
-    if let Err(e) = conn.execute(
-        "INSERT INTO users (did, handle, display_name, avatar_url, description, is_external, created_at)
-         VALUES (?1, ?2, ?3, ?4, '来自哆啦校园「校圈」', 1, ?5)
-         ON CONFLICT(did) DO UPDATE SET
-           display_name = excluded.display_name,
-           avatar_url = COALESCE(excluded.avatar_url, users.avatar_url)",
-        params![did, handle, display_name, proxied_avatar, now],
-    ) {
-        tracing::warn!("Failed to upsert external user {did}: {e}");
-    }
-
-    (did, handle)
-}
-
 fn format_dlxy_post_text(post: &DlxyPost) -> String {
     let mut parts = Vec::new();
     if let Some(title) = &post.title {
@@ -390,6 +308,7 @@ fn format_dlxy_post_text(post: &DlxyPost) -> String {
 mod tests {
     use super::*;
     use crate::config::Config;
+    use chrono::Utc;
     use dlxy_reader::Comment as DlxyComment;
 
     #[test]
@@ -401,6 +320,7 @@ mod tests {
             author: "测试同学".into(),
             author_id: Some(42),
             author_avatar: None,
+            is_anonymous: false,
             title: Some("二手自行车".into()),
             topic_id: Some(3),
             content: "九成新，校内自提".into(),
@@ -419,6 +339,9 @@ mod tests {
                 parent_id: None,
                 reply_to: None,
                 author: "路人甲".into(),
+                author_id: Some(43),
+                author_avatar: None,
+                is_anonymous: false,
                 content: "多少钱出？".into(),
                 like_count: 1,
                 images: vec![],
@@ -440,32 +363,84 @@ mod tests {
     }
 
     #[test]
-    fn anonymous_users_have_distinct_dids() {
+    fn dlxy_post_and_comment_by_same_user_id_share_one_did_plc() {
         let db = Db::open_in_memory().unwrap();
         let cfg = Config::from_env();
-        let names = [
-            "精明的帽子",
-            "墨子",
-            "如意的保温杯",
-            "不想学习了。",
-            "路人甲",
-            "路人乙",
-            "路人丙",
-            "路人丁",
-            "路人戊",
-            "路人己",
-        ];
+        let post = DlxyPost {
+            id: "1002".into(),
+            author: "ルルミミオ".into(),
+            author_id: Some(427_105),
+            author_avatar: Some("https://file.dolacc.com/av.jpg".into()),
+            is_anonymous: false,
+            title: None,
+            topic_id: None,
+            content: "主帖".into(),
+            tags: vec![],
+            images: vec![],
+            created_at: Utc::now(),
+            updated_at: None,
+            is_pinned: false,
+            like_count: 0,
+            hot: 0,
+            fresh_key: 0,
+            comment_count: 1,
+            comments: vec![DlxyComment {
+                id: "2002".into(),
+                post_id: "1002".into(),
+                parent_id: None,
+                reply_to: None,
+                author: "ルルミミオ".into(),
+                author_id: Some(427_105),
+                author_avatar: Some("https://file.dolacc.com/av.jpg".into()),
+                is_anonymous: false,
+                content: "自己补充一下".into(),
+                like_count: 0,
+                images: vec![],
+                created_at: Utc::now(),
+            }],
+        };
+
+        ingest_dlxy_posts(&db, &cfg, &[post], vec![]);
+        let author_dids: Vec<String> = db.with_conn(|conn| {
+            let mut stmt = conn
+                .prepare("SELECT DISTINCT author_did FROM posts")
+                .unwrap();
+            stmt.query_map([], |r| r.get(0))
+                .unwrap()
+                .filter_map(Result::ok)
+                .collect()
+        });
+        assert_eq!(author_dids.len(), 1);
+        assert!(author_dids[0].starts_with("did:plc:"));
+    }
+
+    #[test]
+    fn anonymous_users_have_distinct_dids_and_isolate_across_threads() {
+        let db = Db::open_in_memory().unwrap();
+        let cfg = Config::from_env();
+        let now = Utc::now().to_rfc3339();
         let mut dids = std::collections::HashSet::new();
         db.with_conn(|conn| {
-            for name in names {
-                let (did, _handle) = ensure_external_user(conn, &cfg, None, name, None);
-                assert!(
-                    dids.insert(did.clone()),
-                    "unexpected DID collision for {name}: {did}"
-                );
+            for (post_id, name) in [
+                ("1", "匿名同学"),
+                ("2", "匿名同学"),
+                ("1", "同学e4470e"),
+                ("1", "同学d40342"),
+            ] {
+                if let ExternalActorOutcome::Actor { did, .. } = resolve_external_actor(
+                    conn, &cfg, "dlxy", None, true, post_id, name, None, &now,
+                ) {
+                    assert!(did.starts_with("did:plc:"));
+                    assert!(
+                        dids.insert(did),
+                        "unexpected DID collision for {post_id}:{name}"
+                    );
+                } else {
+                    panic!("expected actor outcome");
+                }
             }
         });
-        assert_eq!(dids.len(), names.len());
+        assert_eq!(dids.len(), 4);
     }
 
     #[test]
@@ -475,6 +450,7 @@ mod tests {
             author: "a".into(),
             author_id: None,
             author_avatar: None,
+            is_anonymous: true,
             title: None,
             topic_id: None,
             content: "c".into(),

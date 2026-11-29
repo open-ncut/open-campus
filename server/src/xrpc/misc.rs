@@ -1,8 +1,5 @@
-use crate::auth::{extract_bearer, optional_viewer_did, require_viewer_did};
-use crate::config::constant_time_eq;
+use crate::auth::{optional_viewer_did, require_viewer_did};
 use crate::state::AppState;
-use crate::sync::dlxy::run_dlxy_sync_once;
-use crate::sync::xym::run_xym_sync_once;
 use crate::views::{build_profile_basic, get_user_by_actor};
 use crate::xrpc::{XrpcError, XrpcResult};
 use axum::{
@@ -15,66 +12,9 @@ use axum::{
 use rusqlite::{OptionalExtension, params};
 use serde::Deserialize;
 use serde_json::{Value, json};
-use std::time::Duration;
 
 pub async fn health() -> Json<Value> {
     Json(json!({ "status": "ok", "service": "open-campus" }))
-}
-
-#[derive(Debug, Deserialize)]
-pub struct SyncQuery {
-    pub pages: Option<usize>,
-}
-
-fn require_admin(state: &AppState, headers: &HeaderMap) -> XrpcResult<()> {
-    if let Some(expected) = state.config.admin_token.as_deref() {
-        let authorized = extract_bearer(headers)
-            .is_some_and(|provided| constant_time_eq(provided.as_bytes(), expected.as_bytes()));
-        if !authorized {
-            return Err(XrpcError::unauthorized("Admin token required"));
-        }
-    }
-    Ok(())
-}
-
-pub async fn trigger_dlxy_sync(
-    State(state): State<AppState>,
-    headers: HeaderMap,
-    Query(q): Query<SyncQuery>,
-) -> XrpcResult<Json<Value>> {
-    require_admin(&state, &headers)?;
-    let pages = q
-        .pages
-        .unwrap_or(state.config.dlxy_initial_pages)
-        .clamp(1, 10);
-    let _guard = state
-        .dlxy_sync_lock
-        .try_lock()
-        .map_err(|_| XrpcError::bad_request("Sync already in progress"))?;
-    let report = run_dlxy_sync_once(state.db.clone(), state.config.clone(), pages)
-        .await
-        .map_err(XrpcError::internal)?;
-    Ok(Json(json!({ "ok": true, "report": report })))
-}
-
-pub async fn trigger_xym_sync(
-    State(state): State<AppState>,
-    headers: HeaderMap,
-    Query(q): Query<SyncQuery>,
-) -> XrpcResult<Json<Value>> {
-    require_admin(&state, &headers)?;
-    let pages = q
-        .pages
-        .unwrap_or(state.config.xym_initial_pages)
-        .clamp(1, 10);
-    let _guard = state
-        .xym_sync_lock
-        .try_lock()
-        .map_err(|_| XrpcError::bad_request("Sync already in progress"))?;
-    let report = run_xym_sync_once(state.db.clone(), state.config.clone(), pages)
-        .await
-        .map_err(XrpcError::internal)?;
-    Ok(Json(json!({ "ok": true, "report": report })))
 }
 
 struct SyncStateRow {
@@ -127,9 +67,41 @@ pub async fn xym_sync_status(State(state): State<AppState>) -> Json<Value> {
 }
 
 pub async fn all_sync_status(State(state): State<AppState>) -> Json<Value> {
+    let sources: Vec<Value> = state.db.with_conn(|conn| {
+        let mut stmt = match conn.prepare(
+            "SELECT s.source_key, s.driver, s.school_id, s.school_name, s.feed_rkey,
+                    s.enabled, s.pinned, st.last_post_id, COALESCE(st.posts_synced, 0),
+                    st.last_synced_at, st.last_error
+             FROM sync_sources s
+             LEFT JOIN sync_state st ON st.source = s.source_key
+             ORDER BY s.pinned DESC, s.driver ASC, s.school_id ASC",
+        ) {
+            Ok(s) => s,
+            Err(_) => return vec![],
+        };
+        stmt.query_map([], |r| {
+            Ok(json!({
+                "sourceKey": r.get::<_, String>(0)?,
+                "driver": r.get::<_, String>(1)?,
+                "schoolId": r.get::<_, i64>(2)?,
+                "schoolName": r.get::<_, String>(3)?,
+                "feedRkey": r.get::<_, String>(4)?,
+                "enabled": r.get::<_, i64>(5)? != 0,
+                "pinned": r.get::<_, i64>(6)? != 0,
+                "lastPostId": r.get::<_, Option<String>>(7)?,
+                "postsSynced": r.get::<_, i64>(8)?,
+                "lastSyncedAt": r.get::<_, Option<String>>(9)?,
+                "lastError": r.get::<_, Option<String>>(10)?,
+            }))
+        })
+        .ok()
+        .map(|it| it.filter_map(Result::ok).collect())
+        .unwrap_or_default()
+    });
     Json(json!({
         "dlxy": sync_status_value(&state, "dlxy"),
         "xym": sync_status_value(&state, "xym"),
+        "sources": sources,
     }))
 }
 
@@ -153,6 +125,11 @@ pub async fn serve_blob_xrpc(
 }
 
 async fn serve_blob_inner(state: &AppState, cid: &str) -> XrpcResult<Response> {
+    // Only canonical content-addressed blobs are addressable; this also prevents
+    // any path traversal through the fallback filesystem join.
+    if !crate::cid::is_valid_cid_v1_raw(cid) {
+        return Err(XrpcError::not_found("Blob not found"));
+    }
     let meta: Option<(String, String)> = state.db.with_conn(|conn| {
         conn.query_row(
             "SELECT mime_type, file_path FROM blobs WHERE cid = ?1",
@@ -166,9 +143,15 @@ async fn serve_blob_inner(state: &AppState, cid: &str) -> XrpcResult<Response> {
     let Some((mime, path)) = meta else {
         return Err(XrpcError::not_found("Blob not found"));
     };
-    let bytes = tokio::fs::read(&path)
-        .await
-        .map_err(|_| XrpcError::not_found("Blob file missing"))?;
+    let bytes = match tokio::fs::read(&path).await {
+        Ok(b) => b,
+        Err(_) => {
+            let fallback = state.config.blob_dir.join(cid);
+            tokio::fs::read(&fallback)
+                .await
+                .map_err(|_| XrpcError::not_found("Blob file missing"))?
+        }
+    };
     Ok((
         StatusCode::OK,
         [
@@ -179,196 +162,6 @@ async fn serve_blob_inner(state: &AppState, cid: &str) -> XrpcResult<Response> {
             ),
             (header::X_CONTENT_TYPE_OPTIONS, "nosniff".into()),
             (header::CONTENT_SECURITY_POLICY, "sandbox".into()),
-        ],
-        bytes,
-    )
-        .into_response())
-}
-
-#[derive(Debug, Deserialize)]
-pub struct ProxyImageQuery {
-    pub url: String,
-    pub sig: Option<String>,
-}
-
-const MAX_PROXY_IMAGE_BYTES: usize = 10 * 1024 * 1024;
-
-fn is_fake_ip_range(ip: std::net::IpAddr) -> bool {
-    match ip {
-        std::net::IpAddr::V4(v4) => {
-            let octets = v4.octets();
-            // RFC 2544 benchmarking range 198.18.0.0/15, widely used by TUN/fake-ip proxies (Clash/Mihomo/sing-box)
-            octets[0] == 198 && (octets[1] & 0xfe) == 18
-        }
-        std::net::IpAddr::V6(v6) => v6
-            .to_ipv4_mapped()
-            .is_some_and(|v4| is_fake_ip_range(std::net::IpAddr::V4(v4))),
-    }
-}
-
-fn is_blocked_ip(ip: std::net::IpAddr) -> bool {
-    match ip {
-        std::net::IpAddr::V4(v4) => {
-            let octets = v4.octets();
-            v4.is_loopback()
-                || v4.is_private()
-                || v4.is_link_local()
-                || v4.is_unspecified()
-                || v4.is_broadcast()
-                || v4.is_multicast()
-                || v4.is_documentation()
-                // CGNAT 100.64.0.0/10
-                || (octets[0] == 100 && (octets[1] & 0xc0) == 64)
-                // Benchmarking 198.18.0.0/15
-                || (octets[0] == 198 && (octets[1] & 0xfe) == 18)
-                // Reserved / Class E 240.0.0.0/4
-                || (octets[0] & 0xf0) == 240
-                // "This network" 0.0.0.0/8
-                || octets[0] == 0
-        }
-        std::net::IpAddr::V6(v6) => {
-            if let Some(v4) = v6.to_ipv4_mapped() {
-                return is_blocked_ip(std::net::IpAddr::V4(v4));
-            }
-            let segs = v6.segments();
-            v6.is_loopback()
-                || v6.is_unspecified()
-                || v6.is_multicast()
-                // ULA fc00::/7
-                || (segs[0] & 0xfe00) == 0xfc00
-                // Link-local fe80::/10
-                || (segs[0] & 0xffc0) == 0xfe80
-        }
-    }
-}
-
-fn is_blocked_resolved_ip(ip: std::net::IpAddr, host_is_ip_literal: bool) -> bool {
-    if !host_is_ip_literal && is_fake_ip_range(ip) {
-        return false;
-    }
-    is_blocked_ip(ip)
-}
-
-fn validate_proxy_image_url(raw: &str) -> Result<(reqwest::Url, String, u16), &'static str> {
-    let parsed = reqwest::Url::parse(raw).map_err(|_| "Invalid image URL")?;
-    let scheme = parsed.scheme();
-    if scheme != "http" && scheme != "https" {
-        return Err("Invalid image URL scheme");
-    }
-    let host = parsed.host_str().ok_or("Missing proxy host")?;
-    let port = parsed.port_or_known_default().ok_or("Invalid proxy port")?;
-    let host_unbracketed = host
-        .strip_prefix('[')
-        .and_then(|s| s.strip_suffix(']'))
-        .unwrap_or(host);
-    let host_lower = host_unbracketed.trim_end_matches('.').to_ascii_lowercase();
-    if host_lower.is_empty()
-        || host_lower == "localhost"
-        || host_lower.ends_with(".localhost")
-        || host_lower.ends_with(".local")
-        || host_lower.ends_with(".internal")
-    {
-        return Err("Blocked proxy host");
-    }
-    if let Ok(ip) = host_lower.parse::<std::net::IpAddr>()
-        && is_blocked_ip(ip)
-    {
-        return Err("Blocked private IP address");
-    }
-    let host_owned = host_unbracketed.to_string();
-    Ok((parsed, host_owned, port))
-}
-
-pub async fn proxy_image(
-    State(state): State<AppState>,
-    Query(q): Query<ProxyImageQuery>,
-) -> XrpcResult<Response> {
-    let (parsed_url, host, port) =
-        validate_proxy_image_url(&q.url).map_err(XrpcError::bad_request)?;
-
-    let Some(sig) = q.sig.as_deref() else {
-        return Err(XrpcError::bad_request("Missing image proxy signature"));
-    };
-    if !state.config.verify_proxy_image_sig(&q.url, sig) {
-        return Err(XrpcError::bad_request("Invalid image proxy signature"));
-    }
-
-    let host_is_ip_literal = host.parse::<std::net::IpAddr>().is_ok();
-    let addrs = tokio::net::lookup_host((host.as_str(), port))
-        .await
-        .map_err(|e| XrpcError::bad_gateway(format!("DNS lookup failed: {e}")))?;
-    let mut validated_addrs = Vec::new();
-    for addr in addrs {
-        if is_blocked_resolved_ip(addr.ip(), host_is_ip_literal) {
-            return Err(XrpcError::bad_request("Blocked private IP address"));
-        }
-        validated_addrs.push(addr);
-    }
-    if validated_addrs.is_empty() {
-        return Err(XrpcError::bad_request("Blocked private IP address"));
-    }
-
-    let client = reqwest::Client::builder()
-        .resolve_to_addrs(&host, &validated_addrs)
-        .redirect(reqwest::redirect::Policy::none())
-        .timeout(Duration::from_secs(15))
-        .user_agent("OpenCampus/0.1")
-        .build()
-        .map_err(|e| XrpcError::internal(format!("Failed to build proxy client: {e}")))?;
-
-    let mut resp = client
-        .get(parsed_url)
-        .send()
-        .await
-        .map_err(|e| XrpcError::bad_gateway(format!("Upstream image fetch failed: {e}")))?;
-
-    if resp.status().is_redirection() {
-        return Err(XrpcError::bad_request("Redirects are not allowed"));
-    }
-    if !resp.status().is_success() {
-        return Err(XrpcError::not_found("Upstream image unavailable"));
-    }
-
-    let content_type = resp
-        .headers()
-        .get(header::CONTENT_TYPE)
-        .and_then(|v| v.to_str().ok())
-        .unwrap_or("")
-        .to_string();
-    let mime_essence = content_type
-        .split(';')
-        .next()
-        .unwrap_or("")
-        .trim()
-        .to_ascii_lowercase();
-    if !mime_essence.starts_with("image/") || mime_essence == "image/svg+xml" {
-        return Err(XrpcError::bad_request("Unsupported image content type"));
-    }
-
-    if let Some(len) = resp.content_length()
-        && len > MAX_PROXY_IMAGE_BYTES as u64
-    {
-        return Err(XrpcError::bad_request("Image too large"));
-    }
-
-    let mut bytes = Vec::new();
-    while let Some(chunk) = resp
-        .chunk()
-        .await
-        .map_err(|e| XrpcError::internal(format!("Read image body failed: {e}")))?
-    {
-        if bytes.len().saturating_add(chunk.len()) > MAX_PROXY_IMAGE_BYTES {
-            return Err(XrpcError::bad_request("Image too large"));
-        }
-        bytes.extend_from_slice(&chunk);
-    }
-
-    Ok((
-        StatusCode::OK,
-        [
-            (header::CONTENT_TYPE, content_type),
-            (header::CACHE_CONTROL, "public, max-age=86400".into()),
-            (header::X_CONTENT_TYPE_OPTIONS, "nosniff".into()),
         ],
         bytes,
     )
@@ -443,7 +236,7 @@ pub async fn list_notifications(
                 let mut n = json!({
                     "uri": row.uri,
                     "cid": row.cid,
-                    "author": build_profile_basic(conn, &author, Some(&viewer)),
+                    "author": build_profile_basic(conn, &state.config, &author, Some(&viewer)),
                     "reason": row.reason,
                     "record": record,
                     "isRead": row.is_read != 0,
@@ -497,8 +290,28 @@ pub async fn update_seen(
     Ok(Json(json!({})))
 }
 
+fn default_notification_preferences() -> Value {
+    let filterable = json!({ "include": "all", "list": true, "push": true });
+    let simple = json!({ "list": true, "push": true });
+    json!({
+        "chat": { "include": "all", "push": true },
+        "like": filterable,
+        "quote": filterable,
+        "reply": filterable,
+        "follow": filterable,
+        "repost": filterable,
+        "mention": filterable,
+        "verified": simple,
+        "unverified": simple,
+        "likeViaRepost": filterable,
+        "subscribedPost": simple,
+        "repostViaRepost": filterable,
+        "starterpackJoined": simple
+    })
+}
+
 pub async fn notification_preferences() -> Json<Value> {
-    Json(json!({ "preferences": {} }))
+    Json(json!({ "preferences": default_notification_preferences() }))
 }
 
 pub async fn get_grouped_notifications() -> Json<Value> {
@@ -536,8 +349,10 @@ pub async fn empty_ok() -> Json<Value> {
     Json(json!({}))
 }
 
-pub async fn get_labeler_services() -> Json<Value> {
-    Json(json!({ "views": [] }))
+pub async fn get_labeler_services(State(state): State<AppState>) -> Json<Value> {
+    Json(json!({
+        "views": [crate::labels::build_labeler_service_view(&state.config)]
+    }))
 }
 
 pub async fn unspecced_config() -> Json<Value> {

@@ -1,7 +1,7 @@
 use crate::auth::optional_viewer_did;
 use crate::state::AppState;
 use crate::views::{
-    POST_SELECT_COLS, build_feed_generators, build_feed_view_post, build_post_view,
+    POST_SELECT_COLS, build_feed_generators_for_db, build_feed_view_post, build_post_view,
     build_profile_basic, get_post_by_uri, get_user_by_actor, resolve_at_uri, row_to_post,
     row_to_user,
 };
@@ -12,7 +12,7 @@ use axum::{
     extract::{Query, RawQuery, State},
     http::HeaderMap,
 };
-use rusqlite::params;
+use rusqlite::{OptionalExtension, params};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::collections::HashSet;
@@ -36,39 +36,35 @@ pub async fn get_timeline(
 
     let (feed, next_cursor) = state.db.with_conn(|conn| {
         let raw_posts = if let Some(ref v_did) = viewer {
-            let has_follows: i64 = conn
-                .query_row(
-                    "SELECT COUNT(*) FROM follows WHERE follower_did = ?1",
-                    params![v_did],
-                    |r| r.get(0),
-                )
-                .unwrap_or(0);
-            if has_follows > 0 {
-                let sql = format!(
-                    "SELECT {POST_SELECT_COLS} FROM posts p
-                     WHERE p.reply_parent_uri IS NULL
-                       AND (p.author_did = ?1 OR p.author_did IN (SELECT followee_did FROM follows WHERE follower_did = ?1))
-                       AND (?2 IS NULL OR p.created_at < ?2 OR (?3 IS NOT NULL AND p.created_at = ?2 AND p.uri < ?3))
-                     ORDER BY p.created_at DESC, p.uri DESC
-                     LIMIT ?4"
-                );
-                conn.prepare(&sql)
+            let sql = format!(
+                "SELECT {POST_SELECT_COLS} FROM posts p
+                 WHERE p.reply_parent_uri IS NULL
+                   AND (p.author_did = ?1 OR p.author_did IN (SELECT followee_did FROM follows WHERE follower_did = ?1))
+                   AND (?2 IS NULL OR p.created_at < ?2 OR (?3 IS NOT NULL AND p.created_at = ?2 AND p.uri < ?3))
+                 ORDER BY p.created_at DESC, p.uri DESC
+                 LIMIT ?4"
+            );
+            conn.prepare(&sql)
+                .ok()
+                .and_then(|mut stmt| {
+                    stmt.query_map(
+                        params![v_did, cursor_ts, cursor_uri, fetch_limit],
+                        row_to_post,
+                    )
                     .ok()
-                    .and_then(|mut stmt| {
-                        stmt.query_map(
-                            params![v_did, cursor_ts, cursor_uri, fetch_limit],
-                            row_to_post,
-                        )
-                        .ok()
-                        .map(|it| it.filter_map(Result::ok).collect::<Vec<_>>())
-                    })
-                    .unwrap_or_default()
-            } else {
-                // Fallback to all community posts if user hasn't followed anyone yet
-                query_root_posts(conn, None, cursor, fetch_limit)
-            }
+                    .map(|it| it.filter_map(Result::ok).collect::<Vec<_>>())
+                })
+                .unwrap_or_default()
         } else {
-            query_root_posts(conn, None, cursor, fetch_limit)
+            query_root_posts(
+                conn,
+                &FeedFilter::DefaultAll {
+                    dlxy_school_id: state.config.dlxy_school_id as i64,
+                    xym_school_id: state.config.xym_school_id as i64,
+                },
+                cursor,
+                fetch_limit,
+            )
         };
 
         let (posts, next) = paginate_posts(raw_posts, limit);
@@ -102,19 +98,14 @@ pub async fn get_feed(
     let limit = q.limit.unwrap_or(30).min(100);
     let fetch_limit = (limit + 1) as i64;
     let cursor = q.cursor.as_deref();
-
-    let source_filter = if q.feed.ends_with("/campus-wall") {
-        Some("dlxy")
-    } else if q.feed.ends_with("/xym") {
-        Some("xym")
-    } else if q.feed.ends_with("/local") {
-        Some("local")
-    } else {
-        None
-    };
+    let rkey = q.feed.rsplit('/').next().unwrap_or("");
 
     let (feed, next_cursor) = state.db.with_conn(|conn| {
-        let raw_posts = query_root_posts(conn, source_filter, cursor, fetch_limit);
+        let filter = resolve_feed_filter(conn, &state.config, rkey);
+        let raw_posts = match filter {
+            Some(f) => query_root_posts(conn, &f, cursor, fetch_limit),
+            None => vec![],
+        };
         let (posts, next) = paginate_posts(raw_posts, limit);
         let items: Vec<Value> = posts
             .iter()
@@ -139,7 +130,9 @@ pub async fn get_feed_generator(
     State(state): State<AppState>,
     Query(q): Query<FeedUriQuery>,
 ) -> XrpcResult<Json<Value>> {
-    let gens = build_feed_generators(&state.config);
+    let gens = state
+        .db
+        .with_conn(|conn| build_feed_generators_for_db(conn, &state.config));
     let found = gens
         .into_iter()
         .find(|g| g.get("uri").and_then(|v| v.as_str()) == Some(q.feed.as_str()));
@@ -158,7 +151,9 @@ pub async fn get_feed_generators(
     RawQuery(raw): RawQuery,
 ) -> Json<Value> {
     let requested = parse_multi_param(raw.as_deref(), "feeds");
-    let all = build_feed_generators(&state.config);
+    let all = state
+        .db
+        .with_conn(|conn| build_feed_generators_for_db(conn, &state.config));
     let feeds: Vec<Value> = if requested.is_empty() {
         all
     } else {
@@ -173,12 +168,60 @@ pub async fn get_feed_generators(
     Json(json!({ "feeds": feeds }))
 }
 
-pub async fn get_suggested_feeds(State(state): State<AppState>) -> Json<Value> {
-    Json(json!({ "feeds": build_feed_generators(&state.config) }))
+#[derive(Debug, Deserialize)]
+pub struct SuggestedFeedsQuery {
+    pub query: Option<String>,
+    pub limit: Option<usize>,
+}
+
+pub async fn get_suggested_feeds(
+    State(state): State<AppState>,
+    Query(q): Query<SuggestedFeedsQuery>,
+) -> Json<Value> {
+    let all = state
+        .db
+        .with_conn(|conn| build_feed_generators_for_db(conn, &state.config));
+    let needle = q
+        .query
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_lowercase);
+    let mut feeds: Vec<Value> = match needle {
+        Some(term) => all
+            .into_iter()
+            .filter(|g| {
+                let name = g
+                    .get("displayName")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("")
+                    .to_lowercase();
+                let desc = g
+                    .get("description")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("")
+                    .to_lowercase();
+                let uri = g
+                    .get("uri")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("")
+                    .to_lowercase();
+                name.contains(&term) || desc.contains(&term) || uri.contains(&term)
+            })
+            .collect(),
+        None => all,
+    };
+    if let Some(limit) = q.limit {
+        feeds.truncate(limit.min(100));
+    }
+    Json(json!({ "feeds": feeds }))
 }
 
 pub async fn get_actor_feeds(State(state): State<AppState>) -> Json<Value> {
-    Json(json!({ "feeds": build_feed_generators(&state.config) }))
+    let feeds = state
+        .db
+        .with_conn(|conn| build_feed_generators_for_db(conn, &state.config));
+    Json(json!({ "feeds": feeds }))
 }
 
 #[derive(Debug, Deserialize)]
@@ -628,7 +671,7 @@ pub async fn get_likes(
                 it.filter_map(Result::ok)
                     .map(|(u, liked_at)| {
                         json!({
-                            "actor": build_profile_basic(conn, &u, viewer.as_deref()),
+                            "actor": build_profile_basic(conn, &state.config, &u, viewer.as_deref()),
                             "createdAt": liked_at,
                             "indexedAt": liked_at,
                         })
@@ -665,7 +708,7 @@ pub async fn get_reposted_by(
             .ok()
             .map(|it| {
                 it.filter_map(Result::ok)
-                    .map(|u| build_profile_basic(conn, &u, viewer.as_deref()))
+                    .map(|u| build_profile_basic(conn, &state.config, &u, viewer.as_deref()))
                     .collect()
             })
             .unwrap_or_default();
@@ -800,29 +843,168 @@ fn paginate_posts(
     }
 }
 
+enum FeedFilter {
+    DefaultAll {
+        dlxy_school_id: i64,
+        xym_school_id: i64,
+    },
+    Local,
+    SourceSchool {
+        source: String,
+        school_id: i64,
+        source_key: Option<String>,
+        include_legacy_null: bool,
+    },
+}
+
+fn resolve_feed_filter(
+    conn: &rusqlite::Connection,
+    cfg: &crate::config::Config,
+    rkey: &str,
+) -> Option<FeedFilter> {
+    match rkey {
+        "all" => Some(FeedFilter::DefaultAll {
+            dlxy_school_id: cfg.dlxy_school_id as i64,
+            xym_school_id: cfg.xym_school_id as i64,
+        }),
+        "local" => Some(FeedFilter::Local),
+        "campus-wall" => Some(FeedFilter::SourceSchool {
+            source: "dlxy".to_string(),
+            school_id: cfg.dlxy_school_id as i64,
+            source_key: None,
+            include_legacy_null: true,
+        }),
+        "xym" => Some(FeedFilter::SourceSchool {
+            source: "xym".to_string(),
+            school_id: cfg.xym_school_id as i64,
+            source_key: None,
+            include_legacy_null: true,
+        }),
+        other if !other.is_empty() => conn
+            .query_row(
+                "SELECT source_key, driver, school_id
+                 FROM sync_sources
+                 WHERE feed_rkey = ?1 AND enabled = 1",
+                params![other],
+                |r| {
+                    Ok((
+                        r.get::<_, String>(0)?,
+                        r.get::<_, String>(1)?,
+                        r.get::<_, i64>(2)?,
+                    ))
+                },
+            )
+            .optional()
+            .ok()
+            .flatten()
+            .map(|(source_key, driver, school_id)| FeedFilter::SourceSchool {
+                source: driver,
+                school_id,
+                source_key: Some(source_key),
+                include_legacy_null: false,
+            }),
+        _ => None,
+    }
+}
+
 fn query_root_posts(
     conn: &rusqlite::Connection,
-    source: Option<&str>,
+    filter: &FeedFilter,
     cursor: Option<&str>,
     fetch_limit: i64,
 ) -> Vec<crate::views::PostRow> {
     let (cursor_ts, cursor_uri) = parse_cursor(cursor);
-    let sql = format!(
-        "SELECT {POST_SELECT_COLS} FROM posts p
-         WHERE p.reply_parent_uri IS NULL
-           AND (?1 IS NULL OR p.source = ?1)
-           AND (?2 IS NULL OR p.created_at < ?2 OR (?3 IS NOT NULL AND p.created_at = ?2 AND p.uri < ?3))
-         ORDER BY p.created_at DESC, p.uri DESC
-         LIMIT ?4"
-    );
-    let Ok(mut stmt) = conn.prepare(&sql) else {
-        return vec![];
-    };
-    stmt.query_map(
-        params![source, cursor_ts, cursor_uri, fetch_limit],
-        row_to_post,
-    )
-    .ok()
-    .map(|it| it.filter_map(Result::ok).collect())
-    .unwrap_or_default()
+    match filter {
+        FeedFilter::Local => {
+            let sql = format!(
+                "SELECT {POST_SELECT_COLS} FROM posts p
+                 WHERE p.reply_parent_uri IS NULL
+                   AND p.source = 'local'
+                   AND (?1 IS NULL OR p.created_at < ?1 OR (?2 IS NOT NULL AND p.created_at = ?1 AND p.uri < ?2))
+                 ORDER BY p.created_at DESC, p.uri DESC
+                 LIMIT ?3"
+            );
+            conn.prepare(&sql)
+                .ok()
+                .and_then(|mut stmt| {
+                    stmt.query_map(params![cursor_ts, cursor_uri, fetch_limit], row_to_post)
+                        .ok()
+                        .map(|it| it.filter_map(Result::ok).collect())
+                })
+                .unwrap_or_default()
+        }
+        FeedFilter::DefaultAll {
+            dlxy_school_id,
+            xym_school_id,
+        } => {
+            let sql = format!(
+                "SELECT {POST_SELECT_COLS} FROM posts p
+                 LEFT JOIN sync_sources s ON s.source_key = p.source_key
+                 WHERE p.reply_parent_uri IS NULL
+                   AND (
+                        p.source = 'local'
+                        OR (s.source_key IS NOT NULL AND s.enabled = 1 AND s.pinned = 1)
+                        OR (s.source_key IS NULL AND p.source = 'dlxy' AND (p.school_id = ?1 OR p.school_id IS NULL))
+                        OR (s.source_key IS NULL AND p.source = 'xym' AND (p.school_id = ?2 OR p.school_id IS NULL))
+                   )
+                   AND (?3 IS NULL OR p.created_at < ?3 OR (?4 IS NOT NULL AND p.created_at = ?3 AND p.uri < ?4))
+                 ORDER BY p.created_at DESC, p.uri DESC
+                 LIMIT ?5"
+            );
+            conn.prepare(&sql)
+                .ok()
+                .and_then(|mut stmt| {
+                    stmt.query_map(
+                        params![
+                            dlxy_school_id,
+                            xym_school_id,
+                            cursor_ts,
+                            cursor_uri,
+                            fetch_limit
+                        ],
+                        row_to_post,
+                    )
+                    .ok()
+                    .map(|it| it.filter_map(Result::ok).collect())
+                })
+                .unwrap_or_default()
+        }
+        FeedFilter::SourceSchool {
+            source,
+            school_id,
+            source_key,
+            include_legacy_null,
+        } => {
+            let sql = format!(
+                "SELECT {POST_SELECT_COLS} FROM posts p
+                 WHERE p.reply_parent_uri IS NULL
+                   AND (
+                        (?1 IS NOT NULL AND p.source_key = ?1)
+                        OR (p.source = ?2 AND (p.school_id = ?3 OR (?4 = 1 AND p.school_id IS NULL)))
+                   )
+                   AND (?5 IS NULL OR p.created_at < ?5 OR (?6 IS NOT NULL AND p.created_at = ?5 AND p.uri < ?6))
+                 ORDER BY p.created_at DESC, p.uri DESC
+                 LIMIT ?7"
+            );
+            conn.prepare(&sql)
+                .ok()
+                .and_then(|mut stmt| {
+                    stmt.query_map(
+                        params![
+                            source_key.as_deref(),
+                            source,
+                            school_id,
+                            i64::from(*include_legacy_null),
+                            cursor_ts,
+                            cursor_uri,
+                            fetch_limit
+                        ],
+                        row_to_post,
+                    )
+                    .ok()
+                    .map(|it| it.filter_map(Result::ok).collect())
+                })
+                .unwrap_or_default()
+        }
+    }
 }

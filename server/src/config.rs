@@ -2,17 +2,10 @@ use sha2::{Digest, Sha256};
 use std::path::PathBuf;
 
 pub const DEFAULT_JWT_SECRET: &str = "open-campus-dev-secret-change-in-production";
-
-pub fn constant_time_eq(a: &[u8], b: &[u8]) -> bool {
-    if a.len() != b.len() {
-        return false;
-    }
-    let mut diff = 0u8;
-    for (&x, &y) in a.iter().zip(b.iter()) {
-        diff |= x ^ y;
-    }
-    diff == 0
-}
+/// Default Dora Campus Circle (哆啦校圈) school id: North China University of Technology (北方工业大学).
+pub const DEFAULT_DLXY_SCHOOL_ID: u64 = 12;
+/// Default Campus Cat (校园喵) school id: North China University of Technology (北方工业大学).
+pub const DEFAULT_XYM_SCHOOL_ID: u64 = 3;
 
 fn hmac_sha256(key: &[u8], data: &[u8]) -> [u8; 32] {
     const BLOCK_SIZE: usize = 64;
@@ -56,14 +49,8 @@ pub struct Config {
     pub db_path: PathBuf,
     pub blob_dir: PathBuf,
     pub jwt_secret: String,
-    pub admin_token: Option<String>,
-    pub dlxy_enabled: bool,
-    pub dlxy_sync_interval_secs: u64,
-    pub dlxy_initial_pages: usize,
+    pub key_secret: String,
     pub dlxy_school_id: u64,
-    pub xym_enabled: bool,
-    pub xym_sync_interval_secs: u64,
-    pub xym_initial_pages: usize,
     pub xym_school_id: u64,
 }
 
@@ -89,40 +76,18 @@ impl Config {
             .unwrap_or_else(|_| data_dir.join("blobs"));
         let jwt_secret =
             std::env::var("OPEN_CAMPUS_JWT_SECRET").unwrap_or_else(|_| DEFAULT_JWT_SECRET.into());
-        let admin_token = std::env::var("OPEN_CAMPUS_ADMIN_TOKEN")
+        let key_secret = std::env::var("OPEN_CAMPUS_KEY_SECRET")
             .ok()
-            .map(|v| v.trim().to_string())
-            .filter(|v| !v.is_empty());
-        let dlxy_enabled = std::env::var("OPEN_CAMPUS_DLXY_ENABLED")
-            .map(|v| v != "0" && v.to_lowercase() != "false")
-            .unwrap_or(true);
-        let dlxy_sync_interval_secs: u64 = std::env::var("OPEN_CAMPUS_DLXY_INTERVAL_SECS")
-            .ok()
-            .and_then(|v| v.parse().ok())
-            .unwrap_or(300);
-        let dlxy_initial_pages: usize = std::env::var("OPEN_CAMPUS_DLXY_INITIAL_PAGES")
-            .ok()
-            .and_then(|v| v.parse().ok())
-            .unwrap_or(2);
+            .filter(|v| !v.trim().is_empty())
+            .unwrap_or_else(|| jwt_secret.clone());
         let dlxy_school_id: u64 = std::env::var("OPEN_CAMPUS_DLXY_SCHOOL_ID")
             .ok()
             .and_then(|v| v.parse().ok())
-            .unwrap_or(12);
-        let xym_enabled = std::env::var("OPEN_CAMPUS_XYM_ENABLED")
-            .map(|v| v != "0" && v.to_lowercase() != "false")
-            .unwrap_or(true);
-        let xym_sync_interval_secs: u64 = std::env::var("OPEN_CAMPUS_XYM_INTERVAL_SECS")
-            .ok()
-            .and_then(|v| v.parse().ok())
-            .unwrap_or(300);
-        let xym_initial_pages: usize = std::env::var("OPEN_CAMPUS_XYM_INITIAL_PAGES")
-            .ok()
-            .and_then(|v| v.parse().ok())
-            .unwrap_or(2);
+            .unwrap_or(DEFAULT_DLXY_SCHOOL_ID);
         let xym_school_id: u64 = std::env::var("OPEN_CAMPUS_XYM_SCHOOL_ID")
             .ok()
             .and_then(|v| v.parse().ok())
-            .unwrap_or(1);
+            .unwrap_or(DEFAULT_XYM_SCHOOL_ID);
 
         Self {
             host,
@@ -133,14 +98,8 @@ impl Config {
             db_path,
             blob_dir,
             jwt_secret,
-            admin_token,
-            dlxy_enabled,
-            dlxy_sync_interval_secs,
-            dlxy_initial_pages,
+            key_secret,
             dlxy_school_id,
-            xym_enabled,
-            xym_sync_interval_secs,
-            xym_initial_pages,
             xym_school_id,
         }
     }
@@ -149,27 +108,83 @@ impl Config {
         format!("at://{}/app.bsky.feed.generator/{name}", self.service_did)
     }
 
+    pub fn labeler_did(&self) -> String {
+        format!("did:web:labeler.{}", self.domain)
+    }
+
+    pub fn derive_kek(&self) -> [u8; 32] {
+        hmac_sha256(self.key_secret.as_bytes(), b"open-campus:plc-kek:v1")
+    }
+
     pub fn blob_url(&self, cid: &str) -> String {
         format!("{}/blobs/{cid}", self.public_url)
     }
 
-    fn sign_proxy_image_url(&self, raw_url: &str) -> String {
-        let mac = hmac_sha256(self.jwt_secret.as_bytes(), raw_url.as_bytes());
-        hex::encode(&mac[..16])
+    /// Resolve a stored media reference to a local blob URL. External URLs are
+    /// rejected: open-campus only serves assets that campus-sync has localized.
+    pub fn local_asset_url(&self, raw: &str) -> Option<String> {
+        let raw = raw.trim();
+        if raw.is_empty() {
+            return None;
+        }
+        let raw = raw.split(['?', '#']).next().unwrap_or(raw);
+        if crate::cid::is_valid_cid_v1_raw(raw) {
+            return Some(self.blob_url(raw));
+        }
+        if let Some(cid) = raw.strip_prefix("cid:") {
+            return crate::cid::is_valid_cid_v1_raw(cid).then(|| self.blob_url(cid));
+        }
+        if let Some(cid) = raw.strip_prefix("/blobs/") {
+            return crate::cid::is_valid_cid_v1_raw(cid).then(|| self.blob_url(cid));
+        }
+        let prefix = format!("{}/blobs/", self.public_url);
+        if let Some(cid) = raw.strip_prefix(&prefix) {
+            return crate::cid::is_valid_cid_v1_raw(cid).then(|| self.blob_url(cid));
+        }
+        None
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn local_asset_url_only_accepts_cids_and_own_blobs() {
+        let cfg = Config::from_env();
+        let cid = crate::cid::cid_from_bytes(b"asset-policy-test");
+        assert_eq!(cfg.local_asset_url(&cid), Some(cfg.blob_url(&cid)));
+        assert_eq!(
+            cfg.local_asset_url(&format!("cid:{cid}")),
+            Some(cfg.blob_url(&cid))
+        );
+        assert_eq!(
+            cfg.local_asset_url(&format!("/blobs/{cid}")),
+            Some(cfg.blob_url(&cid))
+        );
+        for external in [
+            "https://file.dolacc.com/avatar.jpg",
+            "https://cdn.bsky.app/img/avatar/plain/did/x",
+            "http://localhost:3000/proxy/image?url=https%3A%2F%2Fevil.example%2Fx.jpg",
+            "file:///etc/passwd",
+        ] {
+            assert!(
+                cfg.local_asset_url(external).is_none(),
+                "external asset must be rejected: {external}"
+            );
+        }
     }
 
-    pub fn verify_proxy_image_sig(&self, raw_url: &str, sig: &str) -> bool {
-        let expected = self.sign_proxy_image_url(raw_url);
-        constant_time_eq(expected.as_bytes(), sig.as_bytes())
-    }
-
-    pub fn proxy_image_url(&self, raw_url: &str) -> String {
-        let sig = self.sign_proxy_image_url(raw_url);
-        format!(
-            "{}/proxy/image?url={}&sig={}",
-            self.public_url,
-            urlencoding::encode(raw_url),
-            sig
-        )
+    #[test]
+    fn default_school_ids_target_ncut() {
+        assert_eq!(DEFAULT_DLXY_SCHOOL_ID, 12);
+        assert_eq!(DEFAULT_XYM_SCHOOL_ID, 3);
+        let cfg = Config::from_env();
+        if std::env::var_os("OPEN_CAMPUS_DLXY_SCHOOL_ID").is_none() {
+            assert_eq!(cfg.dlxy_school_id, DEFAULT_DLXY_SCHOOL_ID);
+        }
+        if std::env::var_os("OPEN_CAMPUS_XYM_SCHOOL_ID").is_none() {
+            assert_eq!(cfg.xym_school_id, DEFAULT_XYM_SCHOOL_ID);
+        }
     }
 }

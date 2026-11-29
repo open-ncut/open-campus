@@ -313,7 +313,7 @@ dependencies = [
 [[package]]
 name = "dlxy-reader"
 version = "0.1.0"
-source = "git+https://github.com/open-ncut/dlxy-reader.git?branch=main#35f0e25a5831f48c91cd2b237f4e22fe6eceb2eb"
+source = "git+https://github.com/open-ncut/dlxy-reader.git?branch=main#2399e17e4f29f4b6de0371a3b977fa020cd3c6c8"
 dependencies = [
  "aes",
  "base64 0.22.1",
@@ -723,9 +723,9 @@ dependencies = [
 
 [[package]]
 name = "ipnet"
-version = "2.12.2"
+version = "2.12.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "791930b43c0d5973160d90a8f3894509f2b273430f5c5c73b668636d0287c5c0"
+checksum = "007d6e6b91097094791302ccc6cd0588e0700ddac5c6829035bcd71eff4dc433"
 
 [[package]]
 name = "itoa"
@@ -902,12 +902,13 @@ version = "0.1.0"
 dependencies = [
  "argon2",
  "axum",
+ "base64 0.22.1",
  "chrono",
  "dlxy-reader",
  "hex",
  "jsonwebtoken",
  "rand_core 0.6.4",
- "reqwest",
+ "ring",
  "rusqlite",
  "serde",
  "serde_json",
@@ -1061,7 +1062,7 @@ dependencies = [
  "once_cell",
  "socket2",
  "tracing",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -2014,7 +2015,7 @@ checksum = "3ad82d2a33cdc9674dc7465672f271e096168fcdbe0f799d9e6db8c5892679dc"
 [[package]]
 name = "xym-reader"
 version = "0.1.0"
-source = "git+https://github.com/open-ncut/xym-reader.git?branch=main#d36f09b6c178c24ac8e9ce1b7059e207a111a70c"
+source = "git+https://github.com/open-ncut/xym-reader.git?branch=main#2a7309074295b2f837b96972e2eee9ed2b8a149d"
 dependencies = [
  "chrono",
  "reqwest",

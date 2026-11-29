@@ -28,7 +28,12 @@ pub async fn get_profile(
     let viewer = optional_viewer_did(&headers, &state.config.jwt_secret);
     let profile = state.db.with_conn(|conn| {
         let user = get_user_by_actor(conn, &q.actor).ok()??;
-        Some(build_profile_detailed(conn, &user, viewer.as_deref()))
+        Some(build_profile_detailed(
+            conn,
+            &state.config,
+            &user,
+            viewer.as_deref(),
+        ))
     });
     match profile {
         Some(p) => Ok(Json(p)),
@@ -49,7 +54,12 @@ pub async fn get_profiles(
             .iter()
             .filter_map(|a| {
                 let user = get_user_by_actor(conn, a).ok()??;
-                Some(build_profile_detailed(conn, &user, viewer.as_deref()))
+                Some(build_profile_detailed(
+                    conn,
+                    &state.config,
+                    &user,
+                    viewer.as_deref(),
+                ))
             })
             .collect()
     });
@@ -138,8 +148,10 @@ pub async fn search_actors(
         let mut stmt = match conn.prepare(
             "SELECT did, handle, email, display_name, description, avatar_url, banner_url, created_at
              FROM users
-             WHERE handle LIKE ?1 ESCAPE '\\' OR display_name LIKE ?1 ESCAPE '\\'
-             ORDER BY is_external ASC, created_at DESC
+             WHERE account_type != 'anonymous_mirror'
+               AND lifecycle_state IN ('active', 'shadow')
+               AND (handle LIKE ?1 ESCAPE '\\' OR display_name LIKE ?1 ESCAPE '\\')
+             ORDER BY (lifecycle_state = 'active') DESC, created_at DESC
              LIMIT ?2",
         ) {
             Ok(s) => s,
@@ -151,7 +163,7 @@ pub async fn search_actors(
             .map(|it| it.filter_map(Result::ok).collect::<Vec<_>>())
             .unwrap_or_default();
         rows.iter()
-            .map(|u| build_profile_basic(conn, u, viewer.as_deref()))
+            .map(|u| build_profile_basic(conn, &state.config, u, viewer.as_deref()))
             .collect()
     });
 
@@ -175,8 +187,10 @@ pub async fn get_suggestions(
         let mut stmt = match conn.prepare(
             "SELECT did, handle, email, display_name, description, avatar_url, banner_url, created_at
              FROM users
-             WHERE (?1 IS NULL OR did != ?1)
-             ORDER BY is_external ASC, created_at DESC
+             WHERE account_type != 'anonymous_mirror'
+               AND lifecycle_state IN ('active', 'shadow')
+               AND (?1 IS NULL OR did != ?1)
+             ORDER BY (lifecycle_state = 'active') DESC, created_at DESC
              LIMIT ?2",
         ) {
             Ok(s) => s,
@@ -188,7 +202,7 @@ pub async fn get_suggestions(
             .map(|it| it.filter_map(Result::ok).collect::<Vec<_>>())
             .unwrap_or_default();
         rows.iter()
-            .map(|u| build_profile_basic(conn, u, viewer.as_deref()))
+            .map(|u| build_profile_basic(conn, &state.config, u, viewer.as_deref()))
             .collect()
     });
 

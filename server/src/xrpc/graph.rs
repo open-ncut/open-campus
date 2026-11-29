@@ -27,7 +27,7 @@ pub async fn get_follows(
 
     let res = state.db.with_conn(|conn| {
         let user = get_user_by_actor(conn, &q.actor).ok()??;
-        let subject = build_profile_basic(conn, &user, viewer.as_deref());
+        let subject = build_profile_basic(conn, &state.config, &user, viewer.as_deref());
         let mut stmt = conn
             .prepare(
                 "SELECT u.did, u.handle, u.email, u.display_name, u.description, u.avatar_url, u.banner_url, u.created_at
@@ -41,7 +41,7 @@ pub async fn get_follows(
             .query_map(params![user.did, limit], row_to_user)
             .ok()?
             .filter_map(Result::ok)
-            .map(|u| build_profile_basic(conn, &u, viewer.as_deref()))
+            .map(|u| build_profile_basic(conn, &state.config, &u, viewer.as_deref()))
             .collect();
         Some(json!({ "subject": subject, "follows": follows }))
     });
@@ -62,7 +62,7 @@ pub async fn get_followers(
 
     let res = state.db.with_conn(|conn| {
         let user = get_user_by_actor(conn, &q.actor).ok()??;
-        let subject = build_profile_basic(conn, &user, viewer.as_deref());
+        let subject = build_profile_basic(conn, &state.config, &user, viewer.as_deref());
         let mut stmt = conn
             .prepare(
                 "SELECT u.did, u.handle, u.email, u.display_name, u.description, u.avatar_url, u.banner_url, u.created_at
@@ -76,7 +76,7 @@ pub async fn get_followers(
             .query_map(params![user.did, limit], row_to_user)
             .ok()?
             .filter_map(Result::ok)
-            .map(|u| build_profile_basic(conn, &u, viewer.as_deref()))
+            .map(|u| build_profile_basic(conn, &state.config, &u, viewer.as_deref()))
             .collect();
         Some(json!({ "subject": subject, "followers": followers }))
     });

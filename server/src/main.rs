@@ -2,7 +2,10 @@ mod auth;
 mod cid;
 mod config;
 mod db;
+mod labels;
+mod plc;
 mod state;
+#[cfg(test)]
 mod sync;
 mod views;
 mod xrpc;
@@ -10,10 +13,7 @@ mod xrpc;
 use crate::config::Config;
 use crate::db::Db;
 use crate::state::AppState;
-use crate::sync::dlxy::run_dlxy_sync_once;
-use crate::sync::xym::run_xym_sync_once;
 use std::net::SocketAddr;
-use std::time::Duration;
 use tower_http::cors::{Any, CorsLayer};
 use tower_http::trace::TraceLayer;
 use tracing::{info, warn};
@@ -31,95 +31,9 @@ async fn main() {
     if cfg.jwt_secret == crate::config::DEFAULT_JWT_SECRET {
         warn!("Using default OPEN_CAMPUS_JWT_SECRET; set a strong secret in production!");
     }
-    if cfg.admin_token.is_none() {
-        warn!(
-            "OPEN_CAMPUS_ADMIN_TOKEN is not set; /admin/sync/dlxy and /admin/sync/xym are unauthenticated!"
-        );
-    }
     let db = Db::open(&cfg.db_path).expect("failed to open SQLite database");
-    migrate_proxy_avatars(&db, &cfg);
+    db.migrate_legacy_identities(&cfg);
     let state = AppState::new(cfg.clone(), db.clone());
-
-    if cfg.dlxy_enabled {
-        let sync_db = db.clone();
-        let sync_cfg = cfg.clone();
-        let sync_lock = state.dlxy_sync_lock.clone();
-        tokio::spawn(async move {
-            {
-                let _guard = sync_lock.lock().await;
-                info!("Starting initial dlxy-reader sync...");
-                match run_dlxy_sync_once(
-                    sync_db.clone(),
-                    sync_cfg.clone(),
-                    sync_cfg.dlxy_initial_pages,
-                )
-                .await
-                {
-                    Ok(r) => info!(
-                        "Initial dlxy sync done: fetched={}, posts={}, comments={}",
-                        r.posts_fetched, r.posts_upserted, r.comments_upserted
-                    ),
-                    Err(e) => warn!("Initial dlxy sync failed (will retry later): {e}"),
-                }
-            }
-
-            let mut interval = tokio::time::interval(Duration::from_secs(
-                sync_cfg.dlxy_sync_interval_secs.max(30),
-            ));
-            interval.tick().await;
-            loop {
-                interval.tick().await;
-                let _guard = sync_lock.lock().await;
-                match run_dlxy_sync_once(sync_db.clone(), sync_cfg.clone(), 1).await {
-                    Ok(r) => info!(
-                        "Periodic dlxy sync: fetched={}, posts={}, comments={}",
-                        r.posts_fetched, r.posts_upserted, r.comments_upserted
-                    ),
-                    Err(e) => warn!("Periodic dlxy sync failed: {e}"),
-                }
-            }
-        });
-    }
-
-    if cfg.xym_enabled {
-        let sync_db = db.clone();
-        let sync_cfg = cfg.clone();
-        let sync_lock = state.xym_sync_lock.clone();
-        tokio::spawn(async move {
-            {
-                let _guard = sync_lock.lock().await;
-                info!("Starting initial xym-reader sync...");
-                match run_xym_sync_once(
-                    sync_db.clone(),
-                    sync_cfg.clone(),
-                    sync_cfg.xym_initial_pages,
-                )
-                .await
-                {
-                    Ok(r) => info!(
-                        "Initial xym sync done: fetched={}, posts={}, comments={}",
-                        r.posts_fetched, r.posts_upserted, r.comments_upserted
-                    ),
-                    Err(e) => warn!("Initial xym sync failed (will retry later): {e}"),
-                }
-            }
-
-            let mut interval =
-                tokio::time::interval(Duration::from_secs(sync_cfg.xym_sync_interval_secs.max(30)));
-            interval.tick().await;
-            loop {
-                interval.tick().await;
-                let _guard = sync_lock.lock().await;
-                match run_xym_sync_once(sync_db.clone(), sync_cfg.clone(), 1).await {
-                    Ok(r) => info!(
-                        "Periodic xym sync: fetched={}, posts={}, comments={}",
-                        r.posts_fetched, r.posts_upserted, r.comments_upserted
-                    ),
-                    Err(e) => warn!("Periodic xym sync failed: {e}"),
-                }
-            }
-        });
-    }
 
     let cors = CorsLayer::new()
         .allow_origin(Any)
@@ -142,49 +56,6 @@ async fn main() {
         .await
         .expect("failed to bind TCP listener");
     axum::serve(listener, app).await.expect("server error");
-}
-
-fn migrate_proxy_avatars(db: &Db, cfg: &Config) {
-    db.with_conn_mut(|conn| {
-        let rows: Vec<(String, String)> = match conn.prepare(
-            "SELECT did, avatar_url FROM users WHERE avatar_url LIKE '%/proxy/image?url=%'",
-        ) {
-            Ok(mut stmt) => stmt
-                .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))
-                .ok()
-                .map(|it| it.filter_map(Result::ok).collect())
-                .unwrap_or_default(),
-            Err(_) => return,
-        };
-
-        let mut updated = 0usize;
-        for (did, avatar_url) in rows {
-            let Ok(parsed) = reqwest::Url::parse(&avatar_url) else {
-                continue;
-            };
-            let raw_url = parsed
-                .query_pairs()
-                .find(|(k, _)| k == "url")
-                .map(|(_, v)| v.into_owned());
-            let Some(raw_url) = raw_url else {
-                continue;
-            };
-            let signed_url = cfg.proxy_image_url(&raw_url);
-            if signed_url != avatar_url
-                && conn
-                    .execute(
-                        "UPDATE users SET avatar_url = ?1 WHERE did = ?2",
-                        rusqlite::params![signed_url, did],
-                    )
-                    .is_ok()
-            {
-                updated += 1;
-            }
-        }
-        if updated > 0 {
-            info!("Re-signed {updated} legacy proxy avatar URLs");
-        }
-    });
 }
 
 #[cfg(test)]
@@ -617,25 +488,17 @@ mod tests {
             assert_eq!(res.status(), StatusCode::OK, "GET {path} failed");
         }
 
-        // SSRF guard on /proxy/image
-        for blocked in [
-            "http://127.0.0.1:3000/health",
-            "http://localhost/secret",
-            "http://192.168.1.1/a.jpg",
-            "file:///etc/passwd",
-        ] {
-            let url = format!("/proxy/image?url={}", urlencoding::encode(blocked));
-            let res = app
-                .clone()
-                .oneshot(Request::get(&url).body(Body::empty()).unwrap())
-                .await
-                .unwrap();
-            assert_eq!(
-                res.status(),
-                StatusCode::BAD_REQUEST,
-                "expected 400 for blocked proxy URL {blocked}"
-            );
-        }
+        // External image proxy is intentionally absent in closed mode.
+        let res = app
+            .clone()
+            .oneshot(
+                Request::get("/proxy/image?url=https%3A%2F%2Fexample.com%2Fpic.jpg")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(res.status(), StatusCode::NOT_FOUND);
     }
 
     #[tokio::test]
@@ -649,6 +512,7 @@ mod tests {
             author: "匿名同学A".into(),
             author_id: None,
             author_avatar: Some("https://file.dolacc.com/avatar.jpg".into()),
+            is_anonymous: true,
             title: Some("失物招领".into()),
             topic_id: Some(1),
             content: "图书馆三楼捡到校园卡".into(),
@@ -668,6 +532,9 @@ mod tests {
                     parent_id: None,
                     reply_to: None,
                     author: "匿名同学B".into(),
+                    author_id: None,
+                    author_avatar: None,
+                    is_anonymous: true,
                     content: "帮顶".into(),
                     like_count: 1,
                     images: vec![],
@@ -679,6 +546,9 @@ mod tests {
                     parent_id: Some("9101".into()),
                     reply_to: Some("匿名同学B".into()),
                     author: "匿名同学C".into(),
+                    author_id: None,
+                    author_avatar: None,
+                    is_anonymous: true,
                     content: "已联系失主".into(),
                     like_count: 0,
                     images: vec![],
@@ -694,7 +564,7 @@ mod tests {
         let state = AppState::new(cfg, db);
         let app = xrpc::build_router(state);
 
-        // 1. campus-wall feed returns the synced post with proxied image & 1 direct reply (nested comment is under 9101)
+        // 1. campus-wall feed returns the synced post without external media & 1 direct reply
         let feed_uri =
             urlencoding::encode("at://did:web:campus.local/app.bsky.feed.generator/campus-wall");
         let res = app
@@ -716,10 +586,8 @@ mod tests {
         assert_eq!(post["replyCount"], 1);
         assert_eq!(post["likeCount"], 3);
         assert!(
-            post["embed"]["images"][0]["fullsize"]
-                .as_str()
-                .unwrap()
-                .contains("/proxy/image?url=")
+            post.get("embed").is_none(),
+            "external media must be dropped instead of proxied"
         );
 
         // 2. getPostThreadV2 with handle-based URI returns root + nested 2 comments (depths 0, 1, 2) with 3 distinct author DIDs
@@ -922,7 +790,6 @@ mod tests {
     async fn security_and_logic_hardening_regression() {
         let mut cfg = Config::from_env();
         cfg.blob_dir = std::env::temp_dir().join(format!("oc-blobs-{}", uuid::Uuid::new_v4()));
-        cfg.admin_token = Some("secret-admin-token".into());
         let db = Db::open_in_memory().unwrap();
         let state = AppState::new(cfg, db);
         let app = xrpc::build_router(state);
@@ -980,48 +847,27 @@ mod tests {
         let refresh = acct["refreshJwt"].as_str().unwrap().to_string();
         let did = acct["did"].as_str().unwrap().to_string();
 
-        // 2. Admin sync endpoint requires admin token when configured
-        let res = app
-            .clone()
-            .oneshot(
-                Request::post("/admin/sync/dlxy?pages=1")
-                    .body(Body::empty())
-                    .unwrap(),
-            )
-            .await
-            .unwrap();
-        assert_eq!(res.status(), StatusCode::UNAUTHORIZED);
-
-        let res = app
-            .clone()
-            .oneshot(
-                Request::post("/admin/sync/xym?pages=1")
-                    .body(Body::empty())
-                    .unwrap(),
-            )
-            .await
-            .unwrap();
-        assert_eq!(res.status(), StatusCode::UNAUTHORIZED);
-
-        // 3. SSRF guard blocks IPv4-mapped IPv6, IPv6 loopback, and CGNAT
-        for blocked in [
-            "http://[::ffff:127.0.0.1]/a.jpg",
-            "http://[::1]/a.jpg",
-            "http://100.64.0.1/a.jpg",
-            "http://169.254.169.254/latest/meta-data/",
-        ] {
-            let url = format!("/proxy/image?url={}", urlencoding::encode(blocked));
+        // 2. Built-in sync trigger routes are removed (sync is owned by external `campus-sync`)
+        for removed_route in ["/admin/sync/dlxy?pages=1", "/admin/sync/xym?pages=1"] {
             let res = app
                 .clone()
-                .oneshot(Request::get(&url).body(Body::empty()).unwrap())
+                .oneshot(Request::post(removed_route).body(Body::empty()).unwrap())
                 .await
                 .unwrap();
-            assert_eq!(
-                res.status(),
-                StatusCode::BAD_REQUEST,
-                "expected 400 for blocked SSRF URL {blocked}"
-            );
+            assert_eq!(res.status(), StatusCode::NOT_FOUND);
         }
+
+        // 3. The external image proxy is gone; every /proxy/image request is a 404.
+        let res = app
+            .clone()
+            .oneshot(
+                Request::get("/proxy/image?url=https%3A%2F%2Fexample.com%2Fpic.jpg")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(res.status(), StatusCode::NOT_FOUND);
 
         // 4. uploadBlob rejects HTML/SVG and serves PNG with nosniff + CSP sandbox
         for bad_mime in ["text/html", "image/svg+xml"] {
@@ -1330,7 +1176,7 @@ mod tests {
         let state = AppState::new(cfg.clone(), db.clone());
         let app = xrpc::build_router(state);
 
-        // 1. Proxy image rejects unsigned external URLs; Config signs/verifies properly
+        // 1. The external image proxy is gone. Only local blobs may be served.
         let unsigned_proxy = format!(
             "/proxy/image?url={}",
             urlencoding::encode("https://example.com/pic.jpg")
@@ -1340,11 +1186,7 @@ mod tests {
             .oneshot(Request::get(&unsigned_proxy).body(Body::empty()).unwrap())
             .await
             .unwrap();
-        assert_eq!(res.status(), StatusCode::BAD_REQUEST);
-        let signed = cfg.proxy_image_url("https://example.com/pic.jpg");
-        let sig = signed.split("&sig=").nth(1).expect("sig param present");
-        assert!(cfg.verify_proxy_image_sig("https://example.com/pic.jpg", sig));
-        assert!(!cfg.verify_proxy_image_sig("https://evil.com/pic.jpg", sig));
+        assert_eq!(res.status(), StatusCode::NOT_FOUND);
 
         // 2. Password < 8 chars rejected; duplicate account does not leak SQLite constraint text
         let res = app
@@ -1657,6 +1499,7 @@ mod tests {
             author: "原匿名名".into(),
             author_id: None,
             author_avatar: None,
+            is_anonymous: true,
             title: None,
             topic_id: None,
             content: "初始内容".into(),
@@ -1682,6 +1525,9 @@ mod tests {
             parent_id: None,
             reply_to: Some("原匿名名".into()),
             author: "图评同学".into(),
+            author_id: None,
+            author_avatar: None,
+            is_anonymous: true,
             content: String::new(),
             like_count: 0,
             images: vec!["https://example.com/only.jpg".into()],
@@ -1725,7 +1571,7 @@ mod tests {
 
         let xym_posts = vec![xym_reader::Post {
             id: "9001".into(),
-            school_id: 1,
+            school_id: crate::config::DEFAULT_XYM_SCHOOL_ID,
             author: "校园喵同学A".into(),
             author_id: Some(42),
             author_avatar: Some("https://img.xiaoyuancat.com/avatar.jpg".into()),
@@ -1817,13 +1663,17 @@ mod tests {
             post["author"]["handle"]
                 .as_str()
                 .unwrap()
-                .starts_with("xym-u42.")
+                .starts_with("u42.xym.")
         );
         assert!(
-            post["embed"]["images"][0]["fullsize"]
+            post["author"]["did"]
                 .as_str()
                 .unwrap()
-                .contains("/proxy/image?url=")
+                .starts_with("did:plc:")
+        );
+        assert!(
+            post.get("embed").is_none(),
+            "external media must be dropped instead of proxied"
         );
 
         let encoded_dlxy = urlencoding::encode(&dlxy_feed);
@@ -1857,5 +1707,1294 @@ mod tests {
         let status = json_body(res).await;
         assert_eq!(status["dlxy"]["source"], "dlxy");
         assert_eq!(status["xym"]["source"], "xym");
+    }
+
+    #[tokio::test]
+    async fn self_hosted_plc_handle_update_and_app_passwords_e2e() {
+        let mut cfg = Config::from_env();
+        cfg.blob_dir = std::env::temp_dir().join(format!("oc-blobs-{}", uuid::Uuid::new_v4()));
+        let db = Db::open_in_memory().unwrap();
+        let state = AppState::new(cfg, db);
+        let app = xrpc::build_router(state);
+
+        // 1. /.well-known/did.json
+        let res = app
+            .clone()
+            .oneshot(
+                Request::get("/.well-known/did.json")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(res.status(), StatusCode::OK);
+        let svc_doc = json_body(res).await;
+        assert_eq!(svc_doc["id"], "did:web:campus.local");
+
+        // 2. Reserved handles are rejected on createAccount
+        for reserved in [
+            "system.campus.local",
+            "u42.dlxy.campus.local",
+            "xym-u1.campus.local",
+        ] {
+            let res = app
+                .clone()
+                .oneshot(
+                    Request::post("/xrpc/com.atproto.server.createAccount")
+                        .header("content-type", "application/json")
+                        .body(Body::from(
+                            json!({
+                                "handle": reserved,
+                                "password": "password123"
+                            })
+                            .to_string(),
+                        ))
+                        .unwrap(),
+                )
+                .await
+                .unwrap();
+            assert_eq!(
+                res.status(),
+                StatusCode::BAD_REQUEST,
+                "reserved handle {reserved} should be rejected"
+            );
+        }
+
+        // 3. Normal createAccount mints valid base32 did:plc and populates self-hosted /plc/{did}
+        let res = app
+            .clone()
+            .oneshot(
+                Request::post("/xrpc/com.atproto.server.createAccount")
+                    .header("content-type", "application/json")
+                    .body(Body::from(
+                        json!({
+                            "handle": "alice.campus.local",
+                            "email": "alice@campus.local",
+                            "password": "password123"
+                        })
+                        .to_string(),
+                    ))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(res.status(), StatusCode::OK);
+        let acct = json_body(res).await;
+        let did = acct["did"].as_str().unwrap().to_string();
+        let token = acct["accessJwt"].as_str().unwrap().to_string();
+        assert!(did.starts_with("did:plc:"));
+        assert_eq!(did.strip_prefix("did:plc:").unwrap().len(), 24);
+        assert_eq!(acct["didDoc"]["id"], did);
+
+        let res = app
+            .clone()
+            .oneshot(
+                Request::get(format!("/plc/{did}"))
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(res.status(), StatusCode::OK);
+        let doc = json_body(res).await;
+        assert_eq!(doc["alsoKnownAs"][0], "at://alice.campus.local");
+
+        // 4. updateHandle updates PLC doc, reserves old alias, and blocks squatting
+        let res = app
+            .clone()
+            .oneshot(
+                Request::post("/xrpc/com.atproto.identity.updateHandle")
+                    .header("authorization", format!("Bearer {token}"))
+                    .header("content-type", "application/json")
+                    .body(Body::from(
+                        json!({ "handle": "alice2.campus.local" }).to_string(),
+                    ))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(res.status(), StatusCode::OK);
+
+        let doc2 = json_body(
+            app.clone()
+                .oneshot(
+                    Request::get(format!("/plc/{did}"))
+                        .body(Body::empty())
+                        .unwrap(),
+                )
+                .await
+                .unwrap(),
+        )
+        .await;
+        assert_eq!(doc2["alsoKnownAs"][0], "at://alice2.campus.local");
+
+        // Old handle still resolves to same DID via handle_aliases
+        let rh = json_body(
+            app.clone()
+                .oneshot(
+                    Request::get(
+                        "/xrpc/com.atproto.identity.resolveHandle?handle=alice.campus.local",
+                    )
+                    .body(Body::empty())
+                    .unwrap(),
+                )
+                .await
+                .unwrap(),
+        )
+        .await;
+        assert_eq!(rh["did"], did);
+
+        // Another user cannot squat alice.campus.local
+        let squat = app
+            .clone()
+            .oneshot(
+                Request::post("/xrpc/com.atproto.server.createAccount")
+                    .header("content-type", "application/json")
+                    .body(Body::from(
+                        json!({
+                            "handle": "alice.campus.local",
+                            "password": "password123"
+                        })
+                        .to_string(),
+                    ))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(squat.status(), StatusCode::BAD_REQUEST);
+
+        // 5. App Password creation, login, privilege restriction, and revocation
+        let ap_res = app
+            .clone()
+            .oneshot(
+                Request::post("/xrpc/com.atproto.server.createAppPassword")
+                    .header("authorization", format!("Bearer {token}"))
+                    .header("content-type", "application/json")
+                    .body(Body::from(json!({ "name": "campus-bot" }).to_string()))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(ap_res.status(), StatusCode::OK);
+        let ap_body = json_body(ap_res).await;
+        let ap_secret = ap_body["password"].as_str().unwrap().to_string();
+
+        let ap_sess = json_body(
+            app.clone()
+                .oneshot(
+                    Request::post("/xrpc/com.atproto.server.createSession")
+                        .header("content-type", "application/json")
+                        .body(Body::from(
+                            json!({
+                                "identifier": "alice2.campus.local",
+                                "password": ap_secret
+                            })
+                            .to_string(),
+                        ))
+                        .unwrap(),
+                )
+                .await
+                .unwrap(),
+        )
+        .await;
+        let ap_tok = ap_sess["accessJwt"].as_str().unwrap().to_string();
+
+        // Non-privileged app password cannot updateHandle
+        let forbidden = app
+            .clone()
+            .oneshot(
+                Request::post("/xrpc/com.atproto.identity.updateHandle")
+                    .header("authorization", format!("Bearer {ap_tok}"))
+                    .header("content-type", "application/json")
+                    .body(Body::from(
+                        json!({ "handle": "hijacked.campus.local" }).to_string(),
+                    ))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(forbidden.status(), StatusCode::UNAUTHORIZED);
+
+        // Revoke app password and ensure login fails
+        let rev = app
+            .clone()
+            .oneshot(
+                Request::post("/xrpc/com.atproto.server.revokeAppPassword")
+                    .header("authorization", format!("Bearer {token}"))
+                    .header("content-type", "application/json")
+                    .body(Body::from(json!({ "name": "campus-bot" }).to_string()))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(rev.status(), StatusCode::OK);
+
+        let denied = app
+            .clone()
+            .oneshot(
+                Request::post("/xrpc/com.atproto.server.createSession")
+                    .header("content-type", "application/json")
+                    .body(Body::from(
+                        json!({
+                            "identifier": "alice2.campus.local",
+                            "password": ap_secret
+                        })
+                        .to_string(),
+                    ))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(denied.status(), StatusCode::UNAUTHORIZED);
+    }
+
+    #[tokio::test]
+    async fn dual_platform_smooth_migration_all_paths_e2e() {
+        let mut cfg = Config::from_env();
+        cfg.blob_dir = std::env::temp_dir().join(format!("oc-blobs-{}", uuid::Uuid::new_v4()));
+        let db = Db::open_in_memory().unwrap();
+
+        // Seed dlxy users u427105 (claim_upgrade) and u99999 (opt_out)
+        let dlxy_posts = vec![
+            dlxy_reader::Post {
+                id: "5001".into(),
+                author: "ルルミミオ".into(),
+                author_id: Some(427_105),
+                author_avatar: Some("https://file.dolacc.com/lulu.jpg".into()),
+                is_anonymous: false,
+                title: Some("哆啦校圈旧帖".into()),
+                topic_id: Some(1),
+                content: "哆啦校圈原帖正文".into(),
+                tags: vec!["哆啦校圈".into()],
+                images: vec![],
+                created_at: chrono::Utc::now() - chrono::Duration::hours(2),
+                updated_at: None,
+                is_pinned: false,
+                like_count: 5,
+                hot: 10,
+                fresh_key: 1,
+                comment_count: 1,
+                comments: vec![dlxy_reader::Comment {
+                    id: "5101".into(),
+                    post_id: "5001".into(),
+                    parent_id: None,
+                    reply_to: None,
+                    author: "ルルミミオ".into(),
+                    author_id: Some(427_105),
+                    author_avatar: Some("https://file.dolacc.com/lulu.jpg".into()),
+                    is_anonymous: false,
+                    content: "自己的哆啦校圈评论".into(),
+                    like_count: 1,
+                    images: vec![],
+                    created_at: chrono::Utc::now() - chrono::Duration::hours(1),
+                }],
+            },
+            dlxy_reader::Post {
+                id: "5002".into(),
+                author: "不想被镜像的同学".into(),
+                author_id: Some(99_999),
+                author_avatar: None,
+                is_anonymous: false,
+                title: None,
+                topic_id: None,
+                content: "请把我下架".into(),
+                tags: vec![],
+                images: vec![],
+                created_at: chrono::Utc::now() - chrono::Duration::hours(1),
+                updated_at: None,
+                is_pinned: false,
+                like_count: 0,
+                hot: 0,
+                fresh_key: 1,
+                comment_count: 0,
+                comments: vec![],
+            },
+        ];
+        crate::sync::dlxy::ingest_dlxy_posts(&db, &cfg, &dlxy_posts, vec![]);
+
+        // Seed xym users u69500 (claim_merge) and u88888 (claim_separate)
+        let xym_posts = vec![
+            xym_reader::Post {
+                id: "8001".into(),
+                school_id: crate::config::DEFAULT_XYM_SCHOOL_ID,
+                author: "校园喵老号".into(),
+                author_id: Some(69_500),
+                author_avatar: Some("https://img.xiaoyuancat.com/xym.jpg".into()),
+                title: None,
+                topic_id: Some(2),
+                content: "校园喵原帖正文".into(),
+                tags: vec!["二手".into()],
+                images: vec![],
+                created_at: chrono::Utc::now() - chrono::Duration::hours(2),
+                updated_at: None,
+                is_pinned: false,
+                like_count: 4,
+                hot: 8,
+                view_count: 50,
+                share_image: None,
+                cover_size: None,
+                review_status: 0,
+                fresh_key: 0,
+                comment_count: 0,
+                comments: vec![],
+            },
+            xym_reader::Post {
+                id: "8002".into(),
+                school_id: crate::config::DEFAULT_XYM_SCHOOL_ID,
+                author: "独立小号同学".into(),
+                author_id: Some(88_888),
+                author_avatar: None,
+                title: None,
+                topic_id: None,
+                content: "我要保留独立小号".into(),
+                tags: vec![],
+                images: vec![],
+                created_at: chrono::Utc::now() - chrono::Duration::hours(1),
+                updated_at: None,
+                is_pinned: false,
+                like_count: 0,
+                hot: 0,
+                view_count: 10,
+                share_image: None,
+                cover_size: None,
+                review_status: 0,
+                fresh_key: 0,
+                comment_count: 0,
+                comments: vec![],
+            },
+        ];
+        crate::sync::xym::ingest_xym_posts(&db, &cfg, &xym_posts, vec![]);
+
+        let state = AppState::new(cfg.clone(), db.clone());
+        let app = xrpc::build_router(state.clone());
+
+        // 1. Campus labeler service is populated
+        let lbl_svc = json_body(
+            app.clone()
+                .oneshot(
+                    Request::get("/xrpc/app.bsky.labeler.getServices")
+                        .body(Body::empty())
+                        .unwrap(),
+                )
+                .await
+                .unwrap(),
+        )
+        .await;
+        assert_eq!(lbl_svc["views"].as_array().unwrap().len(), 1);
+
+        // 2. searchShadow locates dlxy:u427105 and xym:u69500
+        let found_dlxy = json_body(
+            app.clone()
+                .oneshot(
+                    Request::get(
+                        "/xrpc/org.openncut.migration.searchShadow?q=427105&platform=dlxy",
+                    )
+                    .body(Body::empty())
+                    .unwrap(),
+                )
+                .await
+                .unwrap(),
+        )
+        .await;
+        let dlxy_shadow_did = found_dlxy["shadows"][0]["shadowDid"]
+            .as_str()
+            .unwrap()
+            .to_string();
+        assert_eq!(found_dlxy["shadows"][0]["postsCount"], 2);
+
+        let found_xym = json_body(
+            app.clone()
+                .oneshot(
+                    Request::get("/xrpc/org.openncut.migration.searchShadow?q=69500&platform=xym")
+                        .body(Body::empty())
+                        .unwrap(),
+                )
+                .await
+                .unwrap(),
+        )
+        .await;
+        let xym_shadow_did = found_xym["shadows"][0]["shadowDid"]
+            .as_str()
+            .unwrap()
+            .to_string();
+        let old_xym_post_uri = format!("at://{xym_shadow_did}/app.bsky.feed.post/xym8001");
+
+        // Local user bob follows both shadows, likes & replies to xym post before migration
+        let bob = json_body(
+            app.clone()
+                .oneshot(
+                    Request::post("/xrpc/com.atproto.server.createAccount")
+                        .header("content-type", "application/json")
+                        .body(Body::from(
+                            json!({ "handle": "bob.campus.local", "password": "password123" })
+                                .to_string(),
+                        ))
+                        .unwrap(),
+                )
+                .await
+                .unwrap(),
+        )
+        .await;
+        let bob_did = bob["did"].as_str().unwrap().to_string();
+        let bob_tok = bob["accessJwt"].as_str().unwrap().to_string();
+
+        for target_did in [&dlxy_shadow_did, &xym_shadow_did] {
+            let r = app
+                .clone()
+                .oneshot(
+                    Request::post("/xrpc/com.atproto.repo.createRecord")
+                        .header("authorization", format!("Bearer {bob_tok}"))
+                        .header("content-type", "application/json")
+                        .body(Body::from(
+                            json!({
+                                "repo": bob_did,
+                                "collection": "app.bsky.graph.follow",
+                                "record": { "$type": "app.bsky.graph.follow", "subject": target_did }
+                            })
+                            .to_string(),
+                        ))
+                        .unwrap(),
+                )
+                .await
+                .unwrap();
+            assert_eq!(r.status(), StatusCode::OK);
+        }
+
+        let xym_post_cid: String = db.with_conn(|conn| {
+            conn.query_row(
+                "SELECT cid FROM posts WHERE uri = ?1",
+                rusqlite::params![old_xym_post_uri],
+                |r| r.get(0),
+            )
+            .unwrap()
+        });
+        // Bob likes and replies to xym post
+        let _ = app
+            .clone()
+            .oneshot(
+                Request::post("/xrpc/com.atproto.repo.createRecord")
+                    .header("authorization", format!("Bearer {bob_tok}"))
+                    .header("content-type", "application/json")
+                    .body(Body::from(
+                        json!({
+                            "repo": bob_did,
+                            "collection": "app.bsky.feed.like",
+                            "record": { "subject": { "uri": old_xym_post_uri, "cid": xym_post_cid } }
+                        })
+                        .to_string(),
+                    ))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        let _ = app
+            .clone()
+            .oneshot(
+                Request::post("/xrpc/com.atproto.repo.createRecord")
+                    .header("authorization", format!("Bearer {bob_tok}"))
+                    .header("content-type", "application/json")
+                    .body(Body::from(
+                        json!({
+                            "repo": bob_did,
+                            "collection": "app.bsky.feed.post",
+                            "record": {
+                                "$type": "app.bsky.feed.post",
+                                "text": "Bob回复旧校园喵帖",
+                                "reply": {
+                                    "root": { "uri": old_xym_post_uri, "cid": xym_post_cid },
+                                    "parent": { "uri": old_xym_post_uri, "cid": xym_post_cid }
+                                }
+                            }
+                        })
+                        .to_string(),
+                    ))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+
+        // 3. Path A: claim_upgrade dlxy:u427105 in-place
+        let ch_a = json_body(
+            app.clone()
+                .oneshot(
+                    Request::post("/xrpc/org.openncut.migration.createChallenge")
+                        .header("content-type", "application/json")
+                        .body(Body::from(
+                            json!({
+                                "platform": "dlxy",
+                                "externalUid": "427105",
+                                "action": "claim_upgrade"
+                            })
+                            .to_string(),
+                        ))
+                        .unwrap(),
+                )
+                .await
+                .unwrap(),
+        )
+        .await;
+        let ch_a_row = xrpc::migration::ChallengeRow {
+            id: ch_a["challengeId"].as_str().unwrap().into(),
+            requester_did: None,
+            platform: "dlxy".into(),
+            external_uid: "427105".into(),
+            action: "claim_upgrade".into(),
+            status: "pending".into(),
+            expires_at: ch_a["expiresAt"].as_str().unwrap().into(),
+        };
+        let upgraded = xrpc::migration::apply_verified_challenge(
+            &state,
+            &ch_a_row,
+            xrpc::migration::ApplyCredentials {
+                handle: Some("lulumimio.campus.local".into()),
+                password_hash: Some(auth::hash_password("newpass123").unwrap()),
+                email: Some("lulu@campus.local".into()),
+                display_name: Some("全新昵称Lulu".into()),
+            },
+        )
+        .unwrap();
+        assert_eq!(upgraded["did"], dlxy_shadow_did);
+        assert_eq!(upgraded["inherited"]["postsCount"], 2);
+        assert_eq!(upgraded["inherited"]["followersCount"], 1);
+        let lulu_tok = upgraded["accessJwt"].as_str().unwrap().to_string();
+
+        // Verify labels transitioned from mirror-dlxy to migrated-dlxy
+        let lulu_profile = json_body(
+            app.clone()
+                .oneshot(
+                    Request::get(format!(
+                        "/xrpc/app.bsky.actor.getProfile?actor={dlxy_shadow_did}"
+                    ))
+                    .body(Body::empty())
+                    .unwrap(),
+                )
+                .await
+                .unwrap(),
+        )
+        .await;
+        let label_vals: Vec<&str> = lulu_profile["labels"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(|l| l["val"].as_str())
+            .collect();
+        assert!(label_vals.contains(&"migrated-dlxy"));
+        assert!(!label_vals.contains(&"mirror-dlxy"));
+
+        // Dual-running sync: new dlxy post from u427105 lands under lulu's DID, keeps new displayName, gets synced-dlxy label
+        let new_dlxy_post = dlxy_reader::Post {
+            id: "5099".into(),
+            author: "旧平台改的杂名".into(),
+            author_id: Some(427_105),
+            author_avatar: None,
+            is_anonymous: false,
+            title: None,
+            topic_id: None,
+            content: "双轨并行新帖".into(),
+            tags: vec![],
+            images: vec![],
+            created_at: chrono::Utc::now(),
+            updated_at: None,
+            is_pinned: false,
+            like_count: 0,
+            hot: 0,
+            fresh_key: 2,
+            comment_count: 0,
+            comments: vec![],
+        };
+        crate::sync::dlxy::ingest_dlxy_posts(&db, &cfg, &[new_dlxy_post], vec![]);
+        let lulu_profile_after = json_body(
+            app.clone()
+                .oneshot(
+                    Request::get(format!(
+                        "/xrpc/app.bsky.actor.getProfile?actor={dlxy_shadow_did}"
+                    ))
+                    .body(Body::empty())
+                    .unwrap(),
+                )
+                .await
+                .unwrap(),
+        )
+        .await;
+        assert_eq!(lulu_profile_after["displayName"], "全新昵称Lulu");
+
+        // 4. Path B: claim_merge xym:u69500 into lulu's primary DID
+        let ch_b = json_body(
+            app.clone()
+                .oneshot(
+                    Request::post("/xrpc/org.openncut.migration.createChallenge")
+                        .header("authorization", format!("Bearer {lulu_tok}"))
+                        .header("content-type", "application/json")
+                        .body(Body::from(
+                            json!({
+                                "platform": "xym",
+                                "externalUid": "69500",
+                                "action": "claim_merge"
+                            })
+                            .to_string(),
+                        ))
+                        .unwrap(),
+                )
+                .await
+                .unwrap(),
+        )
+        .await;
+        let ch_b_row = xrpc::migration::ChallengeRow {
+            id: ch_b["challengeId"].as_str().unwrap().into(),
+            requester_did: Some(dlxy_shadow_did.clone()),
+            platform: "xym".into(),
+            external_uid: "69500".into(),
+            action: "claim_merge".into(),
+            status: "pending".into(),
+            expires_at: ch_b["expiresAt"].as_str().unwrap().into(),
+        };
+        let merged = xrpc::migration::apply_verified_challenge(
+            &state,
+            &ch_b_row,
+            xrpc::migration::ApplyCredentials {
+                handle: None,
+                password_hash: None,
+                email: None,
+                display_name: None,
+            },
+        )
+        .unwrap();
+        assert_eq!(merged["postsMoved"], 1);
+        assert_eq!(merged["totals"]["followersCount"], 1); // bob deduplicated!
+
+        // Old xym post URI resolves cleanly via uri_redirects to re-homed primary URI & retains Bob's reply + like
+        let encoded_old_uri = urlencoding::encode(&old_xym_post_uri);
+        let thread = json_body(
+            app.clone()
+                .oneshot(
+                    Request::get(format!(
+                        "/xrpc/app.bsky.unspecced.getPostThreadV2?anchor={encoded_old_uri}"
+                    ))
+                    .body(Body::empty())
+                    .unwrap(),
+                )
+                .await
+                .unwrap(),
+        )
+        .await;
+        let items = thread["thread"].as_array().unwrap();
+        assert_eq!(items.len(), 2);
+        let rehomed_uri = format!("at://{dlxy_shadow_did}/app.bsky.feed.post/xym8001");
+        assert_eq!(items[0]["uri"], rehomed_uri);
+        assert_eq!(items[0]["value"]["post"]["author"]["did"], dlxy_shadow_did);
+        assert_eq!(items[0]["value"]["post"]["likeCount"], 5); // 4 external + 1 bob local
+
+        // listBindings returns both dlxy and xym
+        let bindings = json_body(
+            app.clone()
+                .oneshot(
+                    Request::get("/xrpc/org.openncut.migration.listBindings")
+                        .header("authorization", format!("Bearer {lulu_tok}"))
+                        .body(Body::empty())
+                        .unwrap(),
+                )
+                .await
+                .unwrap(),
+        )
+        .await;
+        assert_eq!(bindings["bindings"].as_array().unwrap().len(), 2);
+
+        // Zombie prevention: deleting a migrated post prevents re-sync resurrection
+        let del = app
+            .clone()
+            .oneshot(
+                Request::post("/xrpc/com.atproto.repo.deleteRecord")
+                    .header("authorization", format!("Bearer {lulu_tok}"))
+                    .header("content-type", "application/json")
+                    .body(Body::from(
+                        json!({
+                            "repo": dlxy_shadow_did,
+                            "collection": "app.bsky.feed.post",
+                            "rkey": "dlxy5001"
+                        })
+                        .to_string(),
+                    ))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(del.status(), StatusCode::OK);
+        crate::sync::dlxy::ingest_dlxy_posts(&db, &cfg, &dlxy_posts[..1], vec![]);
+        let deleted_still_gone: i64 = db.with_conn(|conn| {
+            conn.query_row(
+                "SELECT COUNT(*) FROM posts WHERE external_id = 'dlxy:post:5001'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap()
+        });
+        assert_eq!(
+            deleted_still_gone, 0,
+            "deleted migrated post must not resurrect"
+        );
+
+        // 5. Path C: claim_separate xym:u88888 stays independent
+        let ch_c = json_body(
+            app.clone()
+                .oneshot(
+                    Request::post("/xrpc/org.openncut.migration.createChallenge")
+                        .header("content-type", "application/json")
+                        .body(Body::from(
+                            json!({
+                                "platform": "xym",
+                                "externalUid": "88888",
+                                "action": "claim_separate"
+                            })
+                            .to_string(),
+                        ))
+                        .unwrap(),
+                )
+                .await
+                .unwrap(),
+        )
+        .await;
+        let ch_c_row = xrpc::migration::ChallengeRow {
+            id: ch_c["challengeId"].as_str().unwrap().into(),
+            requester_did: None,
+            platform: "xym".into(),
+            external_uid: "88888".into(),
+            action: "claim_separate".into(),
+            status: "pending".into(),
+            expires_at: ch_c["expiresAt"].as_str().unwrap().into(),
+        };
+        let sep = xrpc::migration::apply_verified_challenge(
+            &state,
+            &ch_c_row,
+            xrpc::migration::ApplyCredentials {
+                handle: Some("alt-acct.campus.local".into()),
+                password_hash: Some(auth::hash_password("altpass123").unwrap()),
+                email: None,
+                display_name: None,
+            },
+        )
+        .unwrap();
+        assert_ne!(sep["did"], dlxy_shadow_did);
+        assert_eq!(sep["handle"], "alt-acct.campus.local");
+
+        // 6. Path D: opt_out dlxy:u99999 wipes mirrored posts & blocks future sync
+        let ch_d = json_body(
+            app.clone()
+                .oneshot(
+                    Request::post("/xrpc/org.openncut.migration.createChallenge")
+                        .header("content-type", "application/json")
+                        .body(Body::from(
+                            json!({
+                                "platform": "dlxy",
+                                "externalUid": "99999",
+                                "action": "opt_out"
+                            })
+                            .to_string(),
+                        ))
+                        .unwrap(),
+                )
+                .await
+                .unwrap(),
+        )
+        .await;
+        let ch_d_row = xrpc::migration::ChallengeRow {
+            id: ch_d["challengeId"].as_str().unwrap().into(),
+            requester_did: None,
+            platform: "dlxy".into(),
+            external_uid: "99999".into(),
+            action: "opt_out".into(),
+            status: "pending".into(),
+            expires_at: ch_d["expiresAt"].as_str().unwrap().into(),
+        };
+        let opted = xrpc::migration::apply_verified_challenge(
+            &state,
+            &ch_d_row,
+            xrpc::migration::ApplyCredentials {
+                handle: None,
+                password_hash: None,
+                email: None,
+                display_name: None,
+            },
+        )
+        .unwrap();
+        assert_eq!(opted["removedPosts"], 1);
+        // Re-syncing u99999 must skip completely
+        crate::sync::dlxy::ingest_dlxy_posts(&db, &cfg, &dlxy_posts[1..], vec![]);
+        let optout_posts: i64 = db.with_conn(|conn| {
+            conn.query_row(
+                "SELECT COUNT(*) FROM posts WHERE external_id = 'dlxy:post:5002'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap()
+        });
+        assert_eq!(optout_posts, 0, "opted-out user posts must never re-ingest");
+    }
+
+    #[tokio::test]
+    async fn legacy_did_web_shadow_migration_regression() {
+        let cfg = Config::from_env();
+        let db = Db::open_in_memory().unwrap();
+        let old_did = "did:web:campus.local:dlxy:u77";
+        let old_handle = "dlxy-u77.campus.local";
+        let old_uri = format!("at://{old_did}/app.bsky.feed.post/dlxy7701");
+
+        db.with_conn(|conn| {
+            conn.execute(
+                "INSERT INTO users (did, handle, display_name, is_external, account_type, lifecycle_state, created_at)
+                 VALUES (?1, ?2, '老版本影子', 1, 'shadow', 'shadow', '2026-01-01T00:00:00Z')",
+                rusqlite::params![old_did, old_handle],
+            )
+            .unwrap();
+            conn.execute(
+                "INSERT INTO posts (uri, rkey, cid, author_did, text, source, external_id, created_at)
+                 VALUES (?1, 'dlxy7701', 'bafkreilegacy77', ?2, '旧库迁移测试', 'dlxy', 'dlxy:post:7701', '2026-01-01T00:00:00Z')",
+                rusqlite::params![old_uri, old_did],
+            )
+            .unwrap();
+        });
+
+        db.migrate_legacy_identities(&cfg);
+
+        let (new_did, new_handle, resolved_uri): (String, String, String) = db.with_conn(|conn| {
+            let (d, h): (String, String) = conn
+                .query_row(
+                    "SELECT u.did, u.handle FROM external_identities e JOIN users u ON u.did = e.shadow_did
+                     WHERE e.platform = 'dlxy' AND e.external_uid = '77'",
+                    [],
+                    |r| Ok((r.get(0)?, r.get(1)?)),
+                )
+                .unwrap();
+            let ru = crate::views::resolve_at_uri(conn, &old_uri);
+            (d, h, ru)
+        });
+
+        assert!(new_did.starts_with("did:plc:"));
+        assert_eq!(new_handle, "u77.dlxy.campus.local");
+        assert_eq!(
+            resolved_uri,
+            format!("at://{new_did}/app.bsky.feed.post/dlxy7701")
+        );
+    }
+
+    #[tokio::test]
+    async fn xrpc_schema_cids_and_notification_preferences_regression() {
+        let cfg = Config::from_env();
+        let db = Db::open_in_memory().unwrap();
+        let state = AppState::new(cfg, db);
+        let app = xrpc::build_router(state);
+
+        let res = app
+            .clone()
+            .oneshot(
+                Request::post("/xrpc/com.atproto.server.createAccount")
+                    .header("content-type", "application/json")
+                    .body(Body::from(
+                        json!({
+                            "handle": "schemauser.campus.local",
+                            "email": "schemauser@campus.local",
+                            "password": "password123"
+                        })
+                        .to_string(),
+                    ))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(res.status(), StatusCode::OK);
+        let acct = json_body(res).await;
+        let token = acct["accessJwt"].as_str().unwrap();
+
+        // 1. getFeedGenerators returns canonical CIDs for every generator
+        let res = app
+            .clone()
+            .oneshot(
+                Request::get("/xrpc/app.bsky.feed.getFeedGenerators")
+                    .header("authorization", format!("Bearer {token}"))
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(res.status(), StatusCode::OK);
+        let gens = json_body(res).await;
+        for feed in gens["feeds"].as_array().unwrap() {
+            let cid = feed["cid"].as_str().unwrap();
+            assert!(crate::cid::is_valid_cid_v1_raw(cid), "bad feed cid: {cid}");
+        }
+
+        // 2. labeler.getServices returns a canonical CID
+        let res = app
+            .clone()
+            .oneshot(
+                Request::get("/xrpc/app.bsky.labeler.getServices")
+                    .header("authorization", format!("Bearer {token}"))
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(res.status(), StatusCode::OK);
+        let lbl = json_body(res).await;
+        let lbl_cid = lbl["views"][0]["cid"].as_str().unwrap();
+        assert!(
+            crate::cid::is_valid_cid_v1_raw(lbl_cid),
+            "bad labeler cid: {lbl_cid}"
+        );
+
+        // 3. checkAccountStatus returns a canonical repoCommit CID
+        let res = app
+            .clone()
+            .oneshot(
+                Request::get("/xrpc/com.atproto.server.checkAccountStatus")
+                    .header("authorization", format!("Bearer {token}"))
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(res.status(), StatusCode::OK);
+        let status = json_body(res).await;
+        let commit_cid = status["repoCommit"].as_str().unwrap();
+        assert!(
+            crate::cid::is_valid_cid_v1_raw(commit_cid),
+            "bad repoCommit cid: {commit_cid}"
+        );
+
+        // 4. notification.getPreferences returns all required Lexicon keys
+        let res = app
+            .clone()
+            .oneshot(
+                Request::get("/xrpc/app.bsky.notification.getPreferences")
+                    .header("authorization", format!("Bearer {token}"))
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(res.status(), StatusCode::OK);
+        let prefs = json_body(res).await;
+        for key in [
+            "chat",
+            "like",
+            "quote",
+            "reply",
+            "follow",
+            "repost",
+            "mention",
+            "verified",
+            "unverified",
+            "likeViaRepost",
+            "subscribedPost",
+            "repostViaRepost",
+            "starterpackJoined",
+        ] {
+            assert!(
+                prefs["preferences"].get(key).is_some(),
+                "missing required notification preference key: {key}"
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn migration_browsing_suggested_posts_and_no_custom_post_id() {
+        let cfg = Config::from_env();
+        let db = Db::open_in_memory().unwrap();
+        let tmp = std::env::temp_dir().join(format!("oc-mig-ux-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&tmp).unwrap();
+        let mut cfg = cfg;
+        cfg.blob_dir = tmp;
+
+        let post = dlxy_reader::Post {
+            id: "8801".into(),
+            author: "哆啦校圈博主".into(),
+            author_id: Some(11101),
+            author_avatar: None,
+            is_anonymous: false,
+            title: None,
+            topic_id: None,
+            content: "北门新开的牛肉面味道不错，推荐大家去试试".into(),
+            tags: vec![],
+            images: vec![],
+            created_at: chrono::Utc::now(),
+            updated_at: None,
+            is_pinned: false,
+            like_count: 1,
+            hot: 0,
+            fresh_key: 1,
+            comment_count: 1,
+            comments: vec![dlxy_reader::Comment {
+                id: "9901".into(),
+                post_id: "8801".into(),
+                parent_id: None,
+                reply_to: None,
+                author: "纯评论同学".into(),
+                author_id: Some(22202),
+                author_avatar: None,
+                is_anonymous: false,
+                content: "我也觉得挺好吃".into(),
+                like_count: 0,
+                images: vec![],
+                created_at: chrono::Utc::now(),
+            }],
+        };
+        crate::sync::dlxy::ingest_dlxy_posts(&db, &cfg, &[post], vec![]);
+
+        let state = state::AppState::new(cfg, db);
+        let app = xrpc::build_router(state);
+
+        // 1. Empty query searchShadow lists unclaimed accounts with user-friendly samplePosts
+        let browse = json_body(
+            app.clone()
+                .oneshot(
+                    Request::get("/xrpc/org.openncut.migration.searchShadow?platform=dlxy")
+                        .body(Body::empty())
+                        .unwrap(),
+                )
+                .await
+                .unwrap(),
+        )
+        .await;
+        let shadows = browse["shadows"].as_array().unwrap();
+        assert_eq!(shadows.len(), 2);
+
+        // Both poster and commenter-only account receive suggested post previews (fallback to public post)
+        let commenter = shadows
+            .iter()
+            .find(|s| s["externalUid"] == "22202")
+            .expect("commenter shadow should appear in browse list");
+        let sample_posts = commenter["samplePosts"].as_array().unwrap();
+        assert_eq!(sample_posts.len(), 1);
+        assert_eq!(sample_posts[0]["postId"], "8801");
+        assert_eq!(sample_posts[0]["isOwnPost"], false);
+        assert!(
+            sample_posts[0]["preview"]
+                .as_str()
+                .unwrap()
+                .contains("牛肉面")
+        );
+
+        // 2. createChallenge returns suggestedPosts and instructions without exposing "ID"
+        let ch = json_body(
+            app.clone()
+                .oneshot(
+                    Request::post("/xrpc/org.openncut.migration.createChallenge")
+                        .header("content-type", "application/json")
+                        .body(Body::from(
+                            json!({
+                                "platform": "dlxy",
+                                "externalUid": "22202",
+                                "action": "opt_out"
+                            })
+                            .to_string(),
+                        ))
+                        .unwrap(),
+                )
+                .await
+                .unwrap(),
+        )
+        .await;
+        assert_eq!(ch["suggestedPosts"].as_array().unwrap().len(), 1);
+        assert!(
+            !ch["instructions"]
+                .as_str()
+                .unwrap()
+                .to_ascii_uppercase()
+                .contains("ID")
+        );
+
+        // 3. verifyAndApply rejects arbitrary custom postId not present in synced catalog
+        let bad_res = app
+            .clone()
+            .oneshot(
+                Request::post("/xrpc/org.openncut.migration.verifyAndApply")
+                    .header("content-type", "application/json")
+                    .body(Body::from(
+                        json!({
+                            "challengeId": ch["challengeId"],
+                            "postId": "999999999"
+                        })
+                        .to_string(),
+                    ))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(bad_res.status(), StatusCode::BAD_REQUEST);
+    }
+
+    #[tokio::test]
+    async fn optional_school_feeds_isolated_and_searchable_with_localized_blobs() {
+        let mut cfg = Config::from_env();
+        cfg.blob_dir = std::env::temp_dir().join(format!("oc-blobs-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&cfg.blob_dir).unwrap();
+        let db = Db::open_in_memory().unwrap();
+
+        // Write a localized logo blob directly into blob_dir and register a stale file_path
+        // to verify /blobs/<cid> falls back cleanly to cfg.blob_dir.
+        let logo_bytes = b"\x89PNG\r\n\x1a\nlogo-bytes";
+        let logo_cid = crate::cid::cid_from_bytes(logo_bytes);
+        std::fs::write(cfg.blob_dir.join(&logo_cid), logo_bytes).unwrap();
+        let now = chrono::Utc::now().to_rfc3339();
+        db.with_conn(|conn| {
+            conn.execute(
+                "INSERT INTO blobs (cid, mime_type, size, file_path, uploader_did, created_at)
+                 VALUES (?1, 'image/png', ?2, '/nonexistent/other-cwd/blob', ?3, ?4)",
+                rusqlite::params![logo_cid, logo_bytes.len() as i64, cfg.service_did, now],
+            )
+            .unwrap();
+            conn.execute(
+                "INSERT INTO sync_sources (
+                    source_key, driver, school_id, school_name, display_name,
+                    description, feed_rkey, avatar_cid, enabled, pinned, updated_at
+                 ) VALUES
+                    ('ncut-xym', 'xym', 3, '北方工业大学', '校园喵 (北方工业大学)', '北方工业大学校园喵', 'xym', NULL, 1, 1, ?1),
+                    ('bupt-xym', 'xym', 15, '北京邮电大学', '校园喵 · 北京邮电大学', '北邮校园喵动态', 'xym-15', ?2, 1, 0, ?1)",
+                rusqlite::params![now, logo_cid],
+            )
+            .unwrap();
+        });
+
+        // Ingest one NCUT post (school_id=3) and one BUPT post (school_id=15).
+        let posts = vec![
+            xym_reader::Post {
+                id: "30001".into(),
+                school_id: 3,
+                author: "北方工大同学".into(),
+                author_id: Some(301),
+                author_avatar: None,
+                title: None,
+                topic_id: None,
+                content: "北方工业大学西门樱花开了".into(),
+                tags: vec![],
+                images: vec![],
+                created_at: chrono::Utc::now(),
+                updated_at: None,
+                is_pinned: false,
+                like_count: 1,
+                hot: 1,
+                view_count: 10,
+                share_image: None,
+                cover_size: None,
+                review_status: 0,
+                fresh_key: 0,
+                comment_count: 0,
+                comments: vec![],
+            },
+            xym_reader::Post {
+                id: "15001".into(),
+                school_id: 15,
+                author: "北邮同学".into(),
+                author_id: Some(1501),
+                author_avatar: None,
+                title: None,
+                topic_id: None,
+                content: "北邮沙河校区图书馆占座".into(),
+                tags: vec![],
+                images: vec![],
+                created_at: chrono::Utc::now(),
+                updated_at: None,
+                is_pinned: false,
+                like_count: 2,
+                hot: 2,
+                view_count: 20,
+                share_image: None,
+                cover_size: None,
+                review_status: 0,
+                fresh_key: 0,
+                comment_count: 0,
+                comments: vec![],
+            },
+        ];
+        crate::sync::xym::ingest_xym_posts(&db, &cfg, &posts, vec![]);
+
+        let all_feed = cfg.feed_uri("all");
+        let ncut_xym_feed = cfg.feed_uri("xym");
+        let bupt_xym_feed = cfg.feed_uri("xym-15");
+        let state = AppState::new(cfg.clone(), db.clone());
+        let app = xrpc::build_router(state);
+
+        // 1. Default `all` and `xym` feeds must only contain NCUT post (never BUPT).
+        for feed_uri in [&all_feed, &ncut_xym_feed] {
+            let encoded = urlencoding::encode(feed_uri);
+            let body = json_body(
+                app.clone()
+                    .oneshot(
+                        Request::get(format!("/xrpc/app.bsky.feed.getFeed?feed={encoded}"))
+                            .body(Body::empty())
+                            .unwrap(),
+                    )
+                    .await
+                    .unwrap(),
+            )
+            .await;
+            let items = body["feed"].as_array().unwrap();
+            assert_eq!(items.len(), 1);
+            assert!(
+                items[0]["post"]["record"]["text"]
+                    .as_str()
+                    .unwrap()
+                    .contains("北方工业大学")
+            );
+        }
+
+        // 2. Optional BUPT feed (`xym-15`) returns only BUPT posts.
+        let encoded_bupt = urlencoding::encode(&bupt_xym_feed);
+        let bupt_body = json_body(
+            app.clone()
+                .oneshot(
+                    Request::get(format!("/xrpc/app.bsky.feed.getFeed?feed={encoded_bupt}"))
+                        .body(Body::empty())
+                        .unwrap(),
+                )
+                .await
+                .unwrap(),
+        )
+        .await;
+        let bupt_items = bupt_body["feed"].as_array().unwrap();
+        assert_eq!(bupt_items.len(), 1);
+        assert!(
+            bupt_items[0]["post"]["record"]["text"]
+                .as_str()
+                .unwrap()
+                .contains("北邮沙河校区")
+        );
+
+        // 3. Popular/Suggested feeds discovery supports ?query= search and exposes localized avatar blob URL.
+        let q = urlencoding::encode("北邮");
+        let suggested = json_body(
+            app.clone()
+                .oneshot(
+                    Request::get(format!(
+                        "/xrpc/app.bsky.unspecced.getPopularFeedGenerators?query={q}"
+                    ))
+                    .body(Body::empty())
+                    .unwrap(),
+                )
+                .await
+                .unwrap(),
+        )
+        .await;
+        let found = suggested["feeds"].as_array().unwrap();
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0]["uri"], bupt_xym_feed);
+        assert_eq!(found[0]["avatar"], cfg.blob_url(&logo_cid));
+
+        // 4. Serving /blobs/<cid> succeeds via blob_dir fallback.
+        let blob_res = app
+            .clone()
+            .oneshot(
+                Request::get(format!("/blobs/{logo_cid}"))
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(blob_res.status(), StatusCode::OK);
+        let served = axum::body::to_bytes(blob_res.into_body(), 1024)
+            .await
+            .unwrap();
+        assert_eq!(served.as_ref(), logo_bytes);
+
+        let _ = std::fs::remove_dir_all(&cfg.blob_dir);
     }
 }
