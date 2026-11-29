@@ -1,0 +1,16 @@
+#!/usr/sbin/nft -f
+#
+# Optional egress-only filter for the public edge. systemd's IPAddress filters
+# apply to both ingress and egress, so they cannot be used on a listener that
+# must accept public traffic. This output hook allows ingress and drops
+# non-loopback output from the edge UID.
+#
+# Apply with: nft -f nftables-open-campus-edge.nft
+# Check without applying: nft -c -f nftables-open-campus-edge.nft
+
+table inet open_campus_edge {
+  chain output {
+    type filter hook output priority 0; policy accept;
+    meta skuid "open-campus-edge" oifname != "lo" counter drop
+  }
+}

@@ -31,6 +31,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 SERVER_DIR = ROOT / "server"
 SERVER_BIN = SERVER_DIR / "target" / "debug" / "open-campus-server"
+SYNC_DIR = ROOT.parent / "campus-sync"
+SYNC_BIN = SYNC_DIR / "target" / "debug" / "campus-sync"
 WEB_DIR = ROOT / "social-app"
 SMOKE_SCRIPT = ROOT / "scripts" / "smoke.py"
 
@@ -90,6 +92,14 @@ def main():
         ["cargo", "build", "--manifest-path", str(SERVER_DIR / "Cargo.toml")],
         check=True,
     )
+    if args.with_dlxy or args.with_xym:
+        if not (SYNC_DIR / "Cargo.toml").exists():
+            raise RuntimeError(f"campus-sync repo not found at {SYNC_DIR}")
+        print("Building campus-sync ...")
+        subprocess.run(
+            ["cargo", "build", "--manifest-path", str(SYNC_DIR / "Cargo.toml")],
+            check=True,
+        )
 
     backend_port = find_free_port()
     web_port = find_free_port()
@@ -122,10 +132,6 @@ def main():
             "OPEN_CAMPUS_PORT": str(backend_port),
             "OPEN_CAMPUS_PUBLIC_URL": backend_url,
             "OPEN_CAMPUS_DATA_DIR": str(data_dir),
-            "OPEN_CAMPUS_DLXY_ENABLED": "true" if args.with_dlxy else "false",
-            "OPEN_CAMPUS_DLXY_INITIAL_PAGES": "1",
-            "OPEN_CAMPUS_XYM_ENABLED": "true" if args.with_xym else "false",
-            "OPEN_CAMPUS_XYM_INITIAL_PAGES": "1",
         })
         backend_log = open(data_dir / "backend.log", "w")
         backend_proc = subprocess.Popen(
@@ -142,35 +148,46 @@ def main():
         print(f"\n=== [2/4] Running XRPC smoke suite against {backend_url} ===")
         subprocess.run([sys.executable, str(SMOKE_SCRIPT), backend_url], check=True)
 
-        if args.with_dlxy:
-            print("\n=== [2b] Waiting for real dlxy-reader sync ===")
-            deadline = time.monotonic() + 60.0
-            synced = None
-            while time.monotonic() < deadline:
-                raw = wait_http_ok(f"{backend_url}/admin/sync/status", timeout=5.0, label="sync status")
-                st = json.loads(raw.decode("utf-8"))
-                if st.get("lastSyncedAt"):
-                    synced = st
-                    break
-                time.sleep(1.0)
-            if not synced or synced.get("lastError") or synced.get("postsSynced", 0) <= 0:
-                raise RuntimeError(f"dlxy sync failed or returned 0 posts: {synced}")
-            print(f"  [OK] dlxy sync succeeded: {synced}")
-
-        if args.with_xym:
-            print("\n=== [2c] Waiting for real xym-reader sync ===")
-            deadline = time.monotonic() + 90.0
-            synced = None
-            while time.monotonic() < deadline:
-                raw = wait_http_ok(f"{backend_url}/admin/sync/xym/status", timeout=5.0, label="xym sync status")
-                st = json.loads(raw.decode("utf-8"))
-                if st.get("lastSyncedAt"):
-                    synced = st
-                    break
-                time.sleep(1.0)
-            if not synced or synced.get("lastError") or synced.get("postsSynced", 0) <= 0:
-                raise RuntimeError(f"xym sync failed or returned 0 posts: {synced}")
-            print(f"  [OK] xym sync succeeded: {synced}")
+        if args.with_dlxy or args.with_xym:
+            sync_targets = []
+            if args.with_dlxy:
+                sync_targets.append("ncut-dlxy")
+            if args.with_xym:
+                sync_targets.append("ncut-xym")
+            print(f"\n=== [2b] Running real campus-sync for {', '.join(sync_targets)} ===")
+            sync_cfg = data_dir / "sources.toml"
+            db_path = data_dir / "open-campus.db"
+            blob_dir = data_dir / "blobs"
+            subprocess.run(
+                [str(SYNC_BIN), "--config", str(sync_cfg), "init", "--force"],
+                check=True,
+            )
+            subprocess.run(
+                [
+                    str(SYNC_BIN),
+                    "--config",
+                    str(sync_cfg),
+                    "--db",
+                    str(db_path),
+                    "--blob-dir",
+                    str(blob_dir),
+                    "sync",
+                    *sync_targets,
+                    "--pages",
+                    "1",
+                ],
+                check=True,
+            )
+            if args.with_dlxy:
+                st = json.loads(wait_http_ok(f"{backend_url}/admin/sync/status", timeout=5.0, label="dlxy status").decode("utf-8"))
+                if st.get("lastError") or st.get("postsSynced", 0) <= 0:
+                    raise RuntimeError(f"dlxy sync failed or returned 0 posts: {st}")
+                print(f"  [OK] dlxy sync verified via open-campus-server: {st}")
+            if args.with_xym:
+                st = json.loads(wait_http_ok(f"{backend_url}/admin/sync/xym/status", timeout=5.0, label="xym status").decode("utf-8"))
+                if st.get("lastError") or st.get("postsSynced", 0) <= 0:
+                    raise RuntimeError(f"xym sync failed or returned 0 posts: {st}")
+                print(f"  [OK] xym sync verified via open-campus-server: {st}")
 
         # 3. Start Expo/Metro web dev server
         print(f"\n=== [3/4] Starting Expo Web dev server on {web_url} ===")
@@ -182,6 +199,7 @@ def main():
             "BROWSER": "none",
             "CI": "1",
             "EXPO_PUBLIC_OPEN_CAMPUS_SERVICE": backend_url,
+            "EXPO_PUBLIC_OPEN_CAMPUS_CLOSED": "true",
             "EXPO_PUBLIC_OPEN_CAMPUS_DID": "did:web:campus.local",
             "EXPO_PUBLIC_BLUESKY_PROXY_DID": "did:web:campus.local",
         })

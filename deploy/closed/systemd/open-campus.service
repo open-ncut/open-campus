@@ -1,0 +1,57 @@
+[Unit]
+Description=open-campus API (closed egress)
+Documentation=file:///usr/share/doc/open-campus/README.md
+After=network.target
+Wants=network.target
+
+[Service]
+Type=simple
+User=open-campus
+Group=open-campus
+UMask=0007
+WorkingDirectory=/var/lib/open-campus
+EnvironmentFile=/etc/open-campus/server.env
+Environment=PATH=/usr/local/bin:/usr/bin:/bin
+ExecStart=/usr/bin/env open-campus-server
+Restart=on-failure
+RestartSec=2s
+StateDirectory=open-campus
+StateDirectoryMode=0770
+ReadWritePaths=/var/lib/open-campus
+
+# Hard sandboxing.
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+LockPersonality=true
+MemoryDenyWriteExecute=true
+RestrictSUIDSGID=true
+RestrictRealtime=true
+RestrictNamespaces=true
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+CapabilityBoundingSet=
+AmbientCapabilities=
+ProtectClock=true
+ProtectHostname=true
+ProtectKernelLogs=true
+ProtectProc=invisible
+PrivateDevices=true
+RemoveIPC=true
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+
+# Egress isolation. This is enforced by the kernel's cgroup/eBPF address
+# filters, not by documentation: only loopback is reachable. The reverse proxy
+# is the sole way in, via 127.0.0.1, and open-campus has no route to the
+# internet or the campus LAN. campus-sync is the only unit with egress.
+IPAddressAllow=localhost
+IPAddressDeny=any
+# Bind the server to loopback so the proxy is the only listener exposed.
+Environment=OPEN_CAMPUS_HOST=127.0.0.1
+
+[Install]
+WantedBy=multi-user.target

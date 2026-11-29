@@ -1,0 +1,53 @@
+[Unit]
+Description=campus-sync (sole open-campus egress)
+Documentation=file:///usr/share/doc/open-campus/README.md
+After=network-online.target open-campus.service
+Wants=network-online.target
+# The sync worker owns all external downloads and writes the shared SQLite
+# database and blob directory used by open-campus.
+Requires=open-campus.service
+
+[Service]
+Type=simple
+User=campus-sync
+Group=open-campus
+SupplementaryGroups=open-campus
+UMask=0007
+WorkingDirectory=/var/lib/open-campus
+# Same file as open-campus.service: both processes must derive the shadow-PLC
+# KEK from the same OPEN_CAMPUS_JWT_SECRET / OPEN_CAMPUS_KEY_SECRET.
+EnvironmentFile=/etc/open-campus/server.env
+Environment=PATH=/usr/local/bin:/usr/bin:/bin
+ExecStart=/usr/bin/env campus-sync daemon --config /etc/open-campus/sources.toml --db /var/lib/open-campus/open-campus.db --blob-dir /var/lib/open-campus/blobs
+Restart=on-failure
+RestartSec=5s
+ReadWritePaths=/var/lib/open-campus
+
+# Hard sandboxing. This unit intentionally has no IPAddressDeny: campus-sync is
+# the only open-campus component allowed to reach the internet.
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+LockPersonality=true
+MemoryDenyWriteExecute=true
+RestrictSUIDSGID=true
+RestrictRealtime=true
+RestrictNamespaces=true
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+CapabilityBoundingSet=
+AmbientCapabilities=
+ProtectClock=true
+ProtectHostname=true
+ProtectKernelLogs=true
+ProtectProc=invisible
+PrivateDevices=true
+RemoveIPC=true
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+
+[Install]
+WantedBy=multi-user.target

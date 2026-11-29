@@ -1,0 +1,16 @@
+#!/usr/sbin/nft -f
+#
+# Optional defence-in-depth for deployments that do not use systemd's
+# IPAddressAllow/IPAddressDeny. It blocks all non-loopback egress for the
+# open-campus service UID. campus-sync runs as a different UID and is not
+# matched, so it remains the only egress path.
+#
+# Apply with: nft -f nftables-open-campus.nft
+# Check without applying: nft -c -f nftables-open-campus.nft
+
+table inet open_campus_closed {
+  chain output {
+    type filter hook output priority 0; policy accept;
+    meta skuid "open-campus" oifname != "lo" counter drop
+  }
+}

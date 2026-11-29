@@ -1,0 +1,35 @@
+[Unit]
+Description=open-campus edge reverse proxy (static web + API)
+Documentation=file:///usr/share/doc/open-campus/README.md
+After=network-online.target open-campus.service
+Wants=network-online.target
+Requires=open-campus.service
+
+[Service]
+Type=simple
+User=open-campus-edge
+Group=open-campus-edge
+Environment=PATH=/usr/sbin:/usr/bin:/bin
+ExecStart=/usr/bin/env nginx -c /etc/open-campus/nginx.conf -g 'daemon off;'
+Restart=on-failure
+RestartSec=2s
+# The edge must accept public ingress. systemd's IPAddressAllow/IPAddressDeny
+# filters both directions, so it cannot express "public in, loopback-only out"
+# here. open-campus itself is still enforced with IPAddressDeny=any; the
+# optional nftables-open-campus-edge.nft drops this unit's non-loopback egress
+# when nftables is available.
+CapabilityBoundingSet=CAP_NET_BIND_SERVICE
+AmbientCapabilities=CAP_NET_BIND_SERVICE
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadOnlyPaths=/srv/open-campus/web
+ReadWritePaths=/run/open-campus
+RuntimeDirectory=open-campus
+RuntimeDirectoryMode=0750
+StateDirectory=open-campus-edge
+StateDirectoryMode=0750
+
+[Install]
+WantedBy=multi-user.target

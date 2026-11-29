@@ -45,6 +45,14 @@ jobs:
       - name: Run Clippy
         run: cargo clippy --manifest-path server/Cargo.toml --all-targets -- -D warnings
 
+      - name: Enforce closed-server dependency policy
+        run: |
+          if cargo tree --manifest-path server/Cargo.toml -e normal \
+            | grep -E 'reqwest|dlxy-reader|xym-reader'; then
+            echo "::error::open-campus production dependencies must not include external HTTP clients or upstream readers"
+            exit 1
+          fi
+
       - name: Run tests
         run: cargo test --manifest-path server/Cargo.toml
 
@@ -75,6 +83,9 @@ jobs:
 
       - name: Compile locales
         run: pnpm intl:compile
+
+      - name: Enforce closed-web media policy
+        run: ../scripts/check-closed-web.sh
 
       - name: Typecheck Web
         run: pnpm typecheck:web

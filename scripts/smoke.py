@@ -127,6 +127,60 @@ def main():
     rf, _, _ = req("POST", "/xrpc/com.atproto.server.refreshSession", token=a["refreshJwt"])
     check(bool(rf and rf.get("accessJwt")), "refreshSession")
 
+    # 2b. Self-hosted PLC, did:web, updateHandle + alias, App Passwords, Labeler & Migration search
+    wk, _, _ = req("GET", "/.well-known/did.json")
+    check(isinstance(wk, dict) and str(wk.get("id", "")).startswith("did:web:"), "GET /.well-known/did.json")
+
+    plc_doc, _, _ = req("GET", f"/plc/{did_a}")
+    check(isinstance(plc_doc, dict) and plc_doc.get("id") == did_a, "GET /plc/{did}")
+
+    new_handle_a = f"smokea2{suffix}.campus.local"
+    _, st_uh, _ = req("POST", "/xrpc/com.atproto.identity.updateHandle", {"handle": new_handle_a}, token=tok_a)
+    check(st_uh == 200, "updateHandle")
+    rh_old, _, _ = req("GET", f"/xrpc/com.atproto.identity.resolveHandle?{urllib.parse.urlencode({'handle': handle_a})}")
+    check(isinstance(rh_old, dict) and rh_old.get("did") == did_a, "resolveHandle via old alias")
+    handle_a = new_handle_a
+
+    ap, _, _ = req("POST", "/xrpc/com.atproto.server.createAppPassword", {"name": f"bot-{suffix}"}, token=tok_a)
+    check(isinstance(ap, dict) and bool(ap.get("password")), "createAppPassword")
+    if isinstance(ap, dict) and ap.get("password"):
+        ap_sess, _, _ = req("POST", "/xrpc/com.atproto.server.createSession", {
+            "identifier": handle_a,
+            "password": ap["password"],
+        })
+        check(bool(ap_sess and ap_sess.get("accessJwt")), "createSession via app password")
+        req("POST", "/xrpc/com.atproto.server.revokeAppPassword", {"name": f"bot-{suffix}"}, token=tok_a)
+
+    def is_canonical_cidv1_raw(cid):
+        alphabet = "abcdefghijklmnopqrstuvwxyz234567"
+        return (
+            isinstance(cid, str)
+            and len(cid) == 59
+            and cid.startswith("bafkrei")
+            and all(ch in alphabet for ch in cid[1:])
+            and alphabet.index(cid[7]) < 8
+            and (alphabet.index(cid[-1]) & 0b11) == 0
+        )
+
+    lbl, _, _ = req("GET", "/xrpc/app.bsky.labeler.getServices")
+    check(
+        isinstance(lbl, dict)
+        and len(lbl.get("views", [])) >= 1
+        and all(is_canonical_cidv1_raw(v.get("cid")) for v in lbl.get("views", [])),
+        "getLabelerServices returns Campus Labeler with canonical CID",
+    )
+
+    fgs, _, _ = req("GET", "/xrpc/app.bsky.feed.getFeedGenerators")
+    check(
+        isinstance(fgs, dict)
+        and len(fgs.get("feeds", [])) >= 4
+        and all(is_canonical_cidv1_raw(f.get("cid")) for f in fgs.get("feeds", [])),
+        "getFeedGenerators returns canonical CIDs",
+    )
+
+    sh, _, _ = req("GET", f"/xrpc/org.openncut.migration.searchShadow?{urllib.parse.urlencode({'q': 'test'})}")
+    check(isinstance(sh, dict) and isinstance(sh.get("shadows"), list), "org.openncut.migration.searchShadow")
+
     # 3. Blob upload & serve
     png = b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01\x08\x02\x00\x00\x00\x90wS\xde"
     blob_res, _, _ = req("POST", "/xrpc/com.atproto.repo.uploadBlob", body=png, token=tok_a, content_type="image/png")
@@ -241,10 +295,13 @@ def main():
         _, st, _ = req("GET", ep, token=tok_a)
         check(st == 200, f"GET {ep}")
 
-    # 8. /proxy/image SSRF guard
-    for blocked in ["http://127.0.0.1:3000/health", "http://localhost/test", "http://192.168.1.1/x.jpg"]:
-        _, st, _ = req("GET", f"/proxy/image?{urllib.parse.urlencode({'url': blocked})}", expect_status=400)
-        check(st == 400, f"SSRF blocked: {blocked}")
+    # 8. External image proxy is gone; only local /blobs/<cid> is served
+    _, st, _ = req(
+        "GET",
+        f"/proxy/image?{urllib.parse.urlencode({'url': 'https://example.com/pic.jpg'})}",
+        expect_status=404,
+    )
+    check(st == 404, "external image proxy is disabled")
 
     # 9. Cleanup like & post via applyWrites delete
     like_rkey = lk["uri"].rsplit("/", 1)[-1]
