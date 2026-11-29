@@ -48,8 +48,10 @@ fi
 if ! grep -q "frame-src 'none'" "$index_html" ||
   ! grep -q "object-src 'none'" "$index_html" ||
   ! grep -q "img-src 'self' blob: data:" "$index_html" ||
+  ! grep -q "connect-src 'self' blob: data:" "$index_html" ||
   ! grep -q "script-src 'self'" "$index_html"; then
   echo "error: public/index.html CSP is missing required closed-mode directives" >&2
+  echo "error: connect-src must include blob: and data: for local image upload compression" >&2
   exit 1
 fi
 

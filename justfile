@@ -47,7 +47,9 @@ web: _ensure-deps
     export EXPO_PUBLIC_BLUESKY_PROXY_DID="${EXPO_PUBLIC_BLUESKY_PROXY_DID:-did:web:campus.local}"
     export EXPO_PUBLIC_PLC_DIRECTORY_URL="${EXPO_PUBLIC_PLC_DIRECTORY_URL:-${EXPO_PUBLIC_OPEN_CAMPUS_SERVICE}/plc}"
     export BROWSER="${BROWSER:-none}"
-    ./node_modules/.bin/expo start --web
+    # Avoid Metro's eval-based lazy bundle loader; the CSP forbids eval().
+    export EXPO_NO_METRO_LAZY=1
+    ./node_modules/.bin/expo start --web --port "${OPEN_CAMPUS_WEB_PORT:-8081}"
 
 # 同步一次校园动态与媒体（可加 --pages 1）
 [group('校园源')]

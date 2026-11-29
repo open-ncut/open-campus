@@ -198,6 +198,7 @@ def main():
         web_env.update({
             "BROWSER": "none",
             "CI": "1",
+            "EXPO_NO_METRO_LAZY": "1",
             "EXPO_PUBLIC_OPEN_CAMPUS_SERVICE": backend_url,
             "EXPO_PUBLIC_OPEN_CAMPUS_CLOSED": "true",
             "EXPO_PUBLIC_OPEN_CAMPUS_DID": "did:web:campus.local",
