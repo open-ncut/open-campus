@@ -1,3 +1,6 @@
+pub(crate) mod engagement;
+pub(crate) mod visibility;
+
 use crate::config::Config;
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
@@ -251,10 +254,13 @@ pub fn build_profile_basic(
         .flatten()
     });
 
-    let mut viewer = json!({
-        "muted": false,
-        "blockedBy": false
-    });
+    let mut viewer = match visibility::Relationship::load(conn, viewer_did, &user.did) {
+        Ok(relationship) => json!(relationship),
+        Err(error) => {
+            tracing::error!(%error, "failed to load viewer relationship");
+            json!({})
+        }
+    };
     if let Some(f) = following_uri {
         viewer["following"] = json!(f);
     }
@@ -370,40 +376,19 @@ pub fn build_post_view(
     post: &PostRow,
     viewer_did: Option<&str>,
 ) -> Option<Value> {
-    let author = get_user_by_actor(conn, &post.author_did).ok()??;
+    try_build_post_view(conn, cfg, post, viewer_did).ok()
+}
+
+pub(crate) fn try_build_post_view(
+    conn: &Connection,
+    cfg: &Config,
+    post: &PostRow,
+    viewer_did: Option<&str>,
+) -> rusqlite::Result<Value> {
+    let author =
+        get_user_by_actor(conn, &post.author_did)?.ok_or(rusqlite::Error::QueryReturnedNoRows)?;
     let author_view = build_profile_basic(conn, cfg, &author, viewer_did);
-
-    let (local_likes, repost_count, reply_count, viewer_like, viewer_repost): (
-        i64,
-        i64,
-        i64,
-        Option<String>,
-        Option<String>,
-    ) = conn
-        .query_row(
-            "SELECT
-                (SELECT COUNT(*) FROM likes WHERE post_uri = ?1),
-                (SELECT COUNT(*) FROM reposts WHERE post_uri = ?1),
-                (SELECT COUNT(*) FROM posts WHERE reply_parent_uri = ?1),
-                CASE WHEN ?2 IS NOT NULL THEN (SELECT uri FROM likes WHERE user_did = ?2 AND post_uri = ?1) END,
-                CASE WHEN ?2 IS NOT NULL THEN (SELECT uri FROM reposts WHERE user_did = ?2 AND post_uri = ?1) END",
-            params![post.uri, viewer_did],
-            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)),
-        )
-        .unwrap_or((0, 0, 0, None, None));
-    let like_count = post.external_like_count + local_likes;
-
-    let mut viewer = json!({
-        "threadMuted": false,
-        "embeddingDisabled": false
-    });
-    if let Some(l) = viewer_like {
-        viewer["like"] = json!(l);
-    }
-    if let Some(r) = viewer_repost {
-        viewer["repost"] = json!(r);
-    }
-
+    let counts = engagement::Engagement::load(conn, &post.uri, viewer_did)?;
     let images: Vec<StoredImage> = serde_json::from_str(&post.images_json).unwrap_or_default();
     let mut record = json!({
         "$type": "app.bsky.feed.post",
@@ -433,69 +418,80 @@ pub fn build_post_view(
         "cid": post.cid,
         "author": author_view,
         "record": record,
-        "replyCount": reply_count,
-        "repostCount": repost_count,
-        "likeCount": like_count,
+        "replyCount": counts.replies,
+        "repostCount": counts.reposts,
+        "likeCount": post.external_like_count + counts.likes,
+        "bookmarkCount": counts.bookmarks,
         "quoteCount": 0,
         "indexedAt": post.created_at,
-        "viewer": viewer,
+        "viewer": counts.viewer,
         "labels": post_labels,
     });
 
-    if !images.is_empty() {
-        if is_gallery_embed(post.embed_json.as_deref()) {
-            let items: Vec<Value> = images
-                .iter()
-                .take(MAX_GALLERY_IMAGES)
-                .filter_map(|img| {
-                    let resolved_url = img
-                        .cid
-                        .as_deref()
-                        .and_then(|cid| cfg.local_asset_url(cid))?;
-                    let (w, h) = image_dimensions(conn, img).unwrap_or((1, 1));
-                    Some(json!({
-                        "$type": "app.bsky.embed.gallery#viewImage",
-                        "alt": img.alt,
-                        "thumbnail": resolved_url,
-                        "fullsize": resolved_url,
-                        "aspectRatio": { "width": w, "height": h },
-                    }))
-                })
-                .collect();
-            if !items.is_empty() {
-                post_view["embed"] = json!({
-                    "$type": "app.bsky.embed.gallery#view",
-                    "items": items,
-                });
-            }
-        } else {
-            let embed_images: Vec<Value> = images
-                .iter()
-                .take(MAX_EMBED_IMAGES)
-                .filter_map(|img| {
-                    let resolved_url = img
-                        .cid
-                        .as_deref()
-                        .and_then(|cid| cfg.local_asset_url(cid))?;
-                    let mut item = json!({
-                        "thumb": resolved_url,
-                        "fullsize": resolved_url,
-                        "alt": img.alt,
-                    });
-                    if let Some((w, h)) = image_dimensions(conn, img) {
-                        item["aspectRatio"] = json!({ "width": w, "height": h });
-                    }
-                    Some(item)
-                })
-                .collect();
+    add_image_embed(conn, cfg, post, &images, &mut post_view);
+    Ok(post_view)
+}
+
+fn add_image_embed(
+    conn: &Connection,
+    cfg: &Config,
+    post: &PostRow,
+    images: &[StoredImage],
+    post_view: &mut Value,
+) {
+    if images.is_empty() {
+        return;
+    }
+    if is_gallery_embed(post.embed_json.as_deref()) {
+        let items: Vec<Value> = images
+            .iter()
+            .take(MAX_GALLERY_IMAGES)
+            .filter_map(|img| {
+                let resolved_url = img
+                    .cid
+                    .as_deref()
+                    .and_then(|cid| cfg.local_asset_url(cid))?;
+                let (w, h) = image_dimensions(conn, img).unwrap_or((1, 1));
+                Some(json!({
+                    "$type": "app.bsky.embed.gallery#viewImage",
+                    "alt": img.alt,
+                    "thumbnail": resolved_url,
+                    "fullsize": resolved_url,
+                    "aspectRatio": { "width": w, "height": h },
+                }))
+            })
+            .collect();
+        if !items.is_empty() {
             post_view["embed"] = json!({
-                "$type": "app.bsky.embed.images#view",
-                "images": embed_images,
+                "$type": "app.bsky.embed.gallery#view",
+                "items": items,
             });
         }
+    } else {
+        let embed_images: Vec<Value> = images
+            .iter()
+            .take(MAX_EMBED_IMAGES)
+            .filter_map(|img| {
+                let resolved_url = img
+                    .cid
+                    .as_deref()
+                    .and_then(|cid| cfg.local_asset_url(cid))?;
+                let mut item = json!({
+                    "thumb": resolved_url,
+                    "fullsize": resolved_url,
+                    "alt": img.alt,
+                });
+                if let Some((w, h)) = image_dimensions(conn, img) {
+                    item["aspectRatio"] = json!({ "width": w, "height": h });
+                }
+                Some(item)
+            })
+            .collect();
+        post_view["embed"] = json!({
+            "$type": "app.bsky.embed.images#view",
+            "images": embed_images,
+        });
     }
-
-    Some(post_view)
 }
 
 pub fn build_feed_view_post(
@@ -528,37 +524,29 @@ pub fn build_feed_view_post(
 }
 
 pub fn resolve_at_uri(conn: &Connection, uri: &str) -> String {
-    if let Ok(Some(redirected)) = conn
-        .query_row(
+    try_resolve_at_uri(conn, uri).unwrap_or_else(|_| uri.to_owned())
+}
+
+pub(crate) fn try_resolve_at_uri(conn: &Connection, uri: &str) -> rusqlite::Result<String> {
+    let redirect = |candidate: &str| {
+        conn.query_row(
             "SELECT new_uri FROM uri_redirects WHERE old_uri = ?1",
-            params![uri],
-            |r| r.get::<_, String>(0),
+            [candidate],
+            |row| row.get::<_, String>(0),
         )
         .optional()
+    };
+    if let Some(target) = redirect(uri)? {
+        return Ok(target);
+    }
+    if let Some((actor, tail)) = uri.strip_prefix("at://").and_then(|s| s.split_once('/'))
+        && let Some(user) = get_user_by_actor(conn, actor)?
+        && user.did != actor
     {
-        return redirected;
+        let candidate = format!("at://{}/{tail}", user.did);
+        return Ok(redirect(&candidate)?.unwrap_or(candidate));
     }
-    let Some(rest) = uri.strip_prefix("at://") else {
-        return uri.to_string();
-    };
-    let Some((authority, tail)) = rest.split_once('/') else {
-        return uri.to_string();
-    };
-    if let Ok(Some(user)) = get_user_by_actor(conn, authority) {
-        let candidate = format!("at://{}/{}", user.did, tail);
-        if let Ok(Some(redirected)) = conn
-            .query_row(
-                "SELECT new_uri FROM uri_redirects WHERE old_uri = ?1",
-                params![candidate],
-                |r| r.get::<_, String>(0),
-            )
-            .optional()
-        {
-            return redirected;
-        }
-        return candidate;
-    }
-    uri.to_string()
+    Ok(uri.to_owned())
 }
 
 pub fn get_post_by_uri(conn: &Connection, uri: &str) -> rusqlite::Result<Option<PostRow>> {
@@ -566,7 +554,7 @@ pub fn get_post_by_uri(conn: &Connection, uri: &str) -> rusqlite::Result<Option<
     if let Some(post) = conn.query_row(&sql, params![uri], row_to_post).optional()? {
         return Ok(Some(post));
     }
-    let resolved = resolve_at_uri(conn, uri);
+    let resolved = try_resolve_at_uri(conn, uri)?;
     if resolved != uri {
         return conn
             .query_row(&sql, params![resolved], row_to_post)
@@ -596,6 +584,11 @@ const FEED_GENERATOR_SPECS: &[FeedGeneratorSpec] = &[
         rkey: "xym",
         display_name: "校园喵 (xym)",
         description: "来自校园喵「校园社区」的实时同步内容",
+    },
+    FeedGeneratorSpec {
+        rkey: "hot-24h",
+        display_name: "今日校园热门",
+        description: "近 24 小时校园高互动动态",
     },
     FeedGeneratorSpec {
         rkey: "local",
@@ -643,7 +636,7 @@ pub fn build_feed_generators_for_db(conn: &Connection, cfg: &Config) -> Vec<Valu
         .prepare(
             "SELECT feed_rkey, display_name, description, avatar_cid
              FROM sync_sources
-             WHERE enabled = 1
+             WHERE enabled = 1 AND feed_rkey != 'hot-24h'
              ORDER BY pinned DESC, driver ASC, school_id ASC",
         )
         .ok()

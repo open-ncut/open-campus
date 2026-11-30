@@ -1,7 +1,4 @@
-PRAGMA journal_mode = WAL;
-PRAGMA synchronous = NORMAL;
-PRAGMA foreign_keys = ON;
-
+-- Version 1 base schema. Later versions apply their own DDL in migrations.rs.
 CREATE TABLE IF NOT EXISTS users (
     did TEXT PRIMARY KEY,
     handle TEXT NOT NULL UNIQUE,
@@ -24,6 +21,7 @@ CREATE TABLE IF NOT EXISTS users (
     claimed_at TEXT
 );
 
+CREATE INDEX IF NOT EXISTS idx_users_lifecycle ON users(account_type, lifecycle_state);
 CREATE INDEX IF NOT EXISTS idx_users_handle ON users(handle);
 
 CREATE TABLE IF NOT EXISTS external_identities (

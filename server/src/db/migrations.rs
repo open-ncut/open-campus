@@ -1,0 +1,157 @@
+use rusqlite::{Connection, Result, TransactionBehavior};
+use std::collections::HashSet;
+
+struct Migration {
+    version: i32,
+    apply: fn(&Connection) -> Result<()>,
+}
+
+const MIGRATIONS: &[Migration] = &[
+    Migration {
+        version: 1,
+        apply: install_base_schema,
+    },
+    Migration {
+        version: 2,
+        apply: install_bookmarks_and_search,
+    },
+    Migration {
+        version: 3,
+        apply: |conn| conn.execute_batch(include_str!("v3_moderation.sql")),
+    },
+];
+
+pub(super) fn run(conn: &mut Connection) -> Result<()> {
+    conn.execute_batch(
+        "PRAGMA journal_mode = WAL;
+         PRAGMA synchronous = NORMAL;
+         PRAGMA foreign_keys = ON;
+         PRAGMA recursive_triggers = ON;",
+    )?;
+    apply_migrations(conn, MIGRATIONS)
+}
+
+/// Lock before reading the version so concurrent openers backfill FTS exactly once.
+/// DDL, backfill and version changes commit together, including on a fresh database.
+fn apply_migrations(conn: &mut Connection, steps: &[Migration]) -> Result<()> {
+    let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
+    let version: i32 = tx.pragma_query_value(None, "user_version", |row| row.get(0))?;
+    if version != 0 && !steps.iter().any(|step| step.version == version) {
+        return Err(rusqlite::Error::SqliteFailure(
+            rusqlite::ffi::Error::new(rusqlite::ffi::SQLITE_SCHEMA),
+            Some(format!("Unsupported database schema version {version}")),
+        ));
+    }
+    for step in steps.iter().filter(|step| step.version > version) {
+        (step.apply)(&tx)?;
+        tx.pragma_update(None, "user_version", step.version)?;
+    }
+    tx.commit()
+}
+
+/// Existing v0 tables need their columns before schema.sql can create dependent indexes.
+/// A missing table is created with all columns by the schema install.
+fn add_missing_columns(conn: &Connection, table: &str, columns: &[(&str, &str)]) -> Result<bool> {
+    let mut stmt = conn.prepare("SELECT name FROM pragma_table_info(?1)")?;
+    let existing = stmt
+        .query_map([table], |row| row.get::<_, String>(0))?
+        .collect::<Result<HashSet<_>>>()?;
+    if existing.is_empty() {
+        return Ok(false);
+    }
+    for &(name, definition) in columns {
+        if !existing.contains(name) {
+            conn.execute_batch(&format!(
+                "ALTER TABLE {table} ADD COLUMN {name} {definition}"
+            ))?;
+        }
+    }
+    Ok(true)
+}
+
+fn install_base_schema(conn: &Connection) -> Result<()> {
+    let had_users = add_missing_columns(
+        conn,
+        "users",
+        &[
+            ("email_confirmed", "INTEGER NOT NULL DEFAULT 0"),
+            ("account_type", "TEXT NOT NULL DEFAULT 'active'"),
+            ("lifecycle_state", "TEXT NOT NULL DEFAULT 'active'"),
+            ("merged_into_did", "TEXT REFERENCES users(did)"),
+            ("persona_owner_did", "TEXT REFERENCES users(did)"),
+            ("federation_opt_in", "INTEGER NOT NULL DEFAULT 0"),
+            ("signing_key_enc", "BLOB"),
+            ("rotation_key_enc", "BLOB"),
+            ("claimed_at", "TEXT"),
+        ],
+    )?;
+    if had_users {
+        conn.execute_batch(
+            "UPDATE users SET account_type = 'shadow', lifecycle_state = 'shadow'
+             WHERE is_external = 1 AND account_type = 'active' AND lifecycle_state = 'active'",
+        )?;
+    }
+    add_missing_columns(
+        conn,
+        "posts",
+        &[("school_id", "INTEGER"), ("source_key", "TEXT")],
+    )?;
+    conn.execute_batch(include_str!("schema.sql"))
+}
+
+fn install_bookmarks_and_search(conn: &Connection) -> Result<()> {
+    conn.execute_batch(include_str!("v2_bookmarks.sql"))?;
+    conn.execute_batch(include_str!("posts_fts.sql"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn version_one_is_complete_before_the_search_migration() -> Result<()> {
+        let mut conn = Connection::open_in_memory()?;
+        apply_migrations(&mut conn, &MIGRATIONS[..1])?;
+        let version = |conn: &Connection| {
+            conn.pragma_query_value(None, "user_version", |row| row.get::<_, i32>(0))
+        };
+        assert_eq!(version(&conn)?, 1);
+        let tables = conn
+            .prepare(
+                "SELECT name FROM sqlite_schema WHERE type = 'table' AND name NOT GLOB 'sqlite_*'",
+            )?
+            .query_map([], |row| row.get::<_, String>(0))?
+            .collect::<Result<HashSet<_>>>()?;
+        let expected = "users external_identities anonymous_mirror_actors claim_challenges
+            claim_verifications plc_operations handle_aliases did_aliases uri_redirects
+            suppressed_external_items app_passwords labels verifications posts likes reposts
+            follows blobs user_preferences notifications sync_state revoked_tokens sync_sources
+            media_cache media_failures sync_runs";
+        assert_eq!(
+            tables,
+            expected.split_whitespace().map(str::to_owned).collect()
+        );
+
+        conn.execute_batch(
+            "INSERT INTO users(did, handle, created_at)
+             VALUES ('did:test:a', 'a.test', '2025-03-01T00:00:00Z');
+             INSERT INTO posts(uri, rkey, cid, author_did, text, created_at)
+             VALUES ('at://did:test:a/app.bsky.feed.post/one', 'one', 'cid', 'did:test:a',
+                     '校园图书馆', '2025-03-01T00:00:00Z');",
+        )?;
+        apply_migrations(&mut conn, &MIGRATIONS[..2])?;
+        assert_eq!(version(&conn)?, 2);
+        let hits: usize = conn.query_row(
+            "SELECT count(*) FROM posts_fts WHERE posts_fts MATCH '图书馆'",
+            [],
+            |row| row.get(0),
+        )?;
+        assert_eq!(hits, 1);
+        conn.execute(
+            "INSERT INTO bookmarks(user_did, post_uri, post_cid, created_at)
+             SELECT author_did, uri, cid, created_at FROM posts",
+            [],
+        )?;
+        Ok(())
+    }
+}

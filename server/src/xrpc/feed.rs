@@ -1,5 +1,9 @@
+pub(super) mod selection;
+
+use super::pagination::{next_cursor, time_key};
 use crate::auth::optional_viewer_did;
 use crate::state::AppState;
+use crate::views::visibility::{BlockedPost, blocked_post};
 use crate::views::{
     POST_SELECT_COLS, build_feed_generators_for_db, build_feed_view_post, build_post_view,
     build_profile_basic, get_post_by_uri, get_user_by_actor, resolve_at_uri, row_to_post,
@@ -12,8 +16,9 @@ use axum::{
     extract::{Query, RawQuery, State},
     http::HeaderMap,
 };
-use rusqlite::{OptionalExtension, params};
-use serde::Deserialize;
+use rusqlite::{Connection, params};
+use selection::{FeedFilter, resolve_feed_filter};
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::HashSet;
 
@@ -27,59 +32,17 @@ pub async fn get_timeline(
     State(state): State<AppState>,
     headers: HeaderMap,
     Query(q): Query<FeedPageQuery>,
-) -> Json<Value> {
+) -> XrpcResult<Json<FeedResponse>> {
     let viewer = optional_viewer_did(&headers, &state.config.jwt_secret);
-    let limit = q.limit.unwrap_or(30).min(100);
-    let fetch_limit = (limit + 1) as i64;
-    let cursor = q.cursor.as_deref();
-    let (cursor_ts, cursor_uri) = parse_cursor(cursor);
-
-    let (feed, next_cursor) = state.db.with_conn(|conn| {
-        let raw_posts = if let Some(ref v_did) = viewer {
-            let sql = format!(
-                "SELECT {POST_SELECT_COLS} FROM posts p
-                 WHERE p.reply_parent_uri IS NULL
-                   AND (p.author_did = ?1 OR p.author_did IN (SELECT followee_did FROM follows WHERE follower_did = ?1))
-                   AND (?2 IS NULL OR p.created_at < ?2 OR (?3 IS NOT NULL AND p.created_at = ?2 AND p.uri < ?3))
-                 ORDER BY p.created_at DESC, p.uri DESC
-                 LIMIT ?4"
-            );
-            conn.prepare(&sql)
-                .ok()
-                .and_then(|mut stmt| {
-                    stmt.query_map(
-                        params![v_did, cursor_ts, cursor_uri, fetch_limit],
-                        row_to_post,
-                    )
-                    .ok()
-                    .map(|it| it.filter_map(Result::ok).collect::<Vec<_>>())
-                })
-                .unwrap_or_default()
-        } else {
-            query_root_posts(
-                conn,
-                &FeedFilter::DefaultAll {
-                    dlxy_school_id: state.config.dlxy_school_id as i64,
-                    xym_school_id: state.config.xym_school_id as i64,
-                },
-                cursor,
-                fetch_limit,
-            )
-        };
-
-        let (posts, next) = paginate_posts(raw_posts, limit);
-        let items: Vec<Value> = posts
-            .iter()
-            .filter_map(|p| build_feed_view_post(conn, &state.config, p, viewer.as_deref()))
-            .collect();
-        (items, next)
-    });
-
-    let mut resp = json!({ "feed": feed });
-    if let Some(c) = next_cursor {
-        resp["cursor"] = json!(c);
-    }
-    Json(resp)
+    let filter = if viewer.is_some() {
+        FeedFilter::Following
+    } else {
+        FeedFilter::default_all(&state.config)
+    };
+    state
+        .db
+        .read(move |conn| feed_response(conn, &state.config, filter, viewer.as_deref(), q))
+        .await
 }
 
 #[derive(Debug, Deserialize)]
@@ -93,32 +56,59 @@ pub async fn get_feed(
     State(state): State<AppState>,
     headers: HeaderMap,
     Query(q): Query<GetFeedQuery>,
-) -> Json<Value> {
+) -> XrpcResult<Json<FeedResponse>> {
     let viewer = optional_viewer_did(&headers, &state.config.jwt_secret);
-    let limit = q.limit.unwrap_or(30).min(100);
-    let fetch_limit = (limit + 1) as i64;
-    let cursor = q.cursor.as_deref();
-    let rkey = q.feed.rsplit('/').next().unwrap_or("");
+    state
+        .db
+        .read(move |conn| {
+            let rkey = q.feed.rsplit('/').next().unwrap_or_default();
+            let Some(filter) = resolve_feed_filter(conn, &state.config, rkey)? else {
+                return Ok(Json(FeedResponse::default()));
+            };
+            feed_response(
+                conn,
+                &state.config,
+                filter,
+                viewer.as_deref(),
+                FeedPageQuery {
+                    limit: q.limit,
+                    cursor: q.cursor,
+                },
+            )
+        })
+        .await
+}
 
-    let (feed, next_cursor) = state.db.with_conn(|conn| {
-        let filter = resolve_feed_filter(conn, &state.config, rkey);
-        let raw_posts = match filter {
-            Some(f) => query_root_posts(conn, &f, cursor, fetch_limit),
-            None => vec![],
-        };
-        let (posts, next) = paginate_posts(raw_posts, limit);
-        let items: Vec<Value> = posts
-            .iter()
-            .filter_map(|p| build_feed_view_post(conn, &state.config, p, viewer.as_deref()))
-            .collect();
-        (items, next)
-    });
+#[derive(Default, Serialize)]
+pub struct FeedResponse {
+    feed: Vec<RootFeedItem>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    cursor: Option<String>,
+}
 
-    let mut resp = json!({ "feed": feed });
-    if let Some(c) = next_cursor {
-        resp["cursor"] = json!(c);
-    }
-    Json(resp)
+#[derive(Serialize)]
+struct RootFeedItem {
+    post: Value,
+}
+
+fn feed_response(
+    conn: &Connection,
+    cfg: &crate::config::Config,
+    filter: FeedFilter,
+    viewer: Option<&str>,
+    query: FeedPageQuery,
+) -> XrpcResult<Json<FeedResponse>> {
+    let limit = query.limit.unwrap_or(30).min(100);
+    let (posts, cursor) = filter.page(conn, viewer, query.cursor.as_deref(), limit)?;
+    let feed = posts
+        .iter()
+        .map(|post| {
+            Ok(RootFeedItem {
+                post: crate::views::try_build_post_view(conn, cfg, post, viewer)?,
+            })
+        })
+        .collect::<rusqlite::Result<_>>()?;
+    Ok(Json(FeedResponse { feed, cursor }))
 }
 
 #[derive(Debug, Deserialize)]
@@ -300,59 +290,21 @@ pub async fn get_post_thread(
     let viewer = optional_viewer_did(&headers, &state.config.jwt_secret);
     let max_depth = q.depth.unwrap_or(6).min(10);
 
-    let thread = state.db.with_conn(|conn| {
-        let root_post = get_post_by_uri(conn, &q.uri).ok()??;
-        let mut visited: HashSet<String> = HashSet::new();
-        visited.insert(root_post.uri.clone());
-        let mut node = build_thread_node(
+    state.db.with_conn(|conn| {
+        let root =
+            get_post_by_uri(conn, &q.uri)?.ok_or_else(|| XrpcError::not_found("Post not found"))?;
+        let mut visited = HashSet::from([root.uri.clone()]);
+        let node = build_thread_node(
             conn,
             &state.config,
-            &root_post,
+            &root,
             viewer.as_deref(),
             max_depth,
+            20,
             &mut visited,
         )?;
-
-        // Walk full parent chain upward (up to MAX_PARENTS) with cycle guard
-        const MAX_PARENTS: usize = 20;
-        let mut ancestors: Vec<Value> = Vec::new();
-        let mut current_parent_uri = root_post.reply_parent_uri.clone();
-
-        while let Some(parent_uri) = current_parent_uri {
-            if ancestors.len() >= MAX_PARENTS || !visited.insert(parent_uri.clone()) {
-                break;
-            }
-            let Some(parent_post) = get_post_by_uri(conn, &parent_uri).ok().flatten() else {
-                break;
-            };
-            let next_parent = parent_post.reply_parent_uri.clone();
-            if let Some(parent_view) =
-                build_post_view(conn, &state.config, &parent_post, viewer.as_deref())
-            {
-                ancestors.push(json!({
-                    "$type": "app.bsky.feed.defs#threadViewPost",
-                    "post": parent_view,
-                    "replies": []
-                }));
-            }
-            current_parent_uri = next_parent;
-        }
-
-        if let Some(mut parent_chain) = ancestors.pop() {
-            while let Some(mut closer_parent) = ancestors.pop() {
-                closer_parent["parent"] = parent_chain;
-                parent_chain = closer_parent;
-            }
-            node["parent"] = parent_chain;
-        }
-
-        Some(node)
-    });
-
-    match thread {
-        Some(t) => Ok(Json(json!({ "thread": t }))),
-        None => Err(XrpcError::not_found("Post not found")),
-    }
+        Ok(Json(json!({ "thread": node })))
+    })
 }
 
 fn build_thread_node(
@@ -360,42 +312,50 @@ fn build_thread_node(
     cfg: &crate::config::Config,
     post: &crate::views::PostRow,
     viewer: Option<&str>,
-    depth: usize,
+    reply_depth: usize,
+    parent_height: usize,
     visited: &mut HashSet<String>,
-) -> Option<Value> {
-    let post_view = build_post_view(conn, cfg, post, viewer)?;
-    let replies: Vec<Value> = if depth > 0 {
+) -> rusqlite::Result<Value> {
+    if let Some(blocked) = blocked_post(conn, viewer, post)? {
+        return Ok(json!(blocked));
+    }
+    let post_view = crate::views::try_build_post_view(conn, cfg, post, viewer)?;
+    let mut replies = Vec::new();
+    if reply_depth > 0 {
         let sql = format!(
-            "SELECT {POST_SELECT_COLS} FROM posts p
-             WHERE p.reply_parent_uri = ?1
-             ORDER BY p.created_at ASC
-             LIMIT 100"
+            "SELECT {POST_SELECT_COLS} FROM posts p WHERE p.reply_parent_uri = ?1
+            ORDER BY p.created_at ASC LIMIT 100"
         );
-        let mut stmt = conn.prepare(&sql).ok()?;
-        let child_posts: Vec<_> = stmt
-            .query_map(params![post.uri], row_to_post)
-            .ok()?
-            .filter_map(Result::ok)
-            .collect();
-        child_posts
-            .iter()
-            .filter_map(|c| {
-                if visited.insert(c.uri.clone()) {
-                    build_thread_node(conn, cfg, c, viewer, depth - 1, visited)
-                } else {
-                    None
-                }
-            })
-            .collect()
-    } else {
-        vec![]
-    };
-
-    Some(json!({
+        let mut stmt = conn.prepare(&sql)?;
+        for child in stmt.query_map([&post.uri], row_to_post)? {
+            let child = child?;
+            if visited.insert(child.uri.clone()) {
+                replies.push(build_thread_node(
+                    conn,
+                    cfg,
+                    &child,
+                    viewer,
+                    reply_depth - 1,
+                    0,
+                    visited,
+                )?);
+            }
+        }
+    }
+    let mut node = json!({
         "$type": "app.bsky.feed.defs#threadViewPost",
         "post": post_view,
         "replies": replies
-    }))
+    });
+    if parent_height > 0
+        && let Some(uri) = &post.reply_parent_uri
+        && let Some(parent) = get_post_by_uri(conn, uri)?
+        && visited.insert(parent.uri.clone())
+    {
+        node["parent"] =
+            build_thread_node(conn, cfg, &parent, viewer, 0, parent_height - 1, visited)?;
+    }
+    Ok(node)
 }
 
 #[derive(Debug, Deserialize)]
@@ -412,198 +372,164 @@ pub async fn get_post_thread_v2(
     State(state): State<AppState>,
     headers: HeaderMap,
     Query(q): Query<ThreadV2Query>,
-) -> Json<Value> {
+) -> XrpcResult<Json<Value>> {
     let viewer = optional_viewer_did(&headers, &state.config.jwt_secret);
-    let include_above = q.above.unwrap_or(true);
-    let below = q.below.unwrap_or(6).min(20);
-    let branching_factor = q.branching_factor.unwrap_or(10).min(100);
-    let sort = q.sort.as_deref().unwrap_or("oldest");
-
-    let items: Vec<Value> = state.db.with_conn(|conn| {
-        let Some(anchor_post) = get_post_by_uri(conn, &q.anchor).ok().flatten() else {
-            let resolved_uri = resolve_at_uri(conn, &q.anchor);
-            return vec![json!({
-                "$type": "app.bsky.unspecced.getPostThreadV2#threadItem",
-                "uri": resolved_uri,
-                "depth": 0,
-                "value": {
-                    "$type": "app.bsky.unspecced.defs#threadItemNotFound"
-                }
-            })];
+    state.db.with_conn(|conn| {
+        let mut thread = ThreadV2 {
+            conn,
+            cfg: &state.config,
+            viewer: viewer.as_deref(),
+            query: &q,
+            visited: HashSet::new(),
+            items: Vec::new(),
         };
-
-        let mut thread_items: Vec<Value> = Vec::new();
-        let mut visited: HashSet<String> = HashSet::new();
-        visited.insert(anchor_post.uri.clone());
-
-        // 1. Walk parent chain upward if requested
-        if include_above {
-            const MAX_PARENTS: usize = 20;
-            let mut parents: Vec<Value> = Vec::new();
-            let mut current_parent_uri = anchor_post.reply_parent_uri.clone();
-            let mut depth: i64 = -1;
-
-            while let Some(parent_uri) = current_parent_uri {
-                if parents.len() >= MAX_PARENTS || !visited.insert(parent_uri.clone()) {
-                    break;
-                }
-                match get_post_by_uri(conn, &parent_uri).ok().flatten() {
-                    Some(parent_post) => {
-                        let has_more_parents = parents.len() + 1 >= MAX_PARENTS
-                            && parent_post.reply_parent_uri.is_some();
-                        let next_parent = parent_post.reply_parent_uri.clone();
-                        if let Some(post_view) =
-                            build_post_view(conn, &state.config, &parent_post, viewer.as_deref())
-                        {
-                            parents.push(json!({
-                                "$type": "app.bsky.unspecced.getPostThreadV2#threadItem",
-                                "uri": parent_post.uri,
-                                "depth": depth,
-                                "value": {
-                                    "$type": "app.bsky.unspecced.defs#threadItemPost",
-                                    "post": post_view,
-                                    "moreParents": has_more_parents,
-                                    "moreReplies": 0,
-                                    "opThread": false,
-                                    "hiddenByThreadgate": false,
-                                    "mutedByViewer": false
-                                }
-                            }));
-                        }
-                        current_parent_uri = next_parent;
-                        depth -= 1;
+        match get_post_by_uri(conn, &q.anchor)? {
+            Some(anchor) => {
+                let above = q.above.unwrap_or(true);
+                thread.visited.insert(anchor.uri.clone());
+                let blocked = blocked_post(conn, thread.viewer, &anchor)?;
+                if let Some(blocked) = blocked {
+                    thread.push_blocked(0, blocked);
+                } else {
+                    if above {
+                        thread.parents(anchor.reply_parent_uri.clone())?;
                     }
-                    None => {
-                        parents.push(json!({
-                            "$type": "app.bsky.unspecced.getPostThreadV2#threadItem",
-                            "uri": parent_uri,
-                            "depth": depth,
-                            "value": {
-                                "$type": "app.bsky.unspecced.defs#threadItemNotFound"
-                            }
-                        }));
-                        break;
-                    }
+                    thread.subtree(&anchor, 0, !above && anchor.reply_parent_uri.is_some())?;
                 }
             }
-
-            parents.reverse();
-            thread_items.extend(parents);
+            None => thread.push_missing(&resolve_at_uri(conn, &q.anchor), 0),
         }
-
-        // 2. Anchor and recursive replies in DFS pre-order
-        append_thread_v2_subtree(
-            conn,
-            &state.config,
-            &anchor_post,
-            viewer.as_deref(),
-            0,
-            below,
-            branching_factor,
-            sort,
-            !include_above && anchor_post.reply_parent_uri.is_some(),
-            &mut visited,
-            &mut thread_items,
-        );
-
-        thread_items
-    });
-
-    Json(json!({
-        "thread": items,
-        "hasOtherReplies": false
-    }))
+        Ok(Json(
+            json!({"thread": thread.items, "hasOtherReplies": false}),
+        ))
+    })
 }
 
-#[allow(clippy::too_many_arguments)]
-fn append_thread_v2_subtree(
-    conn: &rusqlite::Connection,
-    cfg: &crate::config::Config,
-    post: &crate::views::PostRow,
-    viewer: Option<&str>,
-    depth: usize,
-    max_below: usize,
-    branching_factor: usize,
-    sort: &str,
-    more_parents: bool,
-    visited: &mut HashSet<String>,
-    out: &mut Vec<Value>,
-) {
-    let Some(post_view) = build_post_view(conn, cfg, post, viewer) else {
-        return;
-    };
+struct ThreadV2<'a> {
+    conn: &'a rusqlite::Connection,
+    cfg: &'a crate::config::Config,
+    viewer: Option<&'a str>,
+    query: &'a ThreadV2Query,
+    visited: HashSet<String>,
+    items: Vec<Value>,
+}
 
-    let total_replies: usize = conn
-        .query_row(
-            "SELECT COUNT(*) FROM posts WHERE reply_parent_uri = ?1",
-            params![post.uri],
-            |r| r.get::<_, i64>(0),
-        )
-        .unwrap_or(0)
-        .max(0) as usize;
+impl ThreadV2<'_> {
+    fn push(&mut self, uri: &str, depth: i64, value: Value) {
+        self.items.push(json!({
+            "$type": "app.bsky.unspecced.getPostThreadV2#threadItem", "uri": uri, "depth": depth, "value": value
+        }));
+    }
 
-    // In ATProto getPostThreadV2, `branchingFactor` limits sub-branches (depth >= 1),
-    // not direct top-level replies to the anchor post (depth == 0).
-    let child_limit: usize = if depth == 0 { 500 } else { branching_factor };
-    let child_posts: Vec<crate::views::PostRow> = if depth < max_below && child_limit > 0 {
-        let order_clause = match sort {
-            "newest" => "p.created_at DESC",
-            "top" => {
+    fn push_blocked(&mut self, depth: i64, blocked: BlockedPost<'_>) {
+        self.push(
+            blocked.uri,
+            depth,
+            json!({"$type": "app.bsky.unspecced.defs#threadItemBlocked",
+            "author": blocked.author, "post": blocked}),
+        );
+    }
+
+    fn push_missing(&mut self, uri: &str, depth: i64) {
+        self.push(
+            uri,
+            depth,
+            json!({"$type": "app.bsky.unspecced.defs#threadItemNotFound"}),
+        );
+    }
+
+    fn push_post(
+        &mut self,
+        post: &crate::views::PostRow,
+        depth: i64,
+        more_parents: bool,
+        more_replies: usize,
+    ) -> rusqlite::Result<()> {
+        let view = crate::views::try_build_post_view(self.conn, self.cfg, post, self.viewer)?;
+        self.push(
+            &post.uri,
+            depth,
+            json!({
+                "$type": "app.bsky.unspecced.defs#threadItemPost", "post": view,
+                "moreParents": more_parents, "moreReplies": more_replies, "opThread": false,
+                "hiddenByThreadgate": false, "mutedByViewer": view["author"]["viewer"]["muted"]
+            }),
+        );
+        Ok(())
+    }
+
+    fn parents(&mut self, mut next: Option<String>) -> rusqlite::Result<()> {
+        const MAX_PARENTS: i64 = 20;
+        for level in 1..=MAX_PARENTS {
+            let Some(uri) = next.take() else { break };
+            if !self.visited.insert(uri.clone()) {
+                break;
+            }
+            let Some(post) = get_post_by_uri(self.conn, &uri)? else {
+                self.push_missing(&uri, -level);
+                break;
+            };
+            if let Some(blocked) = blocked_post(self.conn, self.viewer, &post)? {
+                self.push_blocked(-level, blocked);
+                break;
+            }
+            next = post.reply_parent_uri.clone();
+            self.push_post(&post, -level, level == MAX_PARENTS && next.is_some(), 0)?;
+        }
+        self.items.reverse();
+        Ok(())
+    }
+
+    fn children(&self, uri: &str, depth: usize) -> rusqlite::Result<Vec<crate::views::PostRow>> {
+        if depth >= self.query.below.unwrap_or(6).min(20) {
+            return Ok(Vec::new());
+        }
+        let limit = if depth == 0 {
+            500
+        } else {
+            self.query.branching_factor.unwrap_or(10).min(100)
+        };
+        let order = match self.query.sort.as_deref() {
+            Some("newest") => "p.created_at DESC",
+            Some("top") => {
                 "(p.external_like_count + (SELECT COUNT(*) FROM likes l WHERE l.post_uri = p.uri)) DESC, p.created_at ASC"
             }
             _ => "p.created_at ASC",
         };
-        let sql = format!(
-            "SELECT {POST_SELECT_COLS} FROM posts p
-             WHERE p.reply_parent_uri = ?1
-             ORDER BY {order_clause}
-             LIMIT ?2"
-        );
-        conn.prepare(&sql)
-            .ok()
-            .and_then(|mut stmt| {
-                stmt.query_map(params![post.uri, child_limit as i64], row_to_post)
-                    .ok()
-                    .map(|it| it.filter_map(Result::ok).collect())
-            })
-            .unwrap_or_default()
-    } else {
-        vec![]
-    };
+        self.conn.prepare(&format!("SELECT {POST_SELECT_COLS} FROM posts p WHERE p.reply_parent_uri = ?1 ORDER BY {order} LIMIT ?2"))?
+            .query_map(params![uri, limit], row_to_post)?.collect()
+    }
 
-    let more_replies = total_replies.saturating_sub(child_posts.len());
-
-    out.push(json!({
-        "$type": "app.bsky.unspecced.getPostThreadV2#threadItem",
-        "uri": post.uri,
-        "depth": depth,
-        "value": {
-            "$type": "app.bsky.unspecced.defs#threadItemPost",
-            "post": post_view,
-            "moreParents": more_parents,
-            "moreReplies": more_replies,
-            "opThread": false,
-            "hiddenByThreadgate": false,
-            "mutedByViewer": false
+    fn subtree(
+        &mut self,
+        post: &crate::views::PostRow,
+        depth: usize,
+        more_parents: bool,
+    ) -> rusqlite::Result<()> {
+        if depth > 0
+            && let Some(blocked) = blocked_post(self.conn, self.viewer, post)?
+        {
+            self.push_blocked(depth as i64, blocked);
+            return Ok(());
         }
-    }));
-
-    for child in &child_posts {
-        if visited.insert(child.uri.clone()) {
-            append_thread_v2_subtree(
-                conn,
-                cfg,
-                child,
-                viewer,
-                depth + 1,
-                max_below,
-                branching_factor,
-                sort,
-                false,
-                visited,
-                out,
-            );
+        let count: usize = self.conn.query_row(
+            "SELECT COUNT(*) FROM posts WHERE reply_parent_uri = ?1",
+            [&post.uri],
+            |r| r.get(0),
+        )?;
+        let children = self.children(&post.uri, depth)?;
+        self.push_post(
+            post,
+            depth as i64,
+            more_parents,
+            count.saturating_sub(children.len()),
+        )?;
+        for child in children {
+            if self.visited.insert(child.uri.clone()) {
+                self.subtree(&child, depth + 1, false)?;
+            }
         }
+        Ok(())
     }
 }
 
@@ -775,51 +701,6 @@ pub async fn get_actor_likes(
     Json(resp)
 }
 
-#[derive(Debug, Deserialize)]
-pub struct SearchPostsQuery {
-    pub q: String,
-    pub limit: Option<usize>,
-}
-
-pub async fn search_posts(
-    State(state): State<AppState>,
-    headers: HeaderMap,
-    Query(q): Query<SearchPostsQuery>,
-) -> Json<Value> {
-    let viewer = optional_viewer_did(&headers, &state.config.jwt_secret);
-    let trimmed = q.q.trim();
-    if trimmed.is_empty() {
-        return Json(json!({ "posts": [] }));
-    }
-    let escaped = trimmed
-        .replace('\\', "\\\\")
-        .replace('%', "\\%")
-        .replace('_', "\\_");
-    let pattern = format!("%{escaped}%");
-    let limit = q.limit.unwrap_or(25).min(50) as i64;
-    let posts: Vec<Value> = state.db.with_conn(|conn| {
-        let sql = format!(
-            "SELECT {POST_SELECT_COLS} FROM posts p
-             WHERE p.text LIKE ?1 ESCAPE '\\'
-             ORDER BY p.created_at DESC
-             LIMIT ?2"
-        );
-        let mut stmt = match conn.prepare(&sql) {
-            Ok(s) => s,
-            Err(_) => return vec![],
-        };
-        stmt.query_map(params![pattern, limit], row_to_post)
-            .ok()
-            .map(|it| {
-                it.filter_map(Result::ok)
-                    .filter_map(|p| build_post_view(conn, &state.config, &p, viewer.as_deref()))
-                    .collect()
-            })
-            .unwrap_or_default()
-    });
-    Json(json!({ "posts": posts }))
-}
-
 fn parse_cursor(cursor: Option<&str>) -> (Option<&str>, Option<&str>) {
     match cursor {
         Some(c) if !c.is_empty() => match c.split_once('|') {
@@ -834,177 +715,8 @@ fn paginate_posts(
     mut posts: Vec<crate::views::PostRow>,
     limit: usize,
 ) -> (Vec<crate::views::PostRow>, Option<String>) {
-    if posts.len() > limit {
-        posts.truncate(limit);
-        let next = posts.last().map(|p| format!("{}|{}", p.created_at, p.uri));
-        (posts, next)
-    } else {
-        (posts, None)
-    }
-}
-
-enum FeedFilter {
-    DefaultAll {
-        dlxy_school_id: i64,
-        xym_school_id: i64,
-    },
-    Local,
-    SourceSchool {
-        source: String,
-        school_id: i64,
-        source_key: Option<String>,
-        include_legacy_null: bool,
-    },
-}
-
-fn resolve_feed_filter(
-    conn: &rusqlite::Connection,
-    cfg: &crate::config::Config,
-    rkey: &str,
-) -> Option<FeedFilter> {
-    match rkey {
-        "all" => Some(FeedFilter::DefaultAll {
-            dlxy_school_id: cfg.dlxy_school_id as i64,
-            xym_school_id: cfg.xym_school_id as i64,
-        }),
-        "local" => Some(FeedFilter::Local),
-        "campus-wall" => Some(FeedFilter::SourceSchool {
-            source: "dlxy".to_string(),
-            school_id: cfg.dlxy_school_id as i64,
-            source_key: None,
-            include_legacy_null: true,
-        }),
-        "xym" => Some(FeedFilter::SourceSchool {
-            source: "xym".to_string(),
-            school_id: cfg.xym_school_id as i64,
-            source_key: None,
-            include_legacy_null: true,
-        }),
-        other if !other.is_empty() => conn
-            .query_row(
-                "SELECT source_key, driver, school_id
-                 FROM sync_sources
-                 WHERE feed_rkey = ?1 AND enabled = 1",
-                params![other],
-                |r| {
-                    Ok((
-                        r.get::<_, String>(0)?,
-                        r.get::<_, String>(1)?,
-                        r.get::<_, i64>(2)?,
-                    ))
-                },
-            )
-            .optional()
-            .ok()
-            .flatten()
-            .map(|(source_key, driver, school_id)| FeedFilter::SourceSchool {
-                source: driver,
-                school_id,
-                source_key: Some(source_key),
-                include_legacy_null: false,
-            }),
-        _ => None,
-    }
-}
-
-fn query_root_posts(
-    conn: &rusqlite::Connection,
-    filter: &FeedFilter,
-    cursor: Option<&str>,
-    fetch_limit: i64,
-) -> Vec<crate::views::PostRow> {
-    let (cursor_ts, cursor_uri) = parse_cursor(cursor);
-    match filter {
-        FeedFilter::Local => {
-            let sql = format!(
-                "SELECT {POST_SELECT_COLS} FROM posts p
-                 WHERE p.reply_parent_uri IS NULL
-                   AND p.source = 'local'
-                   AND (?1 IS NULL OR p.created_at < ?1 OR (?2 IS NOT NULL AND p.created_at = ?1 AND p.uri < ?2))
-                 ORDER BY p.created_at DESC, p.uri DESC
-                 LIMIT ?3"
-            );
-            conn.prepare(&sql)
-                .ok()
-                .and_then(|mut stmt| {
-                    stmt.query_map(params![cursor_ts, cursor_uri, fetch_limit], row_to_post)
-                        .ok()
-                        .map(|it| it.filter_map(Result::ok).collect())
-                })
-                .unwrap_or_default()
-        }
-        FeedFilter::DefaultAll {
-            dlxy_school_id,
-            xym_school_id,
-        } => {
-            let sql = format!(
-                "SELECT {POST_SELECT_COLS} FROM posts p
-                 LEFT JOIN sync_sources s ON s.source_key = p.source_key
-                 WHERE p.reply_parent_uri IS NULL
-                   AND (
-                        p.source = 'local'
-                        OR (s.source_key IS NOT NULL AND s.enabled = 1 AND s.pinned = 1)
-                        OR (s.source_key IS NULL AND p.source = 'dlxy' AND (p.school_id = ?1 OR p.school_id IS NULL))
-                        OR (s.source_key IS NULL AND p.source = 'xym' AND (p.school_id = ?2 OR p.school_id IS NULL))
-                   )
-                   AND (?3 IS NULL OR p.created_at < ?3 OR (?4 IS NOT NULL AND p.created_at = ?3 AND p.uri < ?4))
-                 ORDER BY p.created_at DESC, p.uri DESC
-                 LIMIT ?5"
-            );
-            conn.prepare(&sql)
-                .ok()
-                .and_then(|mut stmt| {
-                    stmt.query_map(
-                        params![
-                            dlxy_school_id,
-                            xym_school_id,
-                            cursor_ts,
-                            cursor_uri,
-                            fetch_limit
-                        ],
-                        row_to_post,
-                    )
-                    .ok()
-                    .map(|it| it.filter_map(Result::ok).collect())
-                })
-                .unwrap_or_default()
-        }
-        FeedFilter::SourceSchool {
-            source,
-            school_id,
-            source_key,
-            include_legacy_null,
-        } => {
-            let sql = format!(
-                "SELECT {POST_SELECT_COLS} FROM posts p
-                 WHERE p.reply_parent_uri IS NULL
-                   AND (
-                        (?1 IS NOT NULL AND p.source_key = ?1)
-                        OR (p.source = ?2 AND (p.school_id = ?3 OR (?4 = 1 AND p.school_id IS NULL)))
-                   )
-                   AND (?5 IS NULL OR p.created_at < ?5 OR (?6 IS NOT NULL AND p.created_at = ?5 AND p.uri < ?6))
-                 ORDER BY p.created_at DESC, p.uri DESC
-                 LIMIT ?7"
-            );
-            conn.prepare(&sql)
-                .ok()
-                .and_then(|mut stmt| {
-                    stmt.query_map(
-                        params![
-                            source_key.as_deref(),
-                            source,
-                            school_id,
-                            i64::from(*include_legacy_null),
-                            cursor_ts,
-                            cursor_uri,
-                            fetch_limit
-                        ],
-                        row_to_post,
-                    )
-                    .ok()
-                    .map(|it| it.filter_map(Result::ok).collect())
-                })
-                .unwrap_or_default()
-        }
-    }
+    let cursor = next_cursor(&mut posts, limit, |post| {
+        time_key(&post.created_at, &post.uri)
+    });
+    (posts, cursor)
 }

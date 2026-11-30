@@ -48,6 +48,11 @@ pub struct Config {
     pub service_did: String,
     pub db_path: PathBuf,
     pub blob_dir: PathBuf,
+    pub admin_token: Option<String>,
+    pub allowed_origins: Vec<String>,
+    pub is_production: bool,
+    pub sync_stale_minutes: i64,
+    pub rate_limit_per_min: u32,
     pub jwt_secret: String,
     pub key_secret: String,
     pub dlxy_school_id: u64,
@@ -97,11 +102,49 @@ impl Config {
             service_did,
             db_path,
             blob_dir,
+            admin_token: std::env::var("OPEN_CAMPUS_ADMIN_TOKEN")
+                .ok()
+                .map(|s| s.trim().to_owned())
+                .filter(|s| !s.is_empty()),
+            allowed_origins: std::env::var("OPEN_CAMPUS_ALLOWED_ORIGINS")
+                .unwrap_or_default()
+                .split(',')
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(str::to_owned)
+                .collect(),
+            is_production: std::env::var("OPEN_CAMPUS_ENV").is_ok_and(|env| {
+                ["prod", "production"]
+                    .iter()
+                    .any(|s| s.eq_ignore_ascii_case(env.trim()))
+            }),
+            sync_stale_minutes: std::env::var("OPEN_CAMPUS_SYNC_STALE_MINUTES")
+                .ok()
+                .and_then(|s| s.trim().parse::<i64>().ok())
+                .unwrap_or(15)
+                .max(1),
+            rate_limit_per_min: std::env::var("OPEN_CAMPUS_RATE_LIMIT_PER_MIN")
+                .ok()
+                .and_then(|s| s.trim().parse().ok())
+                .unwrap_or(60),
             jwt_secret,
             key_secret,
             dlxy_school_id,
             xym_school_id,
         }
+    }
+
+    pub(crate) fn local_development(&self) -> bool {
+        !self.is_production && crate::security::is_loopback_url(&self.public_url)
+    }
+
+    pub fn validate_security(&self) -> Result<(), String> {
+        if !self.local_development()
+            && (self.jwt_secret == DEFAULT_JWT_SECRET || self.jwt_secret.len() < 32)
+        {
+            return Err("Set OPEN_CAMPUS_JWT_SECRET to a non-default secret of at least 32 bytes for a production or non-loopback server".into());
+        }
+        Ok(())
     }
 
     pub fn feed_uri(&self, name: &str) -> String {

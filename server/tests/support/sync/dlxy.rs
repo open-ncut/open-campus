@@ -1,29 +1,20 @@
-use crate::cid::cid_from_bytes;
-use crate::config::Config;
-use crate::db::Db;
-use crate::labels::{emit_label, synced_post_label_for_platform};
-use crate::sync::identity::{
+use super::SyncReport;
+use super::identity::{
     ExternalActorOutcome, is_challenge_comment, is_external_item_suppressed, resolve_external_actor,
 };
-use crate::views::StoredImage;
+use dlxy_reader::Post as DlxyPost;
+use open_campus_server::cid::cid_from_bytes;
+use open_campus_server::config::Config;
+use open_campus_server::db::Db;
+use open_campus_server::labels::{emit_label, synced_post_label_for_platform};
+use open_campus_server::views::StoredImage;
 use rusqlite::{OptionalExtension, params};
-use serde::Serialize;
 use std::collections::HashMap;
-use xym_reader::Post as XymPost;
 
-#[derive(Debug, Clone, Serialize)]
-#[allow(dead_code)]
-pub struct SyncReport {
-    pub posts_fetched: usize,
-    pub posts_upserted: usize,
-    pub comments_upserted: usize,
-    pub warnings: Vec<String>,
-}
-
-pub fn ingest_xym_posts(
+pub(crate) fn ingest_dlxy_posts(
     db: &Db,
     cfg: &Config,
-    posts: &[XymPost],
+    posts: &[DlxyPost],
     mut warnings: Vec<String>,
 ) -> SyncReport {
     let mut posts_upserted = 0usize;
@@ -33,14 +24,14 @@ pub fn ingest_xym_posts(
         let tx = match conn.transaction() {
             Ok(tx) => tx,
             Err(e) => {
-                tracing::warn!("Failed to begin xym ingest transaction: {e}");
+                tracing::warn!("Failed to begin dlxy ingest transaction: {e}");
                 warnings.push(format!("failed to begin db transaction: {e}"));
                 return;
             }
         };
 
         for post in posts {
-            let ext_id = format!("xym:post:{}", post.id);
+            let ext_id = format!("dlxy:post:{}", post.id);
             if is_external_item_suppressed(&tx, &ext_id) {
                 continue;
             }
@@ -48,9 +39,9 @@ pub fn ingest_xym_posts(
             let (author_did, author_is_claimed) = match resolve_external_actor(
                 &tx,
                 cfg,
-                "xym",
+                "dlxy",
                 post.author_id,
-                post.author_id.is_none(),
+                post.is_anonymous,
                 &post.id,
                 &post.author,
                 post.author_avatar.as_deref(),
@@ -63,9 +54,9 @@ pub fn ingest_xym_posts(
                 } => (did, is_claimed_owner),
             };
 
-            let rkey = format!("xym{}", post.id);
+            let rkey = format!("dlxy{}", post.id);
             let candidate_post_uri = format!("at://{author_did}/app.bsky.feed.post/{rkey}");
-            let text = format_xym_post_text(post);
+            let text = format_dlxy_post_text(post);
             let candidate_post_cid =
                 cid_from_bytes(format!("{candidate_post_uri}:{text}").as_bytes());
             // Test-only legacy path: no media localizer is available here, so
@@ -73,22 +64,11 @@ pub fn ingest_xym_posts(
             let images: Vec<StoredImage> = Vec::new();
             let images_json = serde_json::to_string(&images).unwrap_or_else(|_| "[]".into());
 
-            let post_school_id = if post.school_id > 0 {
-                post.school_id
-            } else {
-                cfg.xym_school_id
-            };
-            let post_source_key = if post_school_id == crate::config::DEFAULT_XYM_SCHOOL_ID {
-                "ncut-xym".to_string()
-            } else {
-                format!("xym-{post_school_id}")
-            };
-
             let (post_uri, post_cid) = match tx.query_row(
                 "INSERT INTO posts (
                     uri, rkey, cid, author_did, text, images_json,
                     source, school_id, source_key, external_id, topic_id, external_like_count, created_at
-                 ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, 'xym', ?7, ?8, ?9, ?10, ?11, ?12)
+                 ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, 'dlxy', ?7, ?8, ?9, ?10, ?11, ?12)
                  ON CONFLICT(external_id) DO UPDATE SET
                     text = excluded.text,
                     images_json = excluded.images_json,
@@ -103,8 +83,12 @@ pub fn ingest_xym_posts(
                     author_did,
                     text,
                     images_json,
-                    post_school_id as i64,
-                    post_source_key,
+                    cfg.dlxy_school_id as i64,
+                    if cfg.dlxy_school_id == open_campus_server::config::DEFAULT_DLXY_SCHOOL_ID {
+                        "ncut-dlxy".to_string()
+                    } else {
+                        format!("dlxy-{}", cfg.dlxy_school_id)
+                    },
                     ext_id,
                     post.topic_id.map(|v| v as i64),
                     post.like_count as i64,
@@ -115,14 +99,15 @@ pub fn ingest_xym_posts(
                 Ok(canonical) => {
                     posts_upserted += 1;
                     if author_is_claimed
-                        && let Some(lbl) = synced_post_label_for_platform("xym")
+                        && let Some(lbl) = synced_post_label_for_platform("dlxy")
+                        && let Err(error) = emit_label(&tx, cfg, &canonical.0, Some(&canonical.1), lbl)
                     {
-                        emit_label(&tx, cfg, &canonical.0, Some(&canonical.1), lbl);
+                        tracing::warn!(%error, "could not label synced content");
                     }
                     canonical
                 }
                 Err(e) => {
-                    tracing::warn!("Failed to upsert xym post {}: {e}", post.id);
+                    tracing::warn!("Failed to upsert dlxy post {}: {e}", post.id);
                     continue;
                 }
             };
@@ -133,7 +118,7 @@ pub fn ingest_xym_posts(
                 if is_challenge_comment(&comment.content) {
                     continue;
                 }
-                let c_ext_id = format!("xym:comment:{}", comment.id);
+                let c_ext_id = format!("dlxy:comment:{}", comment.id);
                 if is_external_item_suppressed(&tx, &c_ext_id) {
                     continue;
                 }
@@ -141,9 +126,9 @@ pub fn ingest_xym_posts(
                 let (c_author_did, c_author_is_claimed) = match resolve_external_actor(
                     &tx,
                     cfg,
-                    "xym",
+                    "dlxy",
                     comment.author_id,
-                    comment.author_id.is_none(),
+                    comment.is_anonymous,
                     &post.id,
                     &comment.author,
                     comment.author_avatar.as_deref(),
@@ -155,7 +140,7 @@ pub fn ingest_xym_posts(
                         is_claimed_owner,
                     } => (did, is_claimed_owner),
                 };
-                let c_rkey = format!("xymc{}", comment.id);
+                let c_rkey = format!("dlxyc{}", comment.id);
                 let c_uri = format!("at://{c_author_did}/app.bsky.feed.post/{c_rkey}");
                 let c_text = if let Some(reply_to) = &comment.reply_to {
                     if comment.content.trim().is_empty() {
@@ -175,7 +160,7 @@ pub fn ingest_xym_posts(
                     if let Some((u, c)) = comment_refs.get(parent_id) {
                         (u.clone(), c.clone())
                     } else {
-                        let parent_ext_id = format!("xym:comment:{parent_id}");
+                        let parent_ext_id = format!("dlxy:comment:{parent_id}");
                         match tx
                             .query_row(
                                 "SELECT uri, cid FROM posts WHERE external_id = ?1",
@@ -188,7 +173,7 @@ pub fn ingest_xym_posts(
                             Ok(None) => (post_uri.clone(), post_cid.clone()),
                             Err(e) => {
                                 tracing::warn!(
-                                    "Failed to look up parent comment {parent_id} for xym comment {}: {e}",
+                                    "Failed to look up parent comment {parent_id} for dlxy comment {}: {e}",
                                     comment.id
                                 );
                                 (post_uri.clone(), post_cid.clone())
@@ -204,7 +189,7 @@ pub fn ingest_xym_posts(
                         uri, rkey, cid, author_did, text, images_json,
                         reply_root_uri, reply_root_cid, reply_parent_uri, reply_parent_cid,
                         source, school_id, source_key, external_id, external_like_count, created_at
-                     ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, 'xym', ?11, ?12, ?13, ?14, ?15)
+                     ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, 'dlxy', ?11, ?12, ?13, ?14, ?15)
                      ON CONFLICT(external_id) DO UPDATE SET
                         text = excluded.text,
                         images_json = excluded.images_json,
@@ -225,8 +210,12 @@ pub fn ingest_xym_posts(
                         post_cid,
                         parent_uri,
                         parent_cid,
-                        post_school_id as i64,
-                        post_source_key,
+                        cfg.dlxy_school_id as i64,
+                        if cfg.dlxy_school_id == open_campus_server::config::DEFAULT_DLXY_SCHOOL_ID {
+                            "ncut-dlxy".to_string()
+                        } else {
+                            format!("dlxy-{}", cfg.dlxy_school_id)
+                        },
                         c_ext_id,
                         comment.like_count as i64,
                         c_created_at,
@@ -236,15 +225,16 @@ pub fn ingest_xym_posts(
                     Ok((canonical_uri, canonical_cid)) => {
                         comments_upserted += 1;
                         if c_author_is_claimed
-                            && let Some(lbl) = synced_post_label_for_platform("xym")
+                            && let Some(lbl) = synced_post_label_for_platform("dlxy")
+                            && let Err(error) = emit_label(&tx, cfg, &canonical_uri, Some(&canonical_cid), lbl)
                         {
-                            emit_label(&tx, cfg, &canonical_uri, Some(&canonical_cid), lbl);
+                            tracing::warn!(%error, "could not label synced content");
                         }
                         comment_refs.insert(comment.id.clone(), (canonical_uri, canonical_cid));
                     }
                     Err(e) => {
                         tracing::warn!(
-                            "Failed to upsert xym comment {} on post {}: {e}",
+                            "Failed to upsert dlxy comment {} on post {}: {e}",
                             comment.id,
                             post.id
                         );
@@ -254,7 +244,7 @@ pub fn ingest_xym_posts(
         }
 
         if let Err(e) = tx.commit() {
-            tracing::warn!("Failed to commit xym ingest transaction: {e}");
+            tracing::warn!("Failed to commit dlxy ingest transaction: {e}");
             warnings.push(format!("failed to commit db transaction: {e}"));
         }
     });
@@ -267,7 +257,7 @@ pub fn ingest_xym_posts(
     }
 }
 
-fn compute_next_last_post_id(posts: &[XymPost], prev: Option<&str>) -> Option<String> {
+fn compute_next_last_post_id(posts: &[DlxyPost], prev: Option<&str>) -> Option<String> {
     let prev_num = prev.and_then(|s| s.parse::<u64>().ok());
     let non_pinned_max = posts
         .iter()
@@ -284,8 +274,14 @@ fn compute_next_last_post_id(posts: &[XymPost], prev: Option<&str>) -> Option<St
     }
 }
 
-fn format_xym_post_text(post: &XymPost) -> String {
+fn format_dlxy_post_text(post: &DlxyPost) -> String {
     let mut parts = Vec::new();
+    if let Some(title) = &post.title {
+        let t = title.trim();
+        if !t.is_empty() && !post.content.starts_with(t) {
+            parts.push(format!("【{t}】"));
+        }
+    }
     if !post.content.trim().is_empty() {
         parts.push(post.content.trim().to_string());
     }
@@ -305,58 +301,52 @@ fn format_xym_post_text(post: &XymPost) -> String {
 mod tests {
     use super::*;
     use chrono::Utc;
-    use xym_reader::Comment as XymComment;
+    use dlxy_reader::Comment as DlxyComment;
 
-    fn sample_post() -> XymPost {
-        XymPost {
-            id: "9001".into(),
-            school_id: crate::config::DEFAULT_XYM_SCHOOL_ID,
+    #[test]
+    fn ingests_dlxy_post_and_comments_idempotently() {
+        let db = Db::open_in_memory().unwrap();
+        let cfg = Config::from_env();
+        let post = DlxyPost {
+            id: "1001".into(),
             author: "测试同学".into(),
             author_id: Some(42),
-            author_avatar: Some("https://img.xiaoyuancat.com/avatar.jpg".into()),
-            title: None,
+            author_avatar: None,
+            is_anonymous: false,
+            title: Some("二手自行车".into()),
             topic_id: Some(3),
-            content: "图书馆三楼捡到校园卡".into(),
-            tags: vec!["失物招领".into()],
-            images: vec!["https://img.xiaoyuancat.com/card.jpg".into()],
+            content: "九成新，校内自提".into(),
+            tags: vec!["二手".into(), "校园".into()],
+            images: vec!["https://example.com/bike.jpg".into()],
             created_at: Utc::now(),
             updated_at: None,
             is_pinned: false,
-            like_count: 3,
+            like_count: 5,
             hot: 10,
-            view_count: 100,
-            share_image: None,
-            cover_size: None,
-            review_status: 0,
-            fresh_key: 0,
+            fresh_key: 1,
             comment_count: 1,
-            comments: vec![XymComment {
-                id: "9101".into(),
-                post_id: "9001".into(),
+            comments: vec![DlxyComment {
+                id: "2001".into(),
+                post_id: "1001".into(),
                 parent_id: None,
                 reply_to: None,
                 author: "路人甲".into(),
                 author_id: Some(43),
                 author_avatar: None,
-                content: "帮顶".into(),
+                is_anonymous: false,
+                content: "多少钱出？".into(),
                 like_count: 1,
                 images: vec![],
                 created_at: Utc::now(),
             }],
-        }
-    }
+        };
 
-    #[test]
-    fn ingests_xym_post_and_comments_idempotently() {
-        let db = Db::open_in_memory().unwrap();
-        let cfg = Config::from_env();
-        let post = sample_post();
-
-        let r1 = ingest_xym_posts(&db, &cfg, std::slice::from_ref(&post), vec![]);
+        let r1 = ingest_dlxy_posts(&db, &cfg, std::slice::from_ref(&post), vec![]);
         assert_eq!(r1.posts_upserted, 1);
         assert_eq!(r1.comments_upserted, 1);
 
-        let _r2 = ingest_xym_posts(&db, &cfg, &[post], vec![]);
+        // Second ingest should update in place without duplicating rows
+        let _r2 = ingest_dlxy_posts(&db, &cfg, &[post], vec![]);
         let count: i64 = db.with_conn(|conn| {
             conn.query_row("SELECT COUNT(*) FROM posts", [], |r| r.get(0))
                 .unwrap()
@@ -365,34 +355,107 @@ mod tests {
     }
 
     #[test]
-    fn xym_users_are_namespaced_and_distinct() {
+    fn dlxy_post_and_comment_by_same_user_id_share_one_did_plc() {
         let db = Db::open_in_memory().unwrap();
         let cfg = Config::from_env();
+        let post = DlxyPost {
+            id: "1002".into(),
+            author: "ルルミミオ".into(),
+            author_id: Some(427_105),
+            author_avatar: Some("https://file.dolacc.com/av.jpg".into()),
+            is_anonymous: false,
+            title: None,
+            topic_id: None,
+            content: "主帖".into(),
+            tags: vec![],
+            images: vec![],
+            created_at: Utc::now(),
+            updated_at: None,
+            is_pinned: false,
+            like_count: 0,
+            hot: 0,
+            fresh_key: 0,
+            comment_count: 1,
+            comments: vec![DlxyComment {
+                id: "2002".into(),
+                post_id: "1002".into(),
+                parent_id: None,
+                reply_to: None,
+                author: "ルルミミオ".into(),
+                author_id: Some(427_105),
+                author_avatar: Some("https://file.dolacc.com/av.jpg".into()),
+                is_anonymous: false,
+                content: "自己补充一下".into(),
+                like_count: 0,
+                images: vec![],
+                created_at: Utc::now(),
+            }],
+        };
 
-        let post = sample_post();
-        ingest_xym_posts(&db, &cfg, &[post], vec![]);
-        let rows: Vec<(String, String)> = db.with_conn(|conn| {
+        ingest_dlxy_posts(&db, &cfg, &[post], vec![]);
+        let author_dids: Vec<String> = db.with_conn(|conn| {
             let mut stmt = conn
-                .prepare("SELECT did, handle FROM users ORDER BY handle")
+                .prepare("SELECT DISTINCT author_did FROM posts")
                 .unwrap();
-            stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))
+            stmt.query_map([], |r| r.get(0))
                 .unwrap()
                 .filter_map(Result::ok)
                 .collect()
         });
-        assert_eq!(rows.len(), 2);
-        assert!(rows.iter().all(|(did, _)| did.starts_with("did:plc:")));
-        assert!(rows.iter().any(|(_, h)| h.starts_with("u42.xym.")));
-        assert!(rows.iter().any(|(_, h)| h.starts_with("u43.xym.")));
+        assert_eq!(author_dids.len(), 1);
+        assert!(author_dids[0].starts_with("did:plc:"));
+    }
+
+    #[test]
+    fn anonymous_users_have_distinct_dids_and_isolate_across_threads() {
+        let db = Db::open_in_memory().unwrap();
+        let cfg = Config::from_env();
+        let now = Utc::now().to_rfc3339();
+        let mut dids = std::collections::HashSet::new();
+        db.with_conn(|conn| {
+            for (post_id, name) in [
+                ("1", "匿名同学"),
+                ("2", "匿名同学"),
+                ("1", "同学e4470e"),
+                ("1", "同学d40342"),
+            ] {
+                if let ExternalActorOutcome::Actor { did, .. } = resolve_external_actor(
+                    conn, &cfg, "dlxy", None, true, post_id, name, None, &now,
+                ) {
+                    assert!(did.starts_with("did:plc:"));
+                    assert!(
+                        dids.insert(did),
+                        "unexpected DID collision for {post_id}:{name}"
+                    );
+                } else {
+                    panic!("expected actor outcome");
+                }
+            }
+        });
+        assert_eq!(dids.len(), 4);
     }
 
     #[test]
     fn compute_next_last_post_id_ignores_pinned_and_never_regresses() {
-        let make = |id: &str, is_pinned: bool| {
-            let mut post = sample_post();
-            post.id = id.into();
-            post.is_pinned = is_pinned;
-            post
+        let make = |id: &str, is_pinned: bool| DlxyPost {
+            id: id.into(),
+            author: "a".into(),
+            author_id: None,
+            author_avatar: None,
+            is_anonymous: true,
+            title: None,
+            topic_id: None,
+            content: "c".into(),
+            tags: vec![],
+            images: vec![],
+            created_at: Utc::now(),
+            updated_at: None,
+            is_pinned,
+            like_count: 0,
+            hot: 0,
+            fresh_key: 0,
+            comment_count: 0,
+            comments: vec![],
         };
 
         let posts = vec![
@@ -404,6 +467,7 @@ mod tests {
             compute_next_last_post_id(&posts, None).as_deref(),
             Some("5843884")
         );
+        // Never regresses if prev is already higher
         assert_eq!(
             compute_next_last_post_id(&posts, Some("5900000")).as_deref(),
             Some("5900000")

@@ -1,18 +1,18 @@
-use crate::config::Config;
-use crate::labels::{LABEL_ANON_MIRROR, emit_label, mirror_label_for_platform};
-use crate::plc::create_plc_identity;
 use chrono::Utc;
+use open_campus_server::config::Config;
+use open_campus_server::labels::{LABEL_ANON_MIRROR, emit_label, mirror_label_for_platform};
+use open_campus_server::plc::create_plc_identity;
 use rusqlite::{Connection, OptionalExtension, params};
 use sha2::{Digest, Sha256};
 
 #[derive(Debug, Clone)]
-pub enum ExternalActorOutcome {
+pub(super) enum ExternalActorOutcome {
     Skip,
     Actor { did: String, is_claimed_owner: bool },
 }
 
 /// Returns true if the text contains an Open Campus migration verification token (`OC-XXXXX`).
-pub fn is_challenge_comment(text: &str) -> bool {
+pub(super) fn is_challenge_comment(text: &str) -> bool {
     let bytes = text.as_bytes();
     if bytes.len() < 8 {
         return false;
@@ -39,7 +39,7 @@ pub fn is_challenge_comment(text: &str) -> bool {
     false
 }
 
-pub fn is_external_item_suppressed(conn: &Connection, external_id: &str) -> bool {
+pub(super) fn is_external_item_suppressed(conn: &Connection, external_id: &str) -> bool {
     conn.query_row(
         "SELECT 1 FROM suppressed_external_items WHERE external_id = ?1",
         params![external_id],
@@ -52,7 +52,7 @@ pub fn is_external_item_suppressed(conn: &Connection, external_id: &str) -> bool
 }
 
 #[allow(clippy::too_many_arguments)]
-pub fn resolve_external_actor(
+pub(super) fn resolve_external_actor(
     conn: &Connection,
     cfg: &Config,
     platform: &str,
@@ -126,7 +126,9 @@ pub fn resolve_external_actor(
              VALUES (?1, ?2, ?3)",
             params![scope_key, plc.did, now],
         );
-        emit_label(conn, cfg, &plc.did, None, LABEL_ANON_MIRROR);
+        if let Err(error) = emit_label(conn, cfg, &plc.did, None, LABEL_ANON_MIRROR) {
+            tracing::warn!(%error, "could not label synced content");
+        }
         return ExternalActorOutcome::Actor {
             did: plc.did,
             is_claimed_owner: false,
@@ -281,13 +283,15 @@ pub fn resolve_external_actor(
         return ExternalActorOutcome::Skip;
     }
 
-    emit_label(
+    if let Err(error) = emit_label(
         conn,
         cfg,
         &plc.did,
         None,
         mirror_label_for_platform(platform),
-    );
+    ) {
+        tracing::warn!(%error, "could not label synced content");
+    }
     ExternalActorOutcome::Actor {
         did: plc.did,
         is_claimed_owner: false,

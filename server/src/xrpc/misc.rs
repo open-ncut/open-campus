@@ -1,3 +1,6 @@
+mod health;
+pub use health::health;
+
 use crate::auth::{optional_viewer_did, require_viewer_did};
 use crate::state::AppState;
 use crate::views::{build_profile_basic, get_user_by_actor};
@@ -12,10 +15,6 @@ use axum::{
 use rusqlite::{OptionalExtension, params};
 use serde::Deserialize;
 use serde_json::{Value, json};
-
-pub async fn health() -> Json<Value> {
-    Json(json!({ "status": "ok", "service": "open-campus" }))
-}
 
 struct SyncStateRow {
     last_post_id: Option<String>,
@@ -341,10 +340,6 @@ pub async fn empty_drafts() -> Json<Value> {
     Json(json!({ "drafts": [] }))
 }
 
-pub async fn empty_bookmarks() -> Json<Value> {
-    Json(json!({ "bookmarks": [] }))
-}
-
 pub async fn empty_ok() -> Json<Value> {
     Json(json!({}))
 }
@@ -357,14 +352,6 @@ pub async fn get_labeler_services(State(state): State<AppState>) -> Json<Value> 
 
 pub async fn unspecced_config() -> Json<Value> {
     Json(json!({ "checkEmailConfirmed": false }))
-}
-
-pub async fn unspecced_trending() -> Json<Value> {
-    Json(json!({ "topics": [], "suggested": [] }))
-}
-
-pub async fn unspecced_trends() -> Json<Value> {
-    Json(json!({ "trends": [] }))
 }
 
 pub async fn unspecced_age_assurance() -> Json<Value> {

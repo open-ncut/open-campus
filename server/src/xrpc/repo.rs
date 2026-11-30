@@ -1,3 +1,5 @@
+mod blocks;
+
 use crate::auth::require_viewer_did;
 use crate::cid::{cid_from_bytes, next_tid};
 use crate::state::AppState;
@@ -134,7 +136,7 @@ pub async fn create_record(
     })))
 }
 
-fn validate_rkey(rkey: &str) -> Result<(), &'static str> {
+pub(super) fn validate_rkey(rkey: &str) -> Result<(), &'static str> {
     if rkey.is_empty() || rkey.len() > 512 {
         return Err("Invalid rkey length");
     }
@@ -182,9 +184,13 @@ fn perform_create_record(
     let rkey = rkey.unwrap_or_else(next_tid);
     validate_rkey(&rkey).map_err(XrpcError::bad_request)?;
     let uri = format!("at://{viewer_did}/{collection}/{rkey}");
-    let record_bytes = serde_json::to_vec(record).unwrap_or_default();
-    let cid = cid_from_bytes(&record_bytes);
     let created_at = extract_created_at(record)?;
+    if collection == blocks::COLLECTION {
+        return blocks::create(conn, viewer_did, uri, rkey, record, created_at);
+    }
+    let record_bytes =
+        serde_json::to_vec(record).map_err(|e| XrpcError::internal(e.to_string()))?;
+    let cid = cid_from_bytes(&record_bytes);
 
     match collection {
         "app.bsky.feed.post" => {
@@ -468,6 +474,12 @@ fn perform_delete_record(
                 "DELETE FROM notifications WHERE record_uri = ?1 OR reason_subject = ?1",
                 params![uri],
             );
+        }
+        blocks::COLLECTION => {
+            conn.execute(
+                "DELETE FROM blocks WHERE uri = ?1 AND blocker_did = ?2",
+                params![uri, viewer_did],
+            )?;
         }
         "app.bsky.graph.follow" => {
             let _ = conn.execute(
@@ -799,6 +811,12 @@ pub async fn get_record(
     State(state): State<AppState>,
     Query(q): Query<GetRecordQuery>,
 ) -> XrpcResult<Json<Value>> {
+    if q.collection == blocks::COLLECTION {
+        return state
+            .db
+            .with_conn(|conn| blocks::get(conn, &q.repo, &q.rkey))
+            .map(Json);
+    }
     if q.collection == "app.bsky.actor.profile" {
         let resp = state.db.with_conn(|conn| -> XrpcResult<Value> {
             let user = crate::views::get_user_by_actor(conn, &q.repo)
@@ -969,8 +987,14 @@ fn blob_exists(conn: &rusqlite::Connection, cid: &str) -> bool {
             .is_some()
 }
 
-pub async fn list_records() -> Json<Value> {
-    Json(json!({ "records": [] }))
+pub(super) async fn list_records(
+    State(state): State<AppState>,
+    Query(q): Query<blocks::ListQuery>,
+) -> XrpcResult<Json<Value>> {
+    if q.collection == blocks::COLLECTION {
+        return state.db.with_conn(|conn| blocks::list(conn, q)).map(Json);
+    }
+    Ok(Json(json!({ "records": [] })))
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

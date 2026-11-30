@@ -1,10 +1,18 @@
 pub mod actor;
+mod atom;
+mod bookmark;
 pub mod feed;
 pub mod graph;
 pub mod migration;
 pub mod misc;
+mod moderation;
+mod pagination;
+mod record_uri;
 pub mod repo;
+mod search;
 pub mod server;
+mod tags;
+mod trends;
 
 use crate::state::AppState;
 use axum::{
@@ -24,9 +32,13 @@ pub struct XrpcError {
 
 impl XrpcError {
     pub fn bad_request(msg: impl Into<String>) -> Self {
+        Self::bad_request_with_code("InvalidRequest", msg)
+    }
+
+    pub fn bad_request_with_code(error: &'static str, msg: impl Into<String>) -> Self {
         Self {
             status: StatusCode::BAD_REQUEST,
-            error: "InvalidRequest",
+            error,
             message: msg.into(),
         }
     }
@@ -47,12 +59,35 @@ impl XrpcError {
         }
     }
 
+    pub fn too_many_requests() -> Self {
+        Self {
+            status: StatusCode::TOO_MANY_REQUESTS,
+            error: "RateLimitExceeded",
+            message: "Write limit reached. Retry in a minute.".into(),
+        }
+    }
+
+    pub fn service_unavailable(msg: impl Into<String>) -> Self {
+        Self {
+            status: StatusCode::SERVICE_UNAVAILABLE,
+            error: "ServiceUnavailable",
+            message: msg.into(),
+        }
+    }
+
     pub fn internal(msg: impl Into<String>) -> Self {
         Self {
             status: StatusCode::INTERNAL_SERVER_ERROR,
             error: "InternalServerError",
             message: msg.into(),
         }
+    }
+}
+
+impl From<rusqlite::Error> for XrpcError {
+    fn from(error: rusqlite::Error) -> Self {
+        tracing::error!(%error, "database operation failed");
+        Self::internal("Database operation failed")
     }
 }
 
@@ -71,8 +106,57 @@ impl IntoResponse for XrpcError {
 
 pub type XrpcResult<T> = Result<T, XrpcError>;
 
+fn admin_routes(state: &AppState) -> Router<AppState> {
+    Router::new()
+        .route("/admin/sync/status", get(misc::dlxy_sync_status))
+        .route("/admin/sync/xym/status", get(misc::xym_sync_status))
+        .route("/admin/sync/status/all", get(misc::all_sync_status))
+        .route("/admin/moderation/reports", get(moderation::list_reports))
+        .route("/admin/moderation/actions", post(moderation::take_action))
+        .route("/admin/moderation/audit", get(moderation::audit))
+        .route_layer(axum::middleware::from_fn_with_state(
+            state.clone(),
+            crate::security::authorize_admin,
+        ))
+}
+
+fn rate_limited_writes(state: &AppState) -> Router<AppState> {
+    Router::new()
+        .route(
+            "/xrpc/com.atproto.server.createAccount",
+            post(server::create_account),
+        )
+        .route(
+            "/xrpc/com.atproto.server.createSession",
+            post(server::create_session),
+        )
+        .route(
+            "/xrpc/com.atproto.repo.createRecord",
+            post(repo::create_record),
+        )
+        .route(
+            "/xrpc/com.atproto.repo.applyWrites",
+            post(repo::apply_writes),
+        )
+        .route(
+            "/xrpc/app.bsky.bookmark.createBookmark",
+            post(bookmark::create_bookmark),
+        )
+        .route("/xrpc/app.bsky.graph.muteActor", post(graph::mute_actor))
+        .route(
+            "/xrpc/com.atproto.moderation.createReport",
+            post(moderation::create_report),
+        )
+        .route_layer(axum::middleware::from_fn_with_state(
+            state.clone(),
+            crate::security::limit_write,
+        ))
+}
+
 pub fn build_router(state: AppState) -> Router {
     Router::new()
+        .merge(admin_routes(&state))
+        .merge(rate_limited_writes(&state))
         // Self-hosted PLC Directory & DID Web well-known endpoints
         .route("/.well-known/did.json", get(server::serve_well_known_did))
         .route(
@@ -83,23 +167,13 @@ pub fn build_router(state: AppState) -> Router {
         .route("/plc/{did}/log", get(server::serve_plc_log))
         // Health & Sync Status (populated externally by campus-sync)
         .route("/health", get(misc::health))
-        .route("/admin/sync/status", get(misc::dlxy_sync_status))
-        .route("/admin/sync/xym/status", get(misc::xym_sync_status))
-        .route("/admin/sync/status/all", get(misc::all_sync_status))
+        .route("/feeds/{feed}", get(atom::get))
         // Local blobs only. External media is localized by campus-sync.
         .route("/blobs/{cid}", get(misc::serve_blob_path))
         // com.atproto.server.* & identity.*
         .route(
             "/xrpc/com.atproto.server.describeServer",
             get(server::describe_server),
-        )
-        .route(
-            "/xrpc/com.atproto.server.createAccount",
-            post(server::create_account),
-        )
-        .route(
-            "/xrpc/com.atproto.server.createSession",
-            post(server::create_session),
         )
         .route(
             "/xrpc/com.atproto.server.getSession",
@@ -169,10 +243,6 @@ pub fn build_router(state: AppState) -> Router {
         // com.atproto.repo.* & sync.*
         .route("/xrpc/com.atproto.repo.uploadBlob", post(repo::upload_blob))
         .route(
-            "/xrpc/com.atproto.repo.createRecord",
-            post(repo::create_record),
-        )
-        .route(
             "/xrpc/com.atproto.repo.deleteRecord",
             post(repo::delete_record),
         )
@@ -181,10 +251,6 @@ pub fn build_router(state: AppState) -> Router {
         .route(
             "/xrpc/com.atproto.repo.listRecords",
             get(repo::list_records),
-        )
-        .route(
-            "/xrpc/com.atproto.repo.applyWrites",
-            post(repo::apply_writes),
         )
         .route("/xrpc/com.atproto.sync.getBlob", get(misc::serve_blob_xrpc))
         // app.bsky.actor.*
@@ -243,7 +309,7 @@ pub fn build_router(state: AppState) -> Router {
             "/xrpc/app.bsky.feed.getActorLikes",
             get(feed::get_actor_likes),
         )
-        .route("/xrpc/app.bsky.feed.searchPosts", get(feed::search_posts))
+        .route("/xrpc/app.bsky.feed.searchPosts", get(search::search_posts))
         .route(
             "/xrpc/app.bsky.feed.getActorFeeds",
             get(feed::get_actor_feeds),
@@ -255,8 +321,12 @@ pub fn build_router(state: AppState) -> Router {
             get(graph::get_followers),
         )
         .route("/xrpc/app.bsky.graph.getLists", get(graph::empty_lists))
-        .route("/xrpc/app.bsky.graph.getMutes", get(graph::empty_mutes))
-        .route("/xrpc/app.bsky.graph.getBlocks", get(graph::empty_blocks))
+        .route("/xrpc/app.bsky.graph.getMutes", get(graph::get_mutes))
+        .route(
+            "/xrpc/app.bsky.graph.unmuteActor",
+            post(graph::unmute_actor),
+        )
+        .route("/xrpc/app.bsky.graph.getBlocks", get(graph::get_blocks))
         .route(
             "/xrpc/app.bsky.graph.getSuggestedFollowsByActor",
             get(graph::empty_suggestions),
@@ -301,7 +371,11 @@ pub fn build_router(state: AppState) -> Router {
         .route("/xrpc/app.bsky.draft.getDrafts", get(misc::empty_drafts))
         .route(
             "/xrpc/app.bsky.bookmark.getBookmarks",
-            get(misc::empty_bookmarks),
+            get(bookmark::get_bookmarks),
+        )
+        .route(
+            "/xrpc/app.bsky.bookmark.deleteBookmark",
+            post(bookmark::delete_bookmark),
         )
         .route("/xrpc/app.bsky.feed.sendInteractions", post(misc::empty_ok))
         .route(
@@ -314,11 +388,11 @@ pub fn build_router(state: AppState) -> Router {
         )
         .route(
             "/xrpc/app.bsky.unspecced.getTrendingTopics",
-            get(misc::unspecced_trending),
+            get(trends::get_topics),
         )
         .route(
             "/xrpc/app.bsky.unspecced.getTrends",
-            get(misc::unspecced_trends),
+            get(trends::get_trends),
         )
         .route(
             "/xrpc/app.bsky.unspecced.getPopularFeedGenerators",

@@ -1,61 +1,15 @@
+mod migrations;
+mod pool;
+
+pub use pool::Db;
+
 use crate::config::Config;
 use crate::labels::{LABEL_ANON_MIRROR, emit_label, mirror_label_for_platform};
 use crate::plc::create_plc_identity;
 use chrono::Utc;
 use rusqlite::{Connection, params};
-use std::collections::HashSet;
-use std::path::Path;
-use std::sync::{Arc, Mutex};
-
-const SCHEMA_SQL: &str = include_str!("schema.sql");
-
-#[derive(Clone)]
-pub struct Db {
-    conn: Arc<Mutex<Connection>>,
-}
 
 impl Db {
-    pub fn open(path: &Path) -> rusqlite::Result<Self> {
-        if let Some(parent) = path.parent() {
-            let _ = std::fs::create_dir_all(parent);
-        }
-        let conn = Connection::open(path)?;
-        conn.busy_timeout(std::time::Duration::from_secs(5))?;
-        conn.execute_batch(SCHEMA_SQL)?;
-        ensure_v2_columns(&conn)?;
-        crate::auth::load_revoked_tokens(&conn);
-        Ok(Self {
-            conn: Arc::new(Mutex::new(conn)),
-        })
-    }
-
-    #[cfg(test)]
-    pub fn open_in_memory() -> rusqlite::Result<Self> {
-        let conn = Connection::open_in_memory()?;
-        conn.busy_timeout(std::time::Duration::from_secs(5))?;
-        conn.execute_batch(SCHEMA_SQL)?;
-        ensure_v2_columns(&conn)?;
-        Ok(Self {
-            conn: Arc::new(Mutex::new(conn)),
-        })
-    }
-
-    pub fn with_conn<F, R>(&self, f: F) -> R
-    where
-        F: FnOnce(&Connection) -> R,
-    {
-        let guard = self.conn.lock().expect("sqlite mutex poisoned");
-        f(&guard)
-    }
-
-    pub fn with_conn_mut<F, R>(&self, f: F) -> R
-    where
-        F: FnOnce(&mut Connection) -> R,
-    {
-        let mut guard = self.conn.lock().expect("sqlite mutex poisoned");
-        f(&mut guard)
-    }
-
     /// Upgrade any legacy v1 path-based `did:web:*:dlxy:*` / `did:web:*:xym:*` shadow accounts
     /// into spec-compliant `did:plc:<24-base32>` identities with `external_identities`,
     /// `plc_operations`, labels, and URI/DID redirects.
@@ -66,96 +20,6 @@ impl Db {
             }
         });
     }
-}
-
-fn ensure_v2_columns(conn: &Connection) -> rusqlite::Result<()> {
-    let mut existing: HashSet<String> = HashSet::new();
-    let mut stmt = conn.prepare("PRAGMA table_info(users)")?;
-    let rows = stmt.query_map([], |r| r.get::<_, String>(1))?;
-    for name in rows.flatten() {
-        existing.insert(name);
-    }
-
-    let additions: &[(&str, &str)] = &[
-        (
-            "email_confirmed",
-            "ALTER TABLE users ADD COLUMN email_confirmed INTEGER NOT NULL DEFAULT 0",
-        ),
-        (
-            "account_type",
-            "ALTER TABLE users ADD COLUMN account_type TEXT NOT NULL DEFAULT 'active'",
-        ),
-        (
-            "lifecycle_state",
-            "ALTER TABLE users ADD COLUMN lifecycle_state TEXT NOT NULL DEFAULT 'active'",
-        ),
-        (
-            "merged_into_did",
-            "ALTER TABLE users ADD COLUMN merged_into_did TEXT REFERENCES users(did)",
-        ),
-        (
-            "persona_owner_did",
-            "ALTER TABLE users ADD COLUMN persona_owner_did TEXT REFERENCES users(did)",
-        ),
-        (
-            "federation_opt_in",
-            "ALTER TABLE users ADD COLUMN federation_opt_in INTEGER NOT NULL DEFAULT 0",
-        ),
-        (
-            "signing_key_enc",
-            "ALTER TABLE users ADD COLUMN signing_key_enc BLOB",
-        ),
-        (
-            "rotation_key_enc",
-            "ALTER TABLE users ADD COLUMN rotation_key_enc BLOB",
-        ),
-        ("claimed_at", "ALTER TABLE users ADD COLUMN claimed_at TEXT"),
-    ];
-
-    for (col, ddl) in additions {
-        if !existing.contains(*col) {
-            conn.execute(ddl, [])?;
-        }
-    }
-
-    conn.execute(
-        "CREATE INDEX IF NOT EXISTS idx_users_lifecycle ON users(account_type, lifecycle_state)",
-        [],
-    )?;
-
-    // Backfill legacy external rows that were created before `account_type` / `lifecycle_state`.
-    conn.execute(
-        "UPDATE users
-         SET account_type = 'shadow', lifecycle_state = 'shadow'
-         WHERE is_external = 1 AND account_type = 'active' AND lifecycle_state = 'active'",
-        [],
-    )?;
-
-    // Ensure multi-school columns exist on `posts` for existing databases.
-    let mut post_cols: HashSet<String> = HashSet::new();
-    let mut post_stmt = conn.prepare("PRAGMA table_info(posts)")?;
-    for name in post_stmt
-        .query_map([], |r| r.get::<_, String>(1))?
-        .flatten()
-    {
-        post_cols.insert(name);
-    }
-    if !post_cols.contains("school_id") {
-        conn.execute("ALTER TABLE posts ADD COLUMN school_id INTEGER", [])?;
-    }
-    if !post_cols.contains("source_key") {
-        conn.execute("ALTER TABLE posts ADD COLUMN source_key TEXT", [])?;
-    }
-    conn.execute(
-        "CREATE INDEX IF NOT EXISTS idx_posts_source_school ON posts(source, school_id, created_at DESC)",
-        [],
-    )?;
-    conn.execute(
-        "CREATE INDEX IF NOT EXISTS idx_posts_source_key ON posts(source_key, created_at DESC)",
-        [],
-    )?;
-
-    Ok(())
 }
 
 struct LegacyUserRow {
@@ -312,7 +176,8 @@ fn migrate_legacy_identities_inner(conn: &mut Connection, cfg: &Config) -> Resul
                 &new_did,
                 None,
                 mirror_label_for_platform(platform),
-            );
+            )
+            .map_err(|e| e.to_string())?;
         } else {
             let scope_key = format!(
                 "{platform}:legacy:{}",
@@ -323,7 +188,7 @@ fn migrate_legacy_identities_inner(conn: &mut Connection, cfg: &Config) -> Resul
                  VALUES (?1, ?2, ?3)",
                 params![scope_key, new_did, now],
             );
-            emit_label(&tx, cfg, &new_did, None, LABEL_ANON_MIRROR);
+            emit_label(&tx, cfg, &new_did, None, LABEL_ANON_MIRROR).map_err(|e| e.to_string())?;
         }
 
         tx.execute("DELETE FROM users WHERE did = ?1", params![old.did])
@@ -399,6 +264,16 @@ pub fn rehome_user_data_tx(
             params![new_uri, old_uri],
         )
         .map_err(|e| e.to_string())?;
+
+        // Redirected bookmarks retain their original timestamp. A bookmark already at
+        // the destination wins if both URIs had been saved by the same viewer.
+        tx.execute(
+            "UPDATE OR IGNORE bookmarks SET post_uri = ?1 WHERE post_uri = ?2",
+            params![new_uri, old_uri],
+        )
+        .map_err(|e| format!("rehome bookmarks for {old_uri}: {e}"))?;
+        tx.execute("DELETE FROM bookmarks WHERE post_uri = ?1", [old_uri])
+            .map_err(|e| format!("deduplicate redirected bookmarks for {old_uri}: {e}"))?;
 
         // Update notifications & labels referencing this post URI.
         tx.execute(

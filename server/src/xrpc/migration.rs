@@ -534,7 +534,7 @@ pub struct VerifyAndApplyInput {
 }
 
 #[derive(Debug, Clone)]
-pub(crate) struct ChallengeRow {
+pub struct ChallengeRow {
     pub id: String,
     pub requester_did: Option<String>,
     pub platform: String,
@@ -545,7 +545,7 @@ pub(crate) struct ChallengeRow {
 }
 
 #[derive(Debug, Clone)]
-pub(crate) struct ApplyCredentials {
+pub struct ApplyCredentials {
     pub handle: Option<String>,
     pub password_hash: Option<String>,
     pub email: Option<String>,
@@ -722,8 +722,8 @@ async fn prepare_credentials(
 }
 
 /// Executes the state transition for a verified migration challenge inside one SQLite transaction.
-/// Separated from live HTTP fetching so all 4 migration paths are deterministically testable.
-pub(crate) fn apply_verified_challenge(
+/// The caller must authenticate the requester and verify the challenge proof first.
+pub fn apply_verified_challenge(
     state: &AppState,
     challenge: &ChallengeRow,
     creds: ApplyCredentials,
@@ -862,9 +862,9 @@ pub(crate) fn apply_verified_challenge(
                     cfg,
                     &shadow_did,
                     mirror_label_for_platform(&challenge.platform),
-                );
+                )?;
                 if let Some(migrated_lbl) = migrated_label_for_platform(&challenge.platform) {
-                    emit_label(&tx, cfg, &shadow_did, None, migrated_lbl);
+                    emit_label(&tx, cfg, &shadow_did, None, migrated_lbl)?;
                 }
 
                 let (posts_count, followers_count, unread_notifications) =
@@ -955,9 +955,9 @@ pub(crate) fn apply_verified_challenge(
                     cfg,
                     &shadow_did,
                     mirror_label_for_platform(&challenge.platform),
-                );
+                )?;
                 if let Some(migrated_lbl) = migrated_label_for_platform(&challenge.platform) {
-                    emit_label(&tx, cfg, primary_did, None, migrated_lbl);
+                    emit_label(&tx, cfg, primary_did, None, migrated_lbl)?;
                 }
 
                 let (posts_count, followers_count, unread_notifications) =
@@ -1040,7 +1040,7 @@ pub(crate) fn apply_verified_challenge(
                     cfg,
                     &shadow_did,
                     mirror_label_for_platform(&challenge.platform),
-                );
+                )?;
 
                 tx.commit()
                     .map_err(|e| XrpcError::internal(format!("commit opt_out failed: {e}")))?;
@@ -1218,9 +1218,9 @@ pub async fn update_sync_mode(
 
             if let Some(lbl) = migrated_label_for_platform(platform) {
                 if show_badge {
-                    emit_label(&tx, &state.config, &viewer_did, None, lbl);
+                    emit_label(&tx, &state.config, &viewer_did, None, lbl)?;
                 } else {
-                    negate_label(&tx, &state.config, &viewer_did, lbl);
+                    negate_label(&tx, &state.config, &viewer_did, lbl)?;
                 }
             }
         }
