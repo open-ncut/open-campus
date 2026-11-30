@@ -18,6 +18,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import uuid
+import xml.etree.ElementTree as ET
 from pathlib import Path
 
 BASE = os.environ.get("BASE_URL", "http://localhost:3000").rstrip("/")
@@ -45,7 +46,12 @@ def _run_ephemeral() -> None:
         "OPEN_CAMPUS_HOST": "127.0.0.1",
         "OPEN_CAMPUS_PORT": str(port),
         "OPEN_CAMPUS_PUBLIC_URL": BASE,
+        "OPEN_CAMPUS_ENV": "development",
+        "OPEN_CAMPUS_ADMIN_TOKEN": "",
+        "OPEN_CAMPUS_RATE_LIMIT_PER_MIN": "60",
         "OPEN_CAMPUS_DATA_DIR": str(data_dir),
+        "OPEN_CAMPUS_DB_PATH": str(data_dir / "open-campus.db"),
+        "OPEN_CAMPUS_BLOB_DIR": str(data_dir / "blobs"),
     })
     log_path = data_dir / "server.log"
     proc = None
@@ -440,12 +446,95 @@ def run_suite():
         }, token=tok_a)
     check(True, "applyWrites delete cleanup")
 
+    check_bookmarks_and_search(suffix, did_a, tok_a, tok_b)
+    check_moderation(did_a, did_b, tok_b)
+
     if FAILURES:
         print(f"\nFAILED ({len(FAILURES)} failures):")
         for f in FAILURES:
             print(f"  - {f}")
         sys.exit(1)
     print("\nALL SMOKE CHECKS PASSED")
+
+
+def check_bookmarks_and_search(suffix, author, author_token, viewer_token):
+    post, _, _ = req("POST", "/xrpc/com.atproto.repo.createRecord", {
+        "repo": author,
+        "collection": "app.bsky.feed.post",
+        "record": {"$type": "app.bsky.feed.post", "text": f"校园二手市场 {suffix} #交换"},
+    }, token=author_token)
+    if not isinstance(post, dict) or not post.get("uri"):
+        check(False, "create Chinese search fixture")
+        return
+    subject = {"uri": post["uri"], "cid": post["cid"]}
+    hot, _, _ = req("GET", "/xrpc/app.bsky.feed.getFeed?feed=hot-24h")
+    check(isinstance(hot, dict) and isinstance(hot.get("feed"), list) and bool(hot["feed"]),
+          "hot-24h returns ranked posts")
+    for method, field in [("getTrends", "trends"), ("getTrendingTopics", "topics")]:
+        result, _, _ = req("GET", f"/xrpc/app.bsky.unspecced.{method}?limit=25")
+        check(isinstance(result, dict) and any(t.get("link", "").startswith("/search?q=%23")
+              for t in result.get(field, [])), f"{method} returns linked hashtags")
+    atom, _, ct = req("GET", "/feeds/all.xml")
+    ns = "{http://www.w3.org/2005/Atom}"
+    try:
+        feed = ET.fromstring(atom)
+        check(ct.startswith("application/atom+xml") and feed.tag == ns + "feed"
+              and feed.find(ns + "entry") is not None, "all.xml is an Atom feed with entries")
+    except (TypeError, ET.ParseError) as error:
+        check(False, f"all.xml failed to parse: {error}")
+
+    for term in ["二手市场", "二手"]:
+        query = urllib.parse.urlencode({"q": f"{term} {suffix}", "author": author, "tag": "交换"})
+        result, _, _ = req("GET", f"/xrpc/app.bsky.feed.searchPosts?{query}")
+        check(isinstance(result, dict) and [p["uri"] for p in result["posts"]] == [post["uri"]],
+              f"searchPosts matches {term} with author and tag filters")
+
+    bookmarks_url = "/xrpc/app.bsky.bookmark.getBookmarks"
+    req("GET", bookmarks_url, expect_status=401)
+    for _ in range(2):
+        req("POST", "/xrpc/app.bsky.bookmark.createBookmark", subject, token=viewer_token)
+    page, _, _ = req("GET", bookmarks_url, token=viewer_token)
+    saved = page.get("bookmarks", []) if isinstance(page, dict) else []
+    check(len(saved) == 1 and saved[0]["subject"] == subject
+          and saved[0]["item"]["$type"] == "app.bsky.feed.defs#postView"
+          and saved[0]["item"]["bookmarkCount"] == 1 and saved[0]["item"]["viewer"]["bookmarked"],
+          "duplicate bookmark returns one typed post with viewer state")
+    private, _, _ = req("GET", bookmarks_url, token=author_token)
+    check(private == {"bookmarks": []}, "bookmarks are private to their owner")
+
+    req("POST", "/xrpc/com.atproto.repo.deleteRecord", {
+        "repo": author, "collection": "app.bsky.feed.post", "rkey": post["uri"].rsplit("/", 1)[-1],
+    }, token=author_token)
+    removed, _, _ = req("GET", bookmarks_url, token=viewer_token)
+    missing = {"$type": "app.bsky.feed.defs#notFoundPost", "uri": post["uri"], "notFound": True}
+    check(isinstance(removed, dict) and any(b["subject"] == subject and b["item"] == missing
+          for b in removed.get("bookmarks", [])), "deleted post retains its bookmarked strong reference")
+    req("POST", "/xrpc/app.bsky.bookmark.deleteBookmark", {"uri": post["uri"]}, token=viewer_token)
+    empty, _, _ = req("GET", bookmarks_url, token=viewer_token)
+    check(empty == {"bookmarks": []}, "deleteBookmark clears the saved reference")
+
+
+def check_moderation(subject, viewer, token):
+    req("POST", "/xrpc/app.bsky.graph.muteActor", {"actor": subject}, token=token)
+    muted, _, _ = req("GET", "/xrpc/app.bsky.graph.getMutes", token=token)
+    check(any(p["did"] == subject for p in muted["mutes"]), "getMutes includes muted actor")
+    req("POST", "/xrpc/app.bsky.graph.unmuteActor", {"actor": subject}, token=token)
+
+    collection = "app.bsky.graph.block"
+    block, _, _ = req("POST", "/xrpc/com.atproto.repo.createRecord", {
+        "repo": viewer, "collection": collection, "record": {"$type": collection, "subject": subject},
+    }, token=token)
+    blocked, _, _ = req("GET", "/xrpc/app.bsky.graph.getBlocks", token=token)
+    check(any(p["viewer"].get("blocking") == block["uri"] for p in blocked["blocks"]), "getBlocks returns block URI")
+    req("POST", "/xrpc/com.atproto.repo.deleteRecord", {
+        "repo": viewer, "collection": collection, "rkey": block["uri"].rsplit("/", 1)[-1],
+    }, token=token)
+
+    report, _, _ = req("POST", "/xrpc/com.atproto.moderation.createReport", {
+        "reasonType": "com.atproto.moderation.defs#reasonOther",
+        "reason": "End-to-end smoke check", "subject": {"$type": "com.atproto.admin.defs#repoRef", "did": subject},
+    }, token=token)
+    check(isinstance(report.get("id"), int) and report.get("reportedBy") == viewer, "createReport recorded")
 
 
 def main():
