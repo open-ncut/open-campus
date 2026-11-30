@@ -1,0 +1,16 @@
+.git
+**/.git
+**/.env*
+**/.expo
+**/node_modules
+**/target
+**/*.db
+**/*.db-shm
+**/*.db-wal
+data
+server/data
+social-app/dist
+social-app/bskyweb/static/_expo
+social-app/bskyweb/static/assets
+social-app/bskyweb/templates/scripts.html
+social-app/bskyweb/templates/fonts.html

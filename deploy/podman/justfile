@@ -1,0 +1,10 @@
+set shell := ["bash", "-euo", "pipefail", "-c"]
+
+# Repair imported post text in the production data volume using a pulled image.
+[positional-arguments]
+repair-post-text image="ghcr.io/open-ncut/campus-sync:latest":
+    podman run --rm --pull=never --network=none --cap-drop=all \
+      --security-opt=no-new-privileges \
+      --volume open-campus-data:/var/lib/open-campus \
+      "$1" repair-post-text --db /var/lib/open-campus/open-campus.db \
+      --blob-dir /var/lib/open-campus/blobs

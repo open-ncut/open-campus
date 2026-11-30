@@ -206,6 +206,18 @@ release: _ensure-deps
     just build-web
     ./deploy/closed/verify.sh
 
+# 用 Podman 打包 API、Web 网关与推送中继
+[group('构建')]
+[positional-arguments]
+podman-build tag="local": _check-submodule
+    bash scripts/build-images.sh "$1"
+
+# 用 Podman 启动临时实例并验证镜像
+[group('构建')]
+[positional-arguments]
+podman-smoke tag="local":
+    bash scripts/smoke-images.sh "$1"
+
 # 清理构建产物（保留 server/data 本地数据）
 [group('构建')]
 clean:

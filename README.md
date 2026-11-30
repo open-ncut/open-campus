@@ -28,6 +28,7 @@ just dev
 - [竞品分析](docs/competitive-analysis.md)：竞品分层、功能对比、定位与策略建议。
 - [私信调研](docs/dm-user-research.md)：校园墙用户行为、私信场景与 MVP 建议。
 - [生产部署](deploy/closed/README.md)：systemd + nginx 安装与验证。
+- [Podman 打包](deploy/podman/README.md)包含 GHCR 发布规则、本地构建与容器启动方式。
 
 ## 参与贡献
 
