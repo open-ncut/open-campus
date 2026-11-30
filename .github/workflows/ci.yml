@@ -48,7 +48,11 @@ jobs:
         run: ./scripts/check-closed-server.sh
 
       - name: Verify closed deployment units & egress policy
-        run: ./deploy/closed/verify.sh
+        run: |
+          # nft resolves the deployment UIDs and checks the rules over netlink.
+          sudo useradd --system --no-create-home open-campus
+          sudo useradd --system --no-create-home open-campus-edge
+          sudo ./deploy/closed/verify.sh
 
       - name: Run unit & integration tests
         run: cargo test --manifest-path server/Cargo.toml
