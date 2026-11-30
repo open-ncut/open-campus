@@ -31,6 +31,20 @@ def _find_free_port() -> int:
         return s.getsockname()[1]
 
 
+def isolated_backend_env(data_dir: Path, port: int) -> dict[str, str]:
+    env = {key: value for key, value in os.environ.items() if not key.startswith("OPEN_CAMPUS_")}
+    env.update({
+        "OPEN_CAMPUS_HOST": "127.0.0.1",
+        "OPEN_CAMPUS_PORT": str(port),
+        "OPEN_CAMPUS_PUBLIC_URL": f"http://127.0.0.1:{port}",
+        "OPEN_CAMPUS_ENV": "development",
+        "OPEN_CAMPUS_DATA_DIR": str(data_dir),
+        "OPEN_CAMPUS_DB_PATH": str(data_dir / "open-campus.db"),
+        "OPEN_CAMPUS_BLOB_DIR": str(data_dir / "blobs"),
+    })
+    return env
+
+
 def _run_ephemeral() -> None:
     global BASE
     root = Path(__file__).resolve().parent.parent
@@ -39,20 +53,9 @@ def _run_ephemeral() -> None:
     subprocess.run(["cargo", "build", "--manifest-path", str(manifest)], check=True)
 
     port = _find_free_port()
-    BASE = f"http://127.0.0.1:{port}"
     data_dir = Path(tempfile.mkdtemp(prefix="open-campus-smoke-"))
-    env = os.environ.copy()
-    env.update({
-        "OPEN_CAMPUS_HOST": "127.0.0.1",
-        "OPEN_CAMPUS_PORT": str(port),
-        "OPEN_CAMPUS_PUBLIC_URL": BASE,
-        "OPEN_CAMPUS_ENV": "development",
-        "OPEN_CAMPUS_ADMIN_TOKEN": "",
-        "OPEN_CAMPUS_RATE_LIMIT_PER_MIN": "60",
-        "OPEN_CAMPUS_DATA_DIR": str(data_dir),
-        "OPEN_CAMPUS_DB_PATH": str(data_dir / "open-campus.db"),
-        "OPEN_CAMPUS_BLOB_DIR": str(data_dir / "blobs"),
-    })
+    env = isolated_backend_env(data_dir, port)
+    BASE = env["OPEN_CAMPUS_PUBLIC_URL"]
     log_path = data_dir / "server.log"
     proc = None
     try:

@@ -4,7 +4,7 @@
 Spins up both the Rust XRPC backend and the Expo/Metro Web dev server on
 ephemeral free ports with an isolated temporary data directory, verifies:
   1. Backend health + full XRPC smoke suite (scripts/smoke.py)
-  2. Optional real dlxy-reader sync (--with-dlxy) / xym-reader sync (--with-xym)
+  2. Optional real dlxy/xym sync, including the event digest for each synced source
   3. Web HTML serving (<title>Open Campus</title>)
   4. Full Metro Web JS bundle compilation (200 OK, no TransformError / worklets ENOENT,
      and injects EXPO_PUBLIC_OPEN_CAMPUS_SERVICE + EXPO_PUBLIC_OPEN_CAMPUS_DID)
@@ -15,18 +15,24 @@ Usage:
 """
 import argparse
 import json
+import math
 import os
 import re
 import shutil
 import signal
 import socket
+import sqlite3
 import subprocess
 import sys
 import tempfile
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
+from contextlib import closing
 from pathlib import Path
+
+from smoke import isolated_backend_env
 
 ROOT = Path(__file__).resolve().parent.parent
 SERVER_DIR = ROOT / "server"
@@ -75,6 +81,45 @@ def terminate_proc(proc: subprocess.Popen | None, name: str):
     print(f"Stopped {name} (pid={proc.pid})")
 
 
+def check_event_digest(command: list[str], env: dict[str, str], db_path: Path, source: str) -> None:
+    # Include all posts fetched in this run, even when the latest upstream post is old.
+    with closing(sqlite3.connect(f"{db_path.as_uri()}?mode=ro", uri=True)) as conn:
+        oldest_hours = conn.execute(
+            """SELECT (julianday('now') - MIN(julianday(created_at))) * 24
+                 FROM posts
+                WHERE source_key = ? AND reply_parent_uri IS NULL
+                  AND julianday(created_at) <= julianday('now')""",
+            (source,),
+        ).fetchone()[0]
+    if oldest_hours is None:
+        raise RuntimeError(f"{source} has no dated root posts for the event digest")
+
+    hours = math.ceil(oldest_hours) + 1
+    flags = ["digest", "--events", "--format", "json", "--source", source, "--hours", str(hours)]
+    report = json.loads(subprocess.check_output(command + flags, env=env, text=True))
+    posts = [
+        post
+        for event in report["events"]
+        for update in event["updates"]
+        for post in update["sources"]
+    ]
+    sources = {post["source_key"] for post in posts}
+    if sources != {source}:
+        raise RuntimeError(f"event digest for {source} returned unexpected sources: {sources}")
+
+    uri = posts[0]["uri"]
+    query = urllib.parse.urlencode({"uris": uri})
+    service = env["OPEN_CAMPUS_PUBLIC_URL"]
+    response = json.loads(wait_http_ok(
+        f"{service}/xrpc/app.bsky.feed.getPosts?{query}",
+        timeout=5.0,
+        label=f"{source} event post",
+    ))
+    if [post["uri"] for post in response["posts"]] != [uri]:
+        raise RuntimeError(f"server could not resolve {source} event post {uri}")
+    print(f"  [OK] Event digest verified for {source} ({len(report['events'])} events)")
+
+
 def main():
     parser = argparse.ArgumentParser(description="Open Campus full-stack E2E smoke test")
     parser.add_argument("--with-dlxy", action="store_true", help="Enable real dlxy-reader sync check")
@@ -103,9 +148,10 @@ def main():
 
     backend_port = find_free_port()
     web_port = find_free_port()
-    backend_url = f"http://localhost:{backend_port}"
     web_url = f"http://localhost:{web_port}"
     data_dir = Path(tempfile.mkdtemp(prefix="open-campus-e2e-"))
+    backend_env = isolated_backend_env(data_dir, backend_port)
+    backend_url = backend_env["OPEN_CAMPUS_PUBLIC_URL"]
 
     backend_proc = None
     web_proc = None
@@ -126,15 +172,6 @@ def main():
     try:
         # 1. Start Rust backend
         print(f"=== [1/4] Starting Rust backend on {backend_url} (data={data_dir}) ===")
-        backend_env = os.environ.copy()
-        backend_env.update({
-            "OPEN_CAMPUS_HOST": "127.0.0.1",
-            "OPEN_CAMPUS_PORT": str(backend_port),
-            "OPEN_CAMPUS_PUBLIC_URL": backend_url,
-            "OPEN_CAMPUS_DATA_DIR": str(data_dir),
-            "OPEN_CAMPUS_DB_PATH": str(data_dir / "open-campus.db"),
-            "OPEN_CAMPUS_BLOB_DIR": str(data_dir / "blobs"),
-        })
         backend_log = open(data_dir / "backend.log", "w")
         backend_proc = subprocess.Popen(
             [str(SERVER_BIN)],
@@ -153,47 +190,31 @@ def main():
         if args.with_dlxy or args.with_xym:
             sync_targets = []
             if args.with_dlxy:
-                sync_targets.append("ncut-dlxy")
+                sync_targets.append(("ncut-dlxy", "/admin/sync/status"))
             if args.with_xym:
-                sync_targets.append("ncut-xym")
-            print(f"\n=== [2b] Running real campus-sync for {', '.join(sync_targets)} ===")
-            sync_cfg = data_dir / "sources.toml"
-            db_path = data_dir / "open-campus.db"
-            blob_dir = data_dir / "blobs"
+                sync_targets.append(("ncut-xym", "/admin/sync/xym/status"))
+            source_keys = [key for key, _ in sync_targets]
+            print(f"\n=== [2b] Running real campus-sync for {', '.join(source_keys)} ===")
+            sync_command = [str(SYNC_BIN), "--config", str(data_dir / "sources.toml")]
+            db_path = Path(backend_env["OPEN_CAMPUS_DB_PATH"])
+            subprocess.run(sync_command + ["init"], env=backend_env, check=True)
             subprocess.run(
-                [str(SYNC_BIN), "--config", str(sync_cfg), "init", "--force"],
+                sync_command + ["sync", *source_keys, "--pages", "1"],
+                env=backend_env,
                 check=True,
             )
-            subprocess.run(
-                [
-                    str(SYNC_BIN),
-                    "--config",
-                    str(sync_cfg),
-                    "--db",
-                    str(db_path),
-                    "--blob-dir",
-                    str(blob_dir),
-                    "sync",
-                    *sync_targets,
-                    "--pages",
-                    "1",
-                ],
-                check=True,
-            )
-            if args.with_dlxy:
-                st = json.loads(wait_http_ok(f"{backend_url}/admin/sync/status", timeout=5.0, label="dlxy status").decode("utf-8"))
-                if st.get("lastError") or st.get("postsSynced", 0) <= 0:
-                    raise RuntimeError(f"dlxy sync failed or returned 0 posts: {st}")
-                print(f"  [OK] dlxy sync verified via open-campus-server: {st}")
-            if args.with_xym:
-                st = json.loads(wait_http_ok(f"{backend_url}/admin/sync/xym/status", timeout=5.0, label="xym status").decode("utf-8"))
-                if st.get("lastError") or st.get("postsSynced", 0) <= 0:
-                    raise RuntimeError(f"xym sync failed or returned 0 posts: {st}")
-                print(f"  [OK] xym sync verified via open-campus-server: {st}")
+            for source, endpoint in sync_targets:
+                status = json.loads(wait_http_ok(
+                    backend_url + endpoint, timeout=5.0, label=f"{source} status",
+                ))
+                if status.get("lastError") or status.get("postsSynced", 0) <= 0:
+                    raise RuntimeError(f"{source} sync failed or returned 0 posts: {status}")
+                print(f"  [OK] {source} sync verified via open-campus-server: {status}")
+                check_event_digest(sync_command, backend_env, db_path, source)
 
         # 3. Start Expo/Metro web dev server
         print(f"\n=== [3/4] Starting Expo Web dev server on {web_url} ===")
-        web_env = os.environ.copy()
+        web_env = backend_env.copy()
         node24_bin = WEB_DIR / "node_modules" / "node" / "bin"
         if node24_bin.is_dir():
             web_env["PATH"] = f"{node24_bin}:{web_env.get('PATH', '')}"

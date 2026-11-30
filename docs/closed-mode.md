@@ -1,6 +1,6 @@
 # 封闭模式
 
-open-campus 默认不访问外网。外部内容只在同步阶段由 [`campus-sync`](https://github.com/open-ncut/campus-sync) 下载，之后只读本地副本。
+open-campus API 默认隔离在回环网络。外部内容由 [`campus-sync`](https://github.com/open-ncut/campus-sync) 在同步时下载，客户端读取本地副本。部署可选的原生推送使用独立中继访问 APNs 或 FCM。
 
 ## 媒体
 

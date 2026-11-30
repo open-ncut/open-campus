@@ -22,9 +22,17 @@ suites=(
   src/components/Lightbox/__tests__/localize.test.ts
   src/components/images/__tests__/AutoSizedImage.test.tsx
   src/lib/strings/__tests__/embed-player.closed.test.ts
+  src/lib/strings/__tests__/headings.test.ts
+  src/lib/routes/linking.test.ts
   src/lib/api/resolve.external.test.ts
   __tests__/lib/link-meta.test.ts
   __tests__/lib/string.test.ts
+  __tests__/lib/strings/url-helpers.test.ts
+  src/components/hooks/useWelcomeModal.test.ts
+  src/components/moderation/ReportDialog/action.test.tsx
+  src/components/moderation/ReportDialog/state.test.ts
+  src/components/Post/Embed/VideoEmbed/VideoEmbedInner/VideoEmbedInnerWeb.test.tsx
+  src/state/queries/__tests__/search-posts-params.test.ts
   src/features/followingV2/home/queries/postFeed.test.tsx
   src/components/images/Gallery/__tests__/Gallery.test.tsx
 )

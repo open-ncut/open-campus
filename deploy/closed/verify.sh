@@ -4,6 +4,7 @@ set -euo pipefail
 
 dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 units=("$dir/systemd/open-campus.service" "$dir/systemd/campus-sync.service" "$dir/systemd/open-campus-edge.service")
+units+=("$dir/systemd/open-campus-push.service")
 
 echo "==> systemd unit syntax"
 for u in "${units[@]}"; do
@@ -40,7 +41,7 @@ if ! grep -q '^OPEN_CAMPUS_KEY_SECRET=' "$dir/server.env.example" ||
   exit 1
 fi
 
-echo "==> campus-sync is the sole egress unit"
+echo "==> campus-sync has its own egress policy"
 if grep -qE '^IPAddress(Deny|Allow)=' "$dir/campus-sync.service" 2>/dev/null ||
   grep -qE '^IPAddress(Deny|Allow)=' "$dir/systemd/campus-sync.service"; then
   echo "error: campus-sync must not inherit open-campus's egress restrictions" >&2
@@ -57,6 +58,7 @@ echo "==> nginx edge binds only the loopback API and maps /static/"
 grep -q 'proxy_pass http://127.0.0.1:3000;' "$dir/nginx.conf"
 grep -q 'location /.well-known/' "$dir/nginx.conf"
 grep -q 'location /static/' "$dir/nginx.conf"
+grep -q 'location \^~ /internal/' "$dir/nginx.conf"
 if grep -E 'proxy_pass ' "$dir/nginx.conf" | grep -vq 'http://127.0.0.1:3000;'; then
   echo "error: nginx.conf must not proxy to non-loopback upstreams" >&2
   exit 1

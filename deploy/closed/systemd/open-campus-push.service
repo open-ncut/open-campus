@@ -1,0 +1,28 @@
+[Unit]
+Description=Open Campus native push relay
+After=network-online.target open-campus.service
+Wants=network-online.target
+Requires=open-campus.service
+ConditionPathExists=/etc/open-campus/push.env
+
+[Service]
+Type=simple
+User=open-campus-push
+Group=open-campus-push
+EnvironmentFile=/etc/open-campus/push.env
+ExecStart=/usr/bin/env open-campus-push-relay
+Restart=on-failure
+RestartSec=15s
+NoNewPrivileges=true
+PrivateDevices=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+RestrictSUIDSGID=true
+
+[Install]
+WantedBy=multi-user.target

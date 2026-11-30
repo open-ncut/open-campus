@@ -55,11 +55,20 @@ jobs:
       - name: Run unit & integration tests
         run: cargo test --manifest-path server/Cargo.toml
 
+      - name: Run real video codec integration
+        run: |
+          if ! command -v ffmpeg || ! command -v ffprobe; then
+            sudo apt-get update
+            sudo apt-get install -y ffmpeg
+          fi
+          OPEN_CAMPUS_FFMPEG="$(command -v ffmpeg)" OPEN_CAMPUS_FFPROBE="$(command -v ffprobe)" \
+            cargo test --manifest-path server/Cargo.toml --test video -- --ignored
+
       - name: Run live XRPC smoke suite (ephemeral instance)
         run: python3 ./scripts/smoke.py --ephemeral
 
   web:
-    name: Web Client (Lint, Typecheck, Tests & Export)
+    name: Client (Lint, Typecheck, Tests & Web Export)
     runs-on: ubuntu-latest
     env:
       NODE_OPTIONS: --max-old-space-size=4096
@@ -94,9 +103,9 @@ jobs:
         working-directory: social-app
         run: pnpm lint
 
-      - name: Typecheck Web
+      - name: Typecheck Web, iOS & Android
         working-directory: social-app
-        run: pnpm typecheck:web
+        run: pnpm typecheck
 
       - name: Run Open Campus Web unit tests
         run: ./scripts/test-closed-web.sh
@@ -105,3 +114,18 @@ jobs:
         run: |
           ./scripts/web-env.sh pnpm build-web
           ./scripts/check-closed-web.sh --dist
+
+  push-relay:
+    name: Native Push Relay
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: push-relay
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+          cache: false
+      - run: go vet ./...
+      - run: go test -race ./...
