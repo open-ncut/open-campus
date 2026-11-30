@@ -475,6 +475,42 @@ async fn web_search_v2_accepts_keyword_tags_and_recent_cursor() {
 }
 
 #[tokio::test]
+async fn tag_search_matches_full_facets_and_ignores_url_fragments() {
+    let c = Campus::new();
+    let tag = "live house🚲";
+    let display = format!("#{tag}");
+    let body = format!("🦊 {display}，＃校园＃ https://example.org/#anchor");
+    let tagged = c.post(ALICE, "full-tag", &body, DAY);
+    let short = c.post(BOB, "short-tag", "#live", DAY);
+    let start = body.find('#').unwrap();
+    let facets = json!([{
+        "index": {"byteStart": start, "byteEnd": start + display.len()},
+        "features": [{"$type": "app.bsky.richtext.facet#tag", "tag": tag}]
+    }]);
+    c.db.with_conn(|conn| {
+        conn.execute(
+            "UPDATE posts SET facets_json = ?1 WHERE uri = ?2",
+            params![facets.to_string(), tagged],
+        )
+        .unwrap()
+    });
+
+    for (search, expected) in [
+        (tag, vec![tagged.as_str()]),
+        ("live", vec![short.as_str()]),
+        ("＃校园", vec![tagged.as_str()]),
+        ("anchor", vec![]),
+    ] {
+        let path = format!("{SEARCH_V2}?query=&hashtags={}", encode(search));
+        let page = c.get(&path, None).await;
+        assert_eq!(post_uris(&page), expected, "tag {search}");
+        if search == tag {
+            assert_eq!(page["posts"][0]["record"]["facets"], facets);
+        }
+    }
+}
+
+#[tokio::test]
 async fn search_applies_link_mention_language_and_quote_filters_before_pagination() {
     let c = Campus::new();
     let quoted = c.post(BOB, "quoted", "Original", DAY);

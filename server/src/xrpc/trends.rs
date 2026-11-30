@@ -150,7 +150,7 @@ fn ranked(conn: &Connection, viewer: Option<&str>, limit: usize) -> XrpcResult<V
          WHERE {VISIBLE_AUTHOR}
            AND p.created_at >= date('now', '-3 days')
            AND julianday(p.created_at) BETWEEN julianday('now', '-48 hours') AND julianday('now')
-           AND (instr(p.text, '#') > 0 OR p.facets_json IS NOT NULL)
+           AND (instr(p.text, '#') > 0 OR instr(p.text, '＃') > 0 OR p.facets_json IS NOT NULL)
          ORDER BY p.created_at DESC, p.uri DESC",
         discovery_score_sql()
     );

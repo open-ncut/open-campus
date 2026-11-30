@@ -261,7 +261,11 @@ fn search_domain(value: &str) -> XrpcResult<String> {
 }
 
 fn tag(value: &str) -> XrpcResult<String> {
-    let tag = value.trim().trim_start_matches('#').to_lowercase();
+    let tag = value
+        .trim()
+        .trim_start_matches(['#', '＃'])
+        .trim_start()
+        .to_lowercase();
     if tag.is_empty() {
         return Err(bad_query("Empty search tag"));
     }
