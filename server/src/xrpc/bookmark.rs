@@ -148,7 +148,7 @@ impl Bookmark {
         let item = match get_post_by_uri(conn, &self.uri)? {
             Some(post) => {
                 if let Some(blocked) =
-                    crate::views::visibility::blocked_post(conn, Some(viewer), &post)?
+                    crate::views::visibility::blocked_post(conn, config, Some(viewer), &post)?
                 {
                     json!(blocked)
                 } else {

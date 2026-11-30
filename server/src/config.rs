@@ -1,5 +1,8 @@
+mod feeds;
+
+pub(crate) use feeds::{FeedSort, FeedSpec};
 use sha2::{Digest, Sha256};
-use std::path::PathBuf;
+use std::{collections::BTreeMap, path::PathBuf, sync::Arc};
 
 pub const DEFAULT_JWT_SECRET: &str = "open-campus-dev-secret-change-in-production";
 /// Default Dora Campus Circle (哆啦校圈) school id: North China University of Technology (北方工业大学).
@@ -40,6 +43,12 @@ fn hmac_sha256(key: &[u8], data: &[u8]) -> [u8; 32] {
 }
 
 #[derive(Debug, Clone)]
+pub struct MailConfig {
+    pub sendmail: PathBuf,
+    pub from: String,
+}
+
+#[derive(Debug, Clone)]
 pub struct Config {
     pub host: String,
     pub port: u16,
@@ -49,14 +58,17 @@ pub struct Config {
     pub db_path: PathBuf,
     pub blob_dir: PathBuf,
     pub admin_token: Option<String>,
+    pub push_worker_token: Option<String>,
     pub allowed_origins: Vec<String>,
     pub is_production: bool,
     pub sync_stale_minutes: i64,
     pub rate_limit_per_min: u32,
     pub jwt_secret: String,
     pub key_secret: String,
+    pub mail: Option<MailConfig>,
     pub dlxy_school_id: u64,
     pub xym_school_id: u64,
+    pub(crate) feed_rules: Arc<BTreeMap<String, FeedSpec>>,
 }
 
 impl Config {
@@ -93,6 +105,12 @@ impl Config {
             .ok()
             .and_then(|v| v.parse().ok())
             .unwrap_or(DEFAULT_XYM_SCHOOL_ID);
+        let mail = std::env::var_os("OPEN_CAMPUS_SENDMAIL")
+            .zip(std::env::var("OPEN_CAMPUS_MAIL_FROM").ok())
+            .map(|(path, from)| MailConfig {
+                sendmail: path.into(),
+                from,
+            });
 
         Self {
             host,
@@ -105,6 +123,9 @@ impl Config {
             admin_token: std::env::var("OPEN_CAMPUS_ADMIN_TOKEN")
                 .ok()
                 .map(|s| s.trim().to_owned())
+                .filter(|s| !s.is_empty()),
+            push_worker_token: std::env::var("OPEN_CAMPUS_PUSH_WORKER_TOKEN")
+                .ok()
                 .filter(|s| !s.is_empty()),
             allowed_origins: std::env::var("OPEN_CAMPUS_ALLOWED_ORIGINS")
                 .unwrap_or_default()
@@ -129,8 +150,10 @@ impl Config {
                 .unwrap_or(60),
             jwt_secret,
             key_secret,
+            mail,
             dlxy_school_id,
             xym_school_id,
+            feed_rules: Arc::default(),
         }
     }
 
@@ -144,11 +167,22 @@ impl Config {
         {
             return Err("Set OPEN_CAMPUS_JWT_SECRET to a non-default secret of at least 32 bytes for a production or non-loopback server".into());
         }
+        if self
+            .push_worker_token
+            .as_ref()
+            .is_some_and(|token| token.len() < 32 || token.bytes().any(|b| !b.is_ascii_graphic()))
+        {
+            return Err("OPEN_CAMPUS_PUSH_WORKER_TOKEN must have at least 32 printable ASCII bytes without spaces".into());
+        }
         Ok(())
     }
 
     pub fn feed_uri(&self, name: &str) -> String {
         format!("at://{}/app.bsky.feed.generator/{name}", self.service_did)
+    }
+
+    pub(crate) fn service_handle(&self) -> String {
+        format!("system.{}", self.domain)
     }
 
     pub fn labeler_did(&self) -> String {

@@ -154,7 +154,12 @@ async fn apply_writes_and_v139_endpoints_smoke() {
     ] {
         let res = app
             .clone()
-            .oneshot(Request::get(path).body(Body::empty()).unwrap())
+            .oneshot(
+                Request::get(path)
+                    .header("authorization", format!("Bearer {token}"))
+                    .body(Body::empty())
+                    .unwrap(),
+            )
             .await
             .unwrap();
         assert_eq!(res.status(), StatusCode::OK, "GET {path} failed");

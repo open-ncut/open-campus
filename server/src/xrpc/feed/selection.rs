@@ -1,5 +1,7 @@
+mod rules;
+
 use super::{paginate_posts, parse_cursor};
-use crate::config::Config;
+use crate::config::{Config, FeedSpec};
 use crate::views::{
     POST_SELECT_COLS, PostRow, engagement::discovery_score_sql, row_to_post,
     visibility::VISIBLE_AUTHOR,
@@ -10,9 +12,9 @@ use crate::xrpc::{
 };
 use rusqlite::{Connection, OptionalExtension, ToSql, named_params, params};
 
-pub(in crate::xrpc) enum FeedFilter {
+pub(in crate::xrpc) enum FeedFilter<'cfg> {
     Hot,
-    Following,
+    Rule(&'cfg FeedSpec),
     DefaultAll {
         dlxy_school_id: i64,
         xym_school_id: i64,
@@ -26,11 +28,14 @@ pub(in crate::xrpc) enum FeedFilter {
     },
 }
 
-pub(in crate::xrpc) fn resolve_feed_filter(
+pub(in crate::xrpc) fn resolve_feed_filter<'cfg>(
     conn: &Connection,
-    cfg: &Config,
+    cfg: &'cfg Config,
     rkey: &str,
-) -> rusqlite::Result<Option<FeedFilter>> {
+) -> rusqlite::Result<Option<FeedFilter<'cfg>>> {
+    if let Some(rule) = cfg.feed_rules.get(rkey) {
+        return Ok(Some(FeedFilter::Rule(rule)));
+    }
     Ok(match rkey {
         "all" => Some(FeedFilter::default_all(cfg)),
         "hot-24h" => Some(FeedFilter::Hot),
@@ -67,7 +72,7 @@ pub(in crate::xrpc) fn resolve_feed_filter(
     })
 }
 
-impl FeedFilter {
+impl FeedFilter<'_> {
     pub(super) fn default_all(cfg: &Config) -> Self {
         Self::DefaultAll {
             dlxy_school_id: cfg.dlxy_school_id as i64,
@@ -92,10 +97,7 @@ impl FeedFilter {
         ];
         let source_filter = match self {
             FeedFilter::Hot => return hot_page(conn, viewer, cursor, limit),
-            FeedFilter::Following => {
-                "(p.author_did = :viewer OR p.author_did IN
-            (SELECT followee_did FROM follows WHERE follower_did = :viewer))"
-            }
+            FeedFilter::Rule(rule) => return rules::page(conn, rule, viewer, cursor, limit),
             FeedFilter::Local => "p.source = 'local'",
             FeedFilter::DefaultAll {
                 dlxy_school_id,

@@ -4,7 +4,7 @@ use axum::{
     http::{Request, StatusCode, header},
     response::Response,
 };
-use chrono::{Duration, Utc};
+use chrono::{DateTime, Duration, FixedOffset, Utc};
 use open_campus_server::{
     auth::issue_tokens, cid::cid_from_bytes, config::Config, db::Db, state::AppState,
     xrpc::build_router,
@@ -99,6 +99,167 @@ fn hours_ago(hours: i64) -> String {
 }
 
 #[tokio::test]
+async fn configured_feed_shares_selection_with_atom_and_anchors_pagination() {
+    const RULES: &str = r##"
+        [[feeds]]
+        key = "lost-and-found"
+        display_name = "校园失物招领"
+        school = { dlxy = 12, xym = 3 }
+        source = "xym"
+        tag = " #CAFÉ "
+        hours = 48
+        sort = "oldest"
+    "##;
+    let mut c = Campus::new();
+    let mut cfg = Config::from_env();
+    cfg.set_feed_rules(RULES).unwrap();
+    let feed_uri = cfg.feed_uri("lost-and-found");
+    let feed_path = format!("/xrpc/app.bsky.feed.getFeed?feed={}", encode(&feed_uri));
+    c.app = build_router(AppState::new(cfg.clone(), c.db.clone()));
+    c.db.with_conn(|conn| {
+        conn.execute(
+            "INSERT INTO sync_sources(source_key,driver,school_id,school_name,display_name,feed_rkey,updated_at)
+             VALUES ('colliding-source','dlxy',12,'school','原来源','lost-and-found','now')",
+            [],
+        )
+        .unwrap();
+    });
+    let post = |did, key, time: &str, text, (source, school)| {
+        let uri = c.post(did, key, time, text, 0);
+        c.db.with_conn(|conn| {
+            conn.execute(
+                "UPDATE posts SET source = ?1, school_id = ?2 WHERE uri = ?3",
+                params![source, school, uri],
+            )
+            .unwrap();
+        });
+        uri
+    };
+    let first_time = Utc::now() - Duration::hours(4);
+    let second_time = first_time + Duration::nanoseconds(1);
+    let first = post(
+        FRIEND,
+        "zzz",
+        &first_time
+            .with_timezone(&FixedOffset::east_opt(8 * 3600).unwrap())
+            .to_rfc3339(),
+        "#Café found",
+        ("xym", 3),
+    );
+    let second = post(
+        FRIEND,
+        "aaa",
+        &second_time
+            .with_timezone(&FixedOffset::west_opt(7 * 3600).unwrap())
+            .to_rfc3339(),
+        "found",
+        ("xym", 3),
+    );
+    let third = post(MUTED, "third", &hours_ago(1), "#café", ("xym", 3));
+    let other_source = post(FRIEND, "dlxy", &hours_ago(3), "#café", ("dlxy", 12));
+    post(FRIEND, "other-school", &hours_ago(3), "#café", ("xym", 12));
+    post(FRIEND, "other-tag", &hours_ago(3), "#caféine", ("xym", 3));
+    post(FRIEND, "expired", &hours_ago(49), "#café", ("xym", 3));
+    c.db.with_conn(|conn| {
+        let facets = json!([{"features":[{"$type":"app.bsky.richtext.facet#tag","tag":"cAfÉ"}]}]);
+        conn.execute(
+            "UPDATE posts SET facets_json = ?1 WHERE uri = ?2",
+            params![facets.to_string(), second],
+        )
+        .unwrap();
+    });
+
+    for path in [
+        "/xrpc/app.bsky.unspecced.getSuggestedFeeds",
+        "/xrpc/app.bsky.feed.getFeedGenerators",
+        "/xrpc/app.bsky.feed.getActorFeeds",
+    ] {
+        let result = c.get(path, false).await;
+        let matching: Vec<_> = result["feeds"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|feed| feed["uri"] == feed_uri)
+            .collect();
+        assert_eq!(matching.len(), 1, "{path}");
+        assert_eq!(matching[0]["displayName"], "校园失物招领");
+    }
+    let generator = c
+        .get(
+            &format!(
+                "/xrpc/app.bsky.feed.getFeedGenerator?feed={}",
+                encode(&feed_uri)
+            ),
+            false,
+        )
+        .await;
+    assert_eq!(generator["view"]["displayName"], "校园失物招领");
+    let handle = generator["view"]["creator"]["handle"].as_str().unwrap();
+    let resolved = c
+        .get(
+            &format!(
+                "/xrpc/com.atproto.identity.resolveHandle?handle={}",
+                encode(handle)
+            ),
+            false,
+        )
+        .await;
+    assert_eq!(resolved["did"], generator["view"]["creator"]["did"]);
+
+    let feed_ids = |response: &Value| {
+        response["feed"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|entry| entry["post"]["uri"].as_str().unwrap().to_owned())
+            .collect::<Vec<_>>()
+    };
+    let page = c.get(&format!("{feed_path}&limit=2"), false).await;
+    assert_eq!(feed_ids(&page), [first.clone(), second.clone()]);
+    let atom = c.response("/feeds/lost-and-found.xml?limit=2", &[]).await;
+    assert_eq!(atom.status(), StatusCode::OK);
+    let xml =
+        String::from_utf8(to_bytes(atom.into_body(), 100_000).await.unwrap().to_vec()).unwrap();
+    assert!(xml.contains("Open Campus · 校园失物招领"));
+    let atom_ids: Vec<_> = xml
+        .split("<entry><id>")
+        .skip(1)
+        .map(|entry| entry.split_once("</id>").unwrap().0)
+        .collect();
+    assert_eq!(atom_ids, feed_ids(&page));
+    assert_eq!(
+        feed_ids(&c.get(&feed_path, true).await),
+        [first.clone(), second.clone()]
+    );
+
+    let cursor = page["cursor"].as_str().unwrap();
+    let anchor = DateTime::parse_from_rfc3339(cursor.split('|').nth(1).unwrap()).unwrap();
+    post(
+        FRIEND,
+        "after-anchor",
+        &(anchor + Duration::nanoseconds(1)).to_rfc3339(),
+        "#café",
+        ("xym", 3),
+    );
+    let next_path = format!("{feed_path}&limit=2&cursor={}", encode(cursor));
+    let last = c.get(&next_path, false).await;
+    assert_eq!(feed_ids(&last), [third]);
+    assert!(last.get("cursor").is_none());
+
+    cfg.set_feed_rules(&RULES.replace("source = \"xym\"", ""))
+        .unwrap();
+    c.app = build_router(AppState::new(cfg, c.db.clone()));
+    assert_eq!(
+        c.response(&next_path, &[]).await.status(),
+        StatusCode::BAD_REQUEST
+    );
+    assert_eq!(
+        feed_ids(&c.get(&format!("{feed_path}&limit=3"), false).await),
+        [first, second, other_source]
+    );
+}
+
+#[tokio::test]
 async fn hot_feed_filters_before_seeking_across_score_and_timestamp_ties() {
     let c = Campus::new();
     let time = hours_ago(1);
@@ -117,12 +278,12 @@ async fn hot_feed_filters_before_seeking_across_score_and_timestamp_ties() {
         )
         .unwrap();
         conn.execute(
-            "INSERT INTO reposts VALUES ('rp', 'r', ?1, ?2, ?3)",
+            "INSERT INTO reposts(uri, rkey, user_did, post_uri, created_at) VALUES ('rp', 'r', ?1, ?2, ?3)",
             params![VIEWER, first, time],
         )
         .unwrap();
         conn.execute(
-            "INSERT INTO likes VALUES ('like', 'l', ?1, ?2, ?3)",
+            "INSERT INTO likes(uri, rkey, user_did, post_uri, created_at) VALUES ('like', 'l', ?1, ?2, ?3)",
             params![VIEWER, first, time],
         )
         .unwrap();

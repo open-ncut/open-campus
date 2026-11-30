@@ -1,3 +1,5 @@
+pub(super) mod activity;
+pub(super) mod extras;
 pub(super) mod selection;
 
 use super::pagination::{next_cursor, time_key};
@@ -5,9 +7,8 @@ use crate::auth::optional_viewer_did;
 use crate::state::AppState;
 use crate::views::visibility::{BlockedPost, blocked_post};
 use crate::views::{
-    POST_SELECT_COLS, build_feed_generators_for_db, build_feed_view_post, build_post_view,
-    build_profile_basic, get_post_by_uri, get_user_by_actor, resolve_at_uri, row_to_post,
-    row_to_user,
+    POST_SELECT_COLS, build_feed_view_post, build_post_view, build_profile_basic, get_post_by_uri,
+    get_user_by_actor, resolve_at_uri, row_to_post, row_to_user,
 };
 use crate::xrpc::actor::parse_multi_param;
 use crate::xrpc::{XrpcError, XrpcResult};
@@ -26,22 +27,31 @@ use std::collections::HashSet;
 pub struct FeedPageQuery {
     pub limit: Option<usize>,
     pub cursor: Option<String>,
+    pub since: Option<String>,
 }
 
 pub async fn get_timeline(
     State(state): State<AppState>,
     headers: HeaderMap,
     Query(q): Query<FeedPageQuery>,
-) -> XrpcResult<Json<FeedResponse>> {
+) -> XrpcResult<Json<Value>> {
     let viewer = optional_viewer_did(&headers, &state.config.jwt_secret);
-    let filter = if viewer.is_some() {
-        FeedFilter::Following
-    } else {
-        FeedFilter::default_all(&state.config)
-    };
     state
         .db
-        .read(move |conn| feed_response(conn, &state.config, filter, viewer.as_deref(), q))
+        .read(move |conn| {
+            if let Some(viewer) = viewer.as_deref() {
+                activity::following(conn, &state.config, viewer, q)
+            } else {
+                feed_response(
+                    conn,
+                    &state.config,
+                    FeedFilter::default_all(&state.config),
+                    None,
+                    q,
+                )
+                .map(|Json(response)| Json(json!(response)))
+            }
+        })
         .await
 }
 
@@ -73,6 +83,7 @@ pub async fn get_feed(
                 FeedPageQuery {
                     limit: q.limit,
                     cursor: q.cursor,
+                    since: None,
                 },
             )
         })
@@ -84,6 +95,8 @@ pub struct FeedResponse {
     feed: Vec<RootFeedItem>,
     #[serde(skip_serializing_if = "Option::is_none")]
     cursor: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none", rename = "startCursor")]
+    start_cursor: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -94,12 +107,13 @@ struct RootFeedItem {
 fn feed_response(
     conn: &Connection,
     cfg: &crate::config::Config,
-    filter: FeedFilter,
+    filter: FeedFilter<'_>,
     viewer: Option<&str>,
     query: FeedPageQuery,
 ) -> XrpcResult<Json<FeedResponse>> {
     let limit = query.limit.unwrap_or(30).min(100);
     let (posts, cursor) = filter.page(conn, viewer, query.cursor.as_deref(), limit)?;
+    let start_cursor = posts.first().map(|p| time_key(&p.created_at, &p.uri));
     let feed = posts
         .iter()
         .map(|post| {
@@ -108,7 +122,11 @@ fn feed_response(
             })
         })
         .collect::<rusqlite::Result<_>>()?;
-    Ok(Json(FeedResponse { feed, cursor }))
+    Ok(Json(FeedResponse {
+        feed,
+        cursor,
+        start_cursor,
+    }))
 }
 
 #[derive(Debug, Deserialize)]
@@ -118,11 +136,20 @@ pub struct FeedUriQuery {
 
 pub async fn get_feed_generator(
     State(state): State<AppState>,
+    headers: HeaderMap,
     Query(q): Query<FeedUriQuery>,
 ) -> XrpcResult<Json<Value>> {
+    let viewer = optional_viewer_did(&headers, &state.config.jwt_secret);
     let gens = state
         .db
-        .with_conn(|conn| build_feed_generators_for_db(conn, &state.config));
+        .read(move |conn| {
+            Ok(extras::generator_views(
+                conn,
+                &state.config,
+                viewer.as_deref(),
+            )?)
+        })
+        .await?;
     let found = gens
         .into_iter()
         .find(|g| g.get("uri").and_then(|v| v.as_str()) == Some(q.feed.as_str()));
@@ -138,12 +165,21 @@ pub async fn get_feed_generator(
 
 pub async fn get_feed_generators(
     State(state): State<AppState>,
+    headers: HeaderMap,
     RawQuery(raw): RawQuery,
-) -> Json<Value> {
+) -> XrpcResult<Json<Value>> {
     let requested = parse_multi_param(raw.as_deref(), "feeds");
+    let viewer = optional_viewer_did(&headers, &state.config.jwt_secret);
     let all = state
         .db
-        .with_conn(|conn| build_feed_generators_for_db(conn, &state.config));
+        .read(move |conn| {
+            Ok(extras::generator_views(
+                conn,
+                &state.config,
+                viewer.as_deref(),
+            )?)
+        })
+        .await?;
     let feeds: Vec<Value> = if requested.is_empty() {
         all
     } else {
@@ -155,7 +191,7 @@ pub async fn get_feed_generators(
             })
             .collect()
     };
-    Json(json!({ "feeds": feeds }))
+    Ok(Json(json!({ "feeds": feeds })))
 }
 
 #[derive(Debug, Deserialize)]
@@ -166,11 +202,20 @@ pub struct SuggestedFeedsQuery {
 
 pub async fn get_suggested_feeds(
     State(state): State<AppState>,
+    headers: HeaderMap,
     Query(q): Query<SuggestedFeedsQuery>,
-) -> Json<Value> {
+) -> XrpcResult<Json<Value>> {
+    let viewer = optional_viewer_did(&headers, &state.config.jwt_secret);
     let all = state
         .db
-        .with_conn(|conn| build_feed_generators_for_db(conn, &state.config));
+        .read(move |conn| {
+            Ok(extras::generator_views(
+                conn,
+                &state.config,
+                viewer.as_deref(),
+            )?)
+        })
+        .await?;
     let needle = q
         .query
         .as_deref()
@@ -204,76 +249,7 @@ pub async fn get_suggested_feeds(
     if let Some(limit) = q.limit {
         feeds.truncate(limit.min(100));
     }
-    Json(json!({ "feeds": feeds }))
-}
-
-pub async fn get_actor_feeds(State(state): State<AppState>) -> Json<Value> {
-    let feeds = state
-        .db
-        .with_conn(|conn| build_feed_generators_for_db(conn, &state.config));
-    Json(json!({ "feeds": feeds }))
-}
-
-#[derive(Debug, Deserialize)]
-pub struct AuthorFeedQuery {
-    pub actor: String,
-    pub filter: Option<String>,
-    pub limit: Option<usize>,
-    pub cursor: Option<String>,
-}
-
-pub async fn get_author_feed(
-    State(state): State<AppState>,
-    headers: HeaderMap,
-    Query(q): Query<AuthorFeedQuery>,
-) -> XrpcResult<Json<Value>> {
-    let viewer = optional_viewer_did(&headers, &state.config.jwt_secret);
-    let limit = q.limit.unwrap_or(30).min(100);
-    let fetch_limit = (limit + 1) as i64;
-    let (cursor_ts, cursor_uri) = parse_cursor(q.cursor.as_deref());
-    let include_replies = q.filter.as_deref() == Some("posts_with_replies");
-
-    let (feed, next_cursor) = state.db.with_conn(|conn| {
-        let Some(user) = get_user_by_actor(conn, &q.actor).ok().flatten() else {
-            return (vec![], None);
-        };
-        let reply_clause = if include_replies {
-            ""
-        } else {
-            "AND p.reply_parent_uri IS NULL"
-        };
-        let sql = format!(
-            "SELECT {POST_SELECT_COLS} FROM posts p
-             WHERE p.author_did = ?1 {reply_clause}
-               AND (?2 IS NULL OR p.created_at < ?2 OR (?3 IS NOT NULL AND p.created_at = ?2 AND p.uri < ?3))
-             ORDER BY p.created_at DESC, p.uri DESC
-             LIMIT ?4"
-        );
-        let raw_posts: Vec<_> = conn
-            .prepare(&sql)
-            .ok()
-            .and_then(|mut stmt| {
-                stmt.query_map(
-                    params![user.did, cursor_ts, cursor_uri, fetch_limit],
-                    row_to_post,
-                )
-                .ok()
-                .map(|it| it.filter_map(Result::ok).collect())
-            })
-            .unwrap_or_default();
-        let (posts, next) = paginate_posts(raw_posts, limit);
-        let items: Vec<Value> = posts
-            .iter()
-            .filter_map(|p| build_feed_view_post(conn, &state.config, p, viewer.as_deref()))
-            .collect();
-        (items, next)
-    });
-
-    let mut resp = json!({ "feed": feed });
-    if let Some(c) = next_cursor {
-        resp["cursor"] = json!(c);
-    }
-    Ok(Json(resp))
+    Ok(Json(json!({ "feeds": feeds })))
 }
 
 #[derive(Debug, Deserialize)]
@@ -303,7 +279,11 @@ pub async fn get_post_thread(
             20,
             &mut visited,
         )?;
-        Ok(Json(json!({ "thread": node })))
+        let mut response = json!({ "thread": node });
+        if let Some(gate) = super::post_features::threadgate_view(conn, &root)? {
+            response["threadgate"] = gate;
+        }
+        Ok(Json(response))
     })
 }
 
@@ -316,7 +296,7 @@ fn build_thread_node(
     parent_height: usize,
     visited: &mut HashSet<String>,
 ) -> rusqlite::Result<Value> {
-    if let Some(blocked) = blocked_post(conn, viewer, post)? {
+    if let Some(blocked) = blocked_post(conn, cfg, viewer, post)? {
         return Ok(json!(blocked));
     }
     let post_view = crate::views::try_build_post_view(conn, cfg, post, viewer)?;
@@ -324,6 +304,7 @@ fn build_thread_node(
     if reply_depth > 0 {
         let sql = format!(
             "SELECT {POST_SELECT_COLS} FROM posts p WHERE p.reply_parent_uri = ?1
+              AND NOT EXISTS (SELECT 1 FROM users WHERE did = p.author_did AND lifecycle_state = 'deactivated')
             ORDER BY p.created_at ASC LIMIT 100"
         );
         let mut stmt = conn.prepare(&sql)?;
@@ -382,15 +363,20 @@ pub async fn get_post_thread_v2(
             query: &q,
             visited: HashSet::new(),
             items: Vec::new(),
+            hidden: HashSet::new(),
+            has_other: false,
         };
+        let mut threadgate = None;
         match get_post_by_uri(conn, &q.anchor)? {
             Some(anchor) => {
                 let above = q.above.unwrap_or(true);
                 thread.visited.insert(anchor.uri.clone());
-                let blocked = blocked_post(conn, thread.viewer, &anchor)?;
+                let blocked = blocked_post(conn, thread.cfg, thread.viewer, &anchor)?;
                 if let Some(blocked) = blocked {
                     thread.push_blocked(0, blocked);
                 } else {
+                    threadgate = super::post_features::threadgate_view(conn, &anchor)?;
+                    thread.hidden = hidden_replies(threadgate.as_ref());
                     if above {
                         thread.parents(anchor.reply_parent_uri.clone())?;
                     }
@@ -399,9 +385,11 @@ pub async fn get_post_thread_v2(
             }
             None => thread.push_missing(&resolve_at_uri(conn, &q.anchor), 0),
         }
-        Ok(Json(
-            json!({"thread": thread.items, "hasOtherReplies": false}),
-        ))
+        let mut result = json!({"thread": thread.items, "hasOtherReplies": thread.has_other});
+        if let Some(gate) = threadgate {
+            result["threadgate"] = gate;
+        }
+        Ok(Json(result))
     })
 }
 
@@ -412,6 +400,18 @@ struct ThreadV2<'a> {
     query: &'a ThreadV2Query,
     visited: HashSet<String>,
     items: Vec<Value>,
+    hidden: HashSet<String>,
+    has_other: bool,
+}
+
+fn hidden_replies(gate: Option<&Value>) -> HashSet<String> {
+    gate.and_then(|gate| gate.pointer("/record/hiddenReplies"))
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .map(str::to_owned)
+        .collect()
 }
 
 impl ThreadV2<'_> {
@@ -452,7 +452,7 @@ impl ThreadV2<'_> {
             json!({
                 "$type": "app.bsky.unspecced.defs#threadItemPost", "post": view,
                 "moreParents": more_parents, "moreReplies": more_replies, "opThread": false,
-                "hiddenByThreadgate": false, "mutedByViewer": view["author"]["viewer"]["muted"]
+                "hiddenByThreadgate": self.hidden.contains(&post.uri), "mutedByViewer": view["author"]["viewer"]["muted"]
             }),
         );
         Ok(())
@@ -469,7 +469,7 @@ impl ThreadV2<'_> {
                 self.push_missing(&uri, -level);
                 break;
             };
-            if let Some(blocked) = blocked_post(self.conn, self.viewer, &post)? {
+            if let Some(blocked) = blocked_post(self.conn, self.cfg, self.viewer, &post)? {
                 self.push_blocked(-level, blocked);
                 break;
             }
@@ -496,7 +496,9 @@ impl ThreadV2<'_> {
             }
             _ => "p.created_at ASC",
         };
-        self.conn.prepare(&format!("SELECT {POST_SELECT_COLS} FROM posts p WHERE p.reply_parent_uri = ?1 ORDER BY {order} LIMIT ?2"))?
+        self.conn.prepare(&format!("SELECT {POST_SELECT_COLS} FROM posts p WHERE p.reply_parent_uri = ?1
+            AND NOT EXISTS (SELECT 1 FROM users WHERE did = p.author_did AND lifecycle_state = 'deactivated')
+            ORDER BY {order}, p.uri LIMIT ?2"))?
             .query_map(params![uri, limit], row_to_post)?.collect()
     }
 
@@ -507,7 +509,7 @@ impl ThreadV2<'_> {
         more_parents: bool,
     ) -> rusqlite::Result<()> {
         if depth > 0
-            && let Some(blocked) = blocked_post(self.conn, self.viewer, post)?
+            && let Some(blocked) = blocked_post(self.conn, self.cfg, self.viewer, post)?
         {
             self.push_blocked(depth as i64, blocked);
             return Ok(());
@@ -517,7 +519,12 @@ impl ThreadV2<'_> {
             [&post.uri],
             |r| r.get(0),
         )?;
-        let children = self.children(&post.uri, depth)?;
+        let mut children = self.children(&post.uri, depth)?;
+        let before = children.len();
+        children.retain(|child| !self.hidden.contains(&child.uri));
+        if depth == 0 {
+            self.has_other = before != children.len();
+        }
         self.push_post(
             post,
             depth as i64,
@@ -535,12 +542,51 @@ impl ThreadV2<'_> {
 
 #[derive(Debug, Deserialize)]
 pub struct ThreadOtherV2Query {
-    #[allow(dead_code)]
     pub anchor: String,
 }
 
-pub async fn get_post_thread_other_v2(Query(_q): Query<ThreadOtherV2Query>) -> Json<Value> {
-    Json(json!({ "thread": [] }))
+pub async fn get_post_thread_other_v2(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Query(q): Query<ThreadOtherV2Query>,
+) -> XrpcResult<Json<Value>> {
+    let viewer = optional_viewer_did(&headers, &state.config.jwt_secret);
+    state
+        .db
+        .read(move |conn| {
+            let anchor = get_post_by_uri(conn, &q.anchor)?
+                .ok_or_else(|| XrpcError::not_found("Post not found"))?;
+            let viewer = viewer.as_deref();
+            if blocked_post(conn, &state.config, viewer, &anchor)?.is_some() {
+                return Ok(Json(json!({"thread": []})));
+            }
+            let gate = super::post_features::threadgate_view(conn, &anchor)?;
+            let hidden = hidden_replies(gate.as_ref());
+            let mut posts = Vec::new();
+            for uri in hidden {
+                if let Some(post) = get_post_by_uri(conn, &uri)?
+                    && post.reply_parent_uri.as_deref() == Some(anchor.uri.as_str())
+                    && blocked_post(conn, &state.config, viewer, &post)?.is_none()
+                {
+                    posts.push(post);
+                }
+            }
+            posts.sort_by(|a, b| (&a.created_at, &a.uri).cmp(&(&b.created_at, &b.uri)));
+            let thread = posts.iter().map(|post| {
+            let view = crate::views::try_build_post_view(conn, &state.config, post, viewer)?;
+            Ok(json!({
+                "$type": "app.bsky.unspecced.getPostThreadOtherV2#threadItem",
+                "uri": post.uri, "depth": 1,
+                "value": {
+                    "$type": "app.bsky.unspecced.defs#threadItemPost", "post": view,
+                    "moreParents": false, "moreReplies": view["replyCount"], "opThread": false,
+                    "hiddenByThreadgate": true, "mutedByViewer": view["author"]["viewer"]["muted"],
+                },
+            }))
+        }).collect::<rusqlite::Result<Vec<_>>>()?;
+            Ok(Json(json!({"thread": thread})))
+        })
+        .await
 }
 
 pub async fn get_posts(
@@ -554,6 +600,12 @@ pub async fn get_posts(
         uris.iter()
             .filter_map(|u| {
                 let p = get_post_by_uri(conn, u).ok()??;
+                if blocked_post(conn, &state.config, viewer.as_deref(), &p)
+                    .ok()?
+                    .is_some()
+                {
+                    return None;
+                }
                 build_post_view(conn, &state.config, &p, viewer.as_deref())
             })
             .collect()
@@ -643,10 +695,17 @@ pub async fn get_reposted_by(
     Json(json!({ "uri": resolved_uri, "repostedBy": reposted_by }))
 }
 
+#[derive(Deserialize)]
+pub struct ActorLikesQuery {
+    actor: String,
+    limit: Option<usize>,
+    cursor: Option<String>,
+}
+
 pub async fn get_actor_likes(
     State(state): State<AppState>,
     headers: HeaderMap,
-    Query(q): Query<AuthorFeedQuery>,
+    Query(q): Query<ActorLikesQuery>,
 ) -> Json<Value> {
     let viewer = optional_viewer_did(&headers, &state.config.jwt_secret);
     let limit = q.limit.unwrap_or(30).min(100);

@@ -264,6 +264,11 @@ pub fn rehome_user_data_tx(
             params![new_uri, old_uri],
         )
         .map_err(|e| e.to_string())?;
+        tx.execute(
+            "UPDATE post_records SET quote_uri = ?1 WHERE quote_uri = ?2",
+            params![new_uri, old_uri],
+        )
+        .map_err(|e| e.to_string())?;
 
         // Redirected bookmarks retain their original timestamp. A bookmark already at
         // the destination wins if both URIs had been saved by the same viewer.
@@ -322,6 +327,29 @@ pub fn rehome_user_data_tx(
         params![to_did, from_did],
     )
     .map_err(|e| e.to_string())?;
+
+    let memberships = {
+        let mut stmt = tx
+            .prepare(
+                "SELECT uri, json_set(record_json, '$.subject', ?1)
+                      FROM list_items WHERE subject_did = ?2",
+            )
+            .map_err(|e| e.to_string())?;
+        stmt.query_map(params![to_did, from_did], |row| {
+            Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+        })
+        .map_err(|e| e.to_string())?
+        .collect::<rusqlite::Result<Vec<_>>>()
+        .map_err(|e| e.to_string())?
+    };
+    for (uri, record) in memberships {
+        let cid = crate::cid::cid_from_bytes(record.as_bytes());
+        tx.execute(
+            "UPDATE list_items SET record_json = ?1, cid = ?2 WHERE uri = ?3",
+            params![record, cid, uri],
+        )
+        .map_err(|e| e.to_string())?;
+    }
 
     // 3. Migrate incoming & outgoing notifications.
     tx.execute(

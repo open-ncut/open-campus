@@ -75,6 +75,10 @@ fn render(
 ) -> XrpcResult<String> {
     let url = format!("{}/feeds/{}.xml", cfg.public_url, urlencoding::encode(rkey));
     let self_url = limit.map_or_else(|| url.clone(), |limit| format!("{url}?limit={limit}"));
+    let title = cfg
+        .feed_rules
+        .get(rkey)
+        .map_or(rkey, |rule| &rule.display_name);
     let mut entries = String::new();
     let mut latest = None::<DateTime<Utc>>;
     for post in posts {
@@ -134,7 +138,7 @@ fn render(
         <updated>{updated}</updated><author><name>Open Campus</name></author>\n\
         <link rel=\"self\" href=\"{}\"/>\n{entries}</feed>\n",
         escape(&url),
-        escape(rkey),
+        escape(title),
         escape(&self_url)
     ))
 }

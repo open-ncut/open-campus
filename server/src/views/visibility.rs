@@ -1,28 +1,28 @@
 use super::PostRow;
+use crate::{config::Config, xrpc::graph::list_view_basic};
 use rusqlite::{Connection, params};
 use serde::Serialize;
+use serde_json::{Value, json};
 
-// Bind :viewer once. A NULL viewer has no entries in any of the three sets.
 pub(crate) const VISIBLE_AUTHOR: &str = "p.author_did NOT IN (
     SELECT subject_did FROM mutes WHERE user_did = :viewer AND only_reposts = 0 AND only_quoteposts = 0
     UNION ALL SELECT blocked_did FROM blocks WHERE blocker_did = :viewer
     UNION ALL SELECT blocker_did FROM blocks WHERE blocked_did = :viewer
+    UNION ALL SELECT subject_did FROM list_muted_actors WHERE user_did = :viewer
+    UNION ALL SELECT subject_did FROM list_blocked_actors WHERE user_did = :viewer
+    UNION ALL SELECT user_did FROM list_blocked_actors WHERE subject_did = :viewer
+    UNION ALL SELECT did FROM users WHERE lifecycle_state = 'deactivated'
 )";
 
-#[derive(Default, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Default)]
 pub(super) struct Relationship {
     muted: bool,
-    #[serde(flatten)]
-    blocks: BlockState,
-}
-
-#[derive(Default, Serialize)]
-#[serde(rename_all = "camelCase")]
-struct BlockState {
+    muted_only_reposts: bool,
+    muted_only_quoteposts: bool,
     blocked_by: bool,
-    #[serde(skip_serializing_if = "Option::is_none")]
     blocking: Option<String>,
+    muted_by_list: Option<String>,
+    blocking_by_list: Option<String>,
 }
 
 impl Relationship {
@@ -34,29 +34,82 @@ impl Relationship {
         let Some(viewer) = viewer else {
             return Ok(Self::default());
         };
-        conn.query_row(
-            "SELECT EXISTS(SELECT 1 FROM mutes WHERE user_did = ?1 AND subject_did = ?2
-                    AND only_reposts = 0 AND only_quoteposts = 0),
-                EXISTS(SELECT 1 FROM blocks WHERE blocker_did = ?2 AND blocked_did = ?1),
-                (SELECT uri FROM blocks WHERE blocker_did = ?1 AND blocked_did = ?2)",
-            params![viewer, subject],
-            |r| {
-                Ok(Self {
-                    muted: r.get(0)?,
-                    blocks: BlockState {
-                        blocked_by: r.get(1)?,
-                        blocking: r.get(2)?,
-                    },
-                })
-            },
-        )
+        conn.prepare_cached(
+            "SELECT m.subject_did IS NOT NULL AND m.only_reposts = 0 AND m.only_quoteposts = 0,
+                    COALESCE(m.only_reposts, 0),
+                    COALESCE(m.only_quoteposts, 0),
+                    EXISTS(SELECT 1 FROM blocks WHERE blocker_did = ?2 AND blocked_did = ?1)
+                    OR EXISTS(SELECT 1 FROM list_blocked_actors WHERE user_did = ?2 AND subject_did = ?1),
+                    (SELECT uri FROM blocks WHERE blocker_did = ?1 AND blocked_did = ?2),
+                    (SELECT min(list_uri) FROM list_muted_actors WHERE user_did = ?1 AND subject_did = ?2),
+                    (SELECT min(list_uri) FROM list_blocked_actors WHERE user_did = ?1 AND subject_did = ?2)
+             FROM (SELECT 1) LEFT JOIN mutes m ON m.user_did = ?1 AND m.subject_did = ?2",
+        )?.query_row(params![viewer, subject], |row| {
+            let muted_by_list: Option<String> = row.get(5)?;
+            let muted = row.get::<_, bool>(0)? || muted_by_list.is_some();
+            Ok(Self {
+                muted,
+                muted_only_reposts: !muted && row.get::<_, bool>(1)?,
+                muted_only_quoteposts: !muted && row.get::<_, bool>(2)?,
+                blocked_by: row.get(3)?,
+                blocking: row.get(4)?,
+                muted_by_list,
+                blocking_by_list: row.get(6)?,
+            })
+        })
     }
+
+    pub(super) fn view(&self, conn: &Connection, cfg: &Config) -> rusqlite::Result<Value> {
+        let mut value = json!({
+            "muted": self.muted,
+            "mutedOnlyReposts": self.muted_only_reposts,
+            "mutedOnlyQuoteposts": self.muted_only_quoteposts,
+            "blockedBy": self.blocked_by,
+        });
+        if let Some(uri) = &self.blocking {
+            value["blocking"] = json!(uri);
+        }
+        for (key, uri) in [
+            ("mutedByList", &self.muted_by_list),
+            ("blockingByList", &self.blocking_by_list),
+        ] {
+            if let Some(uri) = uri
+                && let Some(view) = list_view_basic(conn, cfg, uri, None)?
+            {
+                value[key] = view;
+            }
+        }
+        Ok(value)
+    }
+
+    fn is_blocked(&self) -> bool {
+        self.blocked_by || self.blocking.is_some() || self.blocking_by_list.is_some()
+    }
+}
+
+pub(crate) fn actors_blocked(
+    conn: &Connection,
+    viewer: Option<&str>,
+    subject: &str,
+) -> rusqlite::Result<bool> {
+    Ok(Relationship::load(conn, viewer, subject)?.is_blocked())
+}
+
+pub(crate) fn actor_blocking(
+    conn: &Connection,
+    blocker: &str,
+    blocked: &str,
+) -> rusqlite::Result<bool> {
+    conn.prepare_cached(
+        "SELECT EXISTS(SELECT 1 FROM blocks WHERE blocker_did = ?1 AND blocked_did = ?2)
+                OR EXISTS(SELECT 1 FROM list_blocked_actors WHERE user_did = ?1 AND subject_did = ?2)",
+    )?.query_row(params![blocker, blocked], |row| row.get(0))
 }
 
 #[derive(Serialize)]
 pub(crate) struct BlockedAuthor<'a> {
     did: &'a str,
-    viewer: BlockState,
+    viewer: Value,
 }
 
 #[derive(Serialize)]
@@ -70,19 +123,21 @@ pub(crate) struct BlockedPost<'a> {
 
 pub(crate) fn blocked_post<'a>(
     conn: &Connection,
+    cfg: &Config,
     viewer: Option<&str>,
     post: &'a PostRow,
 ) -> rusqlite::Result<Option<BlockedPost<'a>>> {
-    let blocks = Relationship::load(conn, viewer, &post.author_did)?.blocks;
-    Ok(
-        (blocks.blocked_by || blocks.blocking.is_some()).then_some(BlockedPost {
-            kind: "app.bsky.feed.defs#blockedPost",
-            uri: &post.uri,
-            blocked: true,
-            author: BlockedAuthor {
-                did: &post.author_did,
-                viewer: blocks,
-            },
-        }),
-    )
+    let relationship = Relationship::load(conn, viewer, &post.author_did)?;
+    if !relationship.is_blocked() {
+        return Ok(None);
+    }
+    Ok(Some(BlockedPost {
+        kind: "app.bsky.feed.defs#blockedPost",
+        uri: &post.uri,
+        blocked: true,
+        author: BlockedAuthor {
+            did: &post.author_did,
+            viewer: relationship.view(conn, cfg)?,
+        },
+    }))
 }

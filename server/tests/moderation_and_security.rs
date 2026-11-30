@@ -201,7 +201,7 @@ fn v2_database_upgrades_without_reinstalling_search_or_losing_bookmarks() {
     drop(conn);
     for _ in 0..2 {
         Db::open(&path).unwrap().with_conn(|conn| {
-            assert_eq!(conn.pragma_query_value(None, "user_version", |r| r.get::<_, u32>(0)).unwrap(), 3);
+            assert_eq!(conn.pragma_query_value(None, "user_version", |r| r.get::<_, u32>(0)).unwrap(), 10);
             for (sql, expected) in [
                 ("SELECT COUNT(*) FROM sqlite_schema WHERE type='table' AND name IN ('mutes','blocks','moderation_reports','moderation_audit_log')", 4),
                 ("SELECT COUNT(*) FROM bookmarks", 1),
@@ -619,6 +619,230 @@ async fn takedown_commits_suppression_fts_deletion_report_and_audit_together() {
     assert_eq!(audit["audit"][0]["action"], "takedownPost");
 }
 
+#[tokio::test]
+async fn inbox_reports_are_private_filterable_and_marked_seen_monotonically() {
+    const LIST: &str = "/xrpc/tools.ozone.inbox.listReports";
+    const DETAIL: &str = "/xrpc/tools.ozone.inbox.getReport";
+    const COUNTS: &str = "/xrpc/tools.ozone.inbox.getUnreadCount";
+    const SEEN: &str = "/xrpc/tools.ozone.inbox.updateSeen";
+    const NOTIFICATIONS: &str = "/xrpc/tools.ozone.inbox.listNotifications";
+    let c = Campus::new(Some(SECRET), 0);
+    let first = c.write(REPORT, &c.alice, account_report()).await;
+    let second = c.write(REPORT, &c.alice, account_report()).await;
+    let first_id = first["id"].as_i64().unwrap();
+    let detail = format!("{DETAIL}?id={first_id}");
+    c.call(LIST, "", None, 401).await;
+    c.call(&format!("{LIST}?did={ALICE}"), &c.bob, None, 404)
+        .await;
+    c.call(&detail, &c.bob, None, 404).await;
+    assert_eq!(c.get(LIST, &c.bob).await["reports"], json!([]));
+    let private = c
+        .app
+        .clone()
+        .oneshot(
+            Request::get(&detail)
+                .header(header::AUTHORIZATION, format!("Bearer {}", c.alice))
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        private.headers()[header::CACHE_CONTROL],
+        "private, no-store"
+    );
+    assert_eq!(
+        c.get(&detail, &c.alice).await["report"]["status"],
+        "pending"
+    );
+    let page = c
+        .get(
+            &format!("{LIST}?limit=1&filter=pending&sortField=createdAt&sortDirection=asc"),
+            &c.alice,
+        )
+        .await;
+    assert_eq!(page["reports"][0]["id"], first["id"]);
+    let cursor = encode(page["cursor"].as_str().unwrap());
+    let next = c.get(&format!("{LIST}?limit=1&filter=pending&sortField=createdAt&sortDirection=asc&cursor={cursor}"), &c.alice).await;
+    assert_eq!(next["reports"][0]["id"], second["id"]);
+    assert!(next.get("cursor").is_none());
+    c.write(
+        ACTIONS,
+        SECRET,
+        json!({"action":"dismissReport","reportId":first_id,"note":"private moderator note"}),
+    )
+    .await;
+    let closed = c.get(&detail, &c.alice).await;
+    assert_eq!(closed["report"]["status"], "resolved");
+    assert_eq!(closed["report"]["isRead"], false);
+    assert_eq!(closed["resolution"]["outcome"], "noAction");
+    assert!(!closed.to_string().contains("private moderator note"));
+    assert_eq!(
+        c.get(COUNTS, &c.alice).await["unreadCounts"],
+        json!({"total":1,"reports":1,"subjects":0,"accountStatus":0})
+    );
+    c.write(SEEN, &c.alice, json!({"sections":["reports"]}))
+        .await;
+    c.write(SEEN, &c.alice, json!({"sections":["reports"],"seenAt":DAY}))
+        .await;
+    assert_eq!(c.get(&detail, &c.alice).await["report"]["isRead"], true);
+    assert_eq!(c.get(COUNTS, &c.alice).await["unreadCounts"]["total"], 0);
+    let event = c
+        .get(&format!("{NOTIFICATIONS}?reasons=reportResolved"), &c.alice)
+        .await;
+    assert_eq!(event["notifications"][0]["target"]["reportId"], first_id);
+    assert_eq!(event["notifications"][0]["isRead"], true);
+}
+
+#[tokio::test]
+async fn inbox_appeal_is_owner_only_and_approval_restores_the_original_post() {
+    const APPEAL: &str = "/xrpc/tools.ozone.inbox.appealActionedSubject";
+    const INBOX: &str = "/xrpc/tools.ozone.inbox.listActionedSubjects";
+    const ADMIN_APPEALS: &str = "/admin/moderation/appeals";
+    const PUT: &str = "/xrpc/com.atproto.repo.putRecord";
+    let c = Campus::new(Some(SECRET), 0);
+    let record = json!({"$type":"app.bsky.feed.post","text":"restorable post","createdAt":DAY});
+    let input =
+        json!({"repo":BOB,"collection":"app.bsky.feed.post","rkey":"restore","record":record});
+    let created = c.write(CREATE, &c.bob, input.clone()).await;
+    let uri = created["uri"].as_str().unwrap();
+    let posts = format!("/xrpc/app.bsky.feed.getPosts?uris={}", encode(uri));
+    let detail = format!(
+        "/xrpc/tools.ozone.inbox.getActionedSubject?subject={}",
+        encode(uri)
+    );
+    let report = c.write(REPORT, &c.alice, json!({
+        "subject":{"$type":STRONG_REF,"uri":uri,"cid":created["cid"]},
+        "reasonType":"com.atproto.moderation.defs#reasonSpam","reason":"private reporter text",
+    })).await;
+    c.write(
+        ACTIONS,
+        SECRET,
+        json!({"action":"takedownPost","uri":uri,"reportId":report["id"]}),
+    )
+    .await;
+    assert_eq!(c.get(&posts, "").await["posts"], json!([]));
+    c.call(PUT, &c.bob, Some(input.clone()), 400).await;
+    c.call(CREATE, &c.bob, Some(input), 400).await;
+    assert_eq!(c.get(INBOX, &c.alice).await["subjects"], json!([]));
+    c.call(&detail, &c.alice, None, 404).await;
+    let notice = c.get(&detail, &c.bob).await;
+    assert_eq!(notice["record"]["text"], record["text"]);
+    assert_eq!(notice["enforcement"]["state"], "removed");
+    assert_eq!(
+        notice["reports"]["reasonTypes"],
+        json!(["com.atproto.moderation.defs#reasonSpam"])
+    );
+    assert!(!notice.to_string().contains("private reporter text"));
+    assert!(notice["reports"].get("reportId").is_none());
+    let action_id = notice["actions"][0]["id"].as_i64().unwrap();
+    let appeal = json!({
+        "subject":notice["subject"],"reason":"Please review this","action":{
+            "$type":"tools.ozone.inbox.appealActionedSubject#actionRef","id":action_id,
+        },
+    });
+    c.call(APPEAL, &c.alice, Some(appeal.clone()), 404).await;
+    let invalid_subject =
+        json!({"subject":{"$type":STRONG_REF,"uri":uri,"cid":"stale"},"reason":"retry"});
+    assert_eq!(
+        c.call(APPEAL, &c.bob, Some(invalid_subject), 400).await["error"],
+        "InvalidAppealSubject"
+    );
+    let (first, second) = tokio::join!(
+        c.write(APPEAL, &c.bob, appeal.clone()),
+        c.write(APPEAL, &c.bob, appeal),
+    );
+    assert_eq!(first["appeal"]["state"], "pending");
+    assert_eq!(second["appeal"]["state"], "pending");
+    c.call(ADMIN_APPEALS, &c.bob, None, 401).await;
+    let appeals = c.get(ADMIN_APPEALS, SECRET).await;
+    assert_eq!(appeals["appeals"].as_array().unwrap().len(), 1);
+    assert_eq!(appeals["appeals"][0]["reason"], "Please review this");
+    let resolution = json!({"action":"resolveAppeal","actionId":action_id,"approved":true});
+    c.write(ACTIONS, SECRET, resolution.clone()).await;
+    c.write(ACTIONS, SECRET, resolution).await;
+    c.call(
+        ACTIONS,
+        SECRET,
+        Some(json!({"action":"resolveAppeal","actionId":action_id,"approved":false})),
+        400,
+    )
+    .await;
+    let restored = c.get(&posts, "").await;
+    assert_eq!(restored["posts"][0]["cid"], created["cid"]);
+    assert_eq!(restored["posts"][0]["record"]["text"], record["text"]);
+    let after = c.get(&detail, &c.bob).await;
+    assert_eq!(after["enforcement"]["state"], "none");
+    assert_eq!(after["appeal"]["outcome"], "approved");
+    assert_eq!(after["actions"][0]["type"], "contentRestored");
+    assert_eq!(after["actions"][1]["type"], "contentRemoved");
+    assert!(after["actions"][1]["reversedAt"].is_string());
+    assert_eq!(
+        c.get(&format!("{ADMIN_APPEALS}?status=pending"), SECRET)
+            .await["appeals"],
+        json!([])
+    );
+    let report_detail = c
+        .get(
+            &format!("/xrpc/tools.ozone.inbox.getReport?id={}", report["id"]),
+            &c.alice,
+        )
+        .await;
+    assert_eq!(
+        report_detail["resolution"]["actionTaken"],
+        "contentRestored"
+    );
+    assert!(!report_detail.to_string().contains("Please review this"));
+    assert_eq!(
+        c.get(AUDIT, SECRET).await["audit"]
+            .as_array()
+            .unwrap()
+            .len(),
+        3
+    );
+}
+
+#[tokio::test]
+async fn inbox_account_standing_and_notification_preferences_are_account_scoped() {
+    const STATUS: &str = "/xrpc/tools.ozone.inbox.getAccountStatus";
+    const GET: &str = "/xrpc/tools.ozone.inbox.getNotificationPreferences";
+    const PUT: &str = "/xrpc/tools.ozone.inbox.putNotificationPreferences";
+    const EVENTS: &str = "/xrpc/tools.ozone.inbox.listNotifications";
+    let c = Campus::new(Some(SECRET), 0);
+    assert_eq!(c.get(STATUS, &c.alice).await["standing"], "good");
+    assert_eq!(
+        c.get(GET, &c.alice).await["preferences"],
+        json!({"labels":true,"account":true,"reports":true})
+    );
+    c.write(PUT, &c.alice, json!({"account":false})).await;
+    c.write(PUT, &c.alice, json!({"labels":false})).await;
+    assert_eq!(
+        c.get(GET, &c.alice).await["preferences"],
+        json!({"labels":false,"account":false,"reports":true})
+    );
+    let action = json!({"action":"setAccountStanding","did":ALICE,"standing":"atRisk","note":"admin-only reason"});
+    c.write(ACTIONS, SECRET, action.clone()).await;
+    c.write(ACTIONS, SECRET, action).await;
+    let changed = c.get(STATUS, &c.alice).await;
+    assert_eq!(changed["standing"], "atRisk");
+    assert!(!changed.to_string().contains("admin-only reason"));
+    assert_eq!(c.get(STATUS, &c.bob).await["standing"], "good");
+    assert_eq!(c.get(GET, &c.bob).await["preferences"]["account"], true);
+    let events = c
+        .get(
+            &format!("{EVENTS}?section=accountStatus&unreadOnly=true"),
+            &c.alice,
+        )
+        .await;
+    assert_eq!(events["notifications"].as_array().unwrap().len(), 1);
+    assert_eq!(
+        events["notifications"][0]["target"]["previousStanding"],
+        "good"
+    );
+    assert_eq!(events["notifications"][0]["target"]["standing"], "atRisk");
+    assert_eq!(c.get(EVENTS, &c.bob).await["notifications"], json!([]));
+}
+
 #[test]
 fn public_or_production_startup_requires_a_non_default_strong_secret() {
     let mut cfg = Config::from_env();
@@ -729,4 +953,689 @@ fn server_rejects_insecure_production_environment_before_opening_the_database() 
     assert!(!output.status.success());
     assert!(String::from_utf8_lossy(&output.stderr).contains("OPEN_CAMPUS_JWT_SECRET"));
     assert!(!path.exists());
+}
+
+#[tokio::test]
+async fn list_membership_drives_aggregate_mutes_and_blocks() {
+    let campus = Campus::new(None, 100);
+    let list = campus.write(CREATE, &campus.alice, json!({
+        "repo": ALICE, "collection": "app.bsky.graph.list", "rkey": "campus-mod",
+        "record": {"name": "Campus moderation", "purpose": "app.bsky.graph.defs#modlist", "createdAt": DAY},
+    })).await;
+    let list = list["uri"].as_str().unwrap();
+    let writes = [CAROL, DAN, DAN].map(|actor| {
+        json!({
+            "$type": "com.atproto.repo.applyWrites#create", "collection": "app.bsky.graph.listitem",
+            "value": {"list": list, "subject": actor, "createdAt": DAY},
+        })
+    });
+    let members = campus
+        .write(
+            APPLY,
+            &campus.alice,
+            json!({
+                "repo": ALICE, "writes": writes,
+            }),
+        )
+        .await;
+    let member = &members["results"][0]["uri"];
+    let listed = campus
+        .get(
+            &format!("/xrpc/app.bsky.graph.getListsWithMembership?actor={CAROL}&purposes=modlist"),
+            &campus.alice,
+        )
+        .await;
+    assert_eq!(listed["listsWithMembership"][0]["listItem"]["uri"], *member);
+    let path = format!("/xrpc/app.bsky.graph.getList?list={}&limit=1", encode(list));
+    let page = campus.get(&path, "").await;
+    assert_eq!(page["list"]["listItemCount"], 2);
+    assert_eq!(page["items"][0]["subject"]["did"], DAN);
+    let next = page["cursor"].as_str().unwrap();
+    let second = campus
+        .get(&format!("{path}&cursor={}", encode(next)), "")
+        .await;
+    assert_eq!(second["items"][0]["subject"]["did"], CAROL);
+    assert!(second.get("cursor").is_none());
+    let records = campus
+        .get(
+            &format!(
+                "/xrpc/com.atproto.repo.listRecords?repo={ALICE}&collection=app.bsky.graph.listitem"
+            ),
+            "",
+        )
+        .await;
+    assert_eq!(records["records"].as_array().unwrap().len(), 3);
+
+    let post = campus.post(CAROL, "in-modlist", None);
+    campus
+        .write(
+            CREATE,
+            &campus.bob,
+            json!({
+                "repo": BOB, "collection": "app.bsky.graph.follow", "rkey": "follow-carol",
+                "record": {"subject": CAROL, "createdAt": DAY},
+            }),
+        )
+        .await;
+    let profile_path = format!("/xrpc/app.bsky.actor.getProfile?actor={CAROL}");
+    campus
+        .write(
+            "/xrpc/app.bsky.graph.muteActorList",
+            &campus.bob,
+            json!({"list": list}),
+        )
+        .await;
+    let profile = campus.get(&profile_path, &campus.bob).await;
+    assert_eq!(profile["viewer"]["muted"], true);
+    assert_eq!(profile["viewer"]["mutedByList"]["uri"], list);
+    campus.assert_visible(&campus.bob, CAROL, false).await;
+    campus
+        .write(
+            "/xrpc/app.bsky.graph.unmuteActorList",
+            &campus.bob,
+            json!({"list": list}),
+        )
+        .await;
+    campus.assert_visible(&campus.bob, CAROL, true).await;
+
+    let block = campus
+        .write(
+            CREATE,
+            &campus.bob,
+            json!({
+                "repo": BOB, "collection": "app.bsky.graph.listblock", "rkey": "block-list",
+                "record": {"subject": list, "createdAt": DAY},
+            }),
+        )
+        .await;
+    let profile = campus.get(&profile_path, &campus.bob).await;
+    assert_eq!(profile["viewer"]["blockingByList"]["uri"], list);
+    let list_blocks = campus
+        .get("/xrpc/app.bsky.graph.getListBlocks", &campus.bob)
+        .await;
+    assert_eq!(list_blocks["lists"][0]["viewer"]["blocked"], block["uri"]);
+    let relationships = campus
+        .get(
+            &format!("/xrpc/app.bsky.graph.getRelationships?actor={CAROL}&others={BOB}"),
+            "",
+        )
+        .await;
+    assert_eq!(relationships["relationships"][0]["blockedByList"], list);
+    let thread = campus
+        .get(
+            &format!("/xrpc/app.bsky.feed.getPostThread?uri={}", encode(&post)),
+            &campus.bob,
+        )
+        .await;
+    assert_eq!(thread["thread"]["$type"], "app.bsky.feed.defs#blockedPost");
+    assert_eq!(
+        thread["thread"]["author"]["viewer"]["blockingByList"]["uri"],
+        list
+    );
+    campus
+        .write(
+            DELETE,
+            &campus.bob,
+            json!({
+                "repo": BOB, "collection": "app.bsky.graph.listblock", "rkey": "block-list",
+            }),
+        )
+        .await;
+    campus.assert_visible(&campus.bob, CAROL, true).await;
+}
+
+#[tokio::test]
+async fn reference_list_opt_outs_and_join_counts_flow_through_starter_packs() {
+    let campus = Campus::new(None, 100);
+    let list = campus.write(CREATE, &campus.alice, json!({
+        "repo": ALICE, "collection": "app.bsky.graph.list", "rkey": "reference-list",
+        "record": {"name": "Study groups", "purpose": "app.bsky.graph.defs#referencelist", "createdAt": DAY},
+    })).await;
+    let list = list["uri"].as_str().unwrap();
+    campus
+        .write(
+            CREATE,
+            &campus.alice,
+            json!({
+                "repo": ALICE, "collection": "app.bsky.graph.listitem", "rkey": "bob",
+                "record": {"list": list, "subject": BOB, "createdAt": DAY},
+            }),
+        )
+        .await;
+    let pack = campus.write(CREATE, &campus.alice, json!({
+        "repo": ALICE, "collection": "app.bsky.graph.starterpack", "rkey": "study",
+        "record": {"name": "Study groups", "description": "Campus library starter pack", "list": list, "createdAt": DAY},
+    })).await;
+    let uri = pack["uri"].as_str().unwrap();
+    let pack_path = format!(
+        "/xrpc/app.bsky.graph.getStarterPack?starterPack={}",
+        encode(uri)
+    );
+    let pack_before = campus.get(&pack_path, "").await;
+    assert_eq!(
+        pack_before["starterPack"]["listItemsSample"][0]["subject"]["did"],
+        BOB
+    );
+    let search = campus
+        .get("/xrpc/app.bsky.graph.searchStarterPacksV2?q=library", "")
+        .await;
+    assert_eq!(search["starterPacks"][0]["uri"], uri);
+
+    let opt_out = campus
+        .write(
+            CREATE,
+            &campus.bob,
+            json!({
+                "repo": BOB, "collection": "app.bsky.graph.referencelistoptout", "rkey": "opt-out",
+                "record": {"subject": list, "createdAt": DAY},
+            }),
+        )
+        .await;
+    let list_path = format!("/xrpc/app.bsky.graph.getList?list={}", encode(list));
+    let owner_view = campus.get(&list_path, &campus.alice).await;
+    assert_eq!(owner_view["items"][0]["subjectOptedOut"], true);
+    let member_view = campus.get(&list_path, &campus.bob).await;
+    assert_eq!(
+        member_view["list"]["viewer"]["referenceListOptOut"],
+        opt_out["uri"]
+    );
+    assert_eq!(member_view["items"], json!([]));
+    let pack_after = campus.get(&pack_path, "").await;
+    assert_eq!(pack_after["starterPack"]["list"]["listItemCount"], 0);
+    assert_eq!(pack_after["starterPack"]["listItemsSample"], json!([]));
+
+    for _ in 0..2 {
+        campus.write("/xrpc/com.atproto.repo.putRecord", &campus.bob, json!({
+            "repo": BOB, "collection": "app.bsky.actor.profile", "rkey": "self",
+            "record": {"displayName": "Bob", "joinedViaStarterPack": {"uri": uri, "cid": pack["cid"]}},
+        })).await;
+    }
+    let pack_after_join = campus.get(&pack_path, "").await;
+    assert_eq!(pack_after_join["starterPack"]["joinedAllTimeCount"], 1);
+    assert_eq!(pack_after_join["starterPack"]["joinedWeekCount"], 1);
+    let suggested = campus
+        .get(
+            "/xrpc/app.bsky.unspecced.getOnboardingSuggestedStarterPacks?limit=1",
+            "",
+        )
+        .await;
+    assert_eq!(suggested["starterPacks"][0]["uri"], uri);
+    let notification_count: i64 = campus.db.with_conn(|conn| conn.query_row(
+        "SELECT count(*) FROM notifications WHERE recipient_did = ?1 AND reason = 'starterpack-joined'",
+        [ALICE], |row| row.get(0),
+    )).unwrap();
+    assert_eq!(notification_count, 1);
+}
+
+#[tokio::test]
+async fn thread_mute_is_private_and_hides_reply_notifications() {
+    let campus = Campus::new(None, 100);
+    let root = campus.post(ALICE, "muted-root", None);
+    let reply = campus.post(BOB, "muted-reply", Some(&root));
+    campus.db.with_conn(|conn| {
+        conn.execute(
+            "UPDATE posts SET reply_root_uri = ?1 WHERE uri = ?2",
+            params![root, reply],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO notifications(recipient_did, author_did, reason, reason_subject,
+                                       record_uri, record_cid, record_json, created_at)
+             VALUES (?1, ?2, 'reply', ?3, ?4, 'cid', '{}', ?5)",
+            params![ALICE, BOB, root, reply, DAY],
+        )
+        .unwrap();
+    });
+    let list_path = "/xrpc/app.bsky.notification.listNotifications";
+    let read_path = format!("/xrpc/app.bsky.feed.getPostThread?uri={}", encode(&reply));
+    assert_eq!(
+        campus.get(list_path, &campus.alice).await["notifications"]
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
+    campus
+        .write(
+            "/xrpc/app.bsky.graph.muteThread",
+            &campus.alice,
+            json!({"root": root}),
+        )
+        .await;
+    let alice = campus.get(&read_path, &campus.alice).await;
+    assert_eq!(alice["thread"]["post"]["viewer"]["threadMuted"], true);
+    let bob = campus.get(&read_path, &campus.bob).await;
+    assert_eq!(bob["thread"]["post"]["viewer"]["threadMuted"], false);
+    assert_eq!(
+        campus.get(list_path, &campus.alice).await["notifications"],
+        json!([])
+    );
+    campus
+        .write(
+            "/xrpc/app.bsky.graph.unmuteThread",
+            &campus.alice,
+            json!({"root": root}),
+        )
+        .await;
+    let alice = campus.get(&read_path, &campus.alice).await;
+    assert_eq!(alice["thread"]["post"]["viewer"]["threadMuted"], false);
+    assert_eq!(
+        campus.get(list_path, &campus.alice).await["notifications"]
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
+}
+
+#[tokio::test]
+async fn notification_views_preferences_and_activity_share_the_same_records() {
+    let campus = Campus::new(None, 0);
+    const NOTIFICATION: &str = "/xrpc/app.bsky.notification";
+    let root = campus.post(ALICE, "notif-root", None);
+    campus
+        .write(
+            &format!("{NOTIFICATION}.putActivitySubscription"),
+            &campus.alice,
+            json!({
+                "subject": BOB,
+                "activitySubscription": {"post": true, "reply": false},
+            }),
+        )
+        .await;
+    let profile = campus
+        .get(
+            &format!("/xrpc/app.bsky.actor.getProfile?actor={BOB}"),
+            &campus.alice,
+        )
+        .await;
+    assert_eq!(profile["viewer"]["activitySubscription"]["post"], true);
+    let quote = campus.write(CREATE, &campus.bob, json!({
+        "repo": BOB, "collection": "app.bsky.feed.post", "rkey": "quoted",
+        "record": {
+            "$type": "app.bsky.feed.post", "text": "@alice.test", "createdAt": DAY,
+            "facets": [{"index": {"byteStart": 0, "byteEnd": 11}, "features": [
+                {"$type": "app.bsky.richtext.facet#mention", "did": ALICE}
+            ]}],
+            "embed": {"$type": "app.bsky.embed.record", "record": {"uri": root, "cid": "cid"}},
+        },
+    })).await;
+
+    let all = campus
+        .get(
+            &format!("{NOTIFICATION}.getGroupedNotifications"),
+            &campus.alice,
+        )
+        .await;
+    assert_eq!(all["groups"].as_array().unwrap().len(), 3);
+    assert!(all["relatedViews"].as_array().unwrap().iter().any(|view| {
+        view["$type"] == "app.bsky.feed.defs#postView" && view["uri"] == quote["uri"]
+    }));
+    assert_eq!(
+        campus
+            .get(&format!("{NOTIFICATION}.getUnreadCount"), &campus.alice)
+            .await["count"],
+        3
+    );
+
+    let first = campus
+        .get(
+            &format!("{NOTIFICATION}.getGroupedNotifications?feed=conversations&limit=1"),
+            &campus.alice,
+        )
+        .await;
+    let cursor = encode(first["cursor"].as_str().unwrap());
+    let second = campus
+        .get(
+            &format!(
+                "{NOTIFICATION}.getGroupedNotifications?feed=conversations&limit=1&cursor={cursor}"
+            ),
+            &campus.alice,
+        )
+        .await;
+    assert_ne!(first["groups"][0]["id"], second["groups"][0]["id"]);
+    assert!(second.get("cursor").is_none());
+
+    let endpoint = format!("{NOTIFICATION}.putPreferencesV2");
+    campus
+        .write(
+            &endpoint,
+            &campus.alice,
+            json!({"quote": {"list": false, "push": false, "include": "all"}}),
+        )
+        .await;
+    assert_eq!(
+        campus
+            .get(&format!("{NOTIFICATION}.getUnreadCount"), &campus.alice)
+            .await["count"],
+        2
+    );
+    let filtered = campus
+        .get(
+            &format!("{NOTIFICATION}.listNotifications?reasons=quote&reasons=mention"),
+            &campus.alice,
+        )
+        .await;
+    assert_eq!(filtered["notifications"].as_array().unwrap().len(), 1);
+    assert_eq!(filtered["notifications"][0]["reason"], "mention");
+
+    campus
+        .call(
+            &format!("{NOTIFICATION}.updateSeen"),
+            &campus.alice,
+            Some(json!({"seenAt": DAY})),
+            204,
+        )
+        .await;
+    let listed = campus
+        .get(&format!("{NOTIFICATION}.listNotifications"), &campus.alice)
+        .await;
+    assert!(
+        listed["notifications"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|entry| entry["isRead"] == true)
+    );
+    assert!(listed.get("seenAt").is_some());
+    campus
+        .call(
+            &format!("{NOTIFICATION}.getGroupedNotifications"),
+            "",
+            None,
+            401,
+        )
+        .await;
+}
+
+#[tokio::test]
+async fn post_gates_control_new_interactions_and_hidden_thread_replies() {
+    let campus = Campus::new(None, 0);
+    let root = campus.post(ALICE, "gated", None);
+    let reply = campus.post(BOB, "hidden-reply", Some(&root));
+    let put = "/xrpc/com.atproto.repo.putRecord";
+    let gate = campus
+        .write(
+            put,
+            &campus.alice,
+            json!({
+                "repo": ALICE, "collection": "app.bsky.feed.threadgate", "rkey": "gated",
+                "record": {"post": root, "createdAt": DAY, "allow": [], "hiddenReplies": [reply]},
+            }),
+        )
+        .await;
+    let thread = campus
+        .get(
+            &format!(
+                "/xrpc/app.bsky.unspecced.getPostThreadV2?anchor={}",
+                encode(&root)
+            ),
+            &campus.bob,
+        )
+        .await;
+    assert_eq!(thread["threadgate"]["cid"], gate["cid"]);
+    assert_eq!(thread["hasOtherReplies"], true);
+    assert_eq!(thread["thread"].as_array().unwrap().len(), 1);
+    assert_eq!(
+        thread["thread"][0]["value"]["post"]["viewer"]["replyDisabled"],
+        true
+    );
+    let other = campus
+        .get(
+            &format!(
+                "/xrpc/app.bsky.unspecced.getPostThreadOtherV2?anchor={}",
+                encode(&root)
+            ),
+            &campus.bob,
+        )
+        .await;
+    assert_eq!(other["thread"][0]["uri"], reply);
+    let rejected = campus
+        .call(
+            CREATE,
+            &campus.bob,
+            Some(json!({
+                "repo": BOB, "collection": "app.bsky.feed.post",
+                "record": {"text": "blocked reply", "reply": {"root": {"uri": root, "cid": "cid"},
+                    "parent": {"uri": root, "cid": "cid"}}},
+            })),
+            400,
+        )
+        .await;
+    assert_eq!(rejected["error"], "ReplyNotAllowed");
+
+    let quoted = campus.write(CREATE, &campus.bob, json!({
+        "repo": BOB, "collection": "app.bsky.feed.post",
+        "record": {"text": "quote", "embed": {"$type": "app.bsky.embed.record", "record": {"uri": root, "cid": "cid"}}},
+    })).await;
+    campus
+        .write(
+            put,
+            &campus.alice,
+            json!({
+                "repo": ALICE, "collection": "app.bsky.feed.postgate", "rkey": "gated",
+                "record": {"post": root, "createdAt": DAY,
+                    "embeddingRules": [{"$type": "app.bsky.feed.postgate#disableRule"}],
+                    "detachedEmbeddingUris": [quoted["uri"]]},
+            }),
+        )
+        .await;
+    let quotes = campus
+        .get(
+            &format!("/xrpc/app.bsky.feed.getQuotes?uri={}", encode(&root)),
+            &campus.alice,
+        )
+        .await;
+    assert_eq!(quotes["posts"][0]["uri"], quoted["uri"]);
+    assert_eq!(quotes["posts"][0]["embed"]["record"]["detached"], true);
+    let rejected = campus.call(CREATE, &campus.bob, Some(json!({
+        "repo": BOB, "collection": "app.bsky.feed.post",
+        "record": {"text": "new quote", "embed": {"$type": "app.bsky.embed.record", "record": {"uri": root, "cid": "cid"}}},
+    })), 400).await;
+    assert_eq!(rejected["error"], "EmbeddingDisabled");
+
+    let missing = campus.call(&format!("/xrpc/com.atproto.repo.getRecord?repo={ALICE}&collection=app.bsky.feed.postgate&rkey=missing"),
+        &campus.alice, None, 404).await;
+    assert_eq!(missing["error"], "RecordNotFound");
+}
+
+#[tokio::test]
+async fn curation_list_feed_tracks_members_and_record_edits() {
+    let campus = Campus::new(None, 100);
+    campus.post(ALICE, "owner-post", None);
+    let bob_post = campus.post(BOB, "selected-post", None);
+    campus.post(CAROL, "other-post", None);
+    let record = |name: &str| {
+        json!({
+            "repo": ALICE, "collection": "app.bsky.graph.list", "rkey": "study",
+            "record": {"name": name, "purpose": "app.bsky.graph.defs#curatelist", "createdAt": DAY},
+        })
+    };
+    let list = campus
+        .write(CREATE, &campus.alice, record("Study group"))
+        .await;
+    let uri = list["uri"].as_str().unwrap();
+    let member = campus
+        .write(
+            CREATE,
+            &campus.alice,
+            json!({
+                "repo": ALICE, "collection": "app.bsky.graph.listitem", "rkey": "bob",
+                "record": {"list": uri, "subject": BOB, "createdAt": DAY},
+            }),
+        )
+        .await;
+    let feed_path = format!("/xrpc/app.bsky.feed.getListFeed?list={}", encode(uri));
+    let feed = campus.get(&feed_path, "").await;
+    assert_eq!(feed["feed"].as_array().unwrap().len(), 1);
+    assert_eq!(feed["feed"][0]["post"]["uri"], bob_post);
+    let edit = campus
+        .write(
+            "/xrpc/com.atproto.repo.putRecord",
+            &campus.alice,
+            record("Study group news"),
+        )
+        .await;
+    let view = campus
+        .get(
+            &format!("/xrpc/app.bsky.graph.getList?list={}", encode(uri)),
+            "",
+        )
+        .await;
+    assert_ne!(edit["cid"], list["cid"]);
+    assert_eq!(view["list"]["cid"], edit["cid"]);
+    assert_eq!(view["list"]["name"], "Study group news");
+    assert_eq!(view["items"][0]["uri"], member["uri"]);
+
+    campus
+        .write(
+            "/xrpc/app.bsky.graph.muteThread",
+            &campus.alice,
+            json!({"root": bob_post}),
+        )
+        .await;
+    let quote = campus
+        .write(
+            CREATE,
+            &campus.alice,
+            json!({
+                "repo": ALICE, "collection": "app.bsky.feed.post", "rkey": "quote-selected",
+                "record": {"text": "Selected quote", "createdAt": DAY, "embed": {
+                    "$type": "app.bsky.embed.record", "record": {"uri": bob_post, "cid": "cid"},
+                }},
+            }),
+        )
+        .await;
+    campus.db.with_conn_mut(|conn| {
+        let tx = conn.transaction().unwrap();
+        open_campus_server::db::rehome_user_data_tx(&tx, BOB, CAROL, DAY).unwrap();
+        tx.commit().unwrap();
+    });
+    let feed = campus.get(&feed_path, "").await;
+    assert_eq!(feed["feed"].as_array().unwrap().len(), 2);
+    assert!(
+        feed["feed"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|entry| entry["post"]["author"]["did"] == CAROL)
+    );
+    let thread = campus
+        .get(
+            &format!(
+                "/xrpc/app.bsky.feed.getPostThread?uri={}",
+                encode(&bob_post)
+            ),
+            &campus.alice,
+        )
+        .await;
+    assert_eq!(thread["thread"]["post"]["viewer"]["threadMuted"], true);
+    assert_eq!(thread["thread"]["post"]["quoteCount"], 1);
+    let quotes = campus
+        .get(
+            &format!("/xrpc/app.bsky.feed.getQuotes?uri={}", encode(&bob_post)),
+            "",
+        )
+        .await;
+    assert_eq!(quotes["posts"][0]["uri"], quote["uri"]);
+
+    campus
+        .write(
+            DELETE,
+            &campus.alice,
+            json!({
+                "repo": ALICE, "collection": "app.bsky.graph.listitem", "rkey": "bob",
+            }),
+        )
+        .await;
+    assert_eq!(campus.get(&feed_path, "").await["feed"], json!([]));
+}
+
+#[tokio::test]
+async fn feed_likes_use_the_repo_record_and_viewer_state() {
+    let campus = Campus::new(None, 0);
+    let feed = Config::from_env().feed_uri("all");
+    let get = format!(
+        "/xrpc/app.bsky.feed.getFeedGenerator?feed={}",
+        encode(&feed)
+    );
+    let original = campus.get(&get, &campus.alice).await;
+    let like = campus
+        .write(
+            CREATE,
+            &campus.alice,
+            json!({
+                "repo": ALICE, "collection": "app.bsky.feed.like", "rkey": "liked-feed",
+                "record": {
+                    "$type": "app.bsky.feed.like", "createdAt": DAY,
+                    "subject": {"uri": feed, "cid": original["view"]["cid"]},
+                },
+            }),
+        )
+        .await;
+    let alice_view = campus.get(&get, &campus.alice).await;
+    let bob_view = campus.get(&get, &campus.bob).await;
+    assert_eq!(alice_view["view"]["likeCount"], 1);
+    assert_eq!(alice_view["view"]["viewer"]["like"], like["uri"]);
+    assert_eq!(bob_view["view"]["likeCount"], 1);
+    assert!(bob_view["view"].get("viewer").is_none());
+    let path = format!(
+        "/xrpc/com.atproto.repo.getRecord?repo={ALICE}&collection=app.bsky.feed.like&rkey=liked-feed"
+    );
+    let record = campus.get(&path, &campus.alice).await;
+    assert_eq!(record["cid"], like["cid"]);
+    assert_eq!(record["value"]["subject"]["uri"], feed);
+    campus
+        .write(
+            DELETE,
+            &campus.alice,
+            json!({
+                "repo": ALICE, "collection": "app.bsky.feed.like", "rkey": "liked-feed",
+            }),
+        )
+        .await;
+    let deleted = campus.get(&get, &campus.bob).await;
+    assert_eq!(deleted["view"]["likeCount"], 0);
+}
+
+#[tokio::test]
+async fn following_feed_paginates_reposts_and_respects_repost_only_mutes() {
+    let campus = Campus::new(None, 0);
+    let authored = campus.post(BOB, "authored", None);
+    let shared = campus.post(CAROL, "shared", None);
+    campus
+        .write(
+            CREATE,
+            &campus.bob,
+            json!({
+                "repo": BOB, "collection": "app.bsky.feed.repost", "rkey": "shared",
+                "record": {"subject": {"uri": shared, "cid": "cid"}},
+            }),
+        )
+        .await;
+    let first = campus
+        .get("/xrpc/app.bsky.feed.getTimeline?limit=1", &campus.alice)
+        .await;
+    assert_eq!(first["feed"][0]["post"]["uri"], shared);
+    assert_eq!(first["feed"][0]["reason"]["by"]["did"], BOB);
+    let cursor = encode(first["cursor"].as_str().unwrap());
+    let second = campus
+        .get(
+            &format!("/xrpc/app.bsky.feed.getTimeline?limit=1&cursor={cursor}"),
+            &campus.alice,
+        )
+        .await;
+    assert_eq!(second["feed"][0]["post"]["uri"], authored);
+    campus
+        .write(
+            MUTE,
+            &campus.alice,
+            json!({"actor": BOB, "onlyReposts": true}),
+        )
+        .await;
+    let timeline = campus
+        .get("/xrpc/app.bsky.feed.getTimeline", &campus.alice)
+        .await;
+    assert_eq!(timeline["feed"].as_array().unwrap().len(), 1);
+    assert_eq!(timeline["feed"][0]["post"]["uri"], authored);
 }

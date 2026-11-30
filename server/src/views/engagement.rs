@@ -20,7 +20,9 @@ static POST_COUNTS: LazyLock<String> = LazyLock::new(|| {
         (SELECT count(*) FROM bookmarks WHERE post_uri = p.uri),
         (SELECT uri FROM likes WHERE user_did = ?2 AND post_uri = p.uri),
         (SELECT uri FROM reposts WHERE user_did = ?2 AND post_uri = p.uri),
-        EXISTS(SELECT 1 FROM bookmarks WHERE user_did = ?2 AND post_uri = p.uri)
+        EXISTS(SELECT 1 FROM bookmarks WHERE user_did = ?2 AND post_uri = p.uri),
+        EXISTS(SELECT 1 FROM thread_mutes WHERE user_did = ?2
+                   AND root_uri = COALESCE(p.reply_root_uri, p.uri))
      FROM posts p WHERE p.uri = ?1"
     )
 });
@@ -37,7 +39,7 @@ impl Engagement {
     pub fn load(conn: &Connection, uri: &str, viewer: Option<&str>) -> rusqlite::Result<Self> {
         conn.prepare_cached(&POST_COUNTS)?
             .query_row(params![uri, viewer], |row| {
-                let mut state = json!({"threadMuted": false, "embeddingDisabled": false});
+                let mut state = json!({"threadMuted": row.get::<_, bool>(7)?});
                 if let Some(like_uri) = row.get::<_, Option<String>>(4)? {
                     state["like"] = json!(like_uri);
                 }

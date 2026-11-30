@@ -1,5 +1,15 @@
 mod blocks;
+mod car;
+mod records;
+pub(super) use car::routes;
+use records::Interaction;
+pub(super) use records::describe_repo;
 
+use super::{
+    auxiliary,
+    graph::{GraphCollection, GraphWrite},
+    post_features::{self, PostWrite},
+};
 use crate::auth::require_viewer_did;
 use crate::cid::{cid_from_bytes, next_tid};
 use crate::state::AppState;
@@ -14,12 +24,11 @@ use axum::{
     extract::{Query, State},
     http::{HeaderMap, header},
 };
+pub(super) use blocks::ListQuery;
 use chrono::Utc;
 use rusqlite::{OptionalExtension, params};
 use serde::Deserialize;
 use serde_json::{Value, json};
-
-const MAX_BLOB_BYTES: usize = 5 * 1024 * 1024;
 
 const ALLOWED_BLOB_MIMES: &[&str] = &[
     "image/jpeg",
@@ -28,6 +37,7 @@ const ALLOWED_BLOB_MIMES: &[&str] = &[
     "image/gif",
     "image/avif",
     "video/mp4",
+    "text/vtt",
     "application/octet-stream",
 ];
 
@@ -42,9 +52,6 @@ pub async fn upload_blob(
     if body.is_empty() {
         return Err(XrpcError::bad_request("Empty blob body"));
     }
-    if body.len() > MAX_BLOB_BYTES {
-        return Err(XrpcError::bad_request("Blob exceeds 5MB limit"));
-    }
 
     let mime_type = headers
         .get(header::CONTENT_TYPE)
@@ -58,6 +65,9 @@ pub async fn upload_blob(
 
     if !ALLOWED_BLOB_MIMES.contains(&mime_type.as_str()) {
         return Err(XrpcError::bad_request("Unsupported blob MIME type"));
+    }
+    if mime_type == "text/vtt" {
+        super::video::validate_caption_file(&body)?;
     }
 
     let cid = cid_from_bytes(&body);
@@ -126,9 +136,22 @@ pub async fn create_record(
     let viewer_did =
         require_viewer_did(&headers, &state.config.jwt_secret).map_err(XrpcError::unauthorized)?;
     verify_repo_owner(&state, &body.repo, &viewer_did)?;
-    let (uri, cid) = state.db.with_conn(|conn| {
-        perform_create_record(conn, &viewer_did, &body.collection, body.rkey, &body.record)
-    })?;
+    let (uri, cid) = state
+        .db
+        .write(move |conn| {
+            let tx = conn.transaction()?;
+            let result = perform_create_record(
+                &tx,
+                &state.config,
+                &viewer_did,
+                &body.collection,
+                body.rkey,
+                &body.record,
+            )?;
+            tx.commit()?;
+            Ok(result)
+        })
+        .await?;
     Ok(Json(json!({
         "uri": uri,
         "cid": cid,
@@ -176,6 +199,7 @@ fn extract_created_at(record: &Value) -> Result<String, XrpcError> {
 
 fn perform_create_record(
     conn: &rusqlite::Connection,
+    cfg: &crate::config::Config,
     viewer_did: &str,
     collection: &str,
     rkey: Option<String>,
@@ -185,95 +209,39 @@ fn perform_create_record(
     validate_rkey(&rkey).map_err(XrpcError::bad_request)?;
     let uri = format!("at://{viewer_did}/{collection}/{rkey}");
     let created_at = extract_created_at(record)?;
+    if auxiliary::supports(collection) {
+        return auxiliary::save(conn, viewer_did, collection, &rkey, record, false);
+    }
     if collection == blocks::COLLECTION {
         return blocks::create(conn, viewer_did, uri, rkey, record, created_at);
+    }
+    if let Some(collection) = GraphCollection::from_nsid(collection) {
+        return collection.write(
+            conn,
+            viewer_did,
+            &rkey,
+            record.clone(),
+            created_at,
+            GraphWrite::Create,
+        );
     }
     let record_bytes =
         serde_json::to_vec(record).map_err(|e| XrpcError::internal(e.to_string()))?;
     let cid = cid_from_bytes(&record_bytes);
 
     match collection {
-        "app.bsky.feed.post" => {
-            let text = record
-                .get("text")
-                .and_then(|v| v.as_str())
-                .unwrap_or("")
-                .to_string();
-            let facets_json = record
-                .get("facets")
-                .map(|f| serde_json::to_string(f).unwrap_or_default());
-            let (embed_kind, images) = extract_embed_media(conn, record);
-            let images_json = serde_json::to_string(&images).unwrap_or_else(|_| "[]".into());
-            let embed_json = embed_kind.metadata(&images);
-
-            let reply = record.get("reply");
-            let reply_root_uri = reply
-                .and_then(|r| r.pointer("/root/uri"))
-                .and_then(|v| v.as_str())
-                .map(|u| crate::views::resolve_at_uri(conn, u));
-            let reply_root_cid = reply
-                .and_then(|r| r.pointer("/root/cid"))
-                .and_then(|v| v.as_str())
-                .map(ToOwned::to_owned);
-            let reply_parent_uri = reply
-                .and_then(|r| r.pointer("/parent/uri"))
-                .and_then(|v| v.as_str())
-                .map(|u| crate::views::resolve_at_uri(conn, u));
-            let reply_parent_cid = reply
-                .and_then(|r| r.pointer("/parent/cid"))
-                .and_then(|v| v.as_str())
-                .map(ToOwned::to_owned);
-
-            if reply_parent_uri.as_deref() == Some(uri.as_str())
-                || reply_root_uri.as_deref() == Some(uri.as_str())
-            {
-                return Err(XrpcError::bad_request("Cannot reply to self"));
-            }
-
-            conn.execute(
-                "INSERT INTO posts (
-                    uri, rkey, cid, author_did, text, images_json, facets_json,
-                    reply_root_uri, reply_root_cid, reply_parent_uri, reply_parent_cid,
-                    source, created_at, embed_json
-                 ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, 'local', ?12, ?13)",
-                params![
-                    uri,
-                    rkey,
-                    cid,
-                    viewer_did,
-                    text,
-                    images_json,
-                    facets_json,
-                    reply_root_uri,
-                    reply_root_cid,
-                    reply_parent_uri,
-                    reply_parent_cid,
-                    created_at,
-                    embed_json,
-                ],
-            )
-            .map_err(|e| match e {
-                rusqlite::Error::SqliteFailure(err, _)
-                    if err.code == rusqlite::ErrorCode::ConstraintViolation =>
-                {
-                    XrpcError::bad_request("Record already exists")
-                }
-                other => XrpcError::internal(format!("insert post failed: {other}")),
-            })?;
-
-            if let Some(parent_uri) = reply_parent_uri {
-                create_notification_for_post(
-                    conn,
-                    &parent_uri,
-                    viewer_did,
-                    "reply",
-                    &uri,
-                    &cid,
-                    record,
-                    &created_at,
-                );
-            }
-        }
+        "app.bsky.feed.post" => save_post(
+            conn,
+            PostWrite {
+                uri: &uri,
+                cid: &cid,
+                author: viewer_did,
+                created_at: &created_at,
+                record,
+            },
+            &rkey,
+            false,
+        )?,
         "app.bsky.feed.like" => {
             let raw_subject_uri = record
                 .pointer("/subject/uri")
@@ -281,6 +249,20 @@ fn perform_create_record(
                 .ok_or_else(|| XrpcError::bad_request("Missing subject.uri"))?;
             let subject_uri = crate::views::resolve_at_uri(conn, raw_subject_uri);
 
+            if super::record_uri::collection(&subject_uri)? == "app.bsky.feed.generator" {
+                let known = crate::views::build_feed_generators_for_db(conn, cfg)
+                    .iter()
+                    .any(|feed| feed["uri"] == subject_uri);
+                if !known {
+                    return Err(XrpcError::not_found("Feed generator not found"));
+                }
+                conn.execute(
+                    "INSERT OR REPLACE INTO feed_likes(uri, rkey, user_did, feed_uri, created_at, cid, record_json)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+                    params![uri, rkey, viewer_did, subject_uri, created_at, cid, record.to_string()],
+                )?;
+                return Ok((uri, cid));
+            }
             if let Ok(Some(old_uri)) = conn
                 .query_row(
                     "SELECT uri FROM likes WHERE user_did = ?1 AND post_uri = ?2",
@@ -296,9 +278,9 @@ fn perform_create_record(
             }
 
             conn.execute(
-                "INSERT OR REPLACE INTO likes (uri, rkey, user_did, post_uri, created_at)
-                 VALUES (?1, ?2, ?3, ?4, ?5)",
-                params![uri, rkey, viewer_did, subject_uri, created_at],
+                "INSERT OR REPLACE INTO likes (uri, rkey, user_did, post_uri, created_at, cid, record_json)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+                params![uri, rkey, viewer_did, subject_uri, created_at, cid, record.to_string()],
             )
             .map_err(|e| XrpcError::bad_request(format!("like failed: {e}")))?;
 
@@ -335,9 +317,9 @@ fn perform_create_record(
             }
 
             conn.execute(
-                "INSERT OR REPLACE INTO reposts (uri, rkey, user_did, post_uri, created_at)
-                 VALUES (?1, ?2, ?3, ?4, ?5)",
-                params![uri, rkey, viewer_did, subject_uri, created_at],
+                "INSERT OR REPLACE INTO reposts (uri, rkey, user_did, post_uri, created_at, cid, record_json)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+                params![uri, rkey, viewer_did, subject_uri, created_at, cid, record.to_string()],
             )
             .map_err(|e| XrpcError::bad_request(format!("repost failed: {e}")))?;
 
@@ -374,9 +356,9 @@ fn perform_create_record(
             }
 
             conn.execute(
-                "INSERT OR REPLACE INTO follows (uri, rkey, follower_did, followee_did, created_at)
-                 VALUES (?1, ?2, ?3, ?4, ?5)",
-                params![uri, rkey, viewer_did, subject_did, created_at],
+                "INSERT OR REPLACE INTO follows (uri, rkey, follower_did, followee_did, created_at, cid, record_json)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+                params![uri, rkey, viewer_did, subject_did, created_at, cid, record.to_string()],
             )
             .map_err(|e| XrpcError::bad_request(format!("follow failed: {e}")))?;
 
@@ -390,7 +372,9 @@ fn perform_create_record(
             }
         }
         _ => {
-            // Gracefully accept auxiliary collections (e.g. threadgate, postgate)
+            return Err(XrpcError::bad_request(format!(
+                "Unsupported record collection: {collection}"
+            )));
         }
     }
 
@@ -414,7 +398,13 @@ pub async fn delete_record(
     verify_repo_owner(&state, &body.repo, &viewer_did)?;
     state
         .db
-        .with_conn(|conn| perform_delete_record(conn, &viewer_did, &body.collection, &body.rkey))?;
+        .write(move |conn| {
+            let tx = conn.transaction()?;
+            perform_delete_record(&tx, &viewer_did, &body.collection, &body.rkey)?;
+            tx.commit()?;
+            Ok(())
+        })
+        .await?;
     Ok(Json(json!({})))
 }
 
@@ -425,10 +415,19 @@ fn perform_delete_record(
     rkey: &str,
 ) -> XrpcResult<()> {
     validate_rkey(rkey).map_err(XrpcError::bad_request)?;
+    if let Some(collection) = GraphCollection::from_nsid(collection) {
+        return collection.delete(conn, viewer_did, rkey);
+    }
+    if auxiliary::supports(collection) {
+        auxiliary::remove(conn, viewer_did, collection, rkey)?;
+        return Ok(());
+    }
     let uri = format!("at://{viewer_did}/{collection}/{rkey}");
 
     match collection {
         "app.bsky.feed.post" => {
+            auxiliary::remove(conn, viewer_did, auxiliary::THREADGATE, rkey)?;
+            auxiliary::remove(conn, viewer_did, auxiliary::POSTGATE, rkey)?;
             // If this post originated from an external sync source, tombstone its `external_id`
             // so periodic sync will never resurrect a user-deleted post.
             if let Ok(Some(ext_id)) = conn
@@ -456,6 +455,10 @@ fn perform_delete_record(
             );
         }
         "app.bsky.feed.like" => {
+            conn.execute(
+                "DELETE FROM feed_likes WHERE uri = ?1 AND user_did = ?2",
+                params![uri, viewer_did],
+            )?;
             let _ = conn.execute(
                 "DELETE FROM likes WHERE uri = ?1 AND user_did = ?2",
                 params![uri, viewer_did],
@@ -513,16 +516,22 @@ pub async fn put_record(
     let viewer_did =
         require_viewer_did(&headers, &state.config.jwt_secret).map_err(XrpcError::unauthorized)?;
     verify_repo_owner(&state, &body.repo, &viewer_did)?;
-    let (uri, cid) = state.db.with_conn(|conn| {
-        perform_put_record(
-            conn,
-            &state.config,
-            &viewer_did,
-            &body.collection,
-            &body.rkey,
-            &body.record,
-        )
-    })?;
+    let (uri, cid) = state
+        .db
+        .write(move |conn| {
+            let tx = conn.transaction()?;
+            let result = perform_put_record(
+                &tx,
+                &state.config,
+                &viewer_did,
+                &body.collection,
+                &body.rkey,
+                &body.record,
+            )?;
+            tx.commit()?;
+            Ok(result)
+        })
+        .await?;
     Ok(Json(json!({
         "uri": uri,
         "cid": cid,
@@ -539,11 +548,28 @@ fn perform_put_record(
     record: &Value,
 ) -> XrpcResult<(String, String)> {
     validate_rkey(rkey).map_err(XrpcError::bad_request)?;
+    if let Some(collection) = GraphCollection::from_nsid(collection) {
+        return collection.write(
+            conn,
+            viewer_did,
+            rkey,
+            record.clone(),
+            extract_created_at(record)?,
+            GraphWrite::Put,
+        );
+    }
     let uri = format!("at://{viewer_did}/{collection}/{rkey}");
     let cid = cid_from_bytes(&serde_json::to_vec(record).unwrap_or_default());
 
+    if auxiliary::supports(collection) {
+        return auxiliary::save(conn, viewer_did, collection, rkey, record, true);
+    }
     match collection {
         "app.bsky.actor.profile" => {
+            if rkey != "self" {
+                return Err(XrpcError::bad_request("Profile record key must be self"));
+            }
+            let (uri, cid) = auxiliary::save(conn, viewer_did, collection, rkey, record, true)?;
             let display_name = record
                 .get("displayName")
                 .and_then(|v| v.as_str())
@@ -579,127 +605,21 @@ fn perform_put_record(
                 ],
             )
             .map_err(|e| XrpcError::internal(format!("update profile failed: {e}")))?;
+            super::graph::record_starter_pack_join(conn, viewer_did, &uri, &cid, record)?;
+            return Ok((uri, cid));
         }
-        "app.bsky.feed.post" => {
-            let created_at = extract_created_at(record)?;
-            let text = record
-                .get("text")
-                .and_then(|v| v.as_str())
-                .unwrap_or("")
-                .to_string();
-            let facets_json = record
-                .get("facets")
-                .map(|f| serde_json::to_string(f).unwrap_or_default());
-            let (embed_kind, images) = extract_embed_media(conn, record);
-            let images_json = serde_json::to_string(&images).unwrap_or_else(|_| "[]".into());
-            let embed_json = embed_kind.metadata(&images);
-
-            let reply = record.get("reply");
-            let reply_root_uri = reply
-                .and_then(|r| r.pointer("/root/uri"))
-                .and_then(|v| v.as_str())
-                .map(|u| crate::views::resolve_at_uri(conn, u));
-            let reply_root_cid = reply
-                .and_then(|r| r.pointer("/root/cid"))
-                .and_then(|v| v.as_str())
-                .map(ToOwned::to_owned);
-            let reply_parent_uri = reply
-                .and_then(|r| r.pointer("/parent/uri"))
-                .and_then(|v| v.as_str())
-                .map(|u| crate::views::resolve_at_uri(conn, u));
-            let reply_parent_cid = reply
-                .and_then(|r| r.pointer("/parent/cid"))
-                .and_then(|v| v.as_str())
-                .map(ToOwned::to_owned);
-
-            if reply_parent_uri.as_deref() == Some(uri.as_str())
-                || reply_root_uri.as_deref() == Some(uri.as_str())
-            {
-                return Err(XrpcError::bad_request("Cannot reply to self"));
-            }
-
-            let exists: Option<String> = conn
-                .query_row(
-                    "SELECT created_at FROM posts WHERE uri = ?1 AND author_did = ?2",
-                    params![uri, viewer_did],
-                    |r| r.get(0),
-                )
-                .optional()
-                .map_err(|e| XrpcError::internal(format!("query post failed: {e}")))?;
-
-            if exists.is_some() {
-                conn.execute(
-                    "UPDATE posts SET
-                        cid = ?1,
-                        text = ?2,
-                        images_json = ?3,
-                        facets_json = ?4,
-                        reply_root_uri = ?5,
-                        reply_root_cid = ?6,
-                        reply_parent_uri = ?7,
-                        reply_parent_cid = ?8,
-                        embed_json = ?9
-                     WHERE uri = ?10 AND author_did = ?11",
-                    params![
-                        cid,
-                        text,
-                        images_json,
-                        facets_json,
-                        reply_root_uri,
-                        reply_root_cid,
-                        reply_parent_uri,
-                        reply_parent_cid,
-                        embed_json,
-                        uri,
-                        viewer_did,
-                    ],
-                )
-                .map_err(|e| XrpcError::internal(format!("update post failed: {e}")))?;
-            } else {
-                conn.execute(
-                    "INSERT INTO posts (
-                        uri, rkey, cid, author_did, text, images_json, facets_json,
-                        reply_root_uri, reply_root_cid, reply_parent_uri, reply_parent_cid,
-                        source, created_at, embed_json
-                     ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, 'local', ?12, ?13)",
-                    params![
-                        uri,
-                        rkey,
-                        cid,
-                        viewer_did,
-                        text,
-                        images_json,
-                        facets_json,
-                        reply_root_uri,
-                        reply_root_cid,
-                        reply_parent_uri,
-                        reply_parent_cid,
-                        created_at,
-                        embed_json,
-                    ],
-                )
-                .map_err(|e| XrpcError::internal(format!("insert post failed: {e}")))?;
-
-                if let Some(parent_uri) = reply_parent_uri {
-                    create_notification_for_post(
-                        conn,
-                        &parent_uri,
-                        viewer_did,
-                        "reply",
-                        &uri,
-                        &cid,
-                        record,
-                        &created_at,
-                    );
-                }
-            }
-        }
-        "app.bsky.feed.threadgate"
-        | "app.bsky.feed.postgate"
-        | "app.bsky.actor.status"
-        | "chat.bsky.actor.declaration" => {
-            // Known auxiliary collections accepted as no-ops
-        }
+        "app.bsky.feed.post" => save_post(
+            conn,
+            PostWrite {
+                uri: &uri,
+                cid: &cid,
+                author: viewer_did,
+                created_at: &extract_created_at(record)?,
+                record,
+            },
+            rkey,
+            true,
+        )?,
         _ => {
             return Err(XrpcError::bad_request(format!(
                 "Unsupported collection for putRecord: {collection}"
@@ -708,6 +628,76 @@ fn perform_put_record(
     }
 
     Ok((uri, cid))
+}
+
+fn save_post(
+    conn: &rusqlite::Connection,
+    write: PostWrite<'_>,
+    rkey: &str,
+    replace: bool,
+) -> XrpcResult<()> {
+    super::moderation::ensure_post_not_removed(conn, write.uri)?;
+    let text = write.record["text"].as_str().unwrap_or_default();
+    let facets = write.record.get("facets").map(Value::to_string);
+    let (kind, images) = extract_embed_media(conn, write.record);
+    let images_json = json!(images).to_string();
+    let embed =
+        super::video::validate_post_video(conn, write.record)?.or_else(|| kind.metadata(&images));
+
+    let reply = &write.record["reply"];
+    let root = reply
+        .pointer("/root/uri")
+        .and_then(Value::as_str)
+        .map(|uri| crate::views::try_resolve_at_uri(conn, uri))
+        .transpose()?;
+    let parent = reply
+        .pointer("/parent/uri")
+        .and_then(Value::as_str)
+        .map(|uri| crate::views::try_resolve_at_uri(conn, uri))
+        .transpose()?;
+    if parent.as_deref() == Some(write.uri) || root.as_deref() == Some(write.uri) {
+        return Err(XrpcError::bad_request("Cannot reply to self"));
+    }
+    let previous = if replace {
+        conn.query_row(
+            "SELECT created_at, reply_parent_uri FROM posts WHERE uri = ?1 AND author_did = ?2",
+            params![write.uri, write.author],
+            |r| Ok((r.get::<_, String>(0)?, r.get::<_, Option<String>>(1)?)),
+        )
+        .optional()?
+    } else {
+        None
+    };
+    let write = PostWrite {
+        created_at: previous
+            .as_ref()
+            .map_or(write.created_at, |(time, _)| time.as_str()),
+        ..write
+    };
+    let same_parent = previous.as_ref().is_some_and(|(_, uri)| uri == &parent);
+    write.validate(conn, root.as_deref(), parent.as_deref(), same_parent)?;
+    let saved = conn.execute(
+        "INSERT INTO posts (uri, rkey, cid, author_did, text, images_json, facets_json,
+                            reply_root_uri, reply_root_cid, reply_parent_uri, reply_parent_cid,
+                            source, created_at, embed_json)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, 'local', ?12, ?13)
+         ON CONFLICT(uri) DO UPDATE SET cid = excluded.cid, text = excluded.text,
+             images_json = excluded.images_json, facets_json = excluded.facets_json,
+             reply_root_uri = excluded.reply_root_uri, reply_root_cid = excluded.reply_root_cid,
+             reply_parent_uri = excluded.reply_parent_uri, reply_parent_cid = excluded.reply_parent_cid,
+             embed_json = excluded.embed_json
+         WHERE ?14",
+        params![
+            write.uri, rkey, write.cid, write.author, text, images_json, facets,
+            root, reply.pointer("/root/cid").and_then(Value::as_str),
+            parent, reply.pointer("/parent/cid").and_then(Value::as_str),
+            write.created_at, embed, replace,
+        ],
+    )?;
+    if saved == 0 {
+        return Err(XrpcError::bad_request("Record already exists"));
+    }
+    write.store(conn, parent.as_deref(), previous.is_none())
 }
 
 #[derive(Debug, Deserialize)]
@@ -745,8 +735,14 @@ pub async fn apply_writes(
                     let record = op
                         .value
                         .ok_or_else(|| XrpcError::bad_request("Missing value for create write"))?;
-                    let (uri, cid) =
-                        perform_create_record(&tx, &viewer_did, &op.collection, op.rkey, &record)?;
+                    let (uri, cid) = perform_create_record(
+                        &tx,
+                        &state.config,
+                        &viewer_did,
+                        &op.collection,
+                        op.rkey,
+                        &record,
+                    )?;
                     results.push(json!({
                         "$type": "com.atproto.repo.applyWrites#createResult",
                         "uri": uri,
@@ -805,138 +801,168 @@ pub struct GetRecordQuery {
     pub repo: String,
     pub collection: String,
     pub rkey: String,
+    pub cid: Option<String>,
 }
 
 pub async fn get_record(
     State(state): State<AppState>,
     Query(q): Query<GetRecordQuery>,
 ) -> XrpcResult<Json<Value>> {
+    state
+        .db
+        .read(move |conn| {
+            let result = read_record(conn, &q).map_err(|mut error| {
+                if error.status == axum::http::StatusCode::NOT_FOUND {
+                    error.error = "RecordNotFound";
+                }
+                error
+            })?;
+            if let Some(cid) = &q.cid
+                && result["cid"].as_str() != Some(cid)
+            {
+                return Err(XrpcError {
+                    error: "RecordNotFound",
+                    ..XrpcError::not_found("Record version not found")
+                });
+            }
+            Ok(Json(result))
+        })
+        .await
+}
+
+fn read_record(conn: &rusqlite::Connection, q: &GetRecordQuery) -> XrpcResult<Value> {
+    validate_rkey(&q.rkey).map_err(XrpcError::bad_request)?;
+    if let Some(collection) = GraphCollection::from_nsid(&q.collection) {
+        return collection.get(conn, &q.repo, &q.rkey);
+    }
     if q.collection == blocks::COLLECTION {
-        return state
-            .db
-            .with_conn(|conn| blocks::get(conn, &q.repo, &q.rkey))
-            .map(Json);
+        return blocks::get(conn, &q.repo, &q.rkey);
+    }
+    if auxiliary::supports(&q.collection) {
+        return auxiliary::get(conn, &q.repo, &q.collection, &q.rkey);
     }
     if q.collection == "app.bsky.actor.profile" {
-        let resp = state.db.with_conn(|conn| -> XrpcResult<Value> {
-            let user = crate::views::get_user_by_actor(conn, &q.repo)
-                .map_err(|e| XrpcError::internal(e.to_string()))?
-                .ok_or_else(|| XrpcError::not_found("Profile not found"))?;
+        let user = crate::views::get_user_by_actor(conn, &q.repo)
+            .map_err(|e| XrpcError::internal(e.to_string()))?
+            .ok_or_else(|| XrpcError::not_found("Profile not found"))?;
 
-            let mut value = json!({
-                "$type": "app.bsky.actor.profile",
-            });
-            if let Some(dn) = &user.display_name {
-                value["displayName"] = json!(dn);
-            }
-            if let Some(desc) = &user.description {
-                value["description"] = json!(desc);
-            }
-            if let Some(avatar_url) = &user.avatar_url
-                && let Some(blob_ref) = blob_ref_from_url(conn, avatar_url)
-            {
-                value["avatar"] = blob_ref;
-            }
-            if let Some(banner_url) = &user.banner_url
-                && let Some(blob_ref) = blob_ref_from_url(conn, banner_url)
-            {
-                value["banner"] = blob_ref;
-            }
+        if q.rkey != "self" {
+            return Err(XrpcError::not_found("Profile not found"));
+        }
+        if let Some((cid, value)) = auxiliary::find(conn, &user.did, &q.collection, &q.rkey)? {
+            return Ok(
+                json!({"uri": format!("at://{}/{}/{}", user.did, q.collection, q.rkey),
+                    "cid": cid, "value": value}),
+            );
+        }
 
-            let uri = format!("at://{}/app.bsky.actor.profile/{}", user.did, q.rkey);
-            let cid = cid_from_bytes(&serde_json::to_vec(&value).unwrap_or_default());
-            Ok(json!({
-                "uri": uri,
-                "cid": cid,
-                "value": value
-            }))
-        })?;
-        return Ok(Json(resp));
+        let mut value = json!({
+            "$type": "app.bsky.actor.profile",
+        });
+        if let Some(dn) = &user.display_name {
+            value["displayName"] = json!(dn);
+        }
+        if let Some(desc) = &user.description {
+            value["description"] = json!(desc);
+        }
+        if let Some(avatar_url) = &user.avatar_url
+            && let Some(blob_ref) = blob_ref_from_url(conn, avatar_url)
+        {
+            value["avatar"] = blob_ref;
+        }
+        if let Some(banner_url) = &user.banner_url
+            && let Some(blob_ref) = blob_ref_from_url(conn, banner_url)
+        {
+            value["banner"] = blob_ref;
+        }
+
+        let uri = format!("at://{}/app.bsky.actor.profile/{}", user.did, q.rkey);
+        let cid = cid_from_bytes(&serde_json::to_vec(&value).unwrap_or_default());
+        return Ok(json!({"uri": uri, "cid": cid, "value": value}));
     }
 
     if q.collection == "app.bsky.feed.post" {
         let uri = format!("at://{}/app.bsky.feed.post/{}", q.repo, q.rkey);
-        let resp = state.db.with_conn(|conn| -> XrpcResult<Value> {
-            let post = get_post_by_uri(conn, &uri)
-                .map_err(|e| XrpcError::internal(e.to_string()))?
-                .ok_or_else(|| XrpcError::not_found("Post not found"))?;
+        let post = get_post_by_uri(conn, &uri)
+            .map_err(|e| XrpcError::internal(e.to_string()))?
+            .ok_or_else(|| XrpcError::not_found("Post not found"))?;
 
-            let mut value = json!({
-                "$type": "app.bsky.feed.post",
-                "text": post.text,
-                "createdAt": post.created_at
+        if let Some(value) = post_features::stored_record(conn, &post.uri)? {
+            return Ok(json!({"uri": post.uri, "cid": post.cid, "value": value}));
+        }
+        let mut value = json!({
+            "$type": "app.bsky.feed.post",
+            "text": post.text,
+            "createdAt": post.created_at
+        });
+        if let Some(facets_str) = &post.facets_json
+            && let Ok(facets_val) = serde_json::from_str::<Value>(facets_str)
+        {
+            value["facets"] = facets_val;
+        }
+        if let (Some(root_uri), Some(root_cid), Some(parent_uri), Some(parent_cid)) = (
+            &post.reply_root_uri,
+            &post.reply_root_cid,
+            &post.reply_parent_uri,
+            &post.reply_parent_cid,
+        ) {
+            value["reply"] = json!({
+                "root": { "uri": root_uri, "cid": root_cid },
+                "parent": { "uri": parent_uri, "cid": parent_cid }
             });
-            if let Some(facets_str) = &post.facets_json
-                && let Ok(facets_val) = serde_json::from_str::<Value>(facets_str)
-            {
-                value["facets"] = facets_val;
-            }
-            if let (Some(root_uri), Some(root_cid), Some(parent_uri), Some(parent_cid)) = (
-                &post.reply_root_uri,
-                &post.reply_root_cid,
-                &post.reply_parent_uri,
-                &post.reply_parent_cid,
-            ) {
-                value["reply"] = json!({
-                    "root": { "uri": root_uri, "cid": root_cid },
-                    "parent": { "uri": parent_uri, "cid": parent_cid }
-                });
-            }
+        }
 
-            let images: Vec<StoredImage> =
-                serde_json::from_str(&post.images_json).unwrap_or_default();
-            let gallery = is_gallery_embed(post.embed_json.as_deref());
-            let embed_items: Vec<Value> = images
-                .iter()
-                .take(if gallery {
-                    MAX_GALLERY_IMAGES
+        let images: Vec<StoredImage> = serde_json::from_str(&post.images_json).unwrap_or_default();
+        let gallery = is_gallery_embed(post.embed_json.as_deref());
+        let embed_items: Vec<Value> = images
+            .iter()
+            .take(if gallery {
+                MAX_GALLERY_IMAGES
+            } else {
+                MAX_EMBED_IMAGES
+            })
+            .filter_map(|img| {
+                let cid = img.cid.as_deref().filter(|cid| blob_exists(conn, cid))?;
+                let blob = blob_ref_from_cid(conn, cid);
+                if gallery {
+                    let (w, h) = image_dimensions(conn, img).unwrap_or((1, 1));
+                    Some(json!({
+                        "$type": "app.bsky.embed.gallery#image",
+                        "alt": img.alt,
+                        "image": blob,
+                        "aspectRatio": { "width": w, "height": h }
+                    }))
                 } else {
-                    MAX_EMBED_IMAGES
-                })
-                .filter_map(|img| {
-                    let cid = img.cid.as_deref().filter(|cid| blob_exists(conn, cid))?;
-                    let blob = blob_ref_from_cid(conn, cid);
-                    if gallery {
-                        let (w, h) = image_dimensions(conn, img).unwrap_or((1, 1));
-                        Some(json!({
-                            "$type": "app.bsky.embed.gallery#image",
-                            "alt": img.alt,
-                            "image": blob,
-                            "aspectRatio": { "width": w, "height": h }
-                        }))
-                    } else {
-                        let mut item = json!({
-                            "alt": img.alt,
-                            "image": blob
-                        });
-                        if let Some((w, h)) = image_dimensions(conn, img) {
-                            item["aspectRatio"] = json!({ "width": w, "height": h });
-                        }
-                        Some(item)
+                    let mut item = json!({
+                        "alt": img.alt,
+                        "image": blob
+                    });
+                    if let Some((w, h)) = image_dimensions(conn, img) {
+                        item["aspectRatio"] = json!({ "width": w, "height": h });
                     }
+                    Some(item)
+                }
+            })
+            .collect();
+        if !embed_items.is_empty() {
+            value["embed"] = if gallery {
+                json!({
+                    "$type": EMBED_TYPE_GALLERY,
+                    "items": embed_items
                 })
-                .collect();
-            if !embed_items.is_empty() {
-                value["embed"] = if gallery {
-                    json!({
-                        "$type": EMBED_TYPE_GALLERY,
-                        "items": embed_items
-                    })
-                } else {
-                    json!({
-                        "$type": EMBED_TYPE_IMAGES,
-                        "images": embed_items
-                    })
-                };
-            }
+            } else {
+                json!({
+                    "$type": EMBED_TYPE_IMAGES,
+                    "images": embed_items
+                })
+            };
+        }
 
-            Ok(json!({
-                "uri": post.uri,
-                "cid": post.cid,
-                "value": value
-            }))
-        })?;
-        return Ok(Json(resp));
+        return Ok(json!({"uri": post.uri, "cid": post.cid, "value": value}));
+    }
+
+    if let Some(relation) = Interaction::for_collection(&q.collection) {
+        return relation.record(conn, &q.repo, &q.collection, &q.rkey);
     }
 
     Err(XrpcError::not_found("Record not found"))
@@ -989,12 +1015,25 @@ fn blob_exists(conn: &rusqlite::Connection, cid: &str) -> bool {
 
 pub(super) async fn list_records(
     State(state): State<AppState>,
-    Query(q): Query<blocks::ListQuery>,
+    Query(q): Query<ListQuery>,
 ) -> XrpcResult<Json<Value>> {
-    if q.collection == blocks::COLLECTION {
-        return state.db.with_conn(|conn| blocks::list(conn, q)).map(Json);
+    state
+        .db
+        .read(move |conn| list_records_in(conn, q).map(Json))
+        .await
+}
+
+fn list_records_in(conn: &rusqlite::Connection, q: ListQuery) -> XrpcResult<Value> {
+    if let Some(collection) = GraphCollection::from_nsid(&q.collection) {
+        return collection.list(conn, q);
     }
-    Ok(Json(json!({ "records": [] })))
+    if q.collection == blocks::COLLECTION {
+        return blocks::list(conn, q);
+    }
+    if auxiliary::supports(&q.collection) {
+        return auxiliary::list(conn, q);
+    }
+    records::list(conn, q)
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

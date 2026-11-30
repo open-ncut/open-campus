@@ -1,4 +1,6 @@
+use super::auxiliary;
 use crate::auth::{optional_viewer_did, require_viewer_did};
+use crate::config::Config;
 use crate::state::AppState;
 use crate::views::{
     build_profile_basic, build_profile_detailed, default_preferences, get_user_by_actor,
@@ -11,6 +13,7 @@ use axum::{
     http::HeaderMap,
 };
 use chrono::Utc;
+use rusqlite::Connection;
 use rusqlite::{OptionalExtension, params};
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -92,7 +95,7 @@ pub async fn get_preferences(State(state): State<AppState>, headers: HeaderMap) 
 
 #[derive(Debug, Deserialize)]
 pub struct PutPreferencesInput {
-    pub preferences: Value,
+    pub preferences: Vec<Value>,
 }
 
 pub async fn put_preferences(
@@ -102,21 +105,23 @@ pub async fn put_preferences(
 ) -> XrpcResult<Json<Value>> {
     let viewer =
         require_viewer_did(&headers, &state.config.jwt_secret).map_err(XrpcError::unauthorized)?;
-    let json_str = serde_json::to_string(&body.preferences).unwrap_or_else(|_| "[]".into());
+    let json_str = json!(body.preferences).to_string();
     let now = Utc::now().to_rfc3339();
 
-    state.db.with_conn(|conn| {
-        let _ = conn.execute(
-            "INSERT INTO user_preferences (user_did, preferences_json, updated_at)
+    state
+        .db
+        .write(move |conn| {
+            conn.execute(
+                "INSERT INTO user_preferences (user_did, preferences_json, updated_at)
              VALUES (?1, ?2, ?3)
              ON CONFLICT(user_did) DO UPDATE SET
                preferences_json = excluded.preferences_json,
                updated_at = excluded.updated_at",
-            params![viewer, json_str, now],
-        );
-    });
-
-    Ok(Json(json!({})))
+                params![viewer, json_str, now],
+            )?;
+            Ok(Json(json!({})))
+        })
+        .await
 }
 
 #[derive(Debug, Deserialize)]
@@ -224,4 +229,79 @@ pub fn parse_multi_param(raw: Option<&str>, key: &str) -> Vec<String> {
             }
         })
         .collect()
+}
+
+pub(crate) fn add_profile_details(
+    conn: &Connection,
+    cfg: &Config,
+    did: &str,
+    view: &mut Value,
+) -> rusqlite::Result<()> {
+    if let Some((_, profile)) = auxiliary::find(conn, did, "app.bsky.actor.profile", "self")? {
+        for field in ["website", "pronouns", "pinnedPost"] {
+            if let Some(value) = profile.get(field) {
+                view[field] = value.clone();
+            }
+        }
+        let prefix = format!("at://{did}/app.bsky.actor.link/");
+        let mut links = Vec::new();
+        for link in super::post_features::object_array(&profile, "links").take(10) {
+            let Some((uri, key)) = link["uri"]
+                .as_str()
+                .and_then(|uri| uri.strip_prefix(&prefix).map(|key| (uri, key)))
+            else {
+                continue;
+            };
+            let Some((cid, link_record)) = auxiliary::find(conn, did, "app.bsky.actor.link", key)?
+            else {
+                continue;
+            };
+            if link["cid"] != cid {
+                continue;
+            }
+            let Some(url) = link_record["url"]
+                .as_str()
+                .filter(|url| url.starts_with("https://"))
+            else {
+                continue;
+            };
+            let mut link_view = json!({"uri": uri, "cid": cid, "url": url});
+            if let Some(title) = link_record.get("title") {
+                link_view["title"] = title.clone();
+            }
+            if let Some(icon) = super::post_features::local_image(
+                conn,
+                cfg,
+                link_record.pointer("/icon/ref/$link"),
+            )? {
+                link_view["icon"] = json!(icon);
+            }
+            links.push(link_view);
+        }
+        if !links.is_empty() {
+            view["links"] = json!(links);
+        }
+    }
+    if let Some((cid, record)) = auxiliary::find(conn, did, "app.bsky.actor.status", "self")? {
+        let mut status = json!({
+            "uri": format!("at://{did}/app.bsky.actor.status/self"),
+            "cid": cid, "status": record["status"], "record": record,
+        });
+        if let (Some(created_at), Some(duration)) = (
+            record["createdAt"].as_str(),
+            record["durationMinutes"].as_i64(),
+        ) && let (Ok(created_at), Some(duration)) = (
+            chrono::DateTime::parse_from_rfc3339(created_at),
+            chrono::TimeDelta::try_minutes(duration),
+        ) && let Some(expires_at) = created_at.checked_add_signed(duration)
+        {
+            status["isActive"] = json!(expires_at > chrono::Utc::now());
+            status["expiresAt"] = json!(expires_at.to_rfc3339());
+        }
+        if let Some(embed) = super::post_features::external_view(conn, cfg, &record["embed"])? {
+            status["embed"] = embed;
+        }
+        view["status"] = status;
+    }
+    Ok(())
 }

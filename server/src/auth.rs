@@ -1,8 +1,17 @@
+use crate::{
+    state::AppState,
+    xrpc::{XrpcError, XrpcResult},
+};
 use argon2::{
     Argon2,
     password_hash::{PasswordHash, PasswordHasher, PasswordVerifier, SaltString, rand_core::OsRng},
 };
-use axum::http::HeaderMap;
+use axum::{
+    extract::{Request, State},
+    http::{HeaderMap, Method},
+    middleware::Next,
+    response::Response,
+};
 use chrono::{Duration, Utc};
 use jsonwebtoken::{DecodingKey, EncodingKey, Header, Validation, decode, encode};
 use serde::{Deserialize, Serialize};
@@ -24,6 +33,10 @@ pub struct Claims {
     pub app_password: bool,
     #[serde(default)]
     pub privileged: bool,
+    #[serde(default)]
+    pub session_version: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub app_password_id: Option<String>,
 }
 
 pub const SCOPE_ACCESS: &str = "com.atproto.access";
@@ -180,6 +193,17 @@ pub fn issue_tokens_with_flags(
     app_password: bool,
     privileged: bool,
 ) -> Result<(String, String), String> {
+    issue_versioned_tokens(did, secret, app_password, privileged, 0, None)
+}
+
+pub(crate) fn issue_versioned_tokens(
+    did: &str,
+    secret: &str,
+    app_password: bool,
+    privileged: bool,
+    session_version: u64,
+    app_password_id: Option<&str>,
+) -> Result<(String, String), String> {
     let now = Utc::now();
     let sid = Uuid::new_v4().to_string();
     let access_claims = Claims {
@@ -191,6 +215,8 @@ pub fn issue_tokens_with_flags(
         sid: sid.clone(),
         app_password,
         privileged,
+        session_version,
+        app_password_id: app_password_id.map(str::to_owned),
     };
     let refresh_claims = Claims {
         sub: did.to_string(),
@@ -201,6 +227,8 @@ pub fn issue_tokens_with_flags(
         sid,
         app_password,
         privileged,
+        session_version,
+        app_password_id: app_password_id.map(str::to_owned),
     };
     let key = EncodingKey::from_secret(secret.as_bytes());
     let access =
@@ -208,6 +236,55 @@ pub fn issue_tokens_with_flags(
     let refresh =
         encode(&Header::default(), &refresh_claims, &key).map_err(|e| format!("jwt error: {e}"))?;
     Ok((access, refresh))
+}
+
+pub(crate) async fn validate_account_session(
+    State(state): State<AppState>,
+    req: Request,
+    next: Next,
+) -> XrpcResult<Response> {
+    let path = req.uri().path();
+    if path.starts_with("/xrpc/")
+        && let Some(claims) = extract_bearer(req.headers())
+            .and_then(|token| decode_any_token(token, &state.config.jwt_secret))
+    {
+        let writes_as_active = req.method() == Method::POST
+            && !matches!(
+                path.strip_prefix("/xrpc/com.atproto.server."),
+                Some(
+                    "activateAccount"
+                        | "deactivateAccount"
+                        | "refreshSession"
+                        | "deleteSession"
+                        | "requestAccountDelete"
+                        | "deleteAccount"
+                )
+            );
+        state
+            .db
+            .read(move |conn| {
+                let (version, deactivated, password_active): (u64, bool, bool) = conn.query_row(
+                    "SELECT COALESCE((SELECT version FROM account_session_versions WHERE user_did = ?1), 0),
+                            EXISTS(SELECT 1 FROM users WHERE did = ?1 AND lifecycle_state = 'deactivated'),
+                            ?2 IS NULL OR EXISTS(SELECT 1 FROM app_passwords
+                                WHERE id = ?2 AND user_did = ?1 AND revoked_at IS NULL)",
+                    rusqlite::params![claims.sub, claims.app_password_id],
+                    |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+                )?;
+                if claims.session_version != version || !password_active {
+                    return Err(XrpcError::unauthorized("Session has expired"));
+                }
+                if writes_as_active && deactivated {
+                    return Err(XrpcError::bad_request_with_code(
+                        "AccountDeactivated",
+                        "Reactivate the account before making changes",
+                    ));
+                }
+                Ok(())
+            })
+            .await?;
+    }
+    Ok(next.run(req).await)
 }
 
 pub fn verify_token(token: &str, secret: &str, expected_scope: &str) -> Option<Claims> {

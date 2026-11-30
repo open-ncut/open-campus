@@ -1,22 +1,29 @@
 pub mod actor;
 mod atom;
+mod auxiliary;
 mod bookmark;
+pub(crate) mod chat;
+mod draft;
 pub mod feed;
 pub mod graph;
 pub mod migration;
 pub mod misc;
 mod moderation;
+pub(crate) mod notification;
 mod pagination;
+pub(crate) mod post_features;
 mod record_uri;
 pub mod repo;
 mod search;
 pub mod server;
 mod tags;
 mod trends;
+mod video;
 
 use crate::state::AppState;
 use axum::{
     Json, Router,
+    extract::DefaultBodyLimit,
     http::StatusCode,
     response::{IntoResponse, Response},
     routing::{get, post},
@@ -112,6 +119,7 @@ fn admin_routes(state: &AppState) -> Router<AppState> {
         .route("/admin/sync/xym/status", get(misc::xym_sync_status))
         .route("/admin/sync/status/all", get(misc::all_sync_status))
         .route("/admin/moderation/reports", get(moderation::list_reports))
+        .route("/admin/moderation/appeals", get(moderation::list_appeals))
         .route("/admin/moderation/actions", post(moderation::take_action))
         .route("/admin/moderation/audit", get(moderation::audit))
         .route_layer(axum::middleware::from_fn_with_state(
@@ -142,7 +150,7 @@ fn rate_limited_writes(state: &AppState) -> Router<AppState> {
             "/xrpc/app.bsky.bookmark.createBookmark",
             post(bookmark::create_bookmark),
         )
-        .route("/xrpc/app.bsky.graph.muteActor", post(graph::mute_actor))
+        .merge(graph::write_routes())
         .route(
             "/xrpc/com.atproto.moderation.createReport",
             post(moderation::create_report),
@@ -157,6 +165,13 @@ pub fn build_router(state: AppState) -> Router {
     Router::new()
         .merge(admin_routes(&state))
         .merge(rate_limited_writes(&state))
+        .merge(repo::routes())
+        .merge(video::routes(&state))
+        .merge(moderation::inbox_routes(&state))
+        .merge(notification::routes(&state))
+        .merge(chat::routes(&state))
+        .merge(draft::routes(&state))
+        .merge(server::account_routes(&state))
         // Self-hosted PLC Directory & DID Web well-known endpoints
         .route("/.well-known/did.json", get(server::serve_well_known_did))
         .route(
@@ -241,12 +256,19 @@ pub fn build_router(state: AppState) -> Router {
             post(migration::update_sync_mode),
         )
         // com.atproto.repo.* & sync.*
-        .route("/xrpc/com.atproto.repo.uploadBlob", post(repo::upload_blob))
+        .route(
+            "/xrpc/com.atproto.repo.uploadBlob",
+            post(repo::upload_blob).layer(DefaultBodyLimit::max(5 * 1024 * 1024)),
+        )
         .route(
             "/xrpc/com.atproto.repo.deleteRecord",
             post(repo::delete_record),
         )
         .route("/xrpc/com.atproto.repo.putRecord", post(repo::put_record))
+        .route(
+            "/xrpc/com.atproto.repo.describeRepo",
+            get(repo::describe_repo),
+        )
         .route("/xrpc/com.atproto.repo.getRecord", get(repo::get_record))
         .route(
             "/xrpc/com.atproto.repo.listRecords",
@@ -293,7 +315,7 @@ pub fn build_router(state: AppState) -> Router {
         )
         .route(
             "/xrpc/app.bsky.feed.getAuthorFeed",
-            get(feed::get_author_feed),
+            get(feed::activity::author_feed),
         )
         .route(
             "/xrpc/app.bsky.feed.getPostThread",
@@ -311,55 +333,47 @@ pub fn build_router(state: AppState) -> Router {
         )
         .route("/xrpc/app.bsky.feed.searchPosts", get(search::search_posts))
         .route(
+            "/xrpc/app.bsky.feed.searchPostsV2",
+            get(search::search_posts_v2),
+        )
+        .route(
             "/xrpc/app.bsky.feed.getActorFeeds",
-            get(feed::get_actor_feeds),
-        )
-        // app.bsky.graph.*
-        .route("/xrpc/app.bsky.graph.getFollows", get(graph::get_follows))
-        .route(
-            "/xrpc/app.bsky.graph.getFollowers",
-            get(graph::get_followers),
-        )
-        .route("/xrpc/app.bsky.graph.getLists", get(graph::empty_lists))
-        .route("/xrpc/app.bsky.graph.getMutes", get(graph::get_mutes))
-        .route(
-            "/xrpc/app.bsky.graph.unmuteActor",
-            post(graph::unmute_actor),
-        )
-        .route("/xrpc/app.bsky.graph.getBlocks", get(graph::get_blocks))
-        .route(
-            "/xrpc/app.bsky.graph.getSuggestedFollowsByActor",
-            get(graph::empty_suggestions),
+            get(feed::extras::actor_feeds),
         )
         .route(
-            "/xrpc/app.bsky.graph.getActorStarterPacks",
-            get(graph::empty_starter_packs),
-        )
-        // app.bsky.notification.*, labeler.*, unspecced.*
-        .route(
-            "/xrpc/app.bsky.notification.getUnreadCount",
-            get(misc::get_unread_count),
+            "/xrpc/app.bsky.unspecced.getSuggestedUsers",
+            get(actor::get_suggestions),
         )
         .route(
-            "/xrpc/app.bsky.notification.listNotifications",
-            get(misc::list_notifications),
+            "/xrpc/app.bsky.unspecced.getSuggestedUsersForDiscover",
+            get(actor::get_suggestions),
         )
         .route(
-            "/xrpc/app.bsky.notification.updateSeen",
-            post(misc::update_seen),
+            "/xrpc/app.bsky.unspecced.getSuggestedUsersForExplore",
+            get(actor::get_suggestions),
         )
         .route(
-            "/xrpc/app.bsky.notification.getPreferences",
-            get(misc::notification_preferences),
+            "/xrpc/app.bsky.unspecced.getSuggestedUsersForSeeMore",
+            get(actor::get_suggestions),
         )
         .route(
-            "/xrpc/app.bsky.notification.putPreferencesV2",
-            post(misc::notification_preferences),
+            "/xrpc/app.bsky.unspecced.getSuggestedOnboardingUsers",
+            get(actor::get_suggestions),
         )
         .route(
-            "/xrpc/app.bsky.notification.getGroupedNotifications",
-            get(misc::get_grouped_notifications),
+            "/xrpc/app.bsky.feed.getListFeed",
+            get(feed::extras::list_feed),
         )
+        .route("/xrpc/app.bsky.feed.getQuotes", get(feed::extras::quotes))
+        .route(
+            "/xrpc/app.bsky.feed.describeFeedGenerator",
+            get(feed::extras::describe),
+        )
+        .route(
+            "/xrpc/app.bsky.feed.getFeedSkeleton",
+            get(feed::extras::skeleton),
+        )
+        .merge(graph::routes())
         .route(
             "/xrpc/app.bsky.ageassurance.getConfig",
             get(misc::age_assurance_config),
@@ -368,7 +382,6 @@ pub fn build_router(state: AppState) -> Router {
             "/xrpc/app.bsky.ageassurance.getState",
             get(misc::age_assurance_state),
         )
-        .route("/xrpc/app.bsky.draft.getDrafts", get(misc::empty_drafts))
         .route(
             "/xrpc/app.bsky.bookmark.getBookmarks",
             get(bookmark::get_bookmarks),
@@ -414,5 +427,9 @@ pub fn build_router(state: AppState) -> Router {
             "/xrpc/app.bsky.unspecced.getPostThreadOtherV2",
             get(feed::get_post_thread_other_v2),
         )
+        .layer(axum::middleware::from_fn_with_state(
+            state.clone(),
+            crate::auth::validate_account_session,
+        ))
         .with_state(state)
 }

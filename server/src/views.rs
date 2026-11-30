@@ -72,7 +72,7 @@ pub fn get_user_by_actor(conn: &Connection, actor: &str) -> rusqlite::Result<Opt
     if let Some((user, merged_into)) = conn
         .query_row(
             "SELECT did, handle, email, display_name, description, avatar_url, banner_url, created_at, merged_into_did
-             FROM users WHERE did = ?1 OR lower(handle) = lower(?1)",
+             FROM users WHERE (did = ?1 OR lower(handle) = lower(?1)) AND lifecycle_state <> 'deactivated' ",
             params![actor],
             |row| Ok((row_to_user(row)?, row.get::<_, Option<String>>(8)?)),
         )
@@ -83,7 +83,7 @@ pub fn get_user_by_actor(conn: &Connection, actor: &str) -> rusqlite::Result<Opt
             && let Some(canonical) = conn
                 .query_row(
                     "SELECT did, handle, email, display_name, description, avatar_url, banner_url, created_at
-                     FROM users WHERE did = ?1",
+                     FROM users WHERE did = ?1 AND lifecycle_state <> 'deactivated'",
                     params![target_did],
                     row_to_user,
                 )
@@ -125,7 +125,7 @@ fn get_user_by_actor_direct(conn: &Connection, did: &str) -> rusqlite::Result<Op
     let Some((user, merged_into)) = conn
         .query_row(
             "SELECT did, handle, email, display_name, description, avatar_url, banner_url, created_at, merged_into_did
-             FROM users WHERE did = ?1",
+             FROM users WHERE did = ?1 AND lifecycle_state <> 'deactivated'",
             params![did],
             |row| Ok((row_to_user(row)?, row.get::<_, Option<String>>(8)?)),
         )
@@ -138,7 +138,7 @@ fn get_user_by_actor_direct(conn: &Connection, did: &str) -> rusqlite::Result<Op
         && let Some(canonical) = conn
             .query_row(
                 "SELECT did, handle, email, display_name, description, avatar_url, banner_url, created_at
-                 FROM users WHERE did = ?1",
+                 FROM users WHERE did = ?1 AND lifecycle_state <> 'deactivated'",
                 params![target_did],
                 row_to_user,
             )
@@ -254,8 +254,10 @@ pub fn build_profile_basic(
         .flatten()
     });
 
-    let mut viewer = match visibility::Relationship::load(conn, viewer_did, &user.did) {
-        Ok(relationship) => json!(relationship),
+    let mut viewer = match visibility::Relationship::load(conn, viewer_did, &user.did)
+        .and_then(|relationship| relationship.view(conn, cfg))
+    {
+        Ok(relationship) => relationship,
         Err(error) => {
             tracing::error!(%error, "failed to load viewer relationship");
             json!({})
@@ -277,6 +279,15 @@ pub fn build_profile_basic(
         "labels": labels,
         "createdAt": user.created_at,
     });
+    match crate::xrpc::chat::profile_declaration(conn, &user.did) {
+        Ok(declaration) => obj["associated"] = json!({ "chat": declaration }),
+        Err(error) => tracing::error!(%error, did = user.did, "failed to load chat declaration"),
+    }
+    if let Err(error) =
+        crate::xrpc::notification::add_subscription_state(conn, &user.did, viewer_did, &mut obj)
+    {
+        tracing::error!(%error, "failed to load activity subscription");
+    }
     if let Some(avatar) = user
         .avatar_url
         .as_deref()
@@ -367,6 +378,9 @@ pub fn build_profile_detailed(
     {
         obj["banner"] = json!(banner);
     }
+    if let Err(error) = crate::xrpc::actor::add_profile_details(conn, cfg, &user.did, &mut obj) {
+        tracing::error!(%error, "failed to load profile record details");
+    }
     obj
 }
 
@@ -385,6 +399,17 @@ pub(crate) fn try_build_post_view(
     post: &PostRow,
     viewer_did: Option<&str>,
 ) -> rusqlite::Result<Value> {
+    post_view(conn, cfg, post, viewer_did, true)
+}
+
+pub(crate) fn post_view(
+    conn: &Connection,
+    cfg: &Config,
+    post: &PostRow,
+    viewer_did: Option<&str>,
+    include_quote: bool,
+) -> rusqlite::Result<Value> {
+    use crate::xrpc::post_features;
     let author =
         get_user_by_actor(conn, &post.author_did)?.ok_or(rusqlite::Error::QueryReturnedNoRows)?;
     let author_view = build_profile_basic(conn, cfg, &author, viewer_did);
@@ -412,6 +437,20 @@ pub(crate) fn try_build_post_view(
         });
     }
 
+    if let Some(stored) = post_features::stored_record(conn, &post.uri)? {
+        record
+            .as_object_mut()
+            .expect("post record is an object")
+            .extend(
+                stored
+                    .as_object()
+                    .expect("stored post record is an object")
+                    .clone(),
+            );
+    }
+    let mut viewer = counts.viewer;
+    viewer["replyDisabled"] = json!(post_features::reply_disabled(conn, post, viewer_did)?);
+    viewer["embeddingDisabled"] = json!(post_features::embedding_disabled(conn, post)?);
     let post_labels = crate::labels::get_active_labels(conn, &post.uri);
     let mut post_view = json!({
         "uri": post.uri,
@@ -422,13 +461,25 @@ pub(crate) fn try_build_post_view(
         "repostCount": counts.reposts,
         "likeCount": post.external_like_count + counts.likes,
         "bookmarkCount": counts.bookmarks,
-        "quoteCount": 0,
+        "quoteCount": post_features::quote_count(conn, post)?,
         "indexedAt": post.created_at,
-        "viewer": counts.viewer,
+        "viewer": viewer,
         "labels": post_labels,
     });
 
-    add_image_embed(conn, cfg, post, &images, &mut post_view);
+    let mut media = json!({});
+    add_image_embed(conn, cfg, post, &images, &mut media);
+    if let Some(embed) = post_features::embed_view(
+        conn,
+        cfg,
+        post,
+        viewer_did,
+        &post_view["record"],
+        media.get_mut("embed").map(Value::take),
+        include_quote,
+    )? {
+        post_view["embed"] = embed;
+    }
     Ok(post_view)
 }
 
@@ -500,27 +551,35 @@ pub fn build_feed_view_post(
     post: &PostRow,
     viewer_did: Option<&str>,
 ) -> Option<Value> {
-    let post_view = build_post_view(conn, cfg, post, viewer_did)?;
+    try_build_feed_view_post(conn, cfg, post, viewer_did).ok()
+}
+
+pub(crate) fn try_build_feed_view_post(
+    conn: &Connection,
+    cfg: &Config,
+    post: &PostRow,
+    viewer: Option<&str>,
+) -> rusqlite::Result<Value> {
+    let post_view = try_build_post_view(conn, cfg, post, viewer)?;
     let mut item = json!({ "post": post_view });
 
     if let (Some(root_uri), Some(parent_uri)) = (&post.reply_root_uri, &post.reply_parent_uri) {
-        let root_post = get_post_by_uri(conn, root_uri)
-            .ok()
-            .flatten()
-            .and_then(|p| build_post_view(conn, cfg, &p, viewer_did));
-        let parent_post = get_post_by_uri(conn, parent_uri)
-            .ok()
-            .flatten()
-            .and_then(|p| build_post_view(conn, cfg, &p, viewer_did));
-        if let (Some(r), Some(p)) = (root_post, parent_post) {
-            item["reply"] = json!({
-                "root": r,
-                "parent": p,
-            });
-        }
+        let related = |uri: &str| -> rusqlite::Result<Value> {
+            let Some(post) = get_post_by_uri(conn, uri)? else {
+                return Ok(
+                    json!({"$type": "app.bsky.feed.defs#notFoundPost", "uri": uri, "notFound": true}),
+                );
+            };
+            if let Some(blocked) = visibility::blocked_post(conn, cfg, viewer, &post)? {
+                return Ok(json!(blocked));
+            }
+            let mut view = try_build_post_view(conn, cfg, &post, viewer)?;
+            view["$type"] = json!("app.bsky.feed.defs#postView");
+            Ok(view)
+        };
+        item["reply"] = json!({ "root": related(root_uri)?, "parent": related(parent_uri)? });
     }
-
-    Some(item)
+    Ok(item)
 }
 
 pub fn resolve_at_uri(conn: &Connection, uri: &str) -> String {
@@ -550,7 +609,8 @@ pub(crate) fn try_resolve_at_uri(conn: &Connection, uri: &str) -> rusqlite::Resu
 }
 
 pub fn get_post_by_uri(conn: &Connection, uri: &str) -> rusqlite::Result<Option<PostRow>> {
-    let sql = format!("SELECT {POST_SELECT_COLS} FROM posts p WHERE p.uri = ?1");
+    let sql = format!("SELECT {POST_SELECT_COLS} FROM posts p WHERE p.uri = ?1
+          AND NOT EXISTS (SELECT 1 FROM users u WHERE u.did = p.author_did AND u.lifecycle_state = 'deactivated')");
     if let Some(post) = conn.query_row(&sql, params![uri], row_to_post).optional()? {
         return Ok(Some(post));
     }
@@ -597,12 +657,16 @@ const FEED_GENERATOR_SPECS: &[FeedGeneratorSpec] = &[
     },
 ];
 
+pub(crate) fn is_builtin_feed(key: &str) -> bool {
+    FEED_GENERATOR_SPECS.iter().any(|spec| spec.rkey == key)
+}
+
 #[cfg(test)]
 pub fn build_feed_generators(cfg: &Config) -> Vec<Value> {
     let now = "2026-01-01T00:00:00Z";
     let creator = json!({
         "did": cfg.service_did,
-        "handle": format!("system.{}", cfg.domain),
+        "handle": cfg.service_handle(),
         "displayName": "Open Campus",
         "labels": []
     });
@@ -626,7 +690,7 @@ pub fn build_feed_generators_for_db(conn: &Connection, cfg: &Config) -> Vec<Valu
     let now = "2026-01-01T00:00:00Z";
     let creator = json!({
         "did": cfg.service_did,
-        "handle": format!("system.{}", cfg.domain),
+        "handle": cfg.service_handle(),
         "displayName": "Open Campus",
         "labels": []
     });
@@ -676,6 +740,19 @@ pub fn build_feed_generators_for_db(conn: &Connection, cfg: &Config) -> Vec<Valu
                 None,
             ));
         }
+    }
+
+    for rule in cfg.feed_rules.values() {
+        emitted_rkeys.insert(rule.key.clone());
+        out.push(build_generator_view(
+            cfg,
+            &creator,
+            now,
+            &rule.key,
+            &rule.display_name,
+            &rule.description,
+            None,
+        ));
     }
 
     for (rkey, display_name, description, avatar_cid) in dynamic_rows {

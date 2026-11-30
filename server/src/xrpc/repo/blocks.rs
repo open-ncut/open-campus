@@ -98,13 +98,13 @@ pub(super) fn get(conn: &Connection, repo: &str, rkey: &str) -> XrpcResult<Value
 }
 
 #[derive(Deserialize)]
-pub(crate) struct ListQuery {
-    repo: String,
-    pub(super) collection: String,
+pub(in crate::xrpc) struct ListQuery {
+    pub(in crate::xrpc) repo: String,
+    pub(in crate::xrpc) collection: String,
     #[serde(default)]
-    reverse: bool,
-    limit: Option<usize>,
-    cursor: Option<String>,
+    pub(in crate::xrpc) reverse: bool,
+    pub(in crate::xrpc) limit: Option<usize>,
+    pub(in crate::xrpc) cursor: Option<String>,
 }
 
 pub(super) fn list(conn: &Connection, query: ListQuery) -> XrpcResult<Value> {

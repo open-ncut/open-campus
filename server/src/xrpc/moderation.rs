@@ -1,12 +1,18 @@
 mod actions;
+mod inbox;
 pub(super) use actions::take_action;
+pub(super) use inbox::{list_appeals, routes as inbox_routes};
 
 use super::{
     XrpcError, XrpcResult,
     pagination::{Page, next_cursor},
     record_uri,
 };
-use crate::{auth::require_viewer_did, state::AppState, views::try_resolve_at_uri};
+use crate::{
+    auth::{require_primary_session_did, require_viewer_did},
+    state::AppState,
+    views::try_resolve_at_uri,
+};
 use axum::{
     Json,
     extract::{Query, State, rejection::JsonRejection},
@@ -17,6 +23,18 @@ use rusqlite::{Connection, Row, params};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use serde_json::{Map, Value};
 
+pub(super) fn ensure_post_not_removed(conn: &Connection, uri: &str) -> XrpcResult<()> {
+    let removed: bool = conn.query_row(
+        "SELECT EXISTS(SELECT 1 FROM moderation_inbox_removed_posts WHERE uri = ?1)",
+        [uri],
+        |row| row.get(0),
+    )?;
+    if removed {
+        return Err(XrpcError::bad_request("Post was removed by moderation"));
+    }
+    Ok(())
+}
+
 #[derive(Serialize, Deserialize)]
 #[serde(tag = "$type")]
 enum Subject {
@@ -24,10 +42,18 @@ enum Subject {
     Repo { did: String },
     #[serde(rename = "com.atproto.repo.strongRef")]
     Record { uri: String, cid: String },
+    #[serde(rename = "chat.bsky.convo.defs#convoRef", rename_all = "camelCase")]
+    Conversation { did: String, convo_id: String },
+    #[serde(rename = "chat.bsky.convo.defs#messageRef", rename_all = "camelCase")]
+    Message {
+        did: String,
+        convo_id: String,
+        message_id: String,
+    },
 }
 
 impl Subject {
-    fn normalize(&mut self, conn: &Connection) -> XrpcResult<()> {
+    fn normalize(&mut self, conn: &Connection, viewer: &str) -> XrpcResult<()> {
         match self {
             Self::Repo { did } if !record_uri::valid_did(did) => {
                 return Err(XrpcError::bad_request("Invalid subject DID"));
@@ -38,6 +64,22 @@ impl Subject {
                     return Err(XrpcError::bad_request("Subject CID is required"));
                 }
                 *uri = try_resolve_at_uri(conn, uri)?;
+            }
+            Self::Conversation { did, convo_id } => {
+                super::chat::validate_report_subject(conn, viewer, convo_id, did, None)?;
+            }
+            Self::Message {
+                did,
+                convo_id,
+                message_id,
+            } => {
+                super::chat::validate_report_subject(
+                    conn,
+                    viewer,
+                    convo_id,
+                    did,
+                    Some(message_id),
+                )?;
             }
             _ => {}
         }
@@ -52,6 +94,15 @@ impl Subject {
             "strongRef" => Ok(Self::Record {
                 uri: r.get("subject_uri")?,
                 cid: r.get("subject_cid")?,
+            }),
+            "convoRef" => Ok(Self::Conversation {
+                did: r.get("subject_did")?,
+                convo_id: r.get("subject_convo_id")?,
+            }),
+            "messageRef" => Ok(Self::Message {
+                did: r.get("subject_did")?,
+                convo_id: r.get("subject_convo_id")?,
+                message_id: r.get("subject_message_id")?,
             }),
             _ => Err(rusqlite::Error::InvalidQuery),
         }
@@ -103,6 +154,13 @@ pub(super) async fn create_report(
     let reported_by =
         require_viewer_did(&headers, &state.config.jwt_secret).map_err(XrpcError::unauthorized)?;
     let Json(mut input) = body.map_err(|e| XrpcError::bad_request(e.body_text()))?;
+    if matches!(
+        input.content.subject,
+        Subject::Conversation { .. } | Subject::Message { .. }
+    ) {
+        require_primary_session_did(&headers, &state.config.jwt_secret)
+            .map_err(XrpcError::unauthorized)?;
+    }
     if input.content.reason_type.trim().is_empty() {
         return Err(XrpcError::bad_request("reasonType is required"));
     }
@@ -120,17 +178,20 @@ pub(super) async fn create_report(
         .map(serde_json::to_string)
         .transpose()
         .map_err(|e| XrpcError::internal(e.to_string()))?;
-    state.db.with_conn(|conn| {
-        input.content.subject.normalize(conn)?;
-        let (kind, did, uri, cid) = match &input.content.subject {
-            Subject::Repo { did } => ("repoRef", Some(did), None, None),
-            Subject::Record { uri, cid } => ("strongRef", None, Some(uri), Some(cid)),
+    state.db.write(move |conn| {
+        let tx = conn.transaction()?;
+        input.content.subject.normalize(&tx, &reported_by)?;
+        let (kind, did, uri, cid, convo, message) = match &input.content.subject {
+            Subject::Repo { did } => ("repoRef", Some(did), None, None, None, None),
+            Subject::Record { uri, cid } => ("strongRef", None, Some(uri), Some(cid), None, None),
+            Subject::Conversation { did, convo_id } => ("convoRef", Some(did), None, None, Some(convo_id), None),
+            Subject::Message { did, convo_id, message_id } => ("messageRef", Some(did), None, None, Some(convo_id), Some(message_id)),
         };
         let created_at = Utc::now().to_rfc3339();
-        let id = conn.query_row(
+        let id = tx.query_row(
             "INSERT INTO moderation_reports(reporter_did, subject_type, subject_did, subject_uri,
-            subject_cid, reason_type, reason, mod_tool_json, created_at)
-            VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9) RETURNING id",
+            subject_cid, reason_type, reason, mod_tool_json, created_at, subject_convo_id, subject_message_id)
+            VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11) RETURNING id",
             params![
                 reported_by,
                 kind,
@@ -140,17 +201,20 @@ pub(super) async fn create_report(
                 input.content.reason_type,
                 input.content.reason,
                 tool,
-                created_at
+                created_at,
+                convo,
+                message,
             ],
             |r| r.get(0),
         )?;
+        tx.commit()?;
         Ok(Json(Report {
             id,
             reported_by,
             created_at,
             content: input.content,
         }))
-    })
+    }).await
 }
 
 #[derive(Deserialize, Serialize, Default, Copy, Clone)]

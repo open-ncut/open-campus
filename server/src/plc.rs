@@ -407,7 +407,7 @@ pub fn build_service_did_doc(cfg: &Config) -> Value {
     json!({
         "@context": ["https://www.w3.org/ns/did/v1"],
         "id": cfg.service_did,
-        "alsoKnownAs": [format!("at://system.{}", cfg.domain)],
+        "alsoKnownAs": [format!("at://{}", cfg.service_handle())],
         "service": [
             {
                 "id": "#atproto_pds",

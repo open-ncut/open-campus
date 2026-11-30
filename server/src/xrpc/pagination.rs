@@ -4,7 +4,24 @@ use serde::Deserialize;
 
 pub(super) const MAX_LIMIT: usize = 100;
 
-/// All keys sort descending. The timestamp and AT-URI cannot contain a literal '|'.
+// SQLite rounds fractional seconds to milliseconds. Read the whole second
+// with its UTC offset and compare the original fraction separately.
+pub(super) const DATE_COLUMNS: &str = ",
+    unixepoch(upper(substr(p.created_at, 1, 19)) || CASE WHEN upper(substr(p.created_at, -1)) = 'Z'
+        THEN 'Z' ELSE substr(p.created_at, -6) END) AS utc_second,
+    CAST(CASE WHEN substr(p.created_at, 20, 1) = '.' THEN
+        substr(p.created_at, 20, length(p.created_at) - 19 -
+            CASE upper(substr(p.created_at, -1)) WHEN 'Z' THEN 1 ELSE 6 END)
+        ELSE '0' END AS REAL) AS fraction";
+
+pub(super) fn timestamp_parts<Tz: chrono::TimeZone>(time: DateTime<Tz>) -> (i64, f64) {
+    (
+        time.timestamp(),
+        f64::from(time.timestamp_subsec_nanos()) / 1e9,
+    )
+}
+
+/// The timestamp and AT-URI cannot contain a literal '|'.
 pub(super) fn time_key(created_at: &str, uri: &str) -> String {
     format!("{created_at}|{uri}")
 }

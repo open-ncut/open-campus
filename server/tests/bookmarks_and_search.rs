@@ -18,6 +18,7 @@ const CREATE: &str = "app.bsky.bookmark.createBookmark";
 const DELETE: &str = "app.bsky.bookmark.deleteBookmark";
 const LIST: &str = "app.bsky.bookmark.getBookmarks";
 const SEARCH: &str = "app.bsky.feed.searchPosts";
+const SEARCH_V2: &str = "app.bsky.feed.searchPostsV2";
 
 struct Campus {
     db: Db,
@@ -427,6 +428,173 @@ async fn search_filters_actor_date_and_repeated_tags_before_pagination() {
 }
 
 #[tokio::test]
+async fn web_search_v2_accepts_keyword_tags_and_recent_cursor() {
+    let c = Campus::new();
+    let first = c.post(ALICE, "a", "求助 #校园", DAY);
+    let second = c.post(BOB, "b", "求助 #旧书", "2025-03-02T00:00:00Z");
+    c.post(ALICE, "c", "无关帖子 #校园生活", DAY);
+
+    let search = format!(
+        "{SEARCH_V2}?query={}&sort=recent&limit=1&allTime=true",
+        encode("求助")
+    );
+    let page = c.get(&search, None).await;
+    assert_eq!(post_uris(&page), [second.as_str()]);
+    let cursor = encode(page["cursor"].as_str().unwrap());
+    assert_eq!(
+        post_uris(&c.get(&format!("{search}&cursor={cursor}"), None).await),
+        [first.as_str()]
+    );
+
+    let tags = format!(
+        "{SEARCH_V2}?query=&hashtags={}&hashtags={}",
+        encode("校园"),
+        encode("旧书")
+    );
+    assert_eq!(
+        post_uris(&c.get(&tags, None).await),
+        [second.as_str(), first.as_str()]
+    );
+    let filtered = format!("{tags}&excludeAuthors=bob.campus.test");
+    assert_eq!(post_uris(&c.get(&filtered, None).await), [first.as_str()]);
+    assert_eq!(
+        post_uris(
+            &c.get(&format!("{SEARCH_V2}?query=from%3Ame"), Some(&c.bob))
+                .await
+        )
+        .len(),
+        1
+    );
+    let from_me = c
+        .get(
+            &format!("{SEARCH_V2}?query={}%20from%3Ame", encode("求助")),
+            Some(&c.alice),
+        )
+        .await;
+    assert_eq!(post_uris(&from_me), [first]);
+}
+
+#[tokio::test]
+async fn search_applies_link_mention_language_and_quote_filters_before_pagination() {
+    let c = Campus::new();
+    let quoted = c.post(BOB, "quoted", "Original", DAY);
+    let article = c.post(ALICE, "article", "Seminar news", DAY);
+    let followup = c.post(
+        ALICE,
+        "followup",
+        "Seminar followup",
+        "2025-03-02T00:00:00Z",
+    );
+    let other = c.post(BOB, "other", "Seminar notes", "2025-03-03T00:00:00Z");
+    let article_link = "https://library.campus.example/talk?a=1&b=2";
+    let followup_link = "https://campus.example/notes";
+    let facets = json!([{"features":[
+        {"$type":"app.bsky.richtext.facet#link","uri":article_link},
+        {"$type":"app.bsky.richtext.facet#mention","did":BOB},
+    ]}]);
+    let external = |uri| {
+        json!({
+            "$type":"app.bsky.embed.external",
+            "external":{"uri":uri,"title":"Campus seminar","description":""},
+        })
+    };
+    let quote = json!({
+        "$type":"app.bsky.embed.record",
+        "record":{"uri":quoted,"cid":"test-cid"},
+    });
+    c.db.with_conn(|conn| {
+        conn.execute(
+            "UPDATE posts SET facets_json = ?1 WHERE uri = ?2",
+            params![facets.to_string(), article],
+        )
+        .unwrap();
+        for (uri, link) in [
+            (&followup, followup_link),
+            (&other, "https://notcampus.example"),
+        ] {
+            conn.execute(
+                "UPDATE posts SET embed_json = ?1 WHERE uri = ?2",
+                params![external(link).to_string(), uri],
+            )
+            .unwrap();
+        }
+        for (uri, record) in [
+            (&article, json!({"langs":["en-US"],"embed":quote})),
+            (&followup, json!({"langs":["en"]})),
+        ] {
+            conn.execute(
+                "INSERT INTO post_records(uri, record_json) VALUES (?1, ?2)",
+                params![uri, record.to_string()],
+            )
+            .unwrap();
+        }
+    });
+
+    let base = format!("{SEARCH_V2}?query=Seminar&sort=recent");
+    let domain = format!("{base}&domains=CAMPUS.EXAMPLE&languages=en&limit=1");
+    let page = c.get(&domain, None).await;
+    assert_eq!(post_uris(&page), [followup.as_str()]);
+    let cursor = encode(page["cursor"].as_str().unwrap());
+    let page = c.get(&format!("{domain}&cursor={cursor}"), None).await;
+    assert_eq!(post_uris(&page), [article.as_str()]);
+    assert!(page.get("cursor").is_none());
+
+    for filters in [
+        format!(
+            "urls={}&urls={}",
+            encode(article_link),
+            encode(followup_link)
+        ),
+        "domains=campus.example".into(),
+        "languages=en".into(),
+    ] {
+        let page = c.get(&format!("{base}&{filters}"), None).await;
+        assert_eq!(post_uris(&page), [followup.as_str(), article.as_str()]);
+    }
+    for filters in [
+        "mentions=bob.campus.test".into(),
+        format!("mentions={BOB}"),
+        format!("urls={}", encode(article_link)),
+        format!("embeddedAtUris={}", encode(&quoted)),
+        "domains=campus.example&excludeDomains=notcampus.example&excludeUrls=".to_owned()
+            + &encode(followup_link),
+    ] {
+        let page = c.get(&format!("{base}&{filters}"), None).await;
+        assert_eq!(post_uris(&page), [article.as_str()]);
+    }
+    for filters in [
+        "excludeMentions=bob.campus.test".into(),
+        "excludeLanguages=en-us".into(),
+        format!("excludeEmbeddedAtUris={}", encode(&quoted)),
+    ] {
+        let page = c.get(&format!("{base}&{filters}"), None).await;
+        assert_eq!(post_uris(&page), [other.as_str(), followup.as_str()]);
+    }
+    let mentioned_me = format!("{SEARCH_V2}?query=mentions%3Ame");
+    assert_eq!(
+        post_uris(&c.get(&mentioned_me, Some(&c.bob)).await),
+        [article.as_str()]
+    );
+    assert!(post_uris(&c.get(&mentioned_me, None).await).is_empty());
+    let excluded_words = format!("{SEARCH_V2}?query=Seminar%20-followup%20-no");
+    assert_eq!(
+        post_uris(&c.get(&excluded_words, None).await),
+        [article.as_str()]
+    );
+    assert_eq!(
+        c.results(
+            "Seminar",
+            &format!(
+                "mentions={BOB}&domain=campus.example&lang=en&url={}",
+                encode(article_link)
+            )
+        )
+        .await,
+        [article],
+    );
+}
+
+#[tokio::test]
 async fn fractional_bounds_include_equivalent_utc_and_offset_timestamps() {
     let c = Campus::new();
     let utc = c.post(ALICE, "utc", "校园图书馆", "2025-03-02T00:00:00.500000001z");
@@ -498,12 +666,12 @@ async fn latest_and_top_seek_through_equal_timestamps_and_scores() {
         )
         .unwrap();
         conn.execute(
-            "INSERT INTO likes VALUES ('like', '1', ?1, ?2, ?3)",
+            "INSERT INTO likes(uri, rkey, user_did, post_uri, created_at) VALUES ('like', '1', ?1, ?2, ?3)",
             params![BOB, uris[0], DAY],
         )
         .unwrap();
         conn.execute(
-            "INSERT INTO reposts VALUES ('repost', '1', ?1, ?2, ?3)",
+            "INSERT INTO reposts(uri, rkey, user_did, post_uri, created_at) VALUES ('repost', '1', ?1, ?2, ?3)",
             params![BOB, uris[0], DAY],
         )
         .unwrap();
@@ -585,7 +753,7 @@ async fn version_zero_upgrade_indexes_history_once_and_keeps_bookmarks() {
         let c = Campus::from_db(Db::open(&path).unwrap());
         c.db.with_conn(|conn| {
             let version: i32 = conn.pragma_query_value(None, "user_version", |r| r.get(0)).unwrap();
-            assert_eq!(version, 3);
+            assert_eq!(version, 10);
             if !first_open {
                 assert_eq!(conn.total_changes(), 0, "reopen must not rebuild or backfill");
             }

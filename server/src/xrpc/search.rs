@@ -1,8 +1,10 @@
+mod facets;
 mod query;
 
-use self::query::{SearchQuery, SearchSort};
+use self::facets::FacetMatcher;
+use self::query::{SearchQuery, SearchSort, SearchVersion, TagFilter};
 use super::XrpcResult;
-use super::pagination::next_cursor;
+use super::pagination::{DATE_COLUMNS, next_cursor, timestamp_parts};
 use crate::auth::optional_viewer_did;
 use crate::state::AppState;
 use crate::views::{
@@ -23,22 +25,32 @@ pub(super) async fn search_posts(
     headers: HeaderMap,
     RawQuery(raw): RawQuery,
 ) -> XrpcResult<Json<Value>> {
-    let query = SearchQuery::parse(raw.as_deref().unwrap_or_default())?;
-    if query.terms.is_empty() {
+    search(state, headers, raw, SearchVersion::V1).await
+}
+
+pub(super) async fn search_posts_v2(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    RawQuery(raw): RawQuery,
+) -> XrpcResult<Json<Value>> {
+    search(state, headers, raw, SearchVersion::V2).await
+}
+
+async fn search(
+    state: AppState,
+    headers: HeaderMap,
+    raw: Option<String>,
+    version: SearchVersion,
+) -> XrpcResult<Json<Value>> {
+    let query = SearchQuery::parse(raw.as_deref().unwrap_or_default(), version)?;
+    if query.terms.is_empty() && (matches!(version, SearchVersion::V1) || !query.has_filters()) {
         return Ok(Json(json!({"posts": []})));
     }
     let viewer = optional_viewer_did(&headers, &state.config.jwt_secret);
     state
         .db
         .read(move |conn| {
-            let author = match &query.author {
-                Some(actor) => match get_user_by_actor(conn, actor)? {
-                    Some(user) => Some(user.did),
-                    None => return Ok(Json(json!({"posts": []}))),
-                },
-                None => None,
-            };
-            let mut hits = matches(conn, &query, author, viewer.as_deref())?;
+            let mut hits = matches(conn, &query, viewer.as_deref())?;
             let cursor = next_cursor(&mut hits, query.limit, |(post, score)| {
                 query
                     .sort
@@ -71,7 +83,7 @@ impl Predicates {
 
     /// Trigrams index substrings of three Unicode scalars or more. Short CJK
     /// terms need LIKE. Quote each FTS phrase and bind both kinds of literals.
-    fn text(&mut self, terms: &[String]) {
+    fn text(&mut self, terms: &[String], exclude: bool) {
         let mut phrases = Vec::new();
         for term in terms {
             if term.chars().count() >= 3 {
@@ -81,24 +93,89 @@ impl Predicates {
                     .replace('\\', "\\\\")
                     .replace('%', "\\%")
                     .replace('_', "\\_");
-                self.add(r"p.text LIKE ? ESCAPE '\'", [format!("%{escaped}%").into()]);
+                let clause = if exclude {
+                    r"p.text NOT LIKE ? ESCAPE '\'"
+                } else {
+                    r"p.text LIKE ? ESCAPE '\'"
+                };
+                self.add(clause, [format!("%{escaped}%").into()]);
             }
         }
         if !phrases.is_empty() {
-            self.add(
-                "p.rowid IN (SELECT rowid FROM posts_fts WHERE posts_fts MATCH ?)",
-                [phrases.join(" AND ").into()],
-            );
+            let (clause, operator) = if exclude {
+                (
+                    "p.rowid NOT IN (SELECT rowid FROM posts_fts WHERE posts_fts MATCH ?)",
+                    " OR ",
+                )
+            } else {
+                (
+                    "p.rowid IN (SELECT rowid FROM posts_fts WHERE posts_fts MATCH ?)",
+                    " AND ",
+                )
+            };
+            self.add(clause, [phrases.join(operator).into()]);
         }
     }
 
-    fn for_posts(query: &SearchQuery, author: Option<String>) -> Self {
+    fn for_posts(
+        conn: &Connection,
+        query: &SearchQuery,
+        viewer: Option<&str>,
+    ) -> rusqlite::Result<Self> {
         let mut filter = Self::default();
-        filter.text(&query.terms);
-        if let Some(did) = author {
-            filter.add("p.author_did = ?", [did.into()]);
+        filter.add(
+            crate::views::visibility::VISIBLE_AUTHOR,
+            [actor_param(viewer)],
+        );
+        filter.text(&query.terms, false);
+        filter.text(&query.excluded_terms, true);
+        if !query.authors.is_empty() {
+            filter.add(
+                "p.author_did IN (SELECT value FROM json_each(?))",
+                [resolve_actors(conn, &query.authors)?.into()],
+            );
         }
-        filter
+        if !query.exclude_authors.is_empty() {
+            filter.add(
+                "p.author_did NOT IN (SELECT value FROM json_each(?))",
+                [resolve_actors(conn, &query.exclude_authors)?.into()],
+            );
+        }
+        if query.from_me {
+            filter.add("p.author_did = ?", [actor_param(viewer)]);
+        }
+        if query.following {
+            filter.add(
+                "p.author_did IN (SELECT followee_did FROM follows WHERE follower_did = :viewer)",
+                [],
+            );
+        }
+        if query.has_media {
+            filter.add("(p.images_json != '[]' OR json_extract(p.embed_json, '$.\"$type\"') = 'app.bsky.embed.video')", []);
+        }
+        if query.has_video {
+            filter.add(
+                "json_extract(p.embed_json, '$.\"$type\"') = 'app.bsky.embed.video'",
+                [],
+            );
+        }
+        if let Some(replies) = query.replies {
+            filter.add(
+                if replies {
+                    "p.reply_parent_uri IS NOT NULL"
+                } else {
+                    "p.reply_parent_uri IS NULL"
+                },
+                [],
+            );
+        }
+        if let Some(uri) = &query.reply_parent_uri {
+            filter.add("p.reply_parent_uri = ?", [uri.clone().into()]);
+        }
+        if let Some(uri) = &query.thread_root_uri {
+            filter.add("p.reply_root_uri = ?", [uri.clone().into()]);
+        }
+        Ok(filter)
     }
 
     fn for_page(query: &SearchQuery) -> Self {
@@ -124,36 +201,36 @@ impl Predicates {
     }
 }
 
-fn bound_params(bound: DateTime<Utc>) -> [Param; 2] {
-    [
-        bound.timestamp().into(),
-        (f64::from(bound.timestamp_subsec_nanos()) / 1e9).into(),
-    ]
+fn actor_param(actor: Option<&str>) -> Param {
+    actor.map_or(Param::Null, |did| did.to_owned().into())
 }
 
-// SQLite's datetime functions round fractional seconds to milliseconds. Convert
-// the whole second with its UTC offset and compare the original fraction separately.
-const DATE_COLUMNS: &str = ",
-    unixepoch(upper(substr(p.created_at, 1, 19)) || CASE WHEN upper(substr(p.created_at, -1)) = 'Z'
-        THEN 'Z' ELSE substr(p.created_at, -6) END) AS utc_second,
-    CAST(CASE WHEN substr(p.created_at, 20, 1) = '.' THEN
-        substr(p.created_at, 20, length(p.created_at) - 19 -
-            CASE upper(substr(p.created_at, -1)) WHEN 'Z' THEN 1 ELSE 6 END)
-        ELSE '0' END AS REAL) AS fraction";
+fn resolve_actors(conn: &Connection, actors: &[String]) -> rusqlite::Result<String> {
+    let dids = actors
+        .iter()
+        .map(|actor| get_user_by_actor(conn, actor))
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    Ok(json!(
+        dids.into_iter()
+            .flatten()
+            .map(|actor| actor.did)
+            .collect::<Vec<_>>()
+    )
+    .to_string())
+}
+
+fn bound_params(bound: DateTime<Utc>) -> [Param; 2] {
+    let (second, fraction) = timestamp_parts(bound);
+    [second.into(), fraction.into()]
+}
 
 fn matches(
     conn: &Connection,
     query: &SearchQuery,
-    author: Option<String>,
     viewer: Option<&str>,
 ) -> rusqlite::Result<Vec<(PostRow, i64)>> {
-    let mut filter = Predicates::for_posts(query, author);
-    if let Some(viewer) = viewer {
-        filter.add(
-            crate::views::visibility::VISIBLE_AUTHOR,
-            [viewer.to_owned().into()],
-        );
-    }
+    let mut filter = Predicates::for_posts(conn, query, viewer)?;
+    let facets = FacetMatcher::new(conn, &query.facets, viewer)?;
     let page = Predicates::for_page(query);
     let (score, order) = match query.sort {
         SearchSort::Latest => ("0".to_owned(), ""),
@@ -185,9 +262,8 @@ fn matches(
         filter.clauses.join(" AND ")
     );
     filter.params.extend(page.params);
-    // Tag matching uses Unicode lowercasing and exact facet values. Stop reading
-    // after a full page of matches, even if intervening candidates have other tags.
-    let limit = if query.tags.is_empty() {
+    // Match structured post content before applying the result limit.
+    let limit = if query.tags.is_empty() && query.facets.is_empty() {
         (query.limit + 1) as i64
     } else {
         -1
@@ -198,7 +274,7 @@ fn matches(
     let mut hits = Vec::new();
     while let Some(row) = rows.next()? {
         let post = row_to_post(row)?;
-        if has_tags(&post, &query.tags) {
+        if has_tags(&post, &query.tags) && facets.matches(conn, &post)? {
             hits.push((post, row.get("score")?));
             if hits.len() > query.limit {
                 break;
@@ -208,21 +284,12 @@ fn matches(
     Ok(hits)
 }
 
-fn has_tags(post: &PostRow, tags: &[String]) -> bool {
+fn has_tags(post: &PostRow, tags: &TagFilter) -> bool {
     if tags.is_empty() {
         return true;
     }
-    let mut facet_tags = Vec::new();
-    super::tags::visit_facet_tags(post.facets_json.as_deref(), |tag| {
-        facet_tags.push(tag.to_lowercase())
-    });
-    let text = post.text.to_lowercase();
-    tags.iter().all(|tag| {
-        facet_tags.contains(tag)
-            || text.split('#').skip(1).any(|tail| {
-                tail.strip_prefix(tag).is_some_and(|rest| {
-                    !rest.starts_with(|c: char| c.is_alphanumeric() || c == '_' || c == '-')
-                })
-            })
-    })
+    let post_tags = super::tags::post_tags(&post.text, post.facets_json.as_deref());
+    tags.all.iter().all(|tag| post_tags.contains_key(tag))
+        && (tags.any.is_empty() || tags.any.iter().any(|tag| post_tags.contains_key(tag)))
+        && !tags.exclude.iter().any(|tag| post_tags.contains_key(tag))
 }

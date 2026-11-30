@@ -19,6 +19,34 @@ const MIGRATIONS: &[Migration] = &[
         version: 3,
         apply: |conn| conn.execute_batch(include_str!("v3_moderation.sql")),
     },
+    Migration {
+        version: 4,
+        apply: |conn| conn.execute_batch(include_str!("local_social.sql")),
+    },
+    Migration {
+        version: 5,
+        apply: |conn| conn.execute_batch(include_str!("graph.sql")),
+    },
+    Migration {
+        version: 6,
+        apply: |conn| conn.execute_batch(include_str!("chat.sql")),
+    },
+    Migration {
+        version: 7,
+        apply: |conn| conn.execute_batch(include_str!("account_and_drafts.sql")),
+    },
+    Migration {
+        version: 8,
+        apply: |conn| conn.execute_batch(include_str!("push.sql")),
+    },
+    Migration {
+        version: 9,
+        apply: |conn| conn.execute_batch(include_str!("moderation_inbox.sql")),
+    },
+    Migration {
+        version: 10,
+        apply: |conn| conn.execute_batch(include_str!("video.sql")),
+    },
 ];
 
 pub(super) fn run(conn: &mut Connection) -> Result<()> {

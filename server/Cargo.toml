@@ -6,12 +6,13 @@ description = "Open Campus ATProto-compatible XRPC backend fed exclusively by ca
 
 [dependencies]
 axum = { version = "0.8", features = ["macros"] }
-tower-http = { version = "0.6", features = ["cors", "trace"] }
+tower-http = { version = "0.6", features = ["cors", "trace", "fs"] }
 tokio = { version = "1", features = ["full"] }
 rusqlite = { version = "0.34", features = ["bundled"] }
 
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+toml = { version = "1", default-features = false, features = ["parse", "serde"] }
 chrono = { version = "0.4", features = ["serde"] }
 jsonwebtoken = "9"
 argon2 = "0.5"
@@ -20,8 +21,18 @@ sha2 = "0.10"
 hex = "0.4"
 base64 = "0.22"
 ring = "0.17"
+p256 = { version = "0.13", features = ["ecdsa", "pkcs8"] }
+zeroize = "1"
+unsigned-varint = "0.8"
+atrium-repo = "0.2"
+atrium-api = { version = "0.26", default-features = false }
+ipld-core = "0.4"
+serde_ipld_dagcbor = "0.6"
+serde_bytes = "0.11"
 uuid = { version = "1", features = ["v4"] }
+url = "2"
 urlencoding = "2"
+unicode-segmentation = "1"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 

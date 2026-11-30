@@ -1,5 +1,5 @@
 use open_campus_server::{config::Config, db::Db, security, state::AppState, xrpc};
-use std::net::SocketAddr;
+use std::{net::SocketAddr, path::Path};
 use tower_http::trace::TraceLayer;
 use tracing::info;
 
@@ -12,8 +12,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         )
         .init();
 
-    let cfg = Config::from_env();
+    let mut cfg = Config::from_env();
     cfg.validate_security()?;
+    if let Some(path) = std::env::var_os("OPEN_CAMPUS_FEEDS_FILE") {
+        cfg.load_feed_rules(Path::new(&path))?;
+    }
     let db = Db::open(&cfg.db_path)
         .map_err(|e| format!("open database {}: {e}", cfg.db_path.display()))?;
     db.migrate_legacy_identities(&cfg);
@@ -24,12 +27,13 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .layer(TraceLayer::new_for_http());
 
     let addr: SocketAddr = format!("{}:{}", cfg.host, cfg.port).parse()?;
-    info!(
-        "Open Campus XRPC server listening on http://{addr} (public_url={}, domain={})",
-        cfg.public_url, cfg.domain
-    );
-
     let listener = tokio::net::TcpListener::bind(addr).await?;
+    info!(
+        "Open Campus XRPC server listening on http://{} (public_url={}, domain={})",
+        listener.local_addr()?,
+        cfg.public_url,
+        cfg.domain
+    );
     axum::serve(
         listener,
         app.into_make_service_with_connect_info::<SocketAddr>(),

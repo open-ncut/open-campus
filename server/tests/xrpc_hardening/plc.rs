@@ -218,6 +218,50 @@ async fn self_hosted_plc_handle_update_and_app_passwords_e2e() {
         .unwrap();
     assert_eq!(rev.status(), StatusCode::OK);
 
+    let replacement = app
+        .clone()
+        .oneshot(
+            Request::post("/xrpc/com.atproto.server.createAppPassword")
+                .header("authorization", format!("Bearer {token}"))
+                .header("content-type", "application/json")
+                .body(Body::from(json!({ "name": "campus-bot" }).to_string()))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(replacement.status(), StatusCode::OK);
+    assert_ne!(json_body(replacement).await["password"], ap_secret);
+
+    for (method, route, credential, expected) in [
+        (
+            "GET",
+            "getSession",
+            ap_tok.as_str(),
+            StatusCode::UNAUTHORIZED,
+        ),
+        (
+            "POST",
+            "refreshSession",
+            ap_sess["refreshJwt"].as_str().unwrap(),
+            StatusCode::UNAUTHORIZED,
+        ),
+        ("GET", "getSession", token.as_str(), StatusCode::OK),
+    ] {
+        let response = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method(method)
+                    .uri(format!("/xrpc/com.atproto.server.{route}"))
+                    .header("authorization", format!("Bearer {credential}"))
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.status(), expected, "{route}");
+    }
+
     let denied = app
         .clone()
         .oneshot(

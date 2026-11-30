@@ -82,7 +82,7 @@ pub fn build_cors_layer(cfg: &Config) -> CorsLayer {
 
 // Compare fixed-size digests, including when the supplied token has the wrong length.
 #[allow(deprecated)]
-fn valid_token(expected: &str, supplied: &str) -> bool {
+pub(crate) fn valid_token(expected: &str, supplied: &str) -> bool {
     ring::constant_time::verify_slices_are_equal(
         digest(&SHA256, expected.as_bytes()).as_ref(),
         digest(&SHA256, supplied.as_bytes()).as_ref(),

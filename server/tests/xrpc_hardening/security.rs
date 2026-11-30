@@ -1,8 +1,34 @@
-use crate::support::{json_body, test_app};
+use crate::support::{json_body, test_app, test_config};
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
+use open_campus_server::{auth::issue_tokens, db::Db, state::AppState, xrpc::build_router};
 use serde_json::json;
 use tower::ServiceExt;
+
+#[tokio::test]
+async fn upload_blob_accepts_five_mib_and_rejects_one_more_byte() {
+    let cfg = test_config();
+    let blob_dir = cfg.blob_dir.clone();
+    let (token, _) = issue_tokens("did:plc:uploader", &cfg.jwt_secret).unwrap();
+    let app = build_router(AppState::new(cfg, Db::open_in_memory().unwrap()));
+    let upload = |size| {
+        let request = Request::post("/xrpc/com.atproto.repo.uploadBlob")
+            .header("authorization", format!("Bearer {token}"))
+            .header("content-type", "application/octet-stream")
+            .body(Body::from(vec![0; size]))
+            .unwrap();
+        app.clone().oneshot(request)
+    };
+    let size = 5 * 1024 * 1024;
+    let response = upload(size).await.unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(json_body(response).await["blob"]["size"], size);
+    assert_eq!(
+        upload(size + 1).await.unwrap().status(),
+        StatusCode::PAYLOAD_TOO_LARGE
+    );
+    std::fs::remove_dir_all(blob_dir).unwrap();
+}
 
 #[tokio::test]
 async fn security_and_logic_hardening_regression() {
