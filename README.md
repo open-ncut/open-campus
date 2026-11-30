@@ -31,4 +31,4 @@ just dev
 
 ## 参与贡献
 
-提交前运行 `just check` 和 `just test`。发现安全问题请按[安全说明](https://github.com/open-ncut/.github/blob/main/SECURITY.md)私下上报，不要发公开 Issue。
+日常开发用 `just check-server` 或 `just lint-web` 检查当前模块，提交前运行 `just ci`。发现安全问题请按[安全说明](https://github.com/open-ncut/.github/blob/main/SECURITY.md)私下上报，不要发公开 Issue。

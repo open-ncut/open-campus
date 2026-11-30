@@ -6,8 +6,8 @@ root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 manifest="$root/server/Cargo.toml"
 lockfile="$root/server/Cargo.lock"
 
-if cargo tree --manifest-path "$manifest" -e normal \
-  | grep -E 'reqwest|dlxy-reader|xym-reader'; then
+dependencies="$(cargo tree --manifest-path "$manifest" -e normal --locked)"
+if grep -E 'reqwest|dlxy-reader|xym-reader' <<< "$dependencies"; then
   echo "error: open-campus-server 生产依赖禁止包含外部 HTTP 客户端或上游采集库（reqwest / dlxy-reader / xym-reader）" >&2
   exit 1
 fi

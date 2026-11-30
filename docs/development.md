@@ -20,7 +20,19 @@
 | `just test-local` / `just update-readers` | 联调本地 `../dlxy-reader`、`../xym-reader` / 更新锁文件 |
 | `just sync` / `just watch` | 同步一次 / 持续同步校园源 |
 
-若在组织根目录 `open-ncut/` 下开发，也可直接运行根 `just ci`、`just test-local`、`just status` 跨仓统一执行。`just dev` 会自动停掉本项目遗留的旧实例；端口被其他程序占用时会直接报错。
+在组织根目录可以按改动范围运行检查和测试。
+
+| 正在改什么 | 随手检查 | 定向测试 |
+| --- | --- | --- |
+| Rust 后端 | `just quick` | `just test-server end_to_end_xrpc_mvp_flow` |
+| Web | `just quick web` | `just test-web src/lib/media/__tests__/localAsset.test.ts` |
+| 采集库或同步器 | `just quick campus-sync`（也支持两个 reader 仓库名） | `just test campus-sync` |
+
+跨仓联调用 `just test-local`，提交前用 `just ci`。
+
+Cargo 1.91 及以上在组织工作区的 `target/cargo-build/` 复用中间产物，各仓的可执行文件仍放在各自的 `target/`。Web 类型检查会复用上次结果。`just setup` 会按需编译翻译，调试 Metro 缓存问题时用 `just web --clear`。
+
+`just dev` 会自动停掉本项目遗留的旧实例；端口被其他程序占用时会直接报错。
 
 ## 调试接口
 

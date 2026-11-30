@@ -132,6 +132,8 @@ def main():
             "OPEN_CAMPUS_PORT": str(backend_port),
             "OPEN_CAMPUS_PUBLIC_URL": backend_url,
             "OPEN_CAMPUS_DATA_DIR": str(data_dir),
+            "OPEN_CAMPUS_DB_PATH": str(data_dir / "open-campus.db"),
+            "OPEN_CAMPUS_BLOB_DIR": str(data_dir / "blobs"),
         })
         backend_log = open(data_dir / "backend.log", "w")
         backend_proc = subprocess.Popen(

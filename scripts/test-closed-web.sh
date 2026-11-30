@@ -4,9 +4,17 @@ set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
+jest_args=(jest --forceExit --testTimeout=20000 --bail)
+export NODE_ENV=test
+
 if [[ "${1:-}" == "--all" ]]; then
   shift
-  NODE_ENV=test exec "$root/scripts/web-env.sh" jest --forceExit --testTimeout=20000 --bail "$@"
+  exec "$root/scripts/web-env.sh" "${jest_args[@]}" "$@"
+fi
+
+# A path relative to social-app selects that suite, including suites outside the core set.
+if [[ -f "$root/social-app/${1:-}" ]]; then
+  exec "$root/scripts/web-env.sh" "${jest_args[@]}" --runTestsByPath "$@"
 fi
 
 suites=(
@@ -21,4 +29,4 @@ suites=(
   src/components/images/Gallery/__tests__/Gallery.test.tsx
 )
 
-NODE_ENV=test exec "$root/scripts/web-env.sh" jest --forceExit --testTimeout=20000 --bail "${suites[@]}" "$@"
+exec "$root/scripts/web-env.sh" "${jest_args[@]}" --runTestsByPath "${suites[@]}" "$@"

@@ -22,8 +22,7 @@ default:
 [group('开始')]
 setup: _check-submodule
     {{ web_env }} pnpm install --frozen-lockfile
-    {{ web_env }} pnpm intl:compile
-    rm -rf /tmp/metro-cache /tmp/metro-file-map-*
+    @just _ensure-locales
 
 # 启动完整开发环境（后端 + Web，首次会自动安装依赖）
 [group('开始')]
@@ -37,8 +36,9 @@ server:
 
 # 只启动 Web 前端（默认 http://localhost:8081）
 [group('运行')]
-web: _ensure-deps
-    {{ web_env }} expo start --web --port "${OPEN_CAMPUS_WEB_PORT:-8081}"
+[positional-arguments]
+web *args: _ensure-deps
+    {{ web_env }} expo start --web --port "${OPEN_CAMPUS_WEB_PORT:-8081}" "$@"
 
 # 同步一次校园动态与媒体（可加 --pages 1 / --retry-media-failures）
 [group('校园源')]
@@ -99,18 +99,23 @@ backup output="server/data/backup.jsonl" *args: _ensure-sync
 [group('测试与检查')]
 check: _ensure-deps
     ./scripts/check-closed-web.sh
-    ./scripts/check-closed-server.sh
+    just check-server
     ./deploy/closed/verify.sh
+    just lint-web
+
+# 只检查后端依赖、Rust 格式和 Clippy
+[group('测试与检查')]
+check-server:
+    ./scripts/check-closed-server.sh
     cargo fmt --manifest-path "{{ server_manifest }}" --check
     cargo clippy --manifest-path "{{ server_manifest }}" --all-targets -- -D warnings
-    just lint-web
 
 # 前端 Oxlint 与 Web TypeScript 类型检查
 [group('测试与检查')]
 lint-web: _ensure-deps
     {{ web_env }} oxlint --quiet src modules
     {{ web_env }} node scripts/check-sentry-browser-version.mjs
-    {{ web_env }} tsc --project ./tsconfig.check.web.json
+    {{ web_env }} tsc --project ./tsconfig.check.web.json --incremental --tsBuildInfoFile node_modules/.cache/open-campus-web.tsbuildinfo
 
 # 校验封闭部署的 systemd/nginx/nftables 出网边界
 [group('测试与检查')]
@@ -128,18 +133,21 @@ test: test-server test-web
 
 # 只运行 Rust 后端单元测试
 [group('测试与检查')]
-test-server:
-    cargo test --manifest-path "{{ server_manifest }}"
+[positional-arguments]
+test-server *args:
+    cargo test --manifest-path "{{ server_manifest }}" "$@"
 
 # 运行 Open Campus 封闭模式与信息流相关前端单测（快速）
 [group('测试与检查')]
+[positional-arguments]
 test-web *args: _ensure-deps
-    ./scripts/test-closed-web.sh {{ args }}
+    ./scripts/test-closed-web.sh "$@"
 
 # 运行 social-app 全量 230+ 组 Jest 单元测试
 [group('测试与检查')]
+[positional-arguments]
 test-web-all *args: _ensure-deps
-    ./scripts/test-closed-web.sh --all {{ args }}
+    ./scripts/test-closed-web.sh --all "$@"
 
 # 一键执行全部本地 CI 门禁（check + test + 隔离冒烟测试）
 [group('测试与检查')]
@@ -220,7 +228,14 @@ _ensure-deps: _check-submodule
     @if [ ! -x social-app/node_modules/.bin/expo ]; then \
         echo "首次运行，正在安装前端依赖…"; \
         just setup; \
+    else \
+        just _ensure-locales; \
     fi
+
+# postinstall 可能已编译翻译；切换分支后也检查每个语言的输出。
+[private]
+_ensure-locales:
+    @{{ web_env }} node ../scripts/ensure-locales.cjs
 
 # 首次同步时自动生成校园源配置
 [private]

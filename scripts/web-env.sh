@@ -34,7 +34,8 @@ oc_pnpm() {
   if command -v pnpm >/dev/null 2>&1; then
     pnpm "$@"
   else
-    npx --yes pnpm@12.16.1 "$@"
+    # Bootstrap pnpm outside the app so npm does not enforce the app's pnpm engines.
+    (cd "$OPEN_CAMPUS_ROOT" && npx --prefer-offline --yes pnpm@12.16.1 --dir "$SOCIAL_APP_DIR" "$@")
   fi
 }
 
