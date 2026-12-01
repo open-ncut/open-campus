@@ -184,16 +184,24 @@ test-local:
 update-readers:
     cargo update --manifest-path "{{ server_manifest }}" -p dlxy-reader -p xym-reader
 
-# 构建开发版后端并打包校验 Web 静态产物
+# 构建开发版后端并打包校验 Web 静态产物（本地联调，跳过实验性 tree shaking）
 [group('构建')]
 build: _ensure-deps
     cargo build --manifest-path "{{ server_manifest }}" --all-targets
-    just build-web
+    just build-web-fast
 
-# 打包生产级 Web 静态文件（含字体哈希重写与封闭性校验）
+# 打包生产级 Web 静态文件（含实验性 tree shaking、字体哈希重写与封闭性校验）
 [group('构建')]
 build-web: _ensure-deps
     EXPO_UNSTABLE_METRO_OPTIMIZE_GRAPH=1 EXPO_UNSTABLE_TREE_SHAKING=1 {{ web_env }} expo export --platform web --source-maps
+    {{ web_env }} node ./scripts/post-web-build.js
+    ./scripts/check-closed-web.sh --dist
+    ./scripts/check-brand-links.sh
+
+# 快速打包 Web 静态文件（跳过实验性 tree shaking，约 6s，用于本地开发）
+[group('构建')]
+build-web-fast: _ensure-deps
+    {{ web_env }} expo export --platform web --source-maps
     {{ web_env }} node ./scripts/post-web-build.js
     ./scripts/check-closed-web.sh --dist
     ./scripts/check-brand-links.sh
