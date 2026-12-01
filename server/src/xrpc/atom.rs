@@ -32,7 +32,7 @@ pub(super) async fn get(
         .db
         .read(move |conn| {
             let cfg = &state.config;
-            let filter = resolve_feed_filter(conn, cfg, &rkey)?
+            let filter = resolve_feed_filter(conn, cfg, &state.discover_snapshots, &rkey)?
                 .ok_or_else(|| XrpcError::not_found("Feed not found"))?;
             let limit = query.limit.unwrap_or(30);
             if !(1..=50).contains(&limit) {
@@ -40,7 +40,7 @@ pub(super) async fn get(
                     "Atom limit must be between 1 and 50",
                 ));
             }
-            let (posts, _) = filter.page(conn, None, None, limit)?;
+            let posts = filter.preview(conn, limit)?;
             render(conn, cfg, &rkey, query.limit, posts)
         })
         .await?;

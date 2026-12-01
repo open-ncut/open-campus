@@ -33,11 +33,11 @@ pub(super) fn parse_time_key(raw: &str) -> Option<(&str, &str)> {
 }
 
 /// Fetch one extra row so a full final page has no cursor. Resume after the last emitted row.
-pub(super) fn next_cursor<T>(
+pub(super) fn next_cursor<T, Cursor>(
     rows: &mut Vec<T>,
     limit: usize,
-    encode: impl FnOnce(&T) -> String,
-) -> Option<String> {
+    encode: impl FnOnce(&T) -> Cursor,
+) -> Option<Cursor> {
     if rows.len() <= limit {
         return None;
     }

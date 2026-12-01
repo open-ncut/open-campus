@@ -99,6 +99,7 @@ backup output="server/data/backup.jsonl" *args: _ensure-sync
 [group('测试与检查')]
 check: _ensure-deps
     ./scripts/check-closed-web.sh
+    ./scripts/check-brand-links.sh
     just check-server
     ./deploy/closed/verify.sh
     just lint-web
@@ -195,6 +196,7 @@ build-web: _ensure-deps
     EXPO_UNSTABLE_METRO_OPTIMIZE_GRAPH=1 EXPO_UNSTABLE_TREE_SHAKING=1 {{ web_env }} expo export --platform web --source-maps
     {{ web_env }} node ./scripts/post-web-build.js
     ./scripts/check-closed-web.sh --dist
+    ./scripts/check-brand-links.sh
 
 # 构建生产部署全套产物（Release 后端 + campus-sync + Web 静态包 + 部署校验）
 [group('构建')]

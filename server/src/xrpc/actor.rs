@@ -84,13 +84,42 @@ pub async fn get_preferences(State(state): State<AppState>, headers: HeaderMap) 
             .flatten()
         });
         if let Some(s) = stored
-            && let Ok(val) = serde_json::from_str::<Value>(&s)
+            && let Ok(mut val) = serde_json::from_str::<Value>(&s)
         {
+            migrate_default_discover(&state.config, &mut val);
             return Json(json!({ "preferences": val }));
         }
     }
 
     Json(json!({ "preferences": default_preferences(&state.config) }))
+}
+
+fn migrate_default_discover(cfg: &crate::config::Config, preferences: &mut Value) {
+    let Some(preferences) = preferences.as_array_mut() else {
+        return;
+    };
+    let all = cfg.feed_uri("all");
+    let discover = cfg.feed_uri("discover");
+    for pref in preferences {
+        if pref["$type"] != "app.bsky.actor.defs#savedFeedsPrefV2" {
+            continue;
+        }
+        let Some(items) = pref.get_mut("items").and_then(Value::as_array_mut) else {
+            continue;
+        };
+        if items
+            .iter()
+            .any(|item| item["type"] == "feed" && item["value"] == discover)
+        {
+            continue;
+        }
+        if let Some(item) = items
+            .iter_mut()
+            .find(|item| item["id"] == "feed-all" && item["type"] == "feed" && item["value"] == all)
+        {
+            item["value"] = json!(discover);
+        }
+    }
 }
 
 #[derive(Debug, Deserialize)]

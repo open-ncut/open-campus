@@ -35,6 +35,7 @@ suites=(
   src/state/queries/__tests__/search-posts-params.test.ts
   src/features/followingV2/home/queries/postFeed.test.tsx
   src/components/images/Gallery/__tests__/Gallery.test.tsx
+  src/state/session/__tests__/moderation-test.ts
 )
 
 exec "$root/scripts/web-env.sh" "${jest_args[@]}" --runTestsByPath "${suites[@]}" "$@"

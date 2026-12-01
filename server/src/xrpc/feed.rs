@@ -4,6 +4,7 @@ pub(super) mod selection;
 
 use super::pagination::{next_cursor, time_key};
 use crate::auth::optional_viewer_did;
+use crate::config::DiscoverMode;
 use crate::state::AppState;
 use crate::views::visibility::{BlockedPost, blocked_post};
 use crate::views::{
@@ -15,7 +16,8 @@ use crate::xrpc::{XrpcError, XrpcResult};
 use axum::{
     Json,
     extract::{Query, RawQuery, State},
-    http::HeaderMap,
+    http::{HeaderMap, HeaderValue, header::CACHE_CONTROL},
+    response::IntoResponse,
 };
 use rusqlite::{Connection, params};
 use selection::{FeedFilter, resolve_feed_filter};
@@ -66,16 +68,26 @@ pub async fn get_feed(
     State(state): State<AppState>,
     headers: HeaderMap,
     Query(q): Query<GetFeedQuery>,
-) -> XrpcResult<Json<FeedResponse>> {
+) -> XrpcResult<impl IntoResponse> {
     let viewer = optional_viewer_did(&headers, &state.config.jwt_secret);
     state
         .db
         .read(move |conn| {
             let rkey = q.feed.rsplit('/').next().unwrap_or_default();
-            let Some(filter) = resolve_feed_filter(conn, &state.config, rkey)? else {
-                return Ok(Json(FeedResponse::default()));
+            let mut response_headers = HeaderMap::new();
+            let Some(filter) =
+                resolve_feed_filter(conn, &state.config, &state.discover_snapshots, rkey)?
+            else {
+                return Ok((response_headers, Json(FeedResponse::default())));
             };
-            feed_response(
+            if matches!(
+                &filter,
+                FeedFilter::Discover(cfg, _) if cfg.discover_mode == DiscoverMode::Ranked
+            ) {
+                response_headers
+                    .insert(CACHE_CONTROL, HeaderValue::from_static("private, no-store"));
+            }
+            let body = feed_response(
                 conn,
                 &state.config,
                 filter,
@@ -85,7 +97,8 @@ pub async fn get_feed(
                     cursor: q.cursor,
                     since: None,
                 },
-            )
+            )?;
+            Ok((response_headers, body))
         })
         .await
 }

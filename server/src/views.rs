@@ -631,6 +631,11 @@ struct FeedGeneratorSpec {
 
 const FEED_GENERATOR_SPECS: &[FeedGeneratorSpec] = &[
     FeedGeneratorSpec {
+        rkey: "discover",
+        display_name: "发现",
+        description: "发现本校的新鲜动态和站内原创",
+    },
+    FeedGeneratorSpec {
         rkey: "all",
         display_name: "全部动态",
         description: "站内原创、哆啦校圈与校园喵的全部最新动态",
@@ -700,7 +705,7 @@ pub fn build_feed_generators_for_db(conn: &Connection, cfg: &Config) -> Vec<Valu
         .prepare(
             "SELECT feed_rkey, display_name, description, avatar_cid
              FROM sync_sources
-             WHERE enabled = 1 AND feed_rkey != 'hot-24h'
+             WHERE enabled = 1 AND feed_rkey NOT IN ('discover', 'hot-24h')
              ORDER BY pinned DESC, driver ASC, school_id ASC",
         )
         .ok()
@@ -806,9 +811,9 @@ pub fn default_preferences(cfg: &Config) -> Value {
             "$type": "app.bsky.actor.defs#savedFeedsPrefV2",
             "items": [
                 {
-                    "id": "feed-all",
+                    "id": "feed-discover",
                     "type": "feed",
-                    "value": cfg.feed_uri("all"),
+                    "value": cfg.feed_uri("discover"),
                     "pinned": true
                 },
                 {

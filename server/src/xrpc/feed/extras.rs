@@ -187,10 +187,11 @@ pub(in crate::xrpc) async fn skeleton(
     state
         .db
         .read(move |conn| {
-            let filter: FeedFilter<'_> = resolve_feed_filter(conn, &state.config, &rkey)?
-                .ok_or_else(|| {
-                    XrpcError::bad_request_with_code("UnknownFeed", "Feed is not registered")
-                })?;
+            let filter: FeedFilter<'_> =
+                resolve_feed_filter(conn, &state.config, &state.discover_snapshots, &rkey)?
+                    .ok_or_else(|| {
+                        XrpcError::bad_request_with_code("UnknownFeed", "Feed is not registered")
+                    })?;
             let (posts, cursor) =
                 filter.page(conn, viewer.as_deref(), query.cursor.as_deref(), limit)?;
             let feed: Vec<_> = posts.iter().map(|p| json!({"post": p.uri})).collect();

@@ -14,6 +14,13 @@ elif [[ $# -gt 0 ]]; then
   exit 1
 fi
 
+if [[ "$check_dist" -eq 1 ]] &&
+  { [[ "${EXPO_PUBLIC_OPEN_CAMPUS_CLOSED:-true}" == "false" ]] ||
+    [[ "${EXPO_PUBLIC_OPEN_CAMPUS_CLOSED:-true}" == "0" ]]; }; then
+  echo "error: refusing to validate a production web build with EXPO_PUBLIC_OPEN_CAMPUS_CLOSED disabled" >&2
+  exit 1
+fi
+
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 app="$root/social-app"
 
@@ -49,6 +56,12 @@ check_html_csp() {
 
   if grep -qE "connect-src[^;]*[[:space:]]\*([[:space:];]|$)|img-src[^;]*[[:space:]]\*([[:space:];]|$)" "$html_file"; then
     echo "error: $label CSP must not use wildcard connect-src or img-src" >&2
+    exit 1
+  fi
+
+  if [[ "$label" == "dist/index.html" ]] &&
+    grep -qE "(https?|wss?)://(localhost|127\.0\.0\.1):\*" "$html_file"; then
+    echo "error: $label still allows loopback origins; post-web-build.js must strip development CSP entries" >&2
     exit 1
   fi
 

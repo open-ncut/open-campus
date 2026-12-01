@@ -1,18 +1,20 @@
 mod rules;
 
 use super::{paginate_posts, parse_cursor};
-use crate::config::{Config, FeedSpec};
+use crate::config::{Config, DiscoverMode, FeedSpec};
 use crate::views::{
     POST_SELECT_COLS, PostRow, engagement::discovery_score_sql, row_to_post,
     visibility::VISIBLE_AUTHOR,
 };
 use crate::xrpc::{
-    XrpcError, XrpcResult,
+    XrpcError, XrpcResult, discover,
     pagination::{next_cursor, parse_time_key},
 };
 use rusqlite::{Connection, OptionalExtension, ToSql, named_params, params};
+use std::time::Instant;
 
 pub(in crate::xrpc) enum FeedFilter<'cfg> {
+    Discover(&'cfg Config, &'cfg discover::Snapshots),
     Hot,
     Rule(&'cfg FeedSpec),
     DefaultAll {
@@ -31,6 +33,7 @@ pub(in crate::xrpc) enum FeedFilter<'cfg> {
 pub(in crate::xrpc) fn resolve_feed_filter<'cfg>(
     conn: &Connection,
     cfg: &'cfg Config,
+    discover_snapshots: &'cfg discover::Snapshots,
     rkey: &str,
 ) -> rusqlite::Result<Option<FeedFilter<'cfg>>> {
     if let Some(rule) = cfg.feed_rules.get(rkey) {
@@ -38,6 +41,7 @@ pub(in crate::xrpc) fn resolve_feed_filter<'cfg>(
     }
     Ok(match rkey {
         "all" => Some(FeedFilter::default_all(cfg)),
+        "discover" => Some(FeedFilter::Discover(cfg, discover_snapshots)),
         "hot-24h" => Some(FeedFilter::Hot),
         "local" => Some(FeedFilter::Local),
         "campus-wall" => Some(FeedFilter::SourceSchool {
@@ -80,6 +84,19 @@ impl FeedFilter<'_> {
         }
     }
 
+    pub(in crate::xrpc) fn preview(
+        &self,
+        conn: &Connection,
+        limit: usize,
+    ) -> XrpcResult<Vec<PostRow>> {
+        if let Self::Discover(cfg, _) = self
+            && cfg.discover_mode == DiscoverMode::Ranked
+        {
+            return Ok(discover::preview(conn, cfg, limit)?);
+        }
+        self.page(conn, None, None, limit).map(|(posts, _)| posts)
+    }
+
     pub(in crate::xrpc) fn page(
         &self,
         conn: &Connection,
@@ -96,6 +113,25 @@ impl FeedFilter<'_> {
             (":limit", &fetch_limit),
         ];
         let source_filter = match self {
+            FeedFilter::Discover(cfg, snapshots) => {
+                if cfg.discover_mode == DiscoverMode::Ranked {
+                    return discover::page(conn, cfg, snapshots, viewer, cursor, limit);
+                }
+                if cursor.is_some_and(|raw| parse_time_key(raw).is_none()) {
+                    return Err(discover::invalid_cursor());
+                }
+                let started = Instant::now();
+                let baseline = Self::default_all(cfg).page(conn, viewer, cursor, limit)?;
+                if cfg.discover_mode == DiscoverMode::Shadow
+                    && cursor.is_none()
+                    && limit >= discover::HEAD_SIZE
+                    && let Err(error) =
+                        discover::compare(conn, cfg, viewer, &baseline.0, started.elapsed())
+                {
+                    tracing::warn!(%error, "Discover shadow ranking failed");
+                }
+                return Ok(baseline);
+            }
             FeedFilter::Hot => return hot_page(conn, viewer, cursor, limit),
             FeedFilter::Rule(rule) => return rules::page(conn, rule, viewer, cursor, limit),
             FeedFilter::Local => "p.source = 'local'",

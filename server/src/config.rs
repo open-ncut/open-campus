@@ -48,6 +48,13 @@ pub struct MailConfig {
     pub from: String,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DiscoverMode {
+    Ranked,
+    Shadow,
+    Chronological,
+}
+
 #[derive(Debug, Clone)]
 pub struct Config {
     pub host: String,
@@ -68,6 +75,7 @@ pub struct Config {
     pub mail: Option<MailConfig>,
     pub dlxy_school_id: u64,
     pub xym_school_id: u64,
+    pub discover_mode: DiscoverMode,
     pub(crate) feed_rules: Arc<BTreeMap<String, FeedSpec>>,
 }
 
@@ -153,6 +161,11 @@ impl Config {
             mail,
             dlxy_school_id,
             xym_school_id,
+            discover_mode: match std::env::var("OPEN_CAMPUS_DISCOVER_MODE").as_deref() {
+                Ok("shadow") => DiscoverMode::Shadow,
+                Ok("chronological") => DiscoverMode::Chronological,
+                _ => DiscoverMode::Ranked,
+            },
             feed_rules: Arc::default(),
         }
     }

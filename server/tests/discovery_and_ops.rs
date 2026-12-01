@@ -6,11 +6,16 @@ use axum::{
 };
 use chrono::{DateTime, Duration, FixedOffset, Utc};
 use open_campus_server::{
-    auth::issue_tokens, cid::cid_from_bytes, config::Config, db::Db, state::AppState,
+    auth::issue_tokens,
+    cid::cid_from_bytes,
+    config::{Config, DiscoverMode},
+    db::Db,
+    state::AppState,
     xrpc::build_router,
 };
 use rusqlite::params;
 use serde_json::{Value, json};
+use std::collections::HashSet;
 use tower::ServiceExt;
 use urlencoding::encode;
 
@@ -19,6 +24,7 @@ const FRIEND: &str = "did:plc:friend";
 const MUTED: &str = "did:plc:muted";
 const BLOCKER: &str = "did:plc:blocker";
 const FEED: &str = "/xrpc/app.bsky.feed.getFeed?feed=hot-24h";
+const DISCOVER: &str = "/xrpc/app.bsky.feed.getFeed?feed=discover";
 const TRENDS: &str = "/xrpc/app.bsky.unspecced.getTrends";
 const TOPICS: &str = "/xrpc/app.bsky.unspecced.getTrendingTopics";
 
@@ -33,6 +39,7 @@ impl Campus {
         let mut cfg = Config::from_env();
         cfg.public_url = "https://campus.test".to_owned();
         cfg.sync_stale_minutes = 15;
+        cfg.discover_mode = DiscoverMode::Ranked;
         let db = Db::open_in_memory().unwrap();
         let token = issue_tokens(VIEWER, &cfg.jwt_secret).unwrap().0;
         let app = build_router(AppState::new(cfg, db.clone()));
@@ -71,6 +78,29 @@ impl Campus {
         uri
     }
 
+    fn add_user(&self, name: &str) -> String {
+        let did = format!("did:plc:{name}");
+        self.db.with_conn(|conn| {
+            conn.execute(
+                "INSERT INTO users(did, handle, created_at) VALUES (?1, ?2, ?3)",
+                params![did, format!("{name}.test"), Utc::now().to_rfc3339()],
+            )
+            .unwrap();
+        });
+        did
+    }
+
+    fn set_source(&self, uri: &str, source: &str, school: Option<i64>, key: Option<&str>) {
+        self.db.with_conn(|conn| {
+            conn.execute(
+                "UPDATE posts SET source = ?2, school_id = ?3, source_key = ?4, external_id = ?1
+                 WHERE uri = ?1",
+                params![uri, source, school, key],
+            )
+            .unwrap();
+        });
+    }
+
     async fn response(&self, path: &str, headers: &[(&str, &str)]) -> Response {
         let mut req = Request::get(path);
         for &(k, v) in headers {
@@ -96,6 +126,380 @@ impl Campus {
 
 fn hours_ago(hours: i64) -> String {
     (Utc::now() - Duration::hours(hours)).to_rfc3339()
+}
+
+fn feed_uris(response: &Value) -> Vec<&str> {
+    response["feed"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|item| item["post"]["uri"].as_str().unwrap())
+        .collect()
+}
+
+fn discover_continuation(response: &Value, limit: usize) -> String {
+    let cursor = response["cursor"].as_str().unwrap();
+    assert!(cursor.starts_with("discover-v1|"));
+    format!("{DISCOVER}&limit={limit}&cursor={}", encode(cursor))
+}
+
+#[tokio::test]
+async fn discover_uses_home_school_and_distinct_local_participants() {
+    let c = Campus::new();
+    let now = hours_ago(2);
+    let reply_time = hours_ago(1);
+    let cfg = Config::from_env();
+    let school = cfg.xym_school_id as i64;
+    let dlxy = cfg.dlxy_school_id as i64;
+    let other_school = dlxy + 100;
+    let local = c.post(FRIEND, "lost", &now, "寻校园卡", 0);
+    let imported = c.post(FRIEND, "claimed", &now, "认领的同步贴", 100_000);
+    c.set_source(&imported, "xym", Some(school), None);
+    let broad = c.post(&c.add_user("broad"), "broad", &now, "校园闲聊", 0);
+    c.set_source(&broad, "xym", Some(school), None);
+    let repeated = c.post(&c.add_user("repeat"), "repeat", &now, "校园分享", 50_000);
+    c.set_source(&repeated, "xym", Some(school), None);
+
+    let shadow = c.add_user("external");
+    c.db.with_conn(|conn| {
+        conn.execute("UPDATE users SET is_external = 1 WHERE did = ?1", [&shadow]).unwrap();
+        for (key, id, enabled) in [("disabled", dlxy, false), ("other", other_school, true)] {
+            conn.execute(
+                "INSERT INTO sync_sources
+                    (source_key, driver, school_id, school_name, display_name, feed_rkey, enabled, pinned, updated_at)
+                 VALUES (?1, 'dlxy', ?2, 'test', ?1, ?1, ?3, 1, ?4)",
+                params![key, id, enabled, now],
+            )
+            .unwrap();
+        }
+    });
+    let unrelated = c.post(&shadow, "other", &now, "外校帖", 999_999);
+    c.set_source(&unrelated, "dlxy", Some(other_school), Some("other"));
+    let disabled = c.post(&shadow, "disabled", &now, "停用来源", 999_999);
+    c.set_source(&disabled, "dlxy", None, Some("disabled"));
+    let unknown = c.post(&shadow, "unknown", &now, "旧的未知来源", 999_999);
+    c.set_source(&unknown, "xym", None, None);
+
+    for (index, (actor, target, synced)) in [
+        (VIEWER, &broad, false),
+        (FRIEND, &broad, false),
+        (VIEWER, &repeated, false),
+        (VIEWER, &repeated, false),
+        (FRIEND, &imported, false), // self reply
+        (VIEWER, &imported, true),
+        (&shadow, &imported, false),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let reply = c.post(
+            actor,
+            &format!("reply-{index}"),
+            &reply_time,
+            "follow-up",
+            0,
+        );
+        if synced {
+            c.set_source(&reply, "xym", Some(school), None);
+        }
+        c.db.with_conn(|conn| {
+            conn.execute(
+                "UPDATE posts SET reply_root_uri = ?1, reply_parent_uri = ?1 WHERE uri = ?2",
+                params![target, reply],
+            )
+            .unwrap();
+        });
+    }
+    c.db.with_conn(|conn| {
+        for table in ["likes", "reposts"] {
+            conn.execute(
+                &format!(
+                    "INSERT INTO {table}(uri,rkey,user_did,post_uri,created_at)
+                    VALUES ('reaction','reaction',?1,?2,?3)"
+                ),
+                params![VIEWER, repeated, reply_time],
+            )
+            .unwrap();
+        }
+    });
+
+    let ranked = c.get(DISCOVER, true).await;
+    assert_eq!(feed_uris(&ranked), [broad, repeated, local, imported]);
+    let end = c.get(&discover_continuation(&ranked, 30), true).await;
+    assert!(feed_uris(&end).is_empty());
+    assert!(end.get("cursor").is_none());
+}
+
+#[tokio::test]
+async fn discover_reserves_organic_slots_and_keeps_the_snapshot_when_paging() {
+    let c = Campus::new();
+    let school = Config::from_env().xym_school_id as i64;
+    let original_time = hours_ago(46);
+    let now = hours_ago(1);
+    let mut originals = Vec::new();
+    for n in 0..9 {
+        let author = if n == 8 {
+            FRIEND.to_owned()
+        } else {
+            c.add_user(&format!("original{n}"))
+        };
+        let time = if n < 2 { &now } else { &original_time };
+        originals.push(c.post(&author, &format!("p{n}"), time, "校园原创", 0));
+    }
+    for n in 0..4 {
+        originals.push(c.post(FRIEND, &format!("burst{n}"), &now, "校园原创", 0));
+        let author = c.add_user(&format!("mirror{n}"));
+        let mirror = c.post(&author, "mirror", &now, "墙上动态", 100_000);
+        c.set_source(&mirror, "xym", Some(school), None);
+    }
+    let whole = c.get(&format!("{DISCOVER}&limit=100"), true).await;
+    let ordered = feed_uris(&whole);
+    assert!(ordered.len() > 10);
+    let head = &ordered[..10];
+    assert!(
+        head.iter()
+            .filter(|uri| originals.iter().any(|p| p == **uri))
+            .count()
+            >= 7
+    );
+    assert!(
+        head.iter()
+            .filter(|uri| uri.starts_with(&format!("at://{FRIEND}/")))
+            .count()
+            <= 2
+    );
+    for index in [2, 7] {
+        assert!(originals.iter().any(|uri| uri == head[index]));
+        assert_eq!(
+            whole["feed"][index]["post"]["record"]["createdAt"].as_str(),
+            Some(now.as_str())
+        );
+    }
+
+    let first = c.get(&format!("{DISCOVER}&limit=3"), true).await;
+    assert_eq!(feed_uris(&first), ordered[..3]);
+    let rest_path = discover_continuation(&first, 100);
+    assert_eq!(
+        c.response(&rest_path, &[]).await.status(),
+        StatusCode::BAD_REQUEST
+    );
+    let removed = ordered[3];
+    let hidden = ordered[4];
+    let hidden_did = hidden.split('/').nth(2).unwrap();
+    c.db.with_conn(|conn| {
+        conn.execute("DELETE FROM posts WHERE uri = ?1", [removed])
+            .unwrap();
+        conn.execute(
+            "INSERT INTO mutes(user_did,subject_did,created_at) VALUES (?1,?2,?3)",
+            params![VIEWER, hidden_did, now],
+        )
+        .unwrap();
+    });
+    let new = c.post(
+        &c.add_user("new-post"),
+        "fresh",
+        &hours_ago(0),
+        "刚发的原创",
+        0,
+    );
+    let rest = c.get(&rest_path, true).await;
+    let expected = ordered[3..]
+        .iter()
+        .copied()
+        .filter(|uri| *uri != removed && uri.split('/').nth(2) != Some(hidden_did))
+        .collect::<Vec<_>>();
+    let rest_uris = feed_uris(&rest);
+    assert_eq!(rest_uris.first(), Some(&new.as_str()));
+    assert_eq!(
+        rest_uris
+            .iter()
+            .copied()
+            .filter(|uri| ordered.contains(uri))
+            .collect::<Vec<_>>(),
+        expected
+    );
+    let newer = c.post(VIEWER, "newer", &hours_ago(0), "下一批的新帖", 0);
+    assert_eq!(c.get(&rest_path, true).await, rest);
+    let next = c.get(&discover_continuation(&rest, 30), true).await;
+    assert_eq!(feed_uris(&next).first(), Some(&newer.as_str()));
+}
+
+#[tokio::test]
+async fn discover_reads_historical_originals_after_its_first_week() {
+    let c = Campus::new();
+    let school = Config::from_env().xym_school_id as i64;
+    let older: Vec<_> = (0..4)
+        .map(|n| {
+            c.post(
+                &c.add_user(&format!("older{n}")),
+                "old",
+                &hours_ago(90 + n),
+                "在校动态",
+                0,
+            )
+        })
+        .collect();
+    let historical = c.post(
+        &c.add_user("historical"),
+        "historical",
+        &hours_ago(169),
+        "往期校园动态",
+        0,
+    );
+    let mirror = c.post(VIEWER, "local-sync", &hours_ago(2), "本校动态", 1_000);
+    c.set_source(&mirror, "xym", Some(school), None);
+    let stale_sync = c.post(VIEWER, "stale-sync", &hours_ago(49), "旧同步贴", 1_000);
+    c.set_source(&stale_sync, "xym", Some(school), None);
+    let link = c.post(FRIEND, "link", &hours_ago(5), "https://example.test", 0);
+    let recent = c.get(DISCOVER, true).await;
+    assert_eq!(
+        feed_uris(&recent),
+        [&mirror, &link, &older[0], &older[1], &older[2], &older[3]]
+    );
+    let history = c.get(&discover_continuation(&recent, 30), true).await;
+    assert_eq!(feed_uris(&history), [&historical]);
+    let end = c.get(&discover_continuation(&history, 30), true).await;
+    assert!(feed_uris(&end).is_empty());
+    assert!(end.get("cursor").is_none());
+}
+
+#[tokio::test]
+async fn discover_keeps_author_overflow_and_resumes_an_exhausted_cursor() {
+    let c = Campus::new();
+    let recent = hours_ago(4);
+    let originals: Vec<_> = (0..5)
+        .map(|n| c.post(FRIEND, &format!("post-{n}"), &recent, "校园原创", 0))
+        .collect();
+
+    let mut path = DISCOVER.to_owned();
+    let mut delivered = Vec::new();
+    for expected_size in [2, 2, 1] {
+        let page = c.get(&path, true).await;
+        let uris = feed_uris(&page);
+        assert_eq!(uris.len(), expected_size);
+        delivered.extend(uris.into_iter().map(str::to_owned));
+        path = discover_continuation(&page, 30);
+    }
+    assert_eq!(
+        delivered.into_iter().collect::<HashSet<_>>(),
+        originals.into_iter().collect()
+    );
+
+    let auth = format!("Bearer {}", c.token);
+    let end = c
+        .response(&path, &[(header::AUTHORIZATION.as_str(), &auth)])
+        .await;
+    assert_eq!(end.status(), StatusCode::OK);
+    assert_eq!(end.headers()[header::CACHE_CONTROL], "private, no-store");
+    let end: Value =
+        serde_json::from_slice(&to_bytes(end.into_body(), 1_000_000).await.unwrap()).unwrap();
+    assert!(feed_uris(&end).is_empty());
+    assert!(end.get("cursor").is_none());
+    let first = c.response(DISCOVER, &[]).await;
+    assert_eq!(first.headers()[header::CACHE_CONTROL], "private, no-store");
+
+    let incoming = c.post(FRIEND, "synced", &hours_ago(12), "新同步的校园动态", 0);
+    c.set_source(
+        &incoming,
+        "xym",
+        Some(Config::from_env().xym_school_id as i64),
+        None,
+    );
+    let next = c.get(&path, true).await;
+    assert_eq!(feed_uris(&next), [&incoming]);
+    assert_eq!(c.get(&path, true).await, next);
+    let new_end = c.get(&discover_continuation(&next, 30), true).await;
+    assert!(feed_uris(&new_end).is_empty());
+}
+
+#[tokio::test]
+async fn discover_can_page_past_three_hundred_posts() {
+    let c = Campus::new();
+    let historical = hours_ago(180);
+    let originals: HashSet<_> = (0..306)
+        .map(|n| {
+            let author = c.add_user(&format!("author-{n}"));
+            c.post(&author, "post", &historical, "校园原创", 0)
+        })
+        .collect();
+    let mut page = c.get(&format!("{DISCOVER}&limit=100"), true).await;
+    let mut delivered = HashSet::new();
+    for expected_size in [100, 100, 100, 6] {
+        let uris = feed_uris(&page);
+        assert_eq!(uris.len(), expected_size);
+        for uri in uris {
+            assert!(delivered.insert(uri.to_owned()));
+        }
+        page = c.get(&discover_continuation(&page, 100), true).await;
+    }
+    assert_eq!(delivered, originals);
+    assert!(feed_uris(&page).is_empty());
+    assert!(page.get("cursor").is_none());
+}
+
+#[tokio::test]
+async fn discover_migrates_the_old_default_feed_entry_without_repinning() {
+    let c = Campus::new();
+    let cfg = Config::from_env();
+    let path = "/xrpc/app.bsky.actor.getPreferences";
+    let discover = cfg.feed_uri("discover");
+    let all = cfg.feed_uri("all");
+    assert_eq!(
+        c.get(path, true).await["preferences"][0]["items"][0]["value"],
+        discover
+    );
+    let stored = json!([{
+        "$type": "app.bsky.actor.defs#savedFeedsPrefV2",
+        "items": [
+            {"id":"custom", "type":"feed", "value":all, "pinned":true},
+            {"id":"feed-all", "type":"feed", "value":all, "pinned":false},
+            {"id":"timeline", "type":"timeline", "value":"following", "pinned":true}
+        ]
+    }]);
+    c.db.with_conn(|conn| {
+        conn.execute(
+            "INSERT INTO user_preferences VALUES (?1,?2,?3)",
+            params![VIEWER, stored.to_string(), hours_ago(1)],
+        )
+        .unwrap();
+    });
+    let actual = c.get(path, true).await;
+    let mut expected = stored;
+    expected[0]["items"][1]["value"] = json!(discover);
+    assert_eq!(actual["preferences"], expected);
+}
+
+#[tokio::test]
+async fn discover_shadow_compares_ranked_results_without_changing_the_served_order() {
+    let mut c = Campus::new();
+    let mut cfg = Config::from_env();
+    cfg.discover_mode = DiscoverMode::Ranked;
+    c.app = build_router(AppState::new(cfg.clone(), c.db.clone()));
+    let original = c.post(FRIEND, "original", &hours_ago(5), "原创新帖", 0);
+    let mirror = c.post(VIEWER, "sync", &hours_ago(2), "本校同步", 1_000);
+    c.set_source(&mirror, "xym", Some(cfg.xym_school_id as i64), None);
+
+    let ranked = c.get(&format!("{DISCOVER}&limit=1"), true).await;
+    assert_eq!(feed_uris(&ranked), [original.as_str()]);
+    let before_restart = ranked["cursor"].as_str().unwrap();
+
+    cfg.discover_mode = DiscoverMode::Shadow;
+    c.app = build_router(AppState::new(cfg, c.db.clone()));
+    let shadow = c.get(DISCOVER, true).await;
+    assert_eq!(feed_uris(&shadow), [&mirror, &original]);
+    assert!(
+        c.response(DISCOVER, &[])
+            .await
+            .headers()
+            .get(header::CACHE_CONTROL)
+            .is_none()
+    );
+    let path = format!("{DISCOVER}&cursor={}", encode(before_restart));
+    let response = c.response(&path, &[]).await;
+    assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+    let body: Value =
+        serde_json::from_slice(&to_bytes(response.into_body(), 2048).await.unwrap()).unwrap();
+    assert_eq!(body["error"], "InvalidDiscoverCursor");
 }
 
 #[tokio::test]

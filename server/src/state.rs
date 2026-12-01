@@ -11,6 +11,7 @@ pub struct AppState {
     pub db: Db,
     pub rate_limiter: Arc<crate::security::RateLimiter>,
     pub password_semaphore: Arc<Semaphore>,
+    pub(crate) discover_snapshots: Arc<crate::xrpc::discover::Snapshots>,
 }
 
 impl AppState {
@@ -20,6 +21,7 @@ impl AppState {
             config,
             db,
             password_semaphore: Arc::new(Semaphore::new(PASSWORD_HASH_CONCURRENCY)),
+            discover_snapshots: Arc::default(),
         }
     }
 }

@@ -3,6 +3,7 @@ mod atom;
 mod auxiliary;
 mod bookmark;
 pub(crate) mod chat;
+pub(crate) mod discover;
 mod draft;
 pub mod feed;
 pub mod graph;

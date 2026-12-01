@@ -68,6 +68,10 @@ sort = "newest"
 
 ## 站内社交
 
+封闭模式首页的 Discover 使用 `discover` Feed。本校近期同步帖可补充站内原创，排序使用站内互动。推荐模式下，刷新和下滑使用同一个游标，依次加载本次浏览中尚未返回的帖子。站内原创可以继续翻到更早的历史。返回空页后，手动刷新可以从上一个游标继续检查新帖。浏览进度保存在服务进程中，游标在服务重启或闲置 30 分钟后失效。「全部动态」对应按时间排序的 `all`。
+
+设置 `OPEN_CAMPUS_DISCOVER_MODE=shadow` 后，Discover 继续返回时间流，并通过服务端日志对比新旧首 10 条的近期原创数、24 小时内零互动原创数、作者数、返回条数和选帖耗时。日志统计的是服务端选帖。切换模式需要重启服务并重新加载首屏。
+
 封闭模式下，客户端通过本地 XRPC 使用关注与列表、入门包、引用帖与回复权限、活动订阅、私信与群聊。群聊邀请与入门包分享链接使用当前 Web 站点。私有草稿同步至站内账号，尚未发布的媒体沿用客户端的设备本地引用。
 
 账号邮箱确认、换绑、邮箱两步验证、密码重置和删除确认通过本地 sendmail 兼容程序投递。两个邮件环境变量均配置后才启用投递，依赖邮件的操作在邮件不可用时返回 503。应用密码撤销后，由该密码新签发的会话也会失效。升级前签发且没有凭据标识的访问令牌可以用到原定到期时间，刷新时需要重新登录。
@@ -79,6 +83,8 @@ Web、iOS 和 Android 通过站内视频服务上传和播放视频。API 调用
 原生系统推送部署独立的 APNs/FCM 中继，详见 [封闭部署](../deploy/closed/README.md#原生推送)。公网联邦、跨主机迁移、短信通讯录匹配、第三方年龄验证和 Atmosphere 外部服务仍处于封闭站点的边界外。
 
 原生客户端构建使用 `EXPO_PUBLIC_OPEN_CAMPUS_SERVICE` 作为站点入口。若入口是标准端口的 HTTPS，构建配置会为 iOS 和 Android 添加该域名的应用链接。部署时将签名对应的 `apple-app-site-association` 和 `assetlinks.json` 放在 Web 根目录的 `.well-known/` 下，再用安装后的应用验证链接跳转。
+
+前端封闭模式在开发时可用 `EXPO_PUBLIC_OPEN_CAMPUS_CLOSED=false` 临时关闭，但 production/TestFlight 构建会强制开启并拒绝关闭请求。站内审核默认信任 `did:web:labeler.<domain>`，可用 `EXPO_PUBLIC_OPEN_CAMPUS_LABELER_DID` 覆盖；原生应用名称和 slug 可用 `OPEN_CAMPUS_APP_NAME`、`OPEN_CAMPUS_APP_SLUG` 覆盖。
 
 ## 环境变量
 
@@ -93,6 +99,7 @@ Web、iOS 和 Android 通过站内视频服务上传和播放视频。API 调用
 | `OPEN_CAMPUS_BLOB_DIR` | `<data>/blobs` | Blob 目录 |
 | `OPEN_CAMPUS_DLXY_SCHOOL_ID` | `12` | 默认哆啦校圈学校 |
 | `OPEN_CAMPUS_XYM_SCHOOL_ID` | `3` | 默认校园喵学校 |
+| `OPEN_CAMPUS_DISCOVER_MODE` | `ranked` | `ranked` 为推荐，`shadow` 为时间流加旁路对照，`chronological` 为时间流 |
 | `OPEN_CAMPUS_FEEDS_FILE` | 未设置 | 校园订阅规则 TOML 路径 |
 | `OPEN_CAMPUS_SENDMAIL` | 未设置 | 本地 sendmail 兼容程序的绝对路径，调用参数为 `-i -t` |
 | `OPEN_CAMPUS_MAIL_FROM` | 未设置 | 账号邮件的发件地址 |
