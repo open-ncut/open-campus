@@ -1,6 +1,7 @@
 /server/target/
 /server/data/
 /data/
+/.cache/
 /social-app/dist/
 /social-app/node_modules/
 *.db

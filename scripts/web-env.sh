@@ -29,6 +29,10 @@ export EXPO_PUBLIC_PLC_DIRECTORY_URL="${EXPO_PUBLIC_PLC_DIRECTORY_URL:-${EXPO_PU
 export BROWSER="${BROWSER:-none}"
 # Metro 的懒加载拆包依赖 eval()，会被封闭模式 CSP 拦截，统一关闭。
 export EXPO_NO_METRO_LAZY="${EXPO_NO_METRO_LAZY:-1}"
+# Metro 默认把转换缓存放在 /tmp（tmpfs，重启即清空且占用内存）。固定到仓库内
+# 的 .cache 目录后，just dev / build-web / release 都能复用上次的转换结果：
+# 实测 Web 导出冷缓存约 55s，命中缓存约 5s。
+export EXPO_METRO_CACHE_OUTPUT_DIR="${EXPO_METRO_CACHE_OUTPUT_DIR:-$OPEN_CAMPUS_ROOT/.cache/metro}"
 
 oc_pnpm() {
   if command -v pnpm >/dev/null 2>&1; then
