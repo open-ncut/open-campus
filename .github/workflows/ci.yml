@@ -101,6 +101,9 @@ jobs:
       - name: Enforce closed-web source policy
         run: ./scripts/check-closed-web.sh
 
+      - name: Enforce closed-web brand links
+        run: ./scripts/check-brand-links.sh
+
       - name: Lint Web (Oxlint)
         working-directory: social-app
         run: pnpm lint
