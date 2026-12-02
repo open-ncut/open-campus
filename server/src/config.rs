@@ -210,29 +210,69 @@ impl Config {
         format!("{}/blobs/{cid}", self.public_url)
     }
 
-    /// Resolve a stored media reference to a local blob URL. External URLs are
-    /// rejected: open-campus only serves assets that campus-sync has localized.
+    /// Resolve a stored media reference to a local blob URL, or (only when not
+    /// localized) to a strictly whitelisted external fallback image URL.
     pub fn local_asset_url(&self, raw: &str) -> Option<String> {
-        let raw = raw.trim();
-        if raw.is_empty() {
+        let trimmed = raw.trim();
+        if trimmed.is_empty() {
             return None;
         }
-        let raw = raw.split(['?', '#']).next().unwrap_or(raw);
-        if crate::cid::is_valid_cid_v1_raw(raw) {
-            return Some(self.blob_url(raw));
+        let no_query = trimmed.split(['?', '#']).next().unwrap_or(trimmed);
+        if crate::cid::is_valid_cid_v1_raw(no_query) {
+            return Some(self.blob_url(no_query));
         }
-        if let Some(cid) = raw.strip_prefix("cid:") {
+        if let Some(cid) = no_query.strip_prefix("cid:") {
             return crate::cid::is_valid_cid_v1_raw(cid).then(|| self.blob_url(cid));
         }
-        if let Some(cid) = raw.strip_prefix("/blobs/") {
+        if let Some(cid) = no_query.strip_prefix("/blobs/") {
             return crate::cid::is_valid_cid_v1_raw(cid).then(|| self.blob_url(cid));
         }
         let prefix = format!("{}/blobs/", self.public_url);
-        if let Some(cid) = raw.strip_prefix(&prefix) {
+        if let Some(cid) = no_query.strip_prefix(&prefix) {
             return crate::cid::is_valid_cid_v1_raw(cid).then(|| self.blob_url(cid));
         }
-        None
+        fallback_external_image_url(trimmed)
     }
+}
+
+/// Strictly whitelisted external image hosts permitted as a temporary fallback
+/// when upstream CDN rate-limiting prevents `campus-sync` from localizing blobs.
+const ALLOWED_FALLBACK_IMAGE_HOSTS: &[&str] = &["img.xiaoyuancat.com"];
+
+/// Validate a strictly whitelisted external image fallback URL:
+/// `https://img.xiaoyuancat.com/<path>` with no userinfo, port, query, fragment,
+/// control characters, whitespace, or path traversal.
+pub fn fallback_external_image_url(raw: &str) -> Option<String> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty()
+        || trimmed.contains(['?', '#'])
+        || trimmed.chars().any(char::is_control)
+    {
+        return None;
+    }
+    let rest = trimmed.strip_prefix("https://")?;
+    let (authority, path_rest) = rest.split_once('/')?;
+    if authority.is_empty()
+        || authority.contains(['@', ':'])
+        || !ALLOWED_FALLBACK_IMAGE_HOSTS
+            .iter()
+            .any(|allowed| authority.eq_ignore_ascii_case(allowed))
+    {
+        return None;
+    }
+    if path_rest.is_empty()
+        || path_rest.chars().any(char::is_whitespace)
+        || path_rest
+            .split('/')
+            .any(|seg| seg.is_empty() || seg == "." || seg == "..")
+    {
+        return None;
+    }
+    Some(format!(
+        "https://{}/{}",
+        authority.to_ascii_lowercase(),
+        path_rest
+    ))
 }
 
 /// Derive the PLC key-encryption key from the site secret. This is a contract
@@ -266,9 +306,19 @@ mod tests {
             cfg.local_asset_url(&format!("/blobs/{cid}")),
             Some(cfg.blob_url(&cid))
         );
+        assert_eq!(
+            cfg.local_asset_url("https://img.xiaoyuancat.com/image/abc.jpg"),
+            Some("https://img.xiaoyuancat.com/image/abc.jpg".to_string())
+        );
         for external in [
             "https://file.dolacc.com/avatar.jpg",
             "https://cdn.bsky.app/img/avatar/plain/did/x",
+            "http://img.xiaoyuancat.com/image/abc.jpg",
+            "https://evil.img.xiaoyuancat.com/image/abc.jpg",
+            "https://img.xiaoyuancat.com:8443/image/abc.jpg",
+            "https://user@img.xiaoyuancat.com/image/abc.jpg",
+            "https://img.xiaoyuancat.com/image/abc.jpg?token=1",
+            "https://img.xiaoyuancat.com/image/../secret.jpg",
             "http://localhost:3000/proxy/image?url=https%3A%2F%2Fevil.example%2Fx.jpg",
             "file:///etc/passwd",
         ] {

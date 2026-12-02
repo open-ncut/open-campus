@@ -563,7 +563,8 @@ fn add_image_embed(
                 let resolved_url = img
                     .cid
                     .as_deref()
-                    .and_then(|cid| cfg.local_asset_url(cid))?;
+                    .and_then(|cid| cfg.local_asset_url(cid))
+                    .or_else(|| cfg.local_asset_url(&img.url))?;
                 let (w, h) = image_dimensions(conn, img).unwrap_or((1, 1));
                 Some(json!({
                     "$type": "app.bsky.embed.gallery#viewImage",
@@ -588,7 +589,8 @@ fn add_image_embed(
                 let resolved_url = img
                     .cid
                     .as_deref()
-                    .and_then(|cid| cfg.local_asset_url(cid))?;
+                    .and_then(|cid| cfg.local_asset_url(cid))
+                    .or_else(|| cfg.local_asset_url(&img.url))?;
                 let mut item = json!({
                     "thumb": resolved_url,
                     "fullsize": resolved_url,
@@ -600,10 +602,12 @@ fn add_image_embed(
                 Some(item)
             })
             .collect();
-        post_view["embed"] = json!({
-            "$type": "app.bsky.embed.images#view",
-            "images": embed_images,
-        });
+        if !embed_images.is_empty() {
+            post_view["embed"] = json!({
+                "$type": "app.bsky.embed.images#view",
+                "images": embed_images,
+            });
+        }
     }
 }
 

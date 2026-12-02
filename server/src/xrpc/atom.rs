@@ -118,11 +118,12 @@ fn render(
             escape(&post.text),
         ));
         let images: Vec<StoredImage> = serde_json::from_str(&post.images_json).unwrap_or_default();
-        for url in images
-            .iter()
-            .filter_map(|img| img.cid.as_deref())
-            .filter_map(|cid| cfg.local_asset_url(cid))
-        {
+        for url in images.iter().filter_map(|img| {
+            img.cid
+                .as_deref()
+                .and_then(|cid| cfg.local_asset_url(cid))
+                .or_else(|| cfg.local_asset_url(&img.url))
+        }) {
             entries.push_str(&format!(
                 "<link rel=\"enclosure\" href=\"{}\"/>\n",
                 escape(&url)
