@@ -140,41 +140,13 @@ pub fn get_active_labels(conn: &Connection, uri: &str) -> Vec<Value> {
 }
 
 const LABELS: &[(&str, &str, &str)] = &[
-    (
-        LABEL_MIRROR_DLXY,
-        "哆啦校圈镜像 · 待认领",
-        "此账号内容自动同步自哆啦校圈，原账号本人可通过口令验证认领迁移或一键下架。",
-    ),
-    (
-        LABEL_MIRROR_XYM,
-        "校园喵镜像 · 待认领",
-        "此账号内容自动同步自「校园喵」，原账号本人可通过口令验证认领迁移或一键下架。",
-    ),
-    (
-        LABEL_ANON_MIRROR,
-        "旧平台匿名帖",
-        "同步自旧平台的匿名发帖内容，不可认领。",
-    ),
-    (
-        LABEL_MIGRATED_DLXY,
-        "哆啦校圈老用户",
-        "已完成哆啦校圈账号认领并平滑迁移至 Open Campus。",
-    ),
-    (
-        LABEL_MIGRATED_XYM,
-        "校园喵老用户",
-        "已完成「校园喵」账号认领并平滑迁移至 Open Campus。",
-    ),
-    (
-        LABEL_SYNCED_DLXY,
-        "同步自哆啦校圈",
-        "双轨并行期间从哆啦校圈自动同步的内容。",
-    ),
-    (
-        LABEL_SYNCED_XYM,
-        "同步自校园喵",
-        "双轨并行期间从「校园喵」自动同步的内容。",
-    ),
+    (LABEL_MIRROR_DLXY, "哆啦校圈", "同步自哆啦校圈的账号。"),
+    (LABEL_MIRROR_XYM, "校园喵", "同步自校园喵的账号。"),
+    (LABEL_ANON_MIRROR, "匿名帖", "同步自旧平台的匿名发帖内容。"),
+    (LABEL_MIGRATED_DLXY, "哆啦校圈", "已关联哆啦校圈账号。"),
+    (LABEL_MIGRATED_XYM, "校园喵", "已关联校园喵账号。"),
+    (LABEL_SYNCED_DLXY, "哆啦校圈", "同步自哆啦校圈的内容。"),
+    (LABEL_SYNCED_XYM, "校园喵", "同步自校园喵的内容。"),
     (LABEL_SPAM, "垃圾信息", "重复发布或未经请求的推广内容。"),
     (LABEL_SCAM, "诈骗风险", "含有欺诈或诱骗信息。"),
     (LABEL_EXPIRED, "信息已过期", "此信息已失效。"),
@@ -204,7 +176,7 @@ pub fn build_labeler_service_view(cfg: &Config) -> Value {
             "did": labeler_did,
             "handle": format!("labeler.{}", cfg.domain),
             "displayName": "Open Campus 校园标识服务",
-            "description": "标识镜像账号来源、已迁移老用户与同步帖状态",
+            "description": "Open Campus 校园内容标识服务",
             "labels": [],
             "createdAt": now
         },
@@ -218,13 +190,27 @@ pub fn build_labeler_service_view(cfg: &Config) -> Value {
     })
 }
 
+fn is_silent_origin_label(identifier: &str) -> bool {
+    matches!(
+        identifier,
+        LABEL_MIRROR_DLXY
+            | LABEL_MIRROR_XYM
+            | LABEL_ANON_MIRROR
+            | LABEL_MIGRATED_DLXY
+            | LABEL_MIGRATED_XYM
+            | LABEL_SYNCED_DLXY
+            | LABEL_SYNCED_XYM
+    )
+}
+
 fn label_def(identifier: &str, name: &str, description: &str) -> Value {
     let alert = matches!(identifier, LABEL_SCAM | LABEL_TAKEDOWN);
+    let silent = is_silent_origin_label(identifier);
     json!({
         "identifier": identifier,
-        "severity": if alert { "alert" } else { "inform" },
+        "severity": if alert { "alert" } else if silent { "none" } else { "inform" },
         "blurs": if alert { "content" } else { "none" },
-        "defaultSetting": "warn",
+        "defaultSetting": if silent { "ignore" } else { "warn" },
         "adultOnly": false,
         "locales": [
             {
@@ -254,5 +240,39 @@ mod tests {
             crate::cid::is_valid_cid_v1_raw(cid),
             "labeler view has invalid CID: {cid}"
         );
+    }
+
+    #[test]
+    fn origin_labels_are_silent_and_claim_free() {
+        let cfg = Config::from_env();
+        let view = build_labeler_service_view(&cfg);
+        let defs = view["policies"]["labelValueDefinitions"]
+            .as_array()
+            .unwrap();
+        for def in defs {
+            let id = def["identifier"].as_str().unwrap();
+            let locales = def["locales"].as_array().unwrap();
+            for locale in locales {
+                let name = locale["name"].as_str().unwrap();
+                let desc = locale["description"].as_str().unwrap();
+                assert!(!name.contains("认领"), "label {id} name mentions claim");
+                assert!(!desc.contains("认领"), "label {id} desc mentions claim");
+            }
+            if is_silent_origin_label(id) {
+                assert_eq!(
+                    def["severity"], "none",
+                    "origin label {id} should be silent"
+                );
+                assert_eq!(
+                    def["defaultSetting"], "ignore",
+                    "origin label {id} should default to ignore"
+                );
+            } else {
+                assert_eq!(
+                    def["defaultSetting"], "warn",
+                    "moderation label {id} should default to warn"
+                );
+            }
+        }
     }
 }

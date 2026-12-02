@@ -998,7 +998,7 @@ fn read_profile_record(conn: &rusqlite::Connection, q: &GetRecordQuery) -> XrpcR
     if let Some(dn) = &user.display_name {
         value["displayName"] = json!(dn);
     }
-    if let Some(desc) = &user.description {
+    if let Some(desc) = crate::views::sanitize_profile_description(user.description.as_deref()) {
         value["description"] = json!(desc);
     }
     if let Some(avatar_url) = &user.avatar_url

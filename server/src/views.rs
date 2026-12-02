@@ -378,6 +378,19 @@ fn build_verification_state(conn: &Connection, did: &str) -> Option<Value> {
     }))
 }
 
+/// Suppress auto-generated mirror/claim boilerplate bios on synced shadow profiles
+/// so normal browsing stays visually clean without mutating stored user data.
+pub fn sanitize_profile_description(desc: Option<&str>) -> Option<String> {
+    let raw = desc?;
+    let trimmed = raw.trim();
+    if trimmed.starts_with("来自")
+        && (trimmed.contains("自动同步镜像账号") || trimmed.contains("原账号本人可认领迁移"))
+    {
+        return None;
+    }
+    Some(raw.to_owned())
+}
+
 pub fn build_profile_detailed(
     conn: &Connection,
     cfg: &Config,
@@ -411,7 +424,7 @@ pub fn build_profile_detailed(
     obj.follows_count = Some(follows_count);
     obj.posts_count = Some(posts_count);
     obj.indexed_at = Some(user.created_at.clone());
-    obj.description = user.description.clone();
+    obj.description = sanitize_profile_description(user.description.as_deref());
     obj.banner = user
         .banner_url
         .as_deref()
@@ -1102,5 +1115,30 @@ mod tests {
             );
             assert!(seen.insert(cid.to_string()), "duplicate feed CID: {cid}");
         }
+    }
+
+    #[test]
+    fn sanitize_profile_description_strips_mirror_claim_boilerplate() {
+        assert_eq!(
+            sanitize_profile_description(Some(
+                "来自哆啦校圈的自动同步镜像账号 · 原账号本人可认领迁移或一键下架"
+            )),
+            None
+        );
+        assert_eq!(
+            sanitize_profile_description(Some(
+                "来自校园喵「校园社区」的自动同步镜像账号 · 原账号本人可认领迁移或一键下架"
+            )),
+            None
+        );
+        assert_eq!(
+            sanitize_profile_description(Some("来自旧平台的自动同步镜像账号")),
+            None
+        );
+        assert_eq!(
+            sanitize_profile_description(Some("北方工业大学大三学生")),
+            Some("北方工业大学大三学生".to_string())
+        );
+        assert_eq!(sanitize_profile_description(None), None);
     }
 }
