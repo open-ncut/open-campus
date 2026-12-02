@@ -28,7 +28,10 @@ concurrency:
 jobs:
   assemble:
     runs-on: ubuntu-24.04
-    timeout-minutes: 90
+    # A cold 2-ABI build spends ~85 minutes compiling React Native and Hermes
+    # from source, then needs time for R8 and packaging. The first run reached
+    # R8 at 82 minutes and was killed just before finishing at 90.
+    timeout-minutes: 180
     env:
       # Read by app.config.js before prebuild. The step after prebuild also
       # writes the same list into android/gradle.properties so the build stays
