@@ -40,6 +40,36 @@ server:
 web *args: _ensure-deps
     {{ web_env }} expo start --web --port "${OPEN_CAMPUS_WEB_PORT:-8081}" "$@"
 
+# 运行 Android 开发客户端（复用原生构建产物；无原生改动时直接装缓存 APK）
+[group('运行')]
+android *args: _ensure-deps
+    {{ web_env }} pnpm android {{ args }}
+
+# 只启动 Metro，连接已安装的 Android 开发客户端（不重新安装 APK）
+[group('运行')]
+android-start *args: _ensure-deps
+    {{ web_env }} expo start --dev-client {{ args }}
+
+# 运行 Android release 包（真机联调；默认构建全部 ABI）
+[group('运行')]
+android-prod *args: _ensure-deps
+    {{ web_env }} pnpm android:prod {{ args }}
+
+# 增量重新生成 Android 原生工程（保留 android/app/build 与 .cxx，避免全量重编）
+[group('运行')]
+android-prebuild *args: _ensure-deps
+    {{ web_env }} pnpm prebuild:incremental --platform android {{ args }}
+
+# 同上，并启用预编译头（Expo 实验特性，C++ 编译更快；原生库报错时去掉）
+[group('运行')]
+android-prebuild-pch *args: _ensure-deps
+    EXPO_USE_ANDROID_PRECOMPILED_HEADERS=1 {{ web_env }} pnpm prebuild:incremental --platform android {{ args }}
+
+# 清空本地 Android APK 缓存（下次运行会重新走 Gradle）
+[group('构建')]
+android-cache-clear:
+    rm -rf social-app/.expo/build-cache
+
 # 同步一次校园动态与媒体（可加 --pages 1 / --retry-media-failures）
 [group('校园源')]
 sync *args: _ensure-sync

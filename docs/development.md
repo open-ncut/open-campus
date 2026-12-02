@@ -13,6 +13,9 @@
 | :--- | :--- |
 | `just dev` | 启动后端和 Web，首次自动安装依赖 |
 | `just server` / `just web` | 只启动后端 / 前端 |
+| `just android` / `just android-prod` | Android 开发客户端 / release 包 |
+| `just android-start` | 只启动 Metro，连接已安装的 Android 开发客户端 |
+| `just android-prebuild` / `android-prebuild-pch` | 增量同步 Android 原生工程（后者启用实验性预编译头） |
 | `just check` | 封闭策略、部署边界、Rust 格式/Clippy、Oxlint 与 TypeScript 检查 |
 | `just test` / `just ci` | 后端与前端核心单测 / 全量本地 CI（含隔离冒烟测试） |
 | `just smoke-isolated` / `just e2e` | 隔离后端 XRPC 冒烟 / 全栈 E2E（可加 `--with-dlxy --with-xym`） |
@@ -35,6 +38,27 @@
 Cargo 1.91 及以上在组织工作区的 `target/cargo-build/` 复用中间产物，各仓的可执行文件仍放在各自的 `target/`。Web 类型检查会复用上次结果。`just setup` 会按需编译翻译，调试 Metro 缓存问题时用 `just web --clear`。
 
 `just dev` 会自动停掉本项目遗留的旧实例；端口被其他程序占用时会直接报错。
+
+## Android 构建加速
+
+Android 首次构建慢，主要时间花在从源码编译 React Native 和 Hermes。修改原生补丁或依赖后这一步不可避免；日常改 JS 时不需要重新编译。下面几项能让后续构建接近「直接安装」：
+
+- 用 `just android` 启动。非 CI 环境默认启用本地 APK 缓存（`.expo/build-cache/`），原生指纹没变时跳过 Gradle 配置、编译和打包，直接安装上次的 APK。缓存按设备 ABI 分目录，模拟器和真机不会互相串用。
+- APK 和原生依赖都没变时，可以直接在 `social-app/` 运行 `pnpm start` 连接已安装的 dev client，只启动 Metro，连安装步骤也省掉。
+- 只改 JS/TS 时保持 `android/` 目录不变，不要运行 `pnpm prebuild`。`just android-prebuild` 使用 `pnpm prebuild:incremental`，把配置插件重新应用到现有工程，保留 `android/app/build` 和 `.cxx` 里的增量产物。删除原生插件或升级 Expo/RN 时仍应跑一次完整的 `pnpm prebuild`，避免残留旧文件。
+- 缓存异常或需要强制重建时运行 `just android-cache-clear`；只想清 C++ 增量产物时删除 `social-app/android/app/.cxx`。
+- `expo run:android` 的 debug/debugOptimized 构建会自动只编译当前设备需要的 ABI。release 或 E2E 构建可用 `OPEN_CAMPUS_ANDROID_ARCHS=arm64-v8a`（或 `x86_64`）在 `pnpm prebuild` 前限定 ABI；E2E 夜间构建已默认只编译 x86_64。
+- 安装 `ccache` 后 React Native 的 CMake 会自动使用它，执行过 `prebuild --clean` 或切换分支后的重复编译会明显加快。
+- 需要重新生成原生工程又希望加速 C++ 编译时用 `just android-prebuild-pch`（等价于设置 `EXPO_USE_ANDROID_PRECOMPILED_HEADERS=1`）。这是 Expo 的实验特性，遇到原生库编译问题就用回 `just android-prebuild`。
+- 本地需要走 EAS 远程缓存而不是本地 APK 缓存时，设置 `OPEN_CAMPUS_REMOTE_BUILD_CACHE=1`。
+
+### CI 构建
+
+`.github/workflows/android-apk.yml` 在 GitHub Actions 上手动构建未签名 release APK：
+
+- `archs` 默认编译 `arm64-v8a,armeabi-v7a`，覆盖 64 位和 32 位真机；只面向新设备时选 `arm64-v8a` 还能再快约 10 分钟。`x86`/`x86_64` 只用于模拟器，发布 APK 可以去掉。
+- 工作流会缓存 Gradle、ccache 和 pnpm store。锁文件、React Native 补丁或原生插件没变时，重复构建主要只剩 JS bundle 和 APK 打包。
+- 上次全 4 ABI 冷构建约 57 分钟；默认 2 ABI 冷构建预计 35–40 分钟，`arm64-v8a` 约 25–30 分钟，命中缓存后约 10 分钟。
 
 ## 调试接口
 
