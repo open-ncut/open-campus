@@ -1,0 +1,141 @@
+name: Open Campus Android APK
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Git ref to build (branch, tag or full commit SHA)
+        type: string
+        required: false
+        default: ''
+      archs:
+        description: Android ABIs to compile
+        type: choice
+        default: arm64-v8a,armeabi-v7a
+        options:
+          - arm64-v8a
+          - arm64-v8a,armeabi-v7a
+          - armeabi-v7a
+          - armeabi-v7a,arm64-v8a,x86,x86_64
+
+permissions:
+  contents: read
+
+concurrency:
+  group: open-campus-android-apk
+  cancel-in-progress: true
+
+jobs:
+  assemble:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      # Read by app.config.js before prebuild. The step after prebuild also
+      # writes the same list into android/gradle.properties so the build stays
+      # ABI-limited even when the checked-out social-app predates this setting.
+      OPEN_CAMPUS_ANDROID_ARCHS: ${{ inputs.archs }}
+      CCACHE_MAXSIZE: 2G
+      CCACHE_COMPRESS: 'true'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+          submodules: recursive
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: '12.16.1'
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.22.1'
+          cache: pnpm
+          cache-dependency-path: social-app/pnpm-lock.yaml
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Install ccache
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ccache
+          ccache --version
+
+      - name: Install Android SDK packages
+        run: |
+          sdk_dir="$RUNNER_TEMP/android-sdk"
+          archive="$RUNNER_TEMP/android-cmdline-tools.zip"
+          curl --fail --silent --show-error --location --retry 3 \
+            https://dl.google.com/android/repository/commandlinetools-linux-13114758_latest.zip \
+            --output "$archive"
+          printf '%s  %s\n' '7ec965280a073311c339e571cd5de778b9975026cfcbe79f2b1cdcb1e15317ee' "$archive" | sha256sum --check
+          mkdir -p "$sdk_dir/cmdline-tools"
+          unzip -q "$archive" -d "$sdk_dir/cmdline-tools"
+          mv "$sdk_dir/cmdline-tools/cmdline-tools" "$sdk_dir/cmdline-tools/latest"
+          manager="$sdk_dir/cmdline-tools/latest/bin/sdkmanager"
+          (yes || true) | "$manager" --sdk_root="$sdk_dir" --licenses >/dev/null
+          "$manager" --sdk_root="$sdk_dir" --install 'platform-tools' \
+            'platforms;android-37.0' 'build-tools;37.0.0' 'ndk;27.1.12297006' \
+            'cmake;3.30.5' 'cmake;3.22.1'
+          printf 'ANDROID_HOME=%s\nANDROID_SDK_ROOT=%s\n' "$sdk_dir" "$sdk_dir" >> "$GITHUB_ENV"
+
+      # A cold build spends most of its time compiling Hermes and React Native
+      # from source for every ABI. Gradle's build cache and ccache let later
+      # runs reuse those objects when the native inputs are unchanged.
+      - name: Restore Gradle and ccache
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+            ~/.ccache
+          key: android-${{ runner.os }}-${{ hashFiles('social-app/pnpm-lock.yaml', 'social-app/package.json', 'social-app/app.config.js', 'social-app/patches/react-native/**', 'social-app/plugins/**') }}
+          restore-keys: |
+            android-${{ runner.os }}-
+
+      - name: Prepare application and open-source assets
+        run: |
+          app_dir="$RUNNER_TEMP/open-campus-social-app"
+          rm -rf "$app_dir"
+          mkdir -p "$app_dir"
+          git -C social-app archive HEAD | tar -xC "$app_dir"
+          cd "$app_dir"
+          pnpm install --frozen-lockfile
+          pnpm intl:compile
+          "$GITHUB_WORKSPACE/scripts/android-release/prepare-native.sh" "$app_dir"
+          pnpm typecheck:android
+
+      - name: Limit native architectures
+        run: |
+          cd "$RUNNER_TEMP/open-campus-social-app/android"
+          archs="${{ inputs.archs }}"
+          if grep -q '^reactNativeArchitectures=' gradle.properties; then
+            sed -i "s/^reactNativeArchitectures=.*/reactNativeArchitectures=$archs/" gradle.properties
+          else
+            printf '\nreactNativeArchitectures=%s\n' "$archs" >> gradle.properties
+          fi
+          grep '^reactNativeArchitectures=' gradle.properties
+
+      - name: Assemble unsigned release APK
+        run: |
+          cd "$RUNNER_TEMP/open-campus-social-app"
+          source ./.env.android-release
+          export EXPO_NO_TELEMETRY=1
+          cd android
+          ./gradlew :app:assembleRelease \
+            --console=plain \
+            --max-workers=4 \
+            --parallel \
+            --build-cache \
+            --configure-on-demand
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: open-campus-android-unsigned
+          path: ${{ runner.temp }}/open-campus-social-app/android/app/build/outputs/apk/release/app-release-unsigned.apk
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 7
