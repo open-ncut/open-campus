@@ -306,6 +306,7 @@ async fn dual_platform_smooth_migration_all_paths_e2e() {
             display_name: Some("全新昵称Lulu".into()),
         },
     )
+    .await
     .unwrap();
     assert_eq!(upgraded["did"], dlxy_shadow_did);
     assert_eq!(upgraded["inherited"]["postsCount"], 2);
@@ -412,6 +413,7 @@ async fn dual_platform_smooth_migration_all_paths_e2e() {
             display_name: None,
         },
     )
+    .await
     .unwrap();
     assert_eq!(merged["postsMoved"], 1);
     assert_eq!(merged["totals"]["followersCount"], 1); // bob deduplicated!
@@ -526,6 +528,7 @@ async fn dual_platform_smooth_migration_all_paths_e2e() {
             display_name: None,
         },
     )
+    .await
     .unwrap();
     assert_ne!(sep["did"], dlxy_shadow_did);
     assert_eq!(sep["handle"], "alt-acct.campus.local");
@@ -569,6 +572,7 @@ async fn dual_platform_smooth_migration_all_paths_e2e() {
             display_name: None,
         },
     )
+    .await
     .unwrap();
     assert_eq!(opted["removedPosts"], 1);
     // Re-syncing u99999 must skip completely

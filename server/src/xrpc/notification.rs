@@ -452,7 +452,12 @@ impl RelatedViews<'_> {
         if !self.items.contains_key(did)
             && let Some(user) = get_user_by_actor(self.conn, did)?
         {
-            let mut view = build_profile_basic(self.conn, self.cfg, &user, Some(self.viewer));
+            let mut view = json!(build_profile_basic(
+                self.conn,
+                self.cfg,
+                &user,
+                Some(self.viewer)
+            ));
             view["$type"] = json!("app.bsky.actor.defs#profileViewBasic");
             self.items.insert(did.to_owned(), view);
         }
@@ -498,21 +503,22 @@ pub(crate) fn add_subscription_state(
     conn: &Connection,
     did: &str,
     viewer: Option<&str>,
-    view: &mut Value,
+    view: &mut crate::views::ProfileView,
 ) -> rusqlite::Result<()> {
     let allow = auxiliary::find(conn, did, auxiliary::NOTIFICATION_DECLARATION, "self")?;
     let policy = allow
         .as_ref()
         .and_then(|(_, record)| record["allowSubscriptions"].as_str())
         .unwrap_or("followers");
-    view["associated"]["activitySubscription"] = json!({"allowSubscriptions": policy});
+    view.associated.get_or_insert_with(|| json!({}))["activitySubscription"] =
+        json!({"allowSubscriptions": policy});
     if let Some(viewer) = viewer {
         let activity = conn.query_row(
             "SELECT post, reply FROM activity_subscriptions WHERE user_did = ?1 AND subject_did = ?2",
             params![viewer, did], |row| Ok(json!({"post": row.get::<_, bool>(0)?, "reply": row.get::<_, bool>(1)?})),
         ).optional()?;
         if let Some(activity) = activity {
-            view["viewer"]["activitySubscription"] = activity;
+            view.viewer["activitySubscription"] = activity;
         }
     }
     Ok(())

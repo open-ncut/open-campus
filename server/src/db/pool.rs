@@ -1,5 +1,5 @@
 use super::migrations;
-use crate::xrpc::{XrpcError, XrpcResult};
+use crate::error::{AppError, AppResult};
 use rusqlite::{Connection, OpenFlags};
 use std::path::Path;
 use std::sync::{Arc, Condvar, Mutex, PoisonError};
@@ -66,9 +66,9 @@ impl Db {
     }
 
     /// Run a read against one consistent SQLite snapshot on a blocking thread.
-    pub async fn read<F, R>(&self, f: F) -> XrpcResult<R>
+    pub async fn read<F, R>(&self, f: F) -> AppResult<R>
     where
-        F: FnOnce(&Connection) -> XrpcResult<R> + Send + 'static,
+        F: FnOnce(&Connection) -> AppResult<R> + Send + 'static,
         R: Send + 'static,
     {
         let db = self.clone();
@@ -88,9 +88,9 @@ impl Db {
         .map_err(join_error)?
     }
 
-    pub async fn write<F, R>(&self, f: F) -> XrpcResult<R>
+    pub async fn write<F, R>(&self, f: F) -> AppResult<R>
     where
-        F: FnOnce(&mut Connection) -> XrpcResult<R> + Send + 'static,
+        F: FnOnce(&mut Connection) -> AppResult<R> + Send + 'static,
         R: Send + 'static,
     {
         let db = self.clone();
@@ -100,9 +100,9 @@ impl Db {
     }
 }
 
-fn join_error(error: tokio::task::JoinError) -> XrpcError {
+fn join_error(error: tokio::task::JoinError) -> AppError {
     tracing::error!(%error, "SQLite worker failed");
-    XrpcError::internal("Database worker failed")
+    AppError::internal("Database worker failed")
 }
 
 struct ReadPool {

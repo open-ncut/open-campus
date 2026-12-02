@@ -14,6 +14,44 @@ const BASE58_ALPHABET: &[u8; 58] = b"123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghij
 /// ATProto / multicodec varint prefix for P-256 compressed public key (0x1200).
 const P256_MULTICODEC_PREFIX: [u8; 2] = [0x80, 0x24];
 
+#[derive(Debug)]
+pub struct PlcError(String);
+
+impl std::fmt::Display for PlcError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+impl std::error::Error for PlcError {}
+
+impl From<String> for PlcError {
+    fn from(value: String) -> Self {
+        Self(value)
+    }
+}
+
+impl From<&str> for PlcError {
+    fn from(value: &str) -> Self {
+        Self(value.to_owned())
+    }
+}
+
+impl From<rusqlite::Error> for PlcError {
+    fn from(value: rusqlite::Error) -> Self {
+        Self(format!("PLC database operation failed: {value}"))
+    }
+}
+
+/// Compatibility bridge for callers that still surface PLC failures as strings.
+impl From<PlcError> for String {
+    fn from(value: PlcError) -> Self {
+        value.0
+    }
+}
+
+pub type PlcResult<T> = Result<T, PlcError>;
+
 #[derive(Debug, Clone)]
 pub struct PlcCreated {
     pub did: String,
@@ -50,7 +88,7 @@ fn encode_base58btc(input: &[u8]) -> String {
     out
 }
 
-fn p256_uncompressed_to_did_key(uncompressed: &[u8]) -> Result<String, String> {
+fn p256_uncompressed_to_did_key(uncompressed: &[u8]) -> PlcResult<String> {
     if uncompressed.len() != 65 || uncompressed[0] != 0x04 {
         return Err("Unexpected P-256 public key encoding".into());
     }
@@ -66,7 +104,7 @@ fn p256_uncompressed_to_did_key(uncompressed: &[u8]) -> Result<String, String> {
     Ok(format!("did:key:z{}", encode_base58btc(&multikey)))
 }
 
-fn generate_p256_keypair(rng: &SystemRandom) -> Result<(Vec<u8>, String), String> {
+fn generate_p256_keypair(rng: &SystemRandom) -> PlcResult<(Vec<u8>, String)> {
     let pkcs8 = EcdsaKeyPair::generate_pkcs8(&ECDSA_P256_SHA256_FIXED_SIGNING, rng)
         .map_err(|_| "Failed to generate P-256 keypair".to_string())?;
     let pair = EcdsaKeyPair::from_pkcs8(&ECDSA_P256_SHA256_FIXED_SIGNING, pkcs8.as_ref(), rng)
@@ -75,7 +113,7 @@ fn generate_p256_keypair(rng: &SystemRandom) -> Result<(Vec<u8>, String), String
     Ok((pkcs8.as_ref().to_vec(), did_key))
 }
 
-fn sign_with_pkcs8(pkcs8: &[u8], payload: &[u8], rng: &SystemRandom) -> Result<String, String> {
+fn sign_with_pkcs8(pkcs8: &[u8], payload: &[u8], rng: &SystemRandom) -> PlcResult<String> {
     let pair = EcdsaKeyPair::from_pkcs8(&ECDSA_P256_SHA256_FIXED_SIGNING, pkcs8, rng)
         .map_err(|_| "Failed to load P-256 signing key".to_string())?;
     let sig = pair
@@ -84,11 +122,7 @@ fn sign_with_pkcs8(pkcs8: &[u8], payload: &[u8], rng: &SystemRandom) -> Result<S
     Ok(URL_SAFE_NO_PAD.encode(sig.as_ref()))
 }
 
-pub fn encrypt_key_material(
-    kek: &[u8; 32],
-    plaintext: &[u8],
-    aad: &[u8],
-) -> Result<Vec<u8>, String> {
+pub fn encrypt_key_material(kek: &[u8; 32], plaintext: &[u8], aad: &[u8]) -> PlcResult<Vec<u8>> {
     let rng = SystemRandom::new();
     let mut nonce_bytes = [0u8; NONCE_LEN];
     rng.fill(&mut nonce_bytes)
@@ -110,7 +144,7 @@ pub fn encrypt_key_material(
     Ok(out)
 }
 
-pub fn decrypt_key_material(kek: &[u8; 32], blob: &[u8], aad: &[u8]) -> Result<Vec<u8>, String> {
+pub fn decrypt_key_material(kek: &[u8; 32], blob: &[u8], aad: &[u8]) -> PlcResult<Vec<u8>> {
     if blob.len() <= NONCE_LEN {
         return Err("Encrypted key blob is truncated".into());
     }
@@ -134,11 +168,7 @@ pub fn decrypt_key_material(kek: &[u8; 32], blob: &[u8], aad: &[u8]) -> Result<V
 
 /// Create a spec-compliant `did:plc:<24-base32>` identity with real P-256 keys,
 /// record its signed genesis operation in `plc_operations`, and return encrypted keys + DID doc.
-pub fn create_plc_identity(
-    conn: &Connection,
-    cfg: &Config,
-    handle: &str,
-) -> Result<PlcCreated, String> {
+pub fn create_plc_identity(conn: &Connection, cfg: &Config, handle: &str) -> PlcResult<PlcCreated> {
     let rng = SystemRandom::new();
     let (signing_pkcs8, signing_did_key) = generate_p256_keypair(&rng)?;
     let (rotation_pkcs8, rotation_did_key) = generate_p256_keypair(&rng)?;
@@ -201,7 +231,7 @@ pub fn append_plc_handle_update(
     cfg: &Config,
     did: &str,
     new_handle: &str,
-) -> Result<(), String> {
+) -> PlcResult<()> {
     if !did.starts_with("did:plc:") {
         return Ok(());
     }

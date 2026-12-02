@@ -92,7 +92,7 @@ impl PackView<'_> {
             feeds.extend(entries.iter().filter_map(|entry| {
                 generators
                     .iter()
-                    .find(|feed| feed["uri"] == entry["uri"])
+                    .find(|feed| Some(feed.uri.as_str()) == entry["uri"].as_str())
                     .cloned()
             }));
         }

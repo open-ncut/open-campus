@@ -345,7 +345,7 @@ fn quote_view(
             json!({"$type": "app.bsky.embed.record#viewDetached", "uri": uri, "detached": true}),
         );
     }
-    let mut view = crate::views::post_view(conn, cfg, &post, viewer, false)?;
+    let mut view = json!(crate::views::post_view(conn, cfg, &post, viewer, false)?);
     view["$type"] = json!("app.bsky.embed.record#viewRecord");
     let view = view.as_object_mut().expect("post views are objects");
     let record = view

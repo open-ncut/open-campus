@@ -227,12 +227,46 @@ pub fn image_dimensions(conn: &Connection, img: &StoredImage) -> Option<(u32, u3
     })
 }
 
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProfileView {
+    pub did: String,
+    pub handle: String,
+    pub display_name: String,
+    pub viewer: Value,
+    pub labels: Vec<Value>,
+    pub created_at: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub associated: Option<Value>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub avatar: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub verification: Option<Value>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub followers_count: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub follows_count: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub posts_count: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub indexed_at: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub banner: Option<String>,
+    /// Profile-record extras such as website, pronouns, pinnedPost, links, and
+    /// status. Keeping them flattened avoids reopening the typed struct for
+    /// every new optional profile field.
+    #[serde(flatten)]
+    pub extra: serde_json::Map<String, Value>,
+}
+
 pub fn build_profile_basic(
     conn: &Connection,
     cfg: &Config,
     user: &UserRow,
     viewer_did: Option<&str>,
-) -> Value {
+) -> ProfileView {
     let following_uri: Option<String> = viewer_did.and_then(|v| {
         conn.query_row(
             "SELECT uri FROM follows WHERE follower_did = ?1 AND followee_did = ?2",
@@ -271,32 +305,41 @@ pub fn build_profile_basic(
     }
 
     let labels = crate::labels::get_active_labels(conn, &user.did);
-    let mut obj = json!({
-        "did": user.did,
-        "handle": user.handle,
-        "displayName": user.display_name.clone().unwrap_or_else(|| user.handle.clone()),
-        "viewer": viewer,
-        "labels": labels,
-        "createdAt": user.created_at,
-    });
-    match crate::xrpc::chat::profile_declaration(conn, &user.did) {
-        Ok(declaration) => obj["associated"] = json!({ "chat": declaration }),
-        Err(error) => tracing::error!(%error, did = user.did, "failed to load chat declaration"),
-    }
+    let associated = match crate::xrpc::chat::profile_declaration(conn, &user.did) {
+        Ok(declaration) => Some(json!({ "chat": declaration })),
+        Err(error) => {
+            tracing::error!(%error, did = user.did, "failed to load chat declaration");
+            None
+        }
+    };
+    let mut obj = ProfileView {
+        did: user.did.clone(),
+        handle: user.handle.clone(),
+        display_name: user
+            .display_name
+            .clone()
+            .unwrap_or_else(|| user.handle.clone()),
+        viewer,
+        labels,
+        created_at: user.created_at.clone(),
+        associated,
+        avatar: user
+            .avatar_url
+            .as_deref()
+            .and_then(|raw| cfg.local_asset_url(raw)),
+        verification: build_verification_state(conn, &user.did),
+        followers_count: None,
+        follows_count: None,
+        posts_count: None,
+        indexed_at: None,
+        description: None,
+        banner: None,
+        extra: serde_json::Map::new(),
+    };
     if let Err(error) =
         crate::xrpc::notification::add_subscription_state(conn, &user.did, viewer_did, &mut obj)
     {
         tracing::error!(%error, "failed to load activity subscription");
-    }
-    if let Some(avatar) = user
-        .avatar_url
-        .as_deref()
-        .and_then(|raw| cfg.local_asset_url(raw))
-    {
-        obj["avatar"] = json!(avatar);
-    }
-    if let Some(verif) = build_verification_state(conn, &user.did) {
-        obj["verification"] = verif;
     }
     obj
 }
@@ -340,7 +383,7 @@ pub fn build_profile_detailed(
     cfg: &Config,
     user: &UserRow,
     viewer_did: Option<&str>,
-) -> Value {
+) -> ProfileView {
     let mut obj = build_profile_basic(conn, cfg, user, viewer_did);
     let followers_count: i64 = conn
         .query_row(
@@ -364,24 +407,40 @@ pub fn build_profile_detailed(
         )
         .unwrap_or(0);
 
-    obj["followersCount"] = json!(followers_count);
-    obj["followsCount"] = json!(follows_count);
-    obj["postsCount"] = json!(posts_count);
-    obj["indexedAt"] = json!(user.created_at);
-    if let Some(desc) = &user.description {
-        obj["description"] = json!(desc);
-    }
-    if let Some(banner) = user
+    obj.followers_count = Some(followers_count);
+    obj.follows_count = Some(follows_count);
+    obj.posts_count = Some(posts_count);
+    obj.indexed_at = Some(user.created_at.clone());
+    obj.description = user.description.clone();
+    obj.banner = user
         .banner_url
         .as_deref()
-        .and_then(|raw| cfg.local_asset_url(raw))
-    {
-        obj["banner"] = json!(banner);
-    }
+        .and_then(|raw| cfg.local_asset_url(raw));
     if let Err(error) = crate::xrpc::actor::add_profile_details(conn, cfg, &user.did, &mut obj) {
         tracing::error!(%error, "failed to load profile record details");
     }
     obj
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PostView {
+    pub uri: String,
+    pub cid: String,
+    pub author: ProfileView,
+    pub record: Value,
+    pub reply_count: i64,
+    pub repost_count: i64,
+    pub like_count: i64,
+    pub bookmark_count: i64,
+    pub quote_count: i64,
+    pub indexed_at: String,
+    pub viewer: Value,
+    pub labels: Vec<Value>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub embed: Option<Value>,
+    #[serde(flatten)]
+    pub extra: serde_json::Map<String, Value>,
 }
 
 pub fn build_post_view(
@@ -399,7 +458,8 @@ pub(crate) fn try_build_post_view(
     post: &PostRow,
     viewer_did: Option<&str>,
 ) -> rusqlite::Result<Value> {
-    post_view(conn, cfg, post, viewer_did, true)
+    let view = post_view(conn, cfg, post, viewer_did, true)?;
+    Ok(serde_json::to_value(view).unwrap_or(Value::Null))
 }
 
 pub(crate) fn post_view(
@@ -408,7 +468,7 @@ pub(crate) fn post_view(
     post: &PostRow,
     viewer_did: Option<&str>,
     include_quote: bool,
-) -> rusqlite::Result<Value> {
+) -> rusqlite::Result<PostView> {
     use crate::xrpc::post_features;
     let author =
         get_user_by_actor(conn, &post.author_did)?.ok_or(rusqlite::Error::QueryReturnedNoRows)?;
@@ -452,20 +512,22 @@ pub(crate) fn post_view(
     viewer["replyDisabled"] = json!(post_features::reply_disabled(conn, post, viewer_did)?);
     viewer["embeddingDisabled"] = json!(post_features::embedding_disabled(conn, post)?);
     let post_labels = crate::labels::get_active_labels(conn, &post.uri);
-    let mut post_view = json!({
-        "uri": post.uri,
-        "cid": post.cid,
-        "author": author_view,
-        "record": record,
-        "replyCount": counts.replies,
-        "repostCount": counts.reposts,
-        "likeCount": post.external_like_count + counts.likes,
-        "bookmarkCount": counts.bookmarks,
-        "quoteCount": post_features::quote_count(conn, post)?,
-        "indexedAt": post.created_at,
-        "viewer": viewer,
-        "labels": post_labels,
-    });
+    let mut post_view = PostView {
+        uri: post.uri.clone(),
+        cid: post.cid.clone(),
+        author: author_view,
+        record,
+        reply_count: counts.replies,
+        repost_count: counts.reposts,
+        like_count: post.external_like_count + counts.likes,
+        bookmark_count: counts.bookmarks,
+        quote_count: post_features::quote_count(conn, post)?,
+        indexed_at: post.created_at.clone(),
+        viewer,
+        labels: post_labels,
+        embed: None,
+        extra: serde_json::Map::new(),
+    };
 
     let mut media = json!({});
     add_image_embed(conn, cfg, post, &images, &mut media);
@@ -474,11 +536,11 @@ pub(crate) fn post_view(
         cfg,
         post,
         viewer_did,
-        &post_view["record"],
+        &post_view.record,
         media.get_mut("embed").map(Value::take),
         include_quote,
     )? {
-        post_view["embed"] = embed;
+        post_view.embed = Some(embed);
     }
     Ok(post_view)
 }
@@ -666,8 +728,28 @@ pub(crate) fn is_builtin_feed(key: &str) -> bool {
     FEED_GENERATOR_SPECS.iter().any(|spec| spec.rkey == key)
 }
 
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FeedGeneratorView {
+    pub uri: String,
+    pub cid: String,
+    pub did: String,
+    pub creator: Value,
+    pub display_name: String,
+    pub description: String,
+    pub like_count: i64,
+    pub indexed_at: String,
+    pub labels: Vec<Value>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub avatar: Option<String>,
+    #[serde(rename = "$type", skip_serializing_if = "Option::is_none")]
+    pub kind: Option<&'static str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub viewer: Option<Value>,
+}
+
 #[cfg(test)]
-pub fn build_feed_generators(cfg: &Config) -> Vec<Value> {
+pub fn build_feed_generators(cfg: &Config) -> Vec<FeedGeneratorView> {
     let now = "2026-01-01T00:00:00Z";
     let creator = json!({
         "did": cfg.service_did,
@@ -691,7 +773,7 @@ pub fn build_feed_generators(cfg: &Config) -> Vec<Value> {
         .collect()
 }
 
-pub fn build_feed_generators_for_db(conn: &Connection, cfg: &Config) -> Vec<Value> {
+pub fn build_feed_generators_for_db(conn: &Connection, cfg: &Config) -> Vec<FeedGeneratorView> {
     let now = "2026-01-01T00:00:00Z";
     let creator = json!({
         "did": cfg.service_did,
@@ -785,24 +867,23 @@ fn build_generator_view(
     display_name: &str,
     description: &str,
     avatar_cid: Option<&str>,
-) -> Value {
+) -> FeedGeneratorView {
     let uri = cfg.feed_uri(rkey);
     let cid = crate::cid::cid_from_bytes(uri.as_bytes());
-    let mut obj = json!({
-        "uri": uri,
-        "cid": cid,
-        "did": cfg.service_did,
-        "creator": creator,
-        "displayName": display_name,
-        "description": description,
-        "likeCount": 0,
-        "indexedAt": indexed_at,
-        "labels": []
-    });
-    if let Some(avatar) = avatar_cid.and_then(|cid| cfg.local_asset_url(cid)) {
-        obj["avatar"] = json!(avatar);
+    FeedGeneratorView {
+        uri,
+        cid,
+        did: cfg.service_did.clone(),
+        creator: creator.clone(),
+        display_name: display_name.to_owned(),
+        description: description.to_owned(),
+        like_count: 0,
+        indexed_at: indexed_at.to_owned(),
+        labels: Vec::new(),
+        avatar: avatar_cid.and_then(|cid| cfg.local_asset_url(cid)),
+        kind: None,
+        viewer: None,
     }
-    obj
 }
 
 pub fn default_preferences(cfg: &Config) -> Value {
@@ -1009,11 +1090,11 @@ mod tests {
         assert!(gens.len() >= 4);
         let mut seen = std::collections::HashSet::new();
         for feed in &gens {
-            let cid = feed["cid"].as_str().unwrap();
+            let cid = feed.cid.as_str();
             assert!(
                 crate::cid::is_valid_cid_v1_raw(cid),
                 "feed generator {} has invalid CID: {cid}",
-                feed["uri"]
+                feed.uri
             );
             assert!(seen.insert(cid.to_string()), "duplicate feed CID: {cid}");
         }

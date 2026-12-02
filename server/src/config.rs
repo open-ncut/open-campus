@@ -203,7 +203,7 @@ impl Config {
     }
 
     pub fn derive_kek(&self) -> [u8; 32] {
-        hmac_sha256(self.key_secret.as_bytes(), b"open-campus:plc-kek:v1")
+        derive_kek_from_secret(&self.key_secret)
     }
 
     pub fn blob_url(&self, cid: &str) -> String {
@@ -235,9 +235,23 @@ impl Config {
     }
 }
 
+/// Derive the PLC key-encryption key from the site secret. This is a contract
+/// with campus-sync; both crates pin the same vector in tests.
+pub fn derive_kek_from_secret(secret: &str) -> [u8; 32] {
+    hmac_sha256(secret.as_bytes(), b"open-campus:plc-kek:v1")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn kek_contract_matches_campus_sync() {
+        assert_eq!(
+            hex::encode(derive_kek_from_secret("test-key-secret")),
+            "4a57e42f211e1a0cea7f22b4c6a7bf2695bdad3943f74dfecbc823d6a4bca870"
+        );
+    }
 
     #[test]
     fn local_asset_url_only_accepts_cids_and_own_blobs() {

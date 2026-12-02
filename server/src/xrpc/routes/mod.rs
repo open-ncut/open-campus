@@ -1,0 +1,26 @@
+mod actor;
+mod admin;
+mod feed;
+mod identity;
+mod misc;
+mod repo;
+
+use crate::state::AppState;
+use axum::Router;
+
+pub(super) fn admin_routes(state: &AppState) -> Router<AppState> {
+    admin::routes(state)
+}
+
+pub(super) fn rate_limited_writes(state: &AppState) -> Router<AppState> {
+    admin::write_routes(state)
+}
+
+pub(super) fn public_routes() -> Router<AppState> {
+    Router::new()
+        .merge(identity::routes())
+        .merge(repo::routes())
+        .merge(actor::routes())
+        .merge(feed::routes())
+        .merge(misc::routes())
+}

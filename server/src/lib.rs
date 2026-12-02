@@ -1,6 +1,7 @@
 pub mod auth;
-pub mod cid;
 pub mod config;
+pub mod core;
+pub use core::{cid, error};
 pub mod db;
 pub mod labels;
 pub mod plc;

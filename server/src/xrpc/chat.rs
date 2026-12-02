@@ -414,7 +414,7 @@ fn profile(
     viewer: Option<&str>,
 ) -> rusqlite::Result<Value> {
     let mut profile = match get_user_by_actor(conn, did)? {
-        Some(user) => build_profile_basic(conn, cfg, &user, viewer),
+        Some(user) => json!(build_profile_basic(conn, cfg, &user, viewer)),
         None => json!({ "did": did, "handle": "handle.invalid", "chatDisabled": true }),
     };
     profile["$type"] = json!("chat.bsky.actor.defs#profileViewBasic");

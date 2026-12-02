@@ -22,85 +22,97 @@ struct SyncStateRow {
     last_error: Option<String>,
 }
 
-fn sync_status_value(state: &AppState, source: &str) -> Value {
-    let row: Option<SyncStateRow> = state.db.with_conn(|conn| {
-        conn.query_row(
-            "SELECT last_post_id, posts_synced, last_synced_at, last_error FROM sync_state WHERE source = ?1",
-            params![source],
-            |r| {
-                Ok(SyncStateRow {
-                    last_post_id: r.get(0)?,
-                    posts_synced: r.get(1)?,
-                    last_synced_at: r.get(2)?,
-                    last_error: r.get(3)?,
-                })
-            },
-        )
-        .optional()
-        .ok()
-        .flatten()
-    });
-    match row {
+async fn sync_status_value(state: &AppState, source: &str) -> XrpcResult<Value> {
+    let source = source.to_owned();
+    let status_source = source.clone();
+    let row: Option<SyncStateRow> = state
+        .db
+        .read(move |conn| {
+            let row = conn
+                .query_row(
+                    "SELECT last_post_id, posts_synced, last_synced_at, last_error FROM sync_state WHERE source = ?1",
+                    params![source],
+                    |r| {
+                        Ok(SyncStateRow {
+                            last_post_id: r.get(0)?,
+                            posts_synced: r.get(1)?,
+                            last_synced_at: r.get(2)?,
+                            last_error: r.get(3)?,
+                        })
+                    },
+                )
+                .optional()
+                .ok()
+                .flatten();
+            Ok(row)
+        })
+        .await?;
+    Ok(match row {
         Some(r) => json!({
-            "source": source,
+            "source": status_source,
             "lastPostId": r.last_post_id,
             "postsSynced": r.posts_synced,
             "lastSyncedAt": r.last_synced_at,
             "lastError": r.last_error
         }),
         None => json!({
-            "source": source,
+            "source": status_source,
             "postsSynced": 0,
             "lastSyncedAt": null
         }),
-    }
+    })
 }
 
-pub async fn dlxy_sync_status(State(state): State<AppState>) -> Json<Value> {
-    Json(sync_status_value(&state, "dlxy"))
+pub async fn dlxy_sync_status(State(state): State<AppState>) -> XrpcResult<Json<Value>> {
+    Ok(Json(sync_status_value(&state, "dlxy").await?))
 }
 
-pub async fn xym_sync_status(State(state): State<AppState>) -> Json<Value> {
-    Json(sync_status_value(&state, "xym"))
+pub async fn xym_sync_status(State(state): State<AppState>) -> XrpcResult<Json<Value>> {
+    Ok(Json(sync_status_value(&state, "xym").await?))
 }
 
-pub async fn all_sync_status(State(state): State<AppState>) -> Json<Value> {
-    let sources: Vec<Value> = state.db.with_conn(|conn| {
-        let mut stmt = match conn.prepare(
-            "SELECT s.source_key, s.driver, s.school_id, s.school_name, s.feed_rkey,
-                    s.enabled, s.pinned, st.last_post_id, COALESCE(st.posts_synced, 0),
-                    st.last_synced_at, st.last_error
-             FROM sync_sources s
-             LEFT JOIN sync_state st ON st.source = s.source_key
-             ORDER BY s.pinned DESC, s.driver ASC, s.school_id ASC",
-        ) {
-            Ok(s) => s,
-            Err(_) => return vec![],
-        };
-        stmt.query_map([], |r| {
-            Ok(json!({
-                "sourceKey": r.get::<_, String>(0)?,
-                "driver": r.get::<_, String>(1)?,
-                "schoolId": r.get::<_, i64>(2)?,
-                "schoolName": r.get::<_, String>(3)?,
-                "feedRkey": r.get::<_, String>(4)?,
-                "enabled": r.get::<_, i64>(5)? != 0,
-                "pinned": r.get::<_, i64>(6)? != 0,
-                "lastPostId": r.get::<_, Option<String>>(7)?,
-                "postsSynced": r.get::<_, i64>(8)?,
-                "lastSyncedAt": r.get::<_, Option<String>>(9)?,
-                "lastError": r.get::<_, Option<String>>(10)?,
-            }))
+pub async fn all_sync_status(State(state): State<AppState>) -> XrpcResult<Json<Value>> {
+    let sources: Vec<Value> = state
+        .db
+        .read(|conn| {
+            let mut stmt = match conn.prepare(
+                "SELECT s.source_key, s.driver, s.school_id, s.school_name, s.feed_rkey,
+                        s.enabled, s.pinned, st.last_post_id, COALESCE(st.posts_synced, 0),
+                        st.last_synced_at, st.last_error
+                 FROM sync_sources s
+                 LEFT JOIN sync_state st ON st.source = s.source_key
+                 ORDER BY s.pinned DESC, s.driver ASC, s.school_id ASC",
+            ) {
+                Ok(s) => s,
+                Err(_) => return Ok(vec![]),
+            };
+            let sources = stmt
+                .query_map([], |r| {
+                    Ok(json!({
+                        "sourceKey": r.get::<_, String>(0)?,
+                        "driver": r.get::<_, String>(1)?,
+                        "schoolId": r.get::<_, i64>(2)?,
+                        "schoolName": r.get::<_, String>(3)?,
+                        "feedRkey": r.get::<_, String>(4)?,
+                        "enabled": r.get::<_, i64>(5)? != 0,
+                        "pinned": r.get::<_, i64>(6)? != 0,
+                        "lastPostId": r.get::<_, Option<String>>(7)?,
+                        "postsSynced": r.get::<_, i64>(8)?,
+                        "lastSyncedAt": r.get::<_, Option<String>>(9)?,
+                        "lastError": r.get::<_, Option<String>>(10)?,
+                    }))
+                })
+                .ok()
+                .map(|it| it.filter_map(Result::ok).collect())
+                .unwrap_or_default();
+            Ok(sources)
         })
-        .ok()
-        .map(|it| it.filter_map(Result::ok).collect())
-        .unwrap_or_default()
-    });
-    Json(json!({
-        "dlxy": sync_status_value(&state, "dlxy"),
-        "xym": sync_status_value(&state, "xym"),
+        .await?;
+    Ok(Json(json!({
+        "dlxy": sync_status_value(&state, "dlxy").await?,
+        "xym": sync_status_value(&state, "xym").await?,
         "sources": sources,
-    }))
+    })))
 }
 
 pub async fn serve_blob_path(

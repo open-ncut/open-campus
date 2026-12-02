@@ -112,9 +112,11 @@ pub async fn serve_plc_did_doc(
             "Only did:plc identifiers are served here",
         ));
     }
+    let config = state.config.clone();
     let doc = state
         .db
-        .with_conn(|conn| resolve_plc_did_doc(conn, &state.config, &did));
+        .read(move |conn| Ok(resolve_plc_did_doc(conn, &config, &did)))
+        .await?;
     match doc {
         Some(d) => Ok(Json(d)),
         None => Err(XrpcError::not_found(
@@ -132,7 +134,10 @@ pub async fn serve_plc_log(
             "Only did:plc identifiers are served here",
         ));
     }
-    let log = state.db.with_conn(|conn| resolve_plc_audit_log(conn, &did));
+    let log = state
+        .db
+        .read(move |conn| Ok(resolve_plc_audit_log(conn, &did)))
+        .await?;
     if log.is_empty() {
         return Err(XrpcError::not_found("DID audit log not found"));
     }
@@ -170,19 +175,22 @@ pub async fn create_account(
     let display_name = handle.split('.').next().unwrap_or(&handle).to_string();
     let now = Utc::now().to_rfc3339();
 
+    let config = state.config.clone();
+    let handle_for_db = handle.clone();
+    let email_for_db = email.clone();
     let created = state
         .db
-        .with_conn_mut(|conn| -> XrpcResult<(String, Value)> {
+        .write(move |conn| -> XrpcResult<(String, Value)> {
             let tx = conn
                 .transaction()
                 .map_err(|e| XrpcError::internal(format!("begin transaction failed: {e}")))?;
 
-            if identity::handle_taken(&tx, &handle, None)? {
+            if identity::handle_taken(&tx, &handle_for_db, None)? {
                 return Err(XrpcError::bad_request("Handle is reserved or already used"));
             }
 
             let plc =
-                create_plc_identity(&tx, &state.config, &handle).map_err(XrpcError::internal)?;
+                create_plc_identity(&tx, &config, &handle_for_db).map_err(XrpcError::internal)?;
 
             let insert_res = tx.execute(
                 "INSERT INTO users (
@@ -192,8 +200,8 @@ pub async fn create_account(
                  ) VALUES (?1, ?2, ?3, ?4, ?5, 0, 'active', 'active', ?6, ?7, ?8)",
                 params![
                     plc.did,
-                    handle,
-                    email,
+                    handle_for_db,
+                    email_for_db,
                     password_hash,
                     display_name,
                     plc.signing_key_enc,
@@ -218,7 +226,8 @@ pub async fn create_account(
             tx.commit()
                 .map_err(|e| XrpcError::internal(format!("commit account failed: {e}")))?;
             Ok((plc.did, plc.did_doc))
-        })?;
+        })
+        .await?;
 
     let (did, did_doc) = created;
     let (access_jwt, refresh_jwt) =
@@ -255,54 +264,58 @@ pub async fn update_handle(
     let new_handle = normalize_handle(&body.handle, &state.config.domain);
     validate_handle(&new_handle, &state.config.domain).map_err(XrpcError::bad_request)?;
 
-    state.db.with_conn_mut(|conn| -> XrpcResult<()> {
-        let tx = conn
-            .transaction()
-            .map_err(|e| XrpcError::internal(format!("begin tx failed: {e}")))?;
+    let config = state.config.clone();
+    state
+        .db
+        .write(move |conn| -> XrpcResult<()> {
+            let tx = conn
+                .transaction()
+                .map_err(|e| XrpcError::internal(format!("begin tx failed: {e}")))?;
 
-        let old_handle: String = tx
-            .query_row(
-                "SELECT handle FROM users WHERE did = ?1 AND lifecycle_state = 'active'",
-                params![viewer_did],
-                |r| r.get(0),
+            let old_handle: String = tx
+                .query_row(
+                    "SELECT handle FROM users WHERE did = ?1 AND lifecycle_state = 'active'",
+                    params![viewer_did],
+                    |r| r.get(0),
+                )
+                .optional()
+                .map_err(|e| XrpcError::internal(e.to_string()))?
+                .ok_or_else(|| XrpcError::not_found("Active account not found"))?;
+
+            if old_handle.eq_ignore_ascii_case(&new_handle) {
+                return Ok(());
+            }
+
+            if identity::handle_taken(&tx, &new_handle, Some(&viewer_did))? {
+                return Err(XrpcError::bad_request("Handle is reserved or already used"));
+            }
+
+            let now = Utc::now().to_rfc3339();
+            tx.execute(
+                "DELETE FROM handle_aliases WHERE lower(old_handle) = lower(?1) AND did = ?2",
+                params![new_handle, viewer_did],
             )
-            .optional()
-            .map_err(|e| XrpcError::internal(e.to_string()))?
-            .ok_or_else(|| XrpcError::not_found("Active account not found"))?;
+            .map_err(|e| XrpcError::internal(e.to_string()))?;
+            tx.execute(
+                "UPDATE users SET handle = ?1 WHERE did = ?2",
+                params![new_handle, viewer_did],
+            )
+            .map_err(|e| XrpcError::internal(e.to_string()))?;
+            tx.execute(
+                "INSERT OR REPLACE INTO handle_aliases (old_handle, did, reserved_until, created_at)
+                 VALUES (?1, ?2, NULL, ?3)",
+                params![old_handle, viewer_did, now],
+            )
+            .map_err(|e| XrpcError::internal(e.to_string()))?;
 
-        if old_handle.eq_ignore_ascii_case(&new_handle) {
-            return Ok(());
-        }
+            append_plc_handle_update(&tx, &config, &viewer_did, &new_handle)
+                .map_err(XrpcError::internal)?;
 
-        if identity::handle_taken(&tx, &new_handle, Some(&viewer_did))? {
-            return Err(XrpcError::bad_request("Handle is reserved or already used"));
-        }
-
-        let now = Utc::now().to_rfc3339();
-        tx.execute(
-            "DELETE FROM handle_aliases WHERE lower(old_handle) = lower(?1) AND did = ?2",
-            params![new_handle, viewer_did],
-        )
-        .map_err(|e| XrpcError::internal(e.to_string()))?;
-        tx.execute(
-            "UPDATE users SET handle = ?1 WHERE did = ?2",
-            params![new_handle, viewer_did],
-        )
-        .map_err(|e| XrpcError::internal(e.to_string()))?;
-        tx.execute(
-            "INSERT OR REPLACE INTO handle_aliases (old_handle, did, reserved_until, created_at)
-             VALUES (?1, ?2, NULL, ?3)",
-            params![old_handle, viewer_did, now],
-        )
-        .map_err(|e| XrpcError::internal(e.to_string()))?;
-
-        append_plc_handle_update(&tx, &state.config, &viewer_did, &new_handle)
-            .map_err(XrpcError::internal)?;
-
-        tx.commit()
-            .map_err(|e| XrpcError::internal(format!("commit updateHandle failed: {e}")))?;
-        Ok(())
-    })?;
+            tx.commit()
+                .map_err(|e| XrpcError::internal(format!("commit updateHandle failed: {e}")))?;
+            Ok(())
+        })
+        .await?;
 
     Ok(Json(json!({})))
 }
@@ -314,30 +327,34 @@ pub async fn check_account_status(
     let viewer_did =
         require_viewer_did(&headers, &state.config.jwt_secret).map_err(XrpcError::unauthorized)?;
 
-    let (activated, repo_records, expected_blobs) = state.db.with_conn(|conn| {
-        let state_str: String = conn
-            .query_row(
-                "SELECT lifecycle_state FROM users WHERE did = ?1",
-                params![viewer_did],
-                |r| r.get(0),
-            )
-            .unwrap_or_else(|_| "active".into());
-        let posts: i64 = conn
-            .query_row(
-                "SELECT COUNT(*) FROM posts WHERE author_did = ?1",
-                params![viewer_did],
-                |r| r.get(0),
-            )
-            .unwrap_or(0);
-        let blobs: i64 = conn
-            .query_row(
-                "SELECT COUNT(*) FROM blobs WHERE uploader_did = ?1",
-                params![viewer_did],
-                |r| r.get(0),
-            )
-            .unwrap_or(0);
-        (state_str == "active", posts, blobs)
-    });
+    let viewer = viewer_did.clone();
+    let (activated, repo_records, expected_blobs) = state
+        .db
+        .read(move |conn| {
+            let state_str: String = conn
+                .query_row(
+                    "SELECT lifecycle_state FROM users WHERE did = ?1",
+                    params![viewer],
+                    |r| r.get(0),
+                )
+                .unwrap_or_else(|_| "active".into());
+            let posts: i64 = conn
+                .query_row(
+                    "SELECT COUNT(*) FROM posts WHERE author_did = ?1",
+                    params![viewer],
+                    |r| r.get(0),
+                )
+                .unwrap_or(0);
+            let blobs: i64 = conn
+                .query_row(
+                    "SELECT COUNT(*) FROM blobs WHERE uploader_did = ?1",
+                    params![viewer],
+                    |r| r.get(0),
+                )
+                .unwrap_or(0);
+            Ok((state_str == "active", posts, blobs))
+        })
+        .await?;
 
     let repo_commit = crate::cid::cid_from_bytes(
         format!("repo:{viewer_did}:{repo_records}:{expected_blobs}").as_bytes(),

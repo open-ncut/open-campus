@@ -278,26 +278,30 @@ pub async fn get_post_thread(
 ) -> XrpcResult<Json<Value>> {
     let viewer = optional_viewer_did(&headers, &state.config.jwt_secret);
     let max_depth = q.depth.unwrap_or(6).min(10);
+    let config = state.config.clone();
 
-    state.db.with_conn(|conn| {
-        let root =
-            get_post_by_uri(conn, &q.uri)?.ok_or_else(|| XrpcError::not_found("Post not found"))?;
-        let mut visited = HashSet::from([root.uri.clone()]);
-        let node = build_thread_node(
-            conn,
-            &state.config,
-            &root,
-            viewer.as_deref(),
-            max_depth,
-            20,
-            &mut visited,
-        )?;
-        let mut response = json!({ "thread": node });
-        if let Some(gate) = super::post_features::threadgate_view(conn, &root)? {
-            response["threadgate"] = gate;
-        }
-        Ok(Json(response))
-    })
+    state
+        .db
+        .read(move |conn| {
+            let root = get_post_by_uri(conn, &q.uri)?
+                .ok_or_else(|| XrpcError::not_found("Post not found"))?;
+            let mut visited = HashSet::from([root.uri.clone()]);
+            let node = build_thread_node(
+                conn,
+                &config,
+                &root,
+                viewer.as_deref(),
+                max_depth,
+                20,
+                &mut visited,
+            )?;
+            let mut response = json!({ "thread": node });
+            if let Some(gate) = super::post_features::threadgate_view(conn, &root)? {
+                response["threadgate"] = gate;
+            }
+            Ok(Json(response))
+        })
+        .await
 }
 
 fn build_thread_node(
@@ -368,42 +372,46 @@ pub async fn get_post_thread_v2(
     Query(q): Query<ThreadV2Query>,
 ) -> XrpcResult<Json<Value>> {
     let viewer = optional_viewer_did(&headers, &state.config.jwt_secret);
-    state.db.with_conn(|conn| {
-        let mut thread = ThreadV2 {
-            conn,
-            cfg: &state.config,
-            viewer: viewer.as_deref(),
-            query: &q,
-            visited: HashSet::new(),
-            items: Vec::new(),
-            hidden: HashSet::new(),
-            has_other: false,
-        };
-        let mut threadgate = None;
-        match get_post_by_uri(conn, &q.anchor)? {
-            Some(anchor) => {
-                let above = q.above.unwrap_or(true);
-                thread.visited.insert(anchor.uri.clone());
-                let blocked = blocked_post(conn, thread.cfg, thread.viewer, &anchor)?;
-                if let Some(blocked) = blocked {
-                    thread.push_blocked(0, blocked);
-                } else {
-                    threadgate = super::post_features::threadgate_view(conn, &anchor)?;
-                    thread.hidden = hidden_replies(threadgate.as_ref());
-                    if above {
-                        thread.parents(anchor.reply_parent_uri.clone())?;
+    let config = state.config.clone();
+    state
+        .db
+        .read(move |conn| {
+            let mut thread = ThreadV2 {
+                conn,
+                cfg: &config,
+                viewer: viewer.as_deref(),
+                query: &q,
+                visited: HashSet::new(),
+                items: Vec::new(),
+                hidden: HashSet::new(),
+                has_other: false,
+            };
+            let mut threadgate = None;
+            match get_post_by_uri(conn, &q.anchor)? {
+                Some(anchor) => {
+                    let above = q.above.unwrap_or(true);
+                    thread.visited.insert(anchor.uri.clone());
+                    let blocked = blocked_post(conn, thread.cfg, thread.viewer, &anchor)?;
+                    if let Some(blocked) = blocked {
+                        thread.push_blocked(0, blocked);
+                    } else {
+                        threadgate = super::post_features::threadgate_view(conn, &anchor)?;
+                        thread.hidden = hidden_replies(threadgate.as_ref());
+                        if above {
+                            thread.parents(anchor.reply_parent_uri.clone())?;
+                        }
+                        thread.subtree(&anchor, 0, !above && anchor.reply_parent_uri.is_some())?;
                     }
-                    thread.subtree(&anchor, 0, !above && anchor.reply_parent_uri.is_some())?;
                 }
+                None => thread.push_missing(&resolve_at_uri(conn, &q.anchor), 0),
             }
-            None => thread.push_missing(&resolve_at_uri(conn, &q.anchor), 0),
-        }
-        let mut result = json!({"thread": thread.items, "hasOtherReplies": thread.has_other});
-        if let Some(gate) = threadgate {
-            result["threadgate"] = gate;
-        }
-        Ok(Json(result))
-    })
+            let mut result = json!({"thread": thread.items, "hasOtherReplies": thread.has_other});
+            if let Some(gate) = threadgate {
+                result["threadgate"] = gate;
+            }
+            Ok(Json(result))
+        })
+        .await
 }
 
 struct ThreadV2<'a> {
@@ -606,24 +614,30 @@ pub async fn get_posts(
     State(state): State<AppState>,
     headers: HeaderMap,
     RawQuery(raw): RawQuery,
-) -> Json<Value> {
+) -> XrpcResult<Json<Value>> {
     let viewer = optional_viewer_did(&headers, &state.config.jwt_secret);
     let uris = parse_multi_param(raw.as_deref(), "uris");
-    let posts: Vec<Value> = state.db.with_conn(|conn| {
-        uris.iter()
-            .filter_map(|u| {
-                let p = get_post_by_uri(conn, u).ok()??;
-                if blocked_post(conn, &state.config, viewer.as_deref(), &p)
-                    .ok()?
-                    .is_some()
-                {
-                    return None;
-                }
-                build_post_view(conn, &state.config, &p, viewer.as_deref())
-            })
-            .collect()
-    });
-    Json(json!({ "posts": posts }))
+    let config = state.config.clone();
+    let posts = state
+        .db
+        .read(move |conn| {
+            let posts: Vec<Value> = uris
+                .iter()
+                .filter_map(|u| {
+                    let p = get_post_by_uri(conn, u).ok()??;
+                    if blocked_post(conn, &config, viewer.as_deref(), &p)
+                        .ok()?
+                        .is_some()
+                    {
+                        return None;
+                    }
+                    build_post_view(conn, &config, &p, viewer.as_deref())
+                })
+                .collect();
+            Ok(posts)
+        })
+        .await?;
+    Ok(Json(json!({ "posts": posts })))
 }
 
 #[derive(Debug, Deserialize)]
@@ -636,76 +650,86 @@ pub async fn get_likes(
     State(state): State<AppState>,
     headers: HeaderMap,
     Query(q): Query<UriQuery>,
-) -> Json<Value> {
+) -> XrpcResult<Json<Value>> {
     let viewer = optional_viewer_did(&headers, &state.config.jwt_secret);
     let limit = q.limit.unwrap_or(50).min(100) as i64;
-    let (resolved_uri, likes): (String, Vec<Value>) = state.db.with_conn(|conn| {
-        let resolved_uri = resolve_at_uri(conn, &q.uri);
-        let mut stmt = match conn.prepare(
-            "SELECT u.did, u.handle, u.email, u.display_name, u.description, u.avatar_url, u.banner_url, u.created_at, l.created_at
-             FROM likes l JOIN users u ON u.did = l.user_did
-             WHERE l.post_uri = ?1
-             ORDER BY l.created_at DESC
-             LIMIT ?2",
-        ) {
-            Ok(s) => s,
-            Err(_) => return (resolved_uri, vec![]),
-        };
-        let list = stmt
-            .query_map(params![resolved_uri, limit], |row| {
-                let user = row_to_user(row)?;
-                let liked_at: String = row.get(8)?;
-                Ok((user, liked_at))
-            })
-            .ok()
-            .map(|it| {
-                it.filter_map(Result::ok)
-                    .map(|(u, liked_at)| {
-                        json!({
-                            "actor": build_profile_basic(conn, &state.config, &u, viewer.as_deref()),
-                            "createdAt": liked_at,
-                            "indexedAt": liked_at,
+    let config = state.config.clone();
+    let (resolved_uri, likes): (String, Vec<Value>) = state
+        .db
+        .read(move |conn| {
+            let resolved_uri = resolve_at_uri(conn, &q.uri);
+            let mut stmt = match conn.prepare(
+                "SELECT u.did, u.handle, u.email, u.display_name, u.description, u.avatar_url, u.banner_url, u.created_at, l.created_at
+                 FROM likes l JOIN users u ON u.did = l.user_did
+                 WHERE l.post_uri = ?1
+                 ORDER BY l.created_at DESC
+                 LIMIT ?2",
+            ) {
+                Ok(s) => s,
+                Err(_) => return Ok((resolved_uri, vec![])),
+            };
+            let list = stmt
+                .query_map(params![resolved_uri, limit], |row| {
+                    let user = row_to_user(row)?;
+                    let liked_at: String = row.get(8)?;
+                    Ok((user, liked_at))
+                })
+                .ok()
+                .map(|it| {
+                    it.filter_map(Result::ok)
+                        .map(|(u, liked_at)| {
+                            json!({
+                                "actor": build_profile_basic(conn, &config, &u, viewer.as_deref()),
+                                "createdAt": liked_at,
+                                "indexedAt": liked_at,
+                            })
                         })
-                    })
-                    .collect()
-            })
-            .unwrap_or_default();
-        (resolved_uri, list)
-    });
-    Json(json!({ "uri": resolved_uri, "likes": likes }))
+                        .collect()
+                })
+                .unwrap_or_default();
+            Ok((resolved_uri, list))
+        })
+        .await?;
+    Ok(Json(json!({ "uri": resolved_uri, "likes": likes })))
 }
 
 pub async fn get_reposted_by(
     State(state): State<AppState>,
     headers: HeaderMap,
     Query(q): Query<UriQuery>,
-) -> Json<Value> {
+) -> XrpcResult<Json<Value>> {
     let viewer = optional_viewer_did(&headers, &state.config.jwt_secret);
     let limit = q.limit.unwrap_or(50).min(100) as i64;
-    let (resolved_uri, reposted_by): (String, Vec<Value>) = state.db.with_conn(|conn| {
-        let resolved_uri = resolve_at_uri(conn, &q.uri);
-        let mut stmt = match conn.prepare(
-            "SELECT u.did, u.handle, u.email, u.display_name, u.description, u.avatar_url, u.banner_url, u.created_at
-             FROM reposts r JOIN users u ON u.did = r.user_did
-             WHERE r.post_uri = ?1
-             ORDER BY r.created_at DESC
-             LIMIT ?2",
-        ) {
-            Ok(s) => s,
-            Err(_) => return (resolved_uri, vec![]),
-        };
-        let list = stmt
-            .query_map(params![resolved_uri, limit], row_to_user)
-            .ok()
-            .map(|it| {
-                it.filter_map(Result::ok)
-                    .map(|u| build_profile_basic(conn, &state.config, &u, viewer.as_deref()))
-                    .collect()
-            })
-            .unwrap_or_default();
-        (resolved_uri, list)
-    });
-    Json(json!({ "uri": resolved_uri, "repostedBy": reposted_by }))
+    let config = state.config.clone();
+    let (resolved_uri, reposted_by): (String, Vec<Value>) = state
+        .db
+        .read(move |conn| {
+            let resolved_uri = resolve_at_uri(conn, &q.uri);
+            let mut stmt = match conn.prepare(
+                "SELECT u.did, u.handle, u.email, u.display_name, u.description, u.avatar_url, u.banner_url, u.created_at
+                 FROM reposts r JOIN users u ON u.did = r.user_did
+                 WHERE r.post_uri = ?1
+                 ORDER BY r.created_at DESC
+                 LIMIT ?2",
+            ) {
+                Ok(s) => s,
+                Err(_) => return Ok((resolved_uri, vec![])),
+            };
+            let list = stmt
+                .query_map(params![resolved_uri, limit], row_to_user)
+                .ok()
+                .map(|it| {
+                    it.filter_map(Result::ok)
+                        .map(|u| json!(build_profile_basic(conn, &config, &u, viewer.as_deref())))
+                        .collect()
+                })
+                .unwrap_or_default();
+            Ok((resolved_uri, list))
+        })
+        .await?;
+    Ok(Json(
+        json!({ "uri": resolved_uri, "repostedBy": reposted_by }),
+    ))
 }
 
 #[derive(Deserialize)]
@@ -719,58 +743,65 @@ pub async fn get_actor_likes(
     State(state): State<AppState>,
     headers: HeaderMap,
     Query(q): Query<ActorLikesQuery>,
-) -> Json<Value> {
+) -> XrpcResult<Json<Value>> {
     let viewer = optional_viewer_did(&headers, &state.config.jwt_secret);
     let limit = q.limit.unwrap_or(30).min(100);
     let fetch_limit = (limit + 1) as i64;
+    let actor = q.actor;
     let (cursor_ts, cursor_uri) = parse_cursor(q.cursor.as_deref());
-    let (feed, next_cursor) = state.db.with_conn(|conn| {
-        let Some(user) = get_user_by_actor(conn, &q.actor).ok().flatten() else {
-            return (vec![], None);
-        };
-        let sql = format!(
-            "SELECT {POST_SELECT_COLS}, l.created_at FROM likes l
-             JOIN posts p ON p.uri = l.post_uri
-             WHERE l.user_did = ?1
-               AND (?2 IS NULL OR l.created_at < ?2 OR (?3 IS NOT NULL AND l.created_at = ?2 AND l.post_uri < ?3))
-             ORDER BY l.created_at DESC, l.post_uri DESC
-             LIMIT ?4"
-        );
-        let mut raw_rows: Vec<(crate::views::PostRow, String)> = conn
-            .prepare(&sql)
-            .ok()
-            .and_then(|mut stmt| {
-                stmt.query_map(
-                    params![user.did, cursor_ts, cursor_uri, fetch_limit],
-                    |row| {
-                        let post = row_to_post(row)?;
-                        let liked_at: String = row.get(15)?;
-                        Ok((post, liked_at))
-                    },
-                )
+    let cursor_ts = cursor_ts.map(str::to_owned);
+    let cursor_uri = cursor_uri.map(str::to_owned);
+    let config = state.config.clone();
+    let (feed, next_cursor) = state
+        .db
+        .read(move |conn| {
+            let Some(user) = get_user_by_actor(conn, &actor).ok().flatten() else {
+                return Ok((vec![], None));
+            };
+            let sql = format!(
+                "SELECT {POST_SELECT_COLS}, l.created_at FROM likes l
+                 JOIN posts p ON p.uri = l.post_uri
+                 WHERE l.user_did = ?1
+                   AND (?2 IS NULL OR l.created_at < ?2 OR (?3 IS NOT NULL AND l.created_at = ?2 AND l.post_uri < ?3))
+                 ORDER BY l.created_at DESC, l.post_uri DESC
+                 LIMIT ?4"
+            );
+            let mut raw_rows: Vec<(crate::views::PostRow, String)> = conn
+                .prepare(&sql)
                 .ok()
-                .map(|it| it.filter_map(Result::ok).collect())
-            })
-            .unwrap_or_default();
-        let next = if raw_rows.len() > limit {
-            raw_rows.truncate(limit);
-            raw_rows
-                .last()
-                .map(|(p, liked_at)| format!("{liked_at}|{}", p.uri))
-        } else {
-            None
-        };
-        let items: Vec<Value> = raw_rows
-            .iter()
-            .filter_map(|(p, _)| build_feed_view_post(conn, &state.config, p, viewer.as_deref()))
-            .collect();
-        (items, next)
-    });
+                .and_then(|mut stmt| {
+                    stmt.query_map(
+                        params![user.did, cursor_ts, cursor_uri, fetch_limit],
+                        |row| {
+                            let post = row_to_post(row)?;
+                            let liked_at: String = row.get(15)?;
+                            Ok((post, liked_at))
+                        },
+                    )
+                    .ok()
+                    .map(|it| it.filter_map(Result::ok).collect())
+                })
+                .unwrap_or_default();
+            let next = if raw_rows.len() > limit {
+                raw_rows.truncate(limit);
+                raw_rows
+                    .last()
+                    .map(|(p, liked_at)| format!("{liked_at}|{}", p.uri))
+            } else {
+                None
+            };
+            let items: Vec<Value> = raw_rows
+                .iter()
+                .filter_map(|(p, _)| build_feed_view_post(conn, &config, p, viewer.as_deref()))
+                .collect();
+            Ok((items, next))
+        })
+        .await?;
     let mut resp = json!({ "feed": feed });
     if let Some(c) = next_cursor {
         resp["cursor"] = json!(c);
     }
-    Json(resp)
+    Ok(Json(resp))
 }
 
 fn parse_cursor(cursor: Option<&str>) -> (Option<&str>, Option<&str>) {

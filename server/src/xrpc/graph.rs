@@ -196,7 +196,7 @@ async fn follow_page(
         let cursor = next_cursor(&mut rows, limit, |(_, ts, uri, score)| format!("{score}|{}", time_key(ts, uri)));
         let items = rows.iter().map(|(user, ..)| build_profile_basic(conn, &state.config, user, viewer.as_deref())).collect();
         let mut response = records::page_result(key, items, cursor);
-        response["subject"] = build_profile_basic(conn, &state.config, &actor, viewer.as_deref());
+        response["subject"] = json!(build_profile_basic(conn, &state.config, &actor, viewer.as_deref()));
         Ok(Json(response))
     }).await
 }

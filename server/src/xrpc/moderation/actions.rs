@@ -288,11 +288,15 @@ pub(crate) async fn take_action(
     body: Result<Json<Action>, JsonRejection>,
 ) -> XrpcResult<Json<Value>> {
     let Json(action) = body.map_err(|e| XrpcError::bad_request(e.body_text()))?;
-    state.db.with_conn_mut(|conn| {
-        let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
-        let now = Utc::now().to_rfc3339();
-        action.apply(&tx, &state.config, &now)?.record(&tx, &now)?;
-        tx.commit()?;
-        Ok(Json(json!({})))
-    })
+    let config = state.config.clone();
+    state
+        .db
+        .write(move |conn| {
+            let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
+            let now = Utc::now().to_rfc3339();
+            action.apply(&tx, &config, &now)?.record(&tx, &now)?;
+            tx.commit()?;
+            Ok(Json(json!({})))
+        })
+        .await
 }

@@ -310,26 +310,31 @@ pub(super) async fn list_reports(
     if q.cursor.is_some_and(|id| id <= 0) {
         return Err(XrpcError::bad_request("Invalid report cursor"));
     }
-    state.db.with_conn(|conn| {
-        let status = q.status.filter();
-        let filter = if status.is_some() {
-            "AND status = ?3"
-        } else {
-            ""
-        };
-        let mut stmt = conn.prepare(&format!(
-            "SELECT * FROM moderation_reports WHERE id <= ?1 {filter}
-             ORDER BY id DESC LIMIT ?2"
-        ))?;
-        let upper = q.cursor.map_or(i64::MAX, |id| id - 1);
-        let rows = match status {
-            Some(status) => stmt.query_map(params![upper, limit + 1, status], AdminReport::read)?,
-            None => stmt.query_map(params![upper, limit + 1], AdminReport::read)?,
-        };
-        let mut reports = rows.collect::<rusqlite::Result<Vec<_>>>()?;
-        let cursor = next_cursor(&mut reports, limit, |r| r.report.id.to_string());
-        Ok(Json(ReportPage { reports, cursor }))
-    })
+    state
+        .db
+        .read(move |conn| {
+            let status = q.status.filter();
+            let filter = if status.is_some() {
+                "AND status = ?3"
+            } else {
+                ""
+            };
+            let mut stmt = conn.prepare(&format!(
+                "SELECT * FROM moderation_reports WHERE id <= ?1 {filter}
+                 ORDER BY id DESC LIMIT ?2"
+            ))?;
+            let upper = q.cursor.map_or(i64::MAX, |id| id - 1);
+            let rows = match status {
+                Some(status) => {
+                    stmt.query_map(params![upper, limit + 1, status], AdminReport::read)?
+                }
+                None => stmt.query_map(params![upper, limit + 1], AdminReport::read)?,
+            };
+            let mut reports = rows.collect::<rusqlite::Result<Vec<_>>>()?;
+            let cursor = next_cursor(&mut reports, limit, |r| r.report.id.to_string());
+            Ok(Json(ReportPage { reports, cursor }))
+        })
+        .await
 }
 
 #[derive(Serialize)]
@@ -354,22 +359,25 @@ pub(super) async fn audit(
     Query(q): Query<Page>,
 ) -> XrpcResult<Json<AuditPage>> {
     let limit = Page::checked_limit(q.limit)?;
-    state.db.with_conn(|conn| {
-        let mut stmt =
-            conn.prepare("SELECT * FROM moderation_audit_log ORDER BY id DESC LIMIT ?1")?;
-        let audit = stmt
-            .query_map([limit], |r| {
-                Ok(AuditEntry {
-                    id: r.get("id")?,
-                    actor: r.get("actor")?,
-                    action: r.get("action")?,
-                    target: r.get("target")?,
-                    report_id: r.get("report_id")?,
-                    details: json_column(r, "details_json")?,
-                    created_at: r.get("created_at")?,
-                })
-            })?
-            .collect::<rusqlite::Result<Vec<_>>>()?;
-        Ok(Json(AuditPage { audit }))
-    })
+    state
+        .db
+        .read(move |conn| {
+            let mut stmt =
+                conn.prepare("SELECT * FROM moderation_audit_log ORDER BY id DESC LIMIT ?1")?;
+            let audit = stmt
+                .query_map([limit], |r| {
+                    Ok(AuditEntry {
+                        id: r.get("id")?,
+                        actor: r.get("actor")?,
+                        action: r.get("action")?,
+                        target: r.get("target")?,
+                        report_id: r.get("report_id")?,
+                        details: json_column(r, "details_json")?,
+                        created_at: r.get("created_at")?,
+                    })
+                })?
+                .collect::<rusqlite::Result<Vec<_>>>()?;
+            Ok(Json(AuditPage { audit }))
+        })
+        .await
 }

@@ -167,7 +167,7 @@ pub(in crate::xrpc) async fn describe(State(state): State<AppState>) -> XrpcResu
         .read(move |conn| {
             let feeds: Vec<_> = build_feed_generators_for_db(conn, &state.config)
                 .into_iter()
-                .map(|feed| json!({"uri": feed["uri"]}))
+                .map(|feed| json!({"uri": feed.uri}))
                 .collect();
             Ok(Json(
                 json!({"did": state.config.service_did, "feeds": feeds}),
@@ -267,14 +267,17 @@ pub(in crate::xrpc) fn generator_views(
     )?;
     for view in &mut views {
         let (count, like): (i64, Option<String>) = stmt
-            .query_row(rusqlite::params![view["uri"].as_str(), viewer], |r| {
+            .query_row(rusqlite::params![view.uri.as_str(), viewer], |r| {
                 Ok((r.get(0)?, r.get(1)?))
             })?;
-        view["$type"] = json!("app.bsky.feed.defs#generatorView");
-        view["likeCount"] = json!(count);
+        view.kind = Some("app.bsky.feed.defs#generatorView");
+        view.like_count = count;
         if let Some(like) = like {
-            view["viewer"] = json!({"like": like});
+            view.viewer = Some(json!({"like": like}));
         }
     }
-    Ok(views)
+    Ok(views
+        .into_iter()
+        .map(|view| serde_json::to_value(view).unwrap_or(Value::Null))
+        .collect())
 }

@@ -113,6 +113,31 @@ mod tests {
     }
 
     #[test]
+    fn cid_contract_matches_campus_sync() {
+        let vectors = [
+            (
+                b"".as_slice(),
+                "bafkreihdwdcefgh4dqkjv67uzcmw7ojee6xedzdetojuzjevtenxquvyku",
+            ),
+            (
+                b"hello".as_slice(),
+                "bafkreibm6jg3ux5qumhcn2b3flc3tyu6dmlb4xa7u5bf44yegnrjhc4yeq",
+            ),
+            (
+                b"open-campus".as_slice(),
+                "bafkreicj2kkqqwmvta3hkqlbwqxhjqql2yhwhzlksdg2ygnej77po7ur7q",
+            ),
+            (
+                b"at://did:web:campus.local/app.bsky.feed.post/abc".as_slice(),
+                "bafkreigbzyxtl6zjiu2xzzdyft74ngefalvjpksljof4khy4tkpdcybrva",
+            ),
+        ];
+        for (input, expected) in vectors {
+            assert_eq!(cid_from_bytes(input), expected);
+        }
+    }
+
+    #[test]
     fn rejects_non_canonical_base32_cid_padding() {
         assert!(is_valid_cid_v1_raw(
             "bafkreihdwdcefgh4dqkjv67uzcmw7ojee6xedzdetojuzjevtenxquvyku"

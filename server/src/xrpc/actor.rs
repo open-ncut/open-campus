@@ -29,17 +29,23 @@ pub async fn get_profile(
     Query(q): Query<ActorQuery>,
 ) -> XrpcResult<Json<Value>> {
     let viewer = optional_viewer_did(&headers, &state.config.jwt_secret);
-    let profile = state.db.with_conn(|conn| {
-        let user = get_user_by_actor(conn, &q.actor).ok()??;
-        Some(build_profile_detailed(
-            conn,
-            &state.config,
-            &user,
-            viewer.as_deref(),
-        ))
-    });
+    let config = state.config.clone();
+    let profile = state
+        .db
+        .read(move |conn| {
+            let Some(user) = get_user_by_actor(conn, &q.actor).ok().flatten() else {
+                return Ok(None);
+            };
+            Ok(Some(build_profile_detailed(
+                conn,
+                &config,
+                &user,
+                viewer.as_deref(),
+            )))
+        })
+        .await?;
     match profile {
-        Some(p) => Ok(Json(p)),
+        Some(p) => Ok(Json(json!(p))),
         None => Err(XrpcError::not_found("Profile not found")),
     }
 }
@@ -48,50 +54,65 @@ pub async fn get_profiles(
     State(state): State<AppState>,
     headers: HeaderMap,
     RawQuery(raw): RawQuery,
-) -> Json<Value> {
+) -> XrpcResult<Json<Value>> {
     let viewer = optional_viewer_did(&headers, &state.config.jwt_secret);
     let actors = parse_multi_param(raw.as_deref(), "actors");
+    let config = state.config.clone();
 
-    let profiles: Vec<Value> = state.db.with_conn(|conn| {
-        actors
-            .iter()
-            .filter_map(|a| {
-                let user = get_user_by_actor(conn, a).ok()??;
-                Some(build_profile_detailed(
-                    conn,
-                    &state.config,
-                    &user,
-                    viewer.as_deref(),
-                ))
-            })
-            .collect()
-    });
+    let profiles: Vec<crate::views::ProfileView> = state
+        .db
+        .read(move |conn| {
+            let profiles = actors
+                .iter()
+                .filter_map(|a| {
+                    let user = get_user_by_actor(conn, a).ok()??;
+                    Some(build_profile_detailed(
+                        conn,
+                        &config,
+                        &user,
+                        viewer.as_deref(),
+                    ))
+                })
+                .collect();
+            Ok(profiles)
+        })
+        .await?;
 
-    Json(json!({ "profiles": profiles }))
+    Ok(Json(json!({ "profiles": profiles })))
 }
 
-pub async fn get_preferences(State(state): State<AppState>, headers: HeaderMap) -> Json<Value> {
+pub async fn get_preferences(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> XrpcResult<Json<Value>> {
     let viewer = optional_viewer_did(&headers, &state.config.jwt_secret);
     if let Some(did) = viewer {
-        let stored: Option<String> = state.db.with_conn(|conn| {
-            conn.query_row(
-                "SELECT preferences_json FROM user_preferences WHERE user_did = ?1",
-                params![did],
-                |r| r.get(0),
-            )
-            .optional()
-            .ok()
-            .flatten()
-        });
+        let stored: Option<String> = state
+            .db
+            .read(move |conn| {
+                let stored = conn
+                    .query_row(
+                        "SELECT preferences_json FROM user_preferences WHERE user_did = ?1",
+                        params![did],
+                        |r| r.get(0),
+                    )
+                    .optional()
+                    .ok()
+                    .flatten();
+                Ok(stored)
+            })
+            .await?;
         if let Some(s) = stored
             && let Ok(mut val) = serde_json::from_str::<Value>(&s)
         {
             migrate_default_discover(&state.config, &mut val);
-            return Json(json!({ "preferences": val }));
+            return Ok(Json(json!({ "preferences": val })));
         }
     }
 
-    Json(json!({ "preferences": default_preferences(&state.config) }))
+    Ok(Json(json!({
+        "preferences": default_preferences(&state.config)
+    })))
 }
 
 fn migrate_default_discover(cfg: &crate::config::Config, preferences: &mut Value) {
@@ -164,12 +185,12 @@ pub async fn search_actors(
     State(state): State<AppState>,
     headers: HeaderMap,
     Query(q): Query<SearchActorsQuery>,
-) -> Json<Value> {
+) -> XrpcResult<Json<Value>> {
     let viewer = optional_viewer_did(&headers, &state.config.jwt_secret);
     let term = q.q.or(q.term).unwrap_or_default();
     let trimmed = term.trim();
     if trimmed.is_empty() {
-        return Json(json!({ "actors": [] }));
+        return Ok(Json(json!({ "actors": [] })));
     }
     let escaped = trimmed
         .replace('\\', "\\\\")
@@ -177,31 +198,36 @@ pub async fn search_actors(
         .replace('_', "\\_");
     let pattern = format!("%{escaped}%");
     let limit = q.limit.unwrap_or(20).min(50) as i64;
+    let config = state.config.clone();
 
-    let actors: Vec<Value> = state.db.with_conn(|conn| {
-        let mut stmt = match conn.prepare(
-            "SELECT did, handle, email, display_name, description, avatar_url, banner_url, created_at
-             FROM users
-             WHERE account_type != 'anonymous_mirror'
-               AND lifecycle_state IN ('active', 'shadow')
-               AND (handle LIKE ?1 ESCAPE '\\' OR display_name LIKE ?1 ESCAPE '\\')
-             ORDER BY (lifecycle_state = 'active') DESC, created_at DESC
-             LIMIT ?2",
-        ) {
-            Ok(s) => s,
-            Err(_) => return vec![],
-        };
-        let rows = stmt
-            .query_map(params![pattern, limit], row_to_user)
-            .ok()
-            .map(|it| it.filter_map(Result::ok).collect::<Vec<_>>())
-            .unwrap_or_default();
-        rows.iter()
-            .map(|u| build_profile_basic(conn, &state.config, u, viewer.as_deref()))
-            .collect()
-    });
+    let actors: Vec<crate::views::ProfileView> = state
+        .db
+        .read(move |conn| {
+            let mut stmt = match conn.prepare(
+                "SELECT did, handle, email, display_name, description, avatar_url, banner_url, created_at
+                 FROM users
+                 WHERE account_type != 'anonymous_mirror'
+                   AND lifecycle_state IN ('active', 'shadow')
+                   AND (handle LIKE ?1 ESCAPE '\\' OR display_name LIKE ?1 ESCAPE '\\')
+                 ORDER BY (lifecycle_state = 'active') DESC, created_at DESC
+                 LIMIT ?2",
+            ) {
+                Ok(s) => s,
+                Err(_) => return Ok(vec![]),
+            };
+            let rows = stmt
+                .query_map(params![pattern, limit], row_to_user)
+                .ok()
+                .map(|it| it.filter_map(Result::ok).collect::<Vec<_>>())
+                .unwrap_or_default();
+            Ok(rows
+                .iter()
+                .map(|u| build_profile_basic(conn, &config, u, viewer.as_deref()))
+                .collect())
+        })
+        .await?;
 
-    Json(json!({ "actors": actors }))
+    Ok(Json(json!({ "actors": actors })))
 }
 
 #[derive(Debug, Deserialize)]
@@ -213,34 +239,39 @@ pub async fn get_suggestions(
     State(state): State<AppState>,
     headers: HeaderMap,
     Query(q): Query<LimitQuery>,
-) -> Json<Value> {
+) -> XrpcResult<Json<Value>> {
     let viewer = optional_viewer_did(&headers, &state.config.jwt_secret);
     let limit = q.limit.unwrap_or(10).min(30) as i64;
+    let config = state.config.clone();
 
-    let actors: Vec<Value> = state.db.with_conn(|conn| {
-        let mut stmt = match conn.prepare(
-            "SELECT did, handle, email, display_name, description, avatar_url, banner_url, created_at
-             FROM users
-             WHERE account_type != 'anonymous_mirror'
-               AND lifecycle_state IN ('active', 'shadow')
-               AND (?1 IS NULL OR did != ?1)
-             ORDER BY (lifecycle_state = 'active') DESC, created_at DESC
-             LIMIT ?2",
-        ) {
-            Ok(s) => s,
-            Err(_) => return vec![],
-        };
-        let rows = stmt
-            .query_map(params![viewer, limit], row_to_user)
-            .ok()
-            .map(|it| it.filter_map(Result::ok).collect::<Vec<_>>())
-            .unwrap_or_default();
-        rows.iter()
-            .map(|u| build_profile_basic(conn, &state.config, u, viewer.as_deref()))
-            .collect()
-    });
+    let actors: Vec<crate::views::ProfileView> = state
+        .db
+        .read(move |conn| {
+            let mut stmt = match conn.prepare(
+                "SELECT did, handle, email, display_name, description, avatar_url, banner_url, created_at
+                 FROM users
+                 WHERE account_type != 'anonymous_mirror'
+                   AND lifecycle_state IN ('active', 'shadow')
+                   AND (?1 IS NULL OR did != ?1)
+                 ORDER BY (lifecycle_state = 'active') DESC, created_at DESC
+                 LIMIT ?2",
+            ) {
+                Ok(s) => s,
+                Err(_) => return Ok(vec![]),
+            };
+            let rows = stmt
+                .query_map(params![viewer, limit], row_to_user)
+                .ok()
+                .map(|it| it.filter_map(Result::ok).collect::<Vec<_>>())
+                .unwrap_or_default();
+            Ok(rows
+                .iter()
+                .map(|u| build_profile_basic(conn, &config, u, viewer.as_deref()))
+                .collect())
+        })
+        .await?;
 
-    Json(json!({ "actors": actors }))
+    Ok(Json(json!({ "actors": actors })))
 }
 
 pub fn parse_multi_param(raw: Option<&str>, key: &str) -> Vec<String> {
@@ -264,12 +295,12 @@ pub(crate) fn add_profile_details(
     conn: &Connection,
     cfg: &Config,
     did: &str,
-    view: &mut Value,
+    view: &mut crate::views::ProfileView,
 ) -> rusqlite::Result<()> {
     if let Some((_, profile)) = auxiliary::find(conn, did, "app.bsky.actor.profile", "self")? {
         for field in ["website", "pronouns", "pinnedPost"] {
             if let Some(value) = profile.get(field) {
-                view[field] = value.clone();
+                view.extra.insert(field.to_owned(), value.clone());
             }
         }
         let prefix = format!("at://{did}/app.bsky.actor.link/");
@@ -308,7 +339,7 @@ pub(crate) fn add_profile_details(
             links.push(link_view);
         }
         if !links.is_empty() {
-            view["links"] = json!(links);
+            view.extra.insert("links".to_owned(), json!(links));
         }
     }
     if let Some((cid, record)) = auxiliary::find(conn, did, "app.bsky.actor.status", "self")? {
@@ -330,7 +361,7 @@ pub(crate) fn add_profile_details(
         if let Some(embed) = super::post_features::external_view(conn, cfg, &record["embed"])? {
             status["embed"] = embed;
         }
-        view["status"] = status;
+        view.extra.insert("status".to_owned(), status);
     }
     Ok(())
 }

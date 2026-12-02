@@ -95,7 +95,7 @@ fn account_signing_key(conn: &Connection, cfg: &Config, did: &str) -> XrpcResult
         )
         .optional()?
         .ok_or_else(|| XrpcError {
-            error: "RepoNotFound",
+            error: "RepoNotFound".into(),
             ..XrpcError::not_found("Local repository not found")
         })?;
     let pkcs8 = Zeroizing::new(

@@ -86,7 +86,12 @@ impl ListView<'_> {
         let mut view = self.basic()?;
         let creator = get_user_by_actor(self.conn, &self.list.owner_did)?
             .ok_or(rusqlite::Error::QueryReturnedNoRows)?;
-        view["creator"] = build_profile_basic(self.conn, self.config, &creator, self.viewer);
+        view["creator"] = json!(build_profile_basic(
+            self.conn,
+            self.config,
+            &creator,
+            self.viewer
+        ));
         for field in ["description", "descriptionFacets"] {
             if let Some(value) = self.list.value.get(field) {
                 view[field] = value.clone();
@@ -147,7 +152,12 @@ impl ListView<'_> {
                 .ok_or(rusqlite::Error::QueryReturnedNoRows)?;
             Ok(ListMember {
                 uri,
-                subject: build_profile_basic(self.conn, self.config, &actor, self.viewer),
+                subject: json!(build_profile_basic(
+                    self.conn,
+                    self.config,
+                    &actor,
+                    self.viewer
+                )),
                 subject_opted_out: opted_out.then_some(true),
             })
         })
