@@ -12,7 +12,7 @@ use crate::{
     xrpc::{
         XrpcError, XrpcResult,
         notification::{ChatEventKind, queue_chat_event},
-        pagination::{Page, next_cursor},
+        pagination::{Page, next_cursor, sql_limit},
         record_uri,
     },
 };
@@ -238,7 +238,7 @@ pub(super) async fn get(
             "SELECT seq FROM chat_messages WHERE convo_id = ?1 AND seq > ?2 AND (?3 IS NULL OR seq < ?3)
              ORDER BY seq DESC LIMIT ?4",
         )?;
-        let mut ids = stmt.query_map(params![member.id, member.visible_after, after, limit + 1], |row| row.get(0))?
+        let mut ids = stmt.query_map(params![member.id, member.visible_after, after, sql_limit(limit + 1)], |row| row.get(0))?
             .collect::<rusqlite::Result<Vec<i64>>>()?;
         let cursor = next_cursor(&mut ids, limit, |seq| revision(*seq));
         let rows = ids.into_iter().map(|seq| view(conn, &state.config, &viewer, &member, seq, true))
@@ -522,7 +522,7 @@ async fn change_reaction(
         ).optional()?;
         let changed = match (add, prior) {
             (true, None) => {
-                let count: usize = tx.query_row(
+                let count: i64 = tx.query_row(
                     "SELECT COUNT(*) FROM chat_reactions WHERE message_seq = ?1 AND sender_did = ?2",
                     params![seq, viewer], |row| row.get(0),
                 )?;

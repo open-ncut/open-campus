@@ -2,6 +2,7 @@ use super::{Candidate, MAX_PER_AUTHOR};
 use crate::{
     config::Config,
     views::{POST_SELECT_COLS, PostRow, row_to_post, visibility::VISIBLE_AUTHOR},
+    xrpc::pagination::{sql_limit, sql_usize},
 };
 use chrono::{DateTime, TimeDelta, Utc};
 use rusqlite::{Connection, named_params};
@@ -206,7 +207,7 @@ pub(super) fn history(
         ":xym": cfg.xym_school_id as i64,
         ":created_at": before.created_at,
         ":uri": before.uri,
-        ":limit": limit,
+        ":limit": sql_limit(limit),
     })?;
     let mut originals = Vec::new();
     let mut next = None;
@@ -316,10 +317,13 @@ pub(super) fn visible_page(
                 ":xym": cfg.xym_school_id as i64,
                 ":uris": serde_json::to_string(uris).expect("string arrays are serializable"),
                 ":sync_since": (now - RECENT_SYNC).to_rfc3339(),
-                ":author_limit": MAX_PER_AUTHOR,
-                ":limit": limit,
+                ":author_limit": sql_limit(MAX_PER_AUTHOR),
+                ":limit": sql_limit(limit),
             },
-            |row| Ok((row.get("position")?, row_to_post(row)?)),
+            |row| {
+                let position: i64 = row.get("position")?;
+                Ok((sql_usize(position, 0)?, row_to_post(row)?))
+            },
         )?
         .collect()
 }

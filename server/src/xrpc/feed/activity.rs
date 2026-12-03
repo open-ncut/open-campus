@@ -10,7 +10,7 @@ use crate::{
     },
     xrpc::{
         XrpcError, XrpcResult,
-        pagination::{Page, next_cursor, time_key},
+        pagination::{Page, next_cursor, sql_limit, time_key},
     },
 };
 use axum::{
@@ -194,7 +194,7 @@ impl ActivityFeed<'_> {
         );
         let mut stmt = conn.prepare(&sql)?;
         let mut rows = stmt.query_map(named_params! {
-            ":viewer": self.viewer, ":actor": self.actor, ":limit": limit + 1, ":reposts": reposts, ":pinned": pinned_uri,
+            ":viewer": self.viewer, ":actor": self.actor, ":limit": sql_limit(limit + 1), ":reposts": reposts, ":pinned": pinned_uri,
             ":older_at": older_at, ":older_uri": older_uri, ":newer_at": newer_at, ":newer_uri": newer_uri,
         }, |row| Ok(Entry {
             post: row_to_post(row)?,

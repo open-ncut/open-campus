@@ -36,6 +36,14 @@ const MAX_GLOBAL_PENDING_BYTES: u64 = 2_400_000_000;
 const UPLOAD_SCOPE: &str = "open-campus.video.upload";
 const LIMITS_SCOPE: &str = "open-campus.video.limits";
 
+pub(super) fn sql_i64(value: u64) -> XrpcResult<i64> {
+    i64::try_from(value).map_err(|_| XrpcError::internal("Video metadata exceeds storage limits"))
+}
+
+pub(super) fn sql_u64(value: i64, column: usize) -> rusqlite::Result<u64> {
+    u64::try_from(value).map_err(|_| rusqlite::Error::IntegralValueOutOfRange(column, value))
+}
+
 struct Service {
     tools: Option<transcode::Tools>,
     spool: PathBuf,
@@ -141,7 +149,13 @@ fn check_capacity(conn: &Connection, owner: &str, additional: u64, now: i64) -> 
            COALESCE((SELECT sum(size_bytes) FROM video_jobs WHERE
              (state = 'created' AND expires_at > ?2) OR state IN ('queued', 'processing')), 0)",
         params![owner, now, now - UPLOAD_TTL_SECONDS],
-        |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+        |row| {
+            Ok((
+                sql_u64(row.get(0)?, 0)?,
+                sql_u64(row.get(1)?, 1)?,
+                sql_u64(row.get(2)?, 2)?,
+            ))
+        },
     )?;
     if stats.0 >= MAX_ACTOR_PENDING
         || stats.1.saturating_add(additional) > DAILY_ACTOR_BYTES
@@ -223,7 +237,14 @@ async fn start_upload(
         let existing: Option<(String, u64, String, i64)> = tx.query_row(
             "SELECT id, size_bytes, mime_type, expires_at FROM video_jobs WHERE owner_did = ?1 AND name = ?2",
             params![owner, input.name],
-            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
+            |row| {
+                Ok((
+                    row.get(0)?,
+                    sql_u64(row.get(1)?, 1)?,
+                    row.get(2)?,
+                    row.get(3)?,
+                ))
+            },
         ).optional()?;
         let (id, expires_at) = if let Some((id, size, mime, expiry)) = existing {
             if size != input.size_bytes || mime != input.mime_type {
@@ -237,7 +258,7 @@ async fn start_upload(
             tx.execute(
                 "INSERT INTO video_jobs (id, owner_did, name, mime_type, size_bytes, state, created_at, expires_at)
                  VALUES (?1, ?2, ?3, ?4, ?5, 'created', ?6, ?7)",
-                params![id, owner, input.name, input.mime_type, input.size_bytes, now, expiry],
+                params![id, owner, input.name, input.mime_type, sql_i64(input.size_bytes)?, now, expiry],
             )?;
             (id, expiry)
         };
@@ -327,7 +348,7 @@ async fn upload_part(
         }
         let previous: Option<String> = tx.query_row(
             "SELECT cid FROM video_parts WHERE job_id = ?1 AND part_number = ?2",
-            params![job.id, part.part_number], |row| row.get(0),
+            params![job.id, sql_i64(part.part_number)?], |row| row.get(0),
         ).optional()?;
         if previous.as_ref().is_some_and(|saved| saved != &cid) {
             return Err(XrpcError::bad_request("An uploaded part cannot be replaced"));
@@ -338,7 +359,7 @@ async fn upload_part(
         std::fs::File::open(&work).and_then(|dir| dir.sync_all()).map_err(io_error)?;
         tx.execute(
             "INSERT OR IGNORE INTO video_parts (job_id, part_number, cid, size_bytes) VALUES (?1, ?2, ?3, ?4)",
-            params![job.id, part.part_number, cid, size],
+            params![job.id, sql_i64(part.part_number)?, cid, sql_i64(size)?],
         )?;
         tx.commit()?;
         Ok(Json(json!({"partNumber": part.part_number, "sizeBytes": size})))
@@ -375,7 +396,7 @@ async fn finish_upload(
                 job.ensure_uploading()?;
                 let (count, total): (u64, u64) = tx.query_row(
                 "SELECT count(*), COALESCE(sum(size_bytes), 0) FROM video_parts WHERE job_id = ?1",
-                 [&job.id], |row| Ok((row.get(0)?, row.get(1)?)),
+                 [&job.id], |row| Ok((sql_u64(row.get(0)?, 0)?, sql_u64(row.get(1)?, 1)?)),
             )?;
                 if count != job.size_bytes.div_ceil(PART_SIZE) || total != job.size_bytes {
                     return Err(XrpcError::bad_request_with_code(
@@ -498,7 +519,7 @@ pub(super) fn validate_post_video(conn: &Connection, record: &Value) -> XrpcResu
         .ok_or_else(|| XrpcError::bad_request("Invalid video blob"))?;
     let size: Option<u64> = conn.query_row(
         "SELECT b.size FROM video_media v JOIN blobs b USING (cid) WHERE v.cid = ?1 AND b.mime_type = 'video/mp4'",
-        [cid], |row| row.get(0),
+        [cid], |row| sql_u64(row.get(0)?, 0),
     ).optional()?;
     if size.is_none()
         || size != embed["video"]["size"].as_u64()
@@ -521,7 +542,7 @@ pub(super) fn validate_post_video(conn: &Connection, record: &Value) -> XrpcResu
                 .ok_or_else(|| XrpcError::bad_request("Invalid caption blob"))?;
             let size: Option<u64> = conn.query_row(
                 "SELECT size FROM blobs WHERE cid = ?1 AND mime_type = 'text/vtt' AND size <= ?2",
-                params![cid, MAX_CAPTION_SIZE], |row| row.get(0),
+                params![cid, MAX_CAPTION_SIZE as i64], |row| sql_u64(row.get(0)?, 0),
             ).optional()?;
             if size.is_none()
                 || size != track["file"]["size"].as_u64()

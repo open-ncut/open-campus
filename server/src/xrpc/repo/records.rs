@@ -6,7 +6,7 @@ use crate::{
     xrpc::server::{local_did_doc, verified_handle},
     xrpc::{
         XrpcError, XrpcResult,
-        pagination::{Page, next_cursor},
+        pagination::{Page, next_cursor, sql_limit},
     },
 };
 use axum::{
@@ -136,7 +136,10 @@ pub(super) fn list(conn: &Connection, query: ListQuery) -> XrpcResult<Value> {
             "SELECT rkey FROM {table} WHERE {owner_column} = ?1 AND (?2 IS NULL OR rkey {op} ?2)
              ORDER BY rkey {order} LIMIT ?3",
         ))?
-        .query_map(params![owner.did, query.cursor, limit + 1], |r| r.get(0))?
+        .query_map(
+            params![owner.did, query.cursor, sql_limit(limit + 1)],
+            |r| r.get(0),
+        )?
         .collect::<rusqlite::Result<Vec<_>>>()?
     };
     let cursor = next_cursor(&mut keys, limit, Clone::clone);

@@ -169,7 +169,7 @@ mod tests {
         )?;
         apply_migrations(&mut conn, &MIGRATIONS[..2])?;
         assert_eq!(version(&conn)?, 2);
-        let hits: usize = conn.query_row(
+        let hits: i64 = conn.query_row(
             "SELECT count(*) FROM posts_fts WHERE posts_fts MATCH '图书馆'",
             [],
             |row| row.get(0),

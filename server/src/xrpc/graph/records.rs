@@ -3,7 +3,7 @@ use crate::{
     views::{get_user_by_actor, try_resolve_at_uri},
     xrpc::{
         XrpcError, XrpcResult,
-        pagination::{Page, next_cursor},
+        pagination::{Page, next_cursor, sql_limit},
         record_uri,
         repo::{ListQuery, validate_rkey},
     },
@@ -328,7 +328,7 @@ impl Collection {
         let mut rows = conn
             .prepare_cached(&sql)?
             .query_map(
-                params![owner.did, query.cursor, limit + 1],
+                params![owner.did, query.cursor, sql_limit(limit + 1)],
                 GraphRecord::read,
             )?
             .collect::<rusqlite::Result<Vec<_>>>()?;

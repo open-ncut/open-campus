@@ -8,7 +8,7 @@ use crate::views::{
 };
 use crate::xrpc::{
     XrpcError, XrpcResult, discover,
-    pagination::{next_cursor, parse_time_key},
+    pagination::{next_cursor, parse_time_key, sql_limit},
 };
 use rusqlite::{Connection, OptionalExtension, ToSql, named_params, params};
 use std::time::Instant;
@@ -105,7 +105,7 @@ impl FeedFilter<'_> {
         limit: usize,
     ) -> XrpcResult<(Vec<PostRow>, Option<String>)> {
         let (cursor_ts, cursor_uri) = parse_cursor(cursor);
-        let fetch_limit = limit + 1;
+        let fetch_limit = sql_limit(limit + 1);
         let mut bindings: Vec<(&str, &dyn ToSql)> = vec![
             (":viewer", &viewer),
             (":ts", &cursor_ts),
@@ -215,7 +215,7 @@ fn hot_page(
         .query_map(
             named_params! {
                 ":viewer": viewer, ":score": key.map(|k| k.0), ":time": key.map(|k| k.1),
-                ":uri": key.map(|k| k.2), ":limit": limit + 1,
+                ":uri": key.map(|k| k.2), ":limit": sql_limit(limit + 1),
             },
             |row| {
                 Ok(RankedPost {

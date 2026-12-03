@@ -1,6 +1,6 @@
 use super::{
     XrpcError, XrpcResult,
-    pagination::{Page, next_cursor, time_key},
+    pagination::{Page, next_cursor, sql_limit, time_key},
 };
 use crate::{auth::require_viewer_did, cid::next_tid, state::AppState};
 use axum::{
@@ -124,7 +124,7 @@ async fn create_draft(
                 "INSERT INTO drafts(user_did, id, draft_json, created_at, updated_at)
                  SELECT ?1, ?2, ?3, ?4, ?4
                  WHERE (SELECT COUNT(*) FROM drafts WHERE user_did = ?1) < ?5",
-                params![user, id, draft, timestamp, MAX_DRAFTS],
+                params![user, id, draft, timestamp, sql_limit(MAX_DRAFTS)],
             )?;
             if inserted == 0 {
                 return Err(XrpcError::bad_request_with_code(
@@ -167,7 +167,12 @@ async fn get_drafts(
             )?;
             let rows = stmt
                 .query_map(
-                    params![user, limit + 1, after.map(|a| a.0), after.map(|a| a.1)],
+                    params![
+                        user,
+                        sql_limit(limit + 1),
+                        after.map(|a| a.0),
+                        after.map(|a| a.1)
+                    ],
                     |row| {
                         Ok((
                             row.get::<_, String>(0)?,

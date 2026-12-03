@@ -1,6 +1,6 @@
 use super::{
     XrpcError, XrpcResult,
-    pagination::{Page, next_cursor},
+    pagination::{Page, next_cursor, sql_limit},
 };
 use crate::{
     cid::cid_from_bytes,
@@ -179,7 +179,12 @@ pub(super) fn list(conn: &Connection, query: super::repo::ListQuery) -> XrpcResu
     ))?;
     let mut rows = stmt
         .query_map(
-            params![owner.did, query.collection, query.cursor, limit + 1],
+            params![
+                owner.did,
+                query.collection,
+                query.cursor,
+                sql_limit(limit + 1)
+            ],
             |r| {
                 Ok((
                     r.get::<_, String>(0)?,

@@ -8,7 +8,7 @@ use crate::{
     },
     xrpc::{
         XrpcError, XrpcResult,
-        pagination::{Page, next_cursor, parse_time_key, time_key},
+        pagination::{Page, next_cursor, parse_time_key, sql_limit, time_key},
         record_uri,
     },
 };
@@ -66,7 +66,7 @@ pub(in crate::xrpc) async fn list_feed(
             let mut posts = stmt
                 .query_map(
                     named_params! {
-                        ":viewer": viewer, ":list": uri, ":limit": limit + 1,
+                        ":viewer": viewer, ":list": uri, ":limit": sql_limit(limit + 1),
                         ":before_at": before_at, ":before_uri": before_uri,
                         ":after_at": after_at, ":after_uri": after_uri,
                     },
@@ -144,7 +144,7 @@ pub(in crate::xrpc) async fn quotes(
              ORDER BY rank DESC, created_at DESC, uri DESC LIMIT :limit"
         ))?;
         let mut rows = stmt.query_map(named_params! {
-            ":viewer": viewer, ":uri": uri, ":cid": query.cid, ":limit": limit + 1,
+            ":viewer": viewer, ":uri": uri, ":cid": query.cid, ":limit": sql_limit(limit + 1),
             ":rank": rank_after, ":at": at, ":after": after,
         }, |r| Ok((row_to_post(r)?, r.get::<_, i64>("rank")?)))?.collect::<rusqlite::Result<Vec<_>>>()?;
         let cursor = next_cursor(&mut rows, limit, |(p, rank)| format!("{rank}|{}", time_key(&p.created_at, &p.uri)));

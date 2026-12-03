@@ -5,7 +5,7 @@ pub(super) use inbox::{list_appeals, routes as inbox_routes};
 
 use super::{
     XrpcError, XrpcResult,
-    pagination::{Page, next_cursor},
+    pagination::{Page, next_cursor, sql_limit},
     record_uri,
 };
 use crate::{
@@ -325,10 +325,11 @@ pub(super) async fn list_reports(
             ))?;
             let upper = q.cursor.map_or(i64::MAX, |id| id - 1);
             let rows = match status {
-                Some(status) => {
-                    stmt.query_map(params![upper, limit + 1, status], AdminReport::read)?
-                }
-                None => stmt.query_map(params![upper, limit + 1], AdminReport::read)?,
+                Some(status) => stmt.query_map(
+                    params![upper, sql_limit(limit + 1), status],
+                    AdminReport::read,
+                )?,
+                None => stmt.query_map(params![upper, sql_limit(limit + 1)], AdminReport::read)?,
             };
             let mut reports = rows.collect::<rusqlite::Result<Vec<_>>>()?;
             let cursor = next_cursor(&mut reports, limit, |r| r.report.id.to_string());
@@ -365,7 +366,7 @@ pub(super) async fn audit(
             let mut stmt =
                 conn.prepare("SELECT * FROM moderation_audit_log ORDER BY id DESC LIMIT ?1")?;
             let audit = stmt
-                .query_map([limit], |r| {
+                .query_map([sql_limit(limit)], |r| {
                     Ok(AuditEntry {
                         id: r.get("id")?,
                         actor: r.get("actor")?,

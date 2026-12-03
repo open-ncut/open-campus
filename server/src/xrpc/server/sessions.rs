@@ -29,6 +29,7 @@ struct SessionAccount {
 
 impl SessionAccount {
     fn from_row(row: &Row<'_>) -> rusqlite::Result<Self> {
+        let version: i64 = row.get(6)?;
         Ok(Self {
             did: row.get(0)?,
             handle: row.get(1)?,
@@ -36,7 +37,8 @@ impl SessionAccount {
             email_confirmed: row.get(3)?,
             email_auth_factor: row.get(4)?,
             lifecycle_state: row.get(5)?,
-            version: row.get(6)?,
+            version: u64::try_from(version)
+                .map_err(|_| rusqlite::Error::IntegralValueOutOfRange(6, version))?,
         })
     }
 

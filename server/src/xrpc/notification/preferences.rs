@@ -4,7 +4,7 @@ use crate::{
     views::{build_profile_basic, get_user_by_actor, row_to_user},
     xrpc::{
         XrpcError, XrpcResult,
-        pagination::{Page, next_cursor},
+        pagination::{Page, next_cursor, sql_limit},
     },
 };
 use axum::{
@@ -202,7 +202,7 @@ pub(super) async fn list_subscriptions(
              WHERE s.user_did = ?1 AND (?2 IS NULL OR s.subject_did > ?2)
              ORDER BY s.subject_did LIMIT ?3",
         )?;
-        let mut users = stmt.query_map(params![viewer, page.cursor, limit + 1], row_to_user)?
+        let mut users = stmt.query_map(params![viewer, page.cursor, sql_limit(limit + 1)], row_to_user)?
             .collect::<rusqlite::Result<Vec<_>>>()?;
         let cursor = next_cursor(&mut users, limit, |u| u.did.clone());
         let mut response = json!({

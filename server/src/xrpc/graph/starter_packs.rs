@@ -12,7 +12,7 @@ use crate::{
     xrpc::{
         XrpcError, XrpcResult,
         actor::parse_multi_param,
-        pagination::{Page, next_cursor},
+        pagination::{Page, next_cursor, sql_limit},
     },
 };
 use axum::{
@@ -43,11 +43,11 @@ impl PackView<'_> {
     fn base(&self) -> rusqlite::Result<Value> {
         let creator = get_user_by_actor(self.conn, &self.pack.owner_did)?
             .ok_or(rusqlite::Error::QueryReturnedNoRows)?;
-        let (total, recent) = self.conn.query_row(
+        let (total, recent): (i64, i64) = self.conn.query_row(
             "SELECT count(*), count(*) FILTER (WHERE julianday(joined_at) >= julianday('now', '-7 days'))
              FROM starter_pack_joins WHERE starter_pack_uri = ?1",
             [&self.pack.uri],
-            |row| Ok((row.get::<_, usize>(0)?, row.get::<_, usize>(1)?)),
+            |row| Ok((row.get(0)?, row.get(1)?)),
         )?;
         Ok(json!({
             "uri": self.pack.uri,
@@ -211,7 +211,10 @@ fn pack_page(
     );
     let mut rows = conn
         .prepare_cached(&sql)?
-        .query_map(params![owner, term, after, limit + 1], GraphRecord::read)?
+        .query_map(
+            params![owner, term, after, sql_limit(limit + 1)],
+            GraphRecord::read,
+        )?
         .collect::<rusqlite::Result<Vec<_>>>()?;
     let cursor = next_cursor(&mut rows, limit, |pack| pack.uri.clone());
     Ok((rows, cursor))
@@ -389,7 +392,7 @@ pub(super) async fn suggested_packs(
             );
             let packs = conn
                 .prepare_cached(&sql)?
-                .query_map(params![viewer, limit], GraphRecord::read)?
+                .query_map(params![viewer, sql_limit(limit)], GraphRecord::read)?
                 .collect::<rusqlite::Result<Vec<_>>>()?;
             let views = packs
                 .iter()
