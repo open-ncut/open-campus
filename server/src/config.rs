@@ -244,10 +244,7 @@ const ALLOWED_FALLBACK_IMAGE_HOSTS: &[&str] = &["img.xiaoyuancat.com"];
 /// control characters, whitespace, or path traversal.
 pub fn fallback_external_image_url(raw: &str) -> Option<String> {
     let trimmed = raw.trim();
-    if trimmed.is_empty()
-        || trimmed.contains(['?', '#'])
-        || trimmed.chars().any(char::is_control)
-    {
+    if trimmed.is_empty() || trimmed.contains(['?', '#']) || trimmed.chars().any(char::is_control) {
         return None;
     }
     let rest = trimmed.strip_prefix("https://")?;
