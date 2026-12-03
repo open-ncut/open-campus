@@ -26,6 +26,7 @@ just dev
 - [封闭模式](docs/closed-mode.md)：媒体与前端如何隔断外网。
 - [本地开发](docs/development.md)：项目结构、常用命令、调试接口和环境变量。
 - [竞品分析](docs/competitive-analysis.md)：竞品分层、功能对比、定位与策略建议。
+- [官方账号运营](docs/official-account.md)：账号定位、内容栏目、发布节奏、指标与上线清单。
 - [私信调研](docs/dm-user-research.md)：校园墙用户行为、私信场景与 MVP 建议。
 - [发布流程](docs/release.md)：Android APK 与容器镜像的版本约定、发布步骤和安全要求。
 - [生产部署](deploy/closed/README.md)：systemd + nginx 安装与验证。
