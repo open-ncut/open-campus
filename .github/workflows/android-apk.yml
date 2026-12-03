@@ -23,6 +23,9 @@ on:
 permissions:
   contents: read
 
+env:
+  PNPM_VERSION: 12.16.1
+
 concurrency:
   # Scope the group to the ref: a stuck run on one branch must not stop a
   # manual build on another (or on main).
@@ -79,8 +82,10 @@ jobs:
 
       - uses: pnpm/action-setup@v4
         with:
-          version: '12.16.1'
+          version: ${{ env.PNPM_VERSION }}
 
+      # Use an explicit Node version instead of .nvmrc: workflow_dispatch's ref
+      # can point at older tags (e.g. android-v1.139.x) that predate .nvmrc.
       - uses: actions/setup-node@v4
         with:
           node-version: '24.22.1'

@@ -4,7 +4,19 @@ on:
   push:
     branches: [main, staging]
     tags: ["v*"]
+    paths-ignore:
+      - "docs/**"
+      - "**.md"
+      - LICENSE
+      - .gitattributes
+      - .editorconfig
   pull_request:
+    paths-ignore:
+      - "docs/**"
+      - "**.md"
+      - LICENSE
+      - .gitattributes
+      - .editorconfig
   workflow_dispatch:
     inputs:
       platforms:
