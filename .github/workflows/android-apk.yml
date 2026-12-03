@@ -22,7 +22,9 @@ permissions:
   contents: read
 
 concurrency:
-  group: open-campus-android-apk
+  # Scope the group to the ref: a stuck run on one branch must not stop a
+  # manual build on another (or on main).
+  group: open-campus-android-apk-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -128,12 +130,24 @@ jobs:
           source ./.env.android-release
           export EXPO_NO_TELEMETRY=1
           cd android
-          ./gradlew :app:assembleRelease \
-            --console=plain \
-            --max-workers=4 \
-            --parallel \
-            --build-cache \
-            --configure-on-demand
+          # The Gradle Plugin Portal occasionally fails to resolve the
+          # toolchain resolver while settings are evaluated. Retry that quick
+          # setup failure instead of losing a cold native build.
+          for attempt in 1 2 3; do
+            if ./gradlew :app:assembleRelease \
+              --console=plain \
+              --max-workers=4 \
+              --parallel \
+              --build-cache \
+              --configure-on-demand; then
+              exit 0
+            fi
+            echo "Gradle failed on attempt $attempt" >&2
+            if [ "$attempt" -eq 3 ]; then
+              exit 1
+            fi
+            sleep 30
+          done
 
       - uses: actions/upload-artifact@v4
         with:
