@@ -209,6 +209,16 @@ unset ACCESS DID
 2. 如果没有：在维护窗口先备份数据库，再用受控 SQL 写入。`issuer_did` 必须已经存在于 `users` 表，否则外键会失败。
 3. 如果 12/5 前搞不定：先不上认证标识，12/7 前给结论；不要在客户端伪造 badge。
 
+### 本次执行记录（2026-12-03）
+
+- subject：`official.open.oak.md` / `did:plc:vcwy72su266i5wui6gcaq5ru`
+- issuer：`did:web:open.oak.md` / `system.open.oak.md`
+- verification URI：`at://did:web:open.oak.md/app.bsky.graph.verification/official-open-campus-20261203`
+- 方式：先 `VACUUM INTO` 备份生产库（`/root/open-campus-db-20261203-224831.db`，权限 `600`），再在事务里写入 `users` 服务行和 `verifications` 行。
+- 结果：`app.bsky.actor.getProfile?actor=official.open.oak.md` 返回 `verification.verifiedStatus = "valid"`。
+
+如果要在新环境复现，先确认 `did:web:<domain>` 和 `system.<domain>` 没有占用，再执行同样的两步写入；不要直接把生产库备份带进仓库。
+
 表结构：
 
 ```text
