@@ -79,25 +79,25 @@ jobs:
       CMAKE_C_COMPILER_LAUNCHER: ccache
       CMAKE_CXX_COMPILER_LAUNCHER: ccache
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ inputs.ref || github.sha }}
           submodules: recursive
           persist-credentials: false
 
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@v6
         with:
           version: ${{ env.PNPM_VERSION }}
 
       # Use an explicit Node version instead of .nvmrc: workflow_dispatch's ref
       # can point at older tags (e.g. android-v1.139.x) that predate .nvmrc.
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v6
         with:
           node-version: '24.22.1'
           cache: pnpm
           cache-dependency-path: social-app/pnpm-lock.yaml
 
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: '17'
@@ -221,14 +221,14 @@ jobs:
 
       - name: Upload Gradle profile
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: gradle-profile
           path: ${{ runner.temp }}/open-campus-social-app/android/build/reports/profile/
           if-no-files-found: warn
           retention-days: 7
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: open-campus-android-unsigned
           path: ${{ runner.temp }}/open-campus-social-app/android/app/build/outputs/apk/release/app-release-unsigned.apk
@@ -248,7 +248,7 @@ jobs:
       # Required to create the draft Release and upload its assets.
       contents: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: open-campus-android-unsigned
           path: release
