@@ -239,6 +239,7 @@ honala 同时是主运营和项目负责人，敏感内容必须有 oak443 参�
 ## 10. 相关文档
 
 - [上线清单（12/3–12/7）](official-account-launch.md)
+- [建号与 handle 验证 runbook](official-account-runbook.md)
 - [发布模板与话术](official-account-templates.md)
 - [内容日历](official-account-calendar.csv)
 - [竞品分析](competitive-analysis.md)

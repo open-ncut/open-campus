@@ -34,7 +34,7 @@
 
 ### handle 与账号
 
-- [ ] 确认生产环境 `OPEN_CAMPUS_DOMAIN=open.oak.md`。
+- [ ] 确认生产环境 `OPEN_CAMPUS_DOMAIN=open.oak.md`；详细命令见[建号 runbook](official-account-runbook.md)。
 - [ ] 使用 `official.open.oak.md`；不要用 `open.oak.md`（服务域名本身，`createAccount` 会拒绝）。
 - [ ] 检查可用性：
 
