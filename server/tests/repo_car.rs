@@ -208,7 +208,7 @@ async fn signed_export_round_trips_all_pages_and_keeps_private_data_out() {
     let mut repo = Repository::open(&mut car, root).await.unwrap();
     let commit = repo.commit();
     let signature = Signature::from_slice(commit.sig()).unwrap();
-    assert!(signature.normalize_s().is_none());
+    assert_eq!(signature.normalize_s(), signature);
     let encrypted = db.with_conn(|conn| {
         conn.query_row(
             "SELECT signing_key_enc FROM users WHERE did=?1",

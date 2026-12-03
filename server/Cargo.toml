@@ -21,7 +21,7 @@ sha2 = "0.10"
 hex = "0.4"
 base64 = "0.22"
 ring = "0.17"
-p256 = { version = "0.13", features = ["ecdsa", "pkcs8"] }
+p256 = { version = "0.14", features = ["ecdsa", "pkcs8"] }
 zeroize = "1"
 unsigned-varint = "0.8"
 atrium-repo = "0.2"

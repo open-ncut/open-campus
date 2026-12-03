@@ -107,7 +107,7 @@ pub(super) async fn verify(
     };
     let signature = Signature::from_slice(&commit.sig).map_err(|_| invalid_car())?;
     let unsigned_bytes = serde_ipld_dagcbor::to_vec(&unsigned).map_err(|_| invalid_car())?;
-    if signature.normalize_s().is_some() || key.verify(&unsigned_bytes, &signature).is_err() {
+    if signature.normalize_s() != signature || key.verify(&unsigned_bytes, &signature).is_err() {
         return Err(invalid_car());
     }
     let canonical_commit = serde_ipld_dagcbor::to_vec(&SignedCommit {
