@@ -4,6 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
+  merge_group:
   workflow_dispatch:
 
 concurrency:
@@ -13,22 +14,20 @@ concurrency:
 permissions:
   contents: read
 
+env:
+  PNPM_VERSION: 12.16.1
+
 jobs:
   server:
     name: Server & Deploy Boundary
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     env:
       CARGO_NET_GIT_FETCH_WITH_CLI: "true"
     steps:
       - uses: actions/checkout@v4
-
-      - name: Configure optional git authentication
-        env:
-          ORG_READ_TOKEN: ${{ secrets.ORG_READ_TOKEN }}
-        run: |
-          if [ -n "$ORG_READ_TOKEN" ]; then
-            git config --global url."https://x-access-token:${ORG_READ_TOKEN}@github.com/open-ncut/".insteadOf "https://github.com/open-ncut/"
-          fi
+        with:
+          persist-credentials: false
 
       - uses: dtolnay/rust-toolchain@stable
         with:
@@ -72,21 +71,22 @@ jobs:
   web:
     name: Client (Lint, Typecheck, Tests & Web Export)
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     env:
       NODE_OPTIONS: --max-old-space-size=4096
     steps:
       - uses: actions/checkout@v4
         with:
           submodules: true
-          token: ${{ secrets.ORG_READ_TOKEN || github.token }}
+          persist-credentials: false
 
       - uses: pnpm/action-setup@v4
         with:
-          version: 12.16.1
+          version: ${{ env.PNPM_VERSION }}
 
       - uses: actions/setup-node@v4
         with:
-          node-version: 24
+          node-version-file: .nvmrc
           cache: pnpm
           cache-dependency-path: social-app/pnpm-lock.yaml
 
@@ -123,14 +123,17 @@ jobs:
   push-relay:
     name: Native Push Relay
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     defaults:
       run:
         working-directory: push-relay
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-go@v5
         with:
-          go-version: stable
-          cache: false
+          go-version-file: push-relay/go.mod
+          cache: true
       - run: go vet ./...
       - run: go test -race ./...

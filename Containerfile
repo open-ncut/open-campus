@@ -1,4 +1,4 @@
-FROM docker.io/library/rust:1-slim-bookworm AS build-server
+FROM docker.io/library/rust:1.98-slim-bookworm AS build-server
 WORKDIR /src
 RUN apt-get update \
     && apt-get install -y --no-install-recommends git \
@@ -9,7 +9,7 @@ RUN mkdir src && touch src/main.rs && cargo fetch --locked
 COPY server/src ./src
 RUN cargo build --release --locked --offline --bin open-campus-server
 
-FROM docker.io/library/node:24-bookworm-slim AS build-web
+FROM docker.io/library/node:24.22.1-bookworm-slim AS build-web
 WORKDIR /src/social-app
 ENV CI=true EXPO_NO_TELEMETRY=1 NODE_OPTIONS=--max-old-space-size=4096
 RUN pnpm_version=12.16.1 \
