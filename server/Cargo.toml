@@ -8,7 +8,7 @@ description = "Open Campus ATProto-compatible XRPC backend fed exclusively by ca
 axum = { version = "0.8", features = ["macros"] }
 tower-http = { version = "0.6", features = ["cors", "trace", "fs"] }
 tokio = { version = "1", features = ["full"] }
-rusqlite = { version = "0.34", features = ["bundled"] }
+rusqlite = { version = "0.43", features = ["bundled"] }
 
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
