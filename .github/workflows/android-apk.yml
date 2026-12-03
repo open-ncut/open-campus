@@ -9,9 +9,11 @@ on:
         required: false
         default: ''
       archs:
-        description: Android ABIs to compile
+        # arm64-v8a alone is the fast CI default; pick a wider set only when
+        # the APK must run on 32-bit devices or emulators.
+        description: Android ABIs to compile (arm64-v8a is the fast CI default; add more only when needed)
         type: choice
-        default: arm64-v8a,armeabi-v7a
+        default: arm64-v8a
         options:
           - arm64-v8a
           - arm64-v8a,armeabi-v7a
@@ -27,20 +29,47 @@ concurrency:
   group: open-campus-android-apk-${{ github.ref }}
   cancel-in-progress: true
 
+# Speed
+# -----
+# * CI defaults to arm64-v8a. Every extra ABI recompiles Hermes and React
+#   Native for that ABI (~6-7 minutes per ABI cold), so select more than one
+#   only when the APK must support 32-bit devices or emulators.
+# * Set the repository variable ANDROID_RUNNER to a larger GitHub runner label
+#   or a self-hosted label to opt into faster hardware (see runs-on below).
+# * Endgame: android.buildReactNativeFromSource: true is required only because
+#   social-app/patches/react-native/* patches native Android/C++ files. Once
+#   those changes are upstreamed to React Native, flipping it to false in
+#   social-app/app.config.js makes the build consume the prebuilt react-android
+#   and hermes-engine AARs instead of compiling them, removing almost all
+#   native compile time.
+
 jobs:
   assemble:
-    runs-on: ubuntu-24.04
-    # A cold 2-ABI build spends ~85 minutes compiling React Native and Hermes
-    # from source, then needs time for R8 and packaging. The first run reached
-    # R8 at 82 minutes and was killed just before finishing at 90.
+    # The repository variable ANDROID_RUNNER can opt into a faster machine
+    # without editing this file: ubuntu-24.04-16core when the org has GitHub
+    # larger runners, or a single self-hosted label. Unset, the job stays on
+    # the standard 4-core GitHub-hosted runner.
+    runs-on: ${{ vars.ANDROID_RUNNER || 'ubuntu-24.04' }}
+    # Measured ~60 minutes on the standard 4-core GitHub-hosted runner before
+    # the ABI and ccache fixes; the default is now a single ABI (arm64-v8a).
+    # 180 minutes remains as headroom for a cold 4-ABI build with an empty
+    # ccache.
     timeout-minutes: 180
     env:
       # Read by app.config.js before prebuild. The step after prebuild also
       # writes the same list into android/gradle.properties so the build stays
       # ABI-limited even when the checked-out social-app predates this setting.
       OPEN_CAMPUS_ANDROID_ARCHS: ${{ inputs.archs }}
-      CCACHE_MAXSIZE: 2G
+      # CMake reads these from the environment at configure time, so every
+      # native project in the build compiles through ccache: React Native,
+      # Hermes, the Expo modules and the app's own C++. RN also has its own
+      # ccache block; the ccache-launcher-guard.patch makes it stand down when
+      # a launcher is already configured, so objects are not wrapped twice.
+      CCACHE_COMPILERCHECK: content
+      CCACHE_SLOPPINESS: pch_defines,time_macros
       CCACHE_COMPRESS: 'true'
+      CMAKE_C_COMPILER_LAUNCHER: ccache
+      CMAKE_CXX_COMPILER_LAUNCHER: ccache
     steps:
       - uses: actions/checkout@v4
         with:
@@ -63,11 +92,11 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Install ccache
-        run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq ccache
-          ccache --version
+      # Caches the Gradle user home (dependencies, wrapper, and the local build
+      # cache that --build-cache writes to) and saves an updated copy on every
+      # run, so the build cache keeps growing instead of freezing at the first
+      # run that created the actions/cache entry.
+      - uses: gradle/actions/setup-gradle@v6
 
       - name: Install Android SDK packages
         run: |
@@ -87,19 +116,23 @@ jobs:
             'cmake;3.30.5' 'cmake;3.22.1'
           printf 'ANDROID_HOME=%s\nANDROID_SDK_ROOT=%s\n' "$sdk_dir" "$sdk_dir" >> "$GITHUB_ENV"
 
-      # A cold build spends most of its time compiling Hermes and React Native
-      # from source for every ABI. Gradle's build cache and ccache let later
-      # runs reuse those objects when the native inputs are unchanged.
-      - name: Restore Gradle and ccache
-        uses: actions/cache@v4
+      # A cold build spends most of its time compiling Hermes, React Native,
+      # the Expo modules and the app's C++ for every ABI. setup-gradle above
+      # restores the Gradle user home and build cache and refreshes them each
+      # run. This action installs a pinned ccache binary and does the same for
+      # the ccache directory: it appends a fresh cache version on every run, so
+      # it keeps saving new objects instead of freezing at the first hit, and
+      # it prints a hit summary at the end of the job.
+      - name: Restore ccache
+        uses: hendrikmuhs/ccache-action@v1.2
         with:
-          path: |
-            ~/.gradle/caches
-            ~/.gradle/wrapper
-            ~/.ccache
-          key: android-${{ runner.os }}-${{ hashFiles('social-app/pnpm-lock.yaml', 'social-app/package.json', 'social-app/app.config.js', 'social-app/patches/react-native/**', 'social-app/plugins/**') }}
+          key: android-${{ runner.os }}
           restore-keys: |
-            android-${{ runner.os }}-
+            android-${{ runner.os }}
+          max-size: 3G
+          evict-old-files: job
+          install: binary
+          verbose: 1
 
       - name: Prepare application and open-source assets
         run: |
@@ -113,6 +146,14 @@ jobs:
           "$GITHUB_WORKSPACE/scripts/android-release/prepare-native.sh" "$app_dir"
           pnpm typecheck:android
 
+      # reactNativeArchitectures in the app's gradle.properties is NOT enough:
+      # expo-build-properties pulls React Native in as an included build
+      # (includeBuild(expoAutolinking.reactNative)), and an included build does
+      # not inherit the app's gradle.properties. RN/Hermes therefore fall back
+      # to building all four ABIs. The -PreactNativeArchitectures flag passed to
+      # Gradle below is what actually limits RN/Hermes to the selected ABIs
+      # (command-line project properties propagate to composite builds). This
+      # step keeps gradle.properties consistent for any non-composite consumers.
       - name: Limit native architectures
         run: |
           cd "$RUNNER_TEMP/open-campus-social-app/android"
@@ -135,8 +176,10 @@ jobs:
           # setup failure instead of losing a cold native build.
           for attempt in 1 2 3; do
             if ./gradlew :app:assembleRelease \
+              -PreactNativeArchitectures="$OPEN_CAMPUS_ANDROID_ARCHS" \
               --console=plain \
-              --max-workers=4 \
+              --max-workers="$(nproc)" \
+              --profile \
               --parallel \
               --build-cache \
               --configure-on-demand; then
@@ -148,6 +191,19 @@ jobs:
             fi
             sleep 30
           done
+
+      - name: Report ccache statistics
+        if: always()
+        run: ccache -s -v || true
+
+      - name: Upload Gradle profile
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: gradle-profile
+          path: ${{ runner.temp }}/open-campus-social-app/android/build/reports/profile/
+          if-no-files-found: warn
+          retention-days: 7
 
       - uses: actions/upload-artifact@v4
         with:
