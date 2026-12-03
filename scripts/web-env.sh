@@ -34,12 +34,21 @@ export EXPO_NO_METRO_LAZY="${EXPO_NO_METRO_LAZY:-1}"
 # 实测 Web 导出冷缓存约 55s，命中缓存约 5s。
 export EXPO_METRO_CACHE_OUTPUT_DIR="${EXPO_METRO_CACHE_OUTPUT_DIR:-$OPEN_CAMPUS_ROOT/.cache/metro}"
 
+oc_pnpm_version() {
+  local version=""
+  if command -v node >/dev/null 2>&1 && [ -f "$SOCIAL_APP_DIR/package.json" ]; then
+    version="$(node -e 'const p = require(process.argv[1]); process.stdout.write(p.devEngines?.packageManager?.version || "")' \
+      "$SOCIAL_APP_DIR/package.json" 2>/dev/null)" || version=""
+  fi
+  printf '%s\n' "${version:-12.16.1}"
+}
+
 oc_pnpm() {
   if command -v pnpm >/dev/null 2>&1; then
     pnpm "$@"
   else
     # Bootstrap pnpm outside the app so npm does not enforce the app's pnpm engines.
-    (cd "$OPEN_CAMPUS_ROOT" && npx --prefer-offline --yes pnpm@12.16.1 --dir "$SOCIAL_APP_DIR" "$@")
+    (cd "$OPEN_CAMPUS_ROOT" && npx --prefer-offline --yes "pnpm@$(oc_pnpm_version)" --dir "$SOCIAL_APP_DIR" "$@")
   fi
 }
 
