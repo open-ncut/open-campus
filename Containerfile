@@ -12,7 +12,8 @@ RUN cargo build --release --locked --offline --bin open-campus-server
 FROM docker.io/library/node:24.22.1-bookworm-slim AS build-web
 WORKDIR /src/social-app
 ENV CI=true EXPO_NO_TELEMETRY=1 NODE_OPTIONS=--max-old-space-size=4096
-RUN pnpm_version=12.16.1 \
+ARG PNPM_VERSION=12.16.1
+RUN pnpm_version="${PNPM_VERSION}" \
     && npm install --global --allow-scripts=pnpm "pnpm@$pnpm_version" \
         "@pnpm/exe.linux-$(node -p 'process.arch')@$pnpm_version"
 COPY social-app ./
