@@ -19,6 +19,9 @@ on:
           - arm64-v8a,armeabi-v7a
           - armeabi-v7a
           - armeabi-v7a,arm64-v8a,x86,x86_64
+  push:
+    tags:
+      - android-v*
 
 permissions:
   contents: read
@@ -62,7 +65,9 @@ jobs:
       # Read by app.config.js before prebuild. The step after prebuild also
       # writes the same list into android/gradle.properties so the build stays
       # ABI-limited even when the checked-out social-app predates this setting.
-      OPEN_CAMPUS_ANDROID_ARCHS: ${{ inputs.archs }}
+      # Tag pushes have no workflow_dispatch inputs, so fall back to the same
+      # default as the input (arm64-v8a).
+      OPEN_CAMPUS_ANDROID_ARCHS: ${{ inputs.archs || 'arm64-v8a' }}
       # CMake reads these from the environment at configure time, so every
       # native project in the build compiles through ccache: React Native,
       # Hermes, the Expo modules and the app's own C++. RN also has its own
@@ -175,7 +180,7 @@ jobs:
       - name: Limit native architectures
         run: |
           cd "$RUNNER_TEMP/open-campus-social-app/android"
-          archs="${{ inputs.archs }}"
+          archs="$OPEN_CAMPUS_ANDROID_ARCHS"
           if grep -q '^reactNativeArchitectures=' gradle.properties; then
             sed -i "s/^reactNativeArchitectures=.*/reactNativeArchitectures=$archs/" gradle.properties
           else
@@ -230,3 +235,68 @@ jobs:
           compression-level: 0
           if-no-files-found: error
           retention-days: 7
+
+  release:
+    name: Create draft release
+    needs: assemble
+    # Tag pushes get a draft Release with the unsigned artifact. Manual runs
+    # (workflow_dispatch) only build and upload the artifact.
+    if: startsWith(github.ref, 'refs/tags/android-v')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      # Required to create the draft Release and upload its assets.
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: open-campus-android-unsigned
+          path: release
+
+      - name: Prepare release assets
+        run: |
+          version="${GITHUB_REF_NAME#android-v}"
+          apk="Open-Campus-Android-${version}-unsigned.apk"
+          mv "release/app-release-unsigned.apk" "release/$apk"
+          (cd release && sha256sum "$apk" > SHA256SUMS)
+          cat "release/SHA256SUMS"
+
+      - name: Create or update draft release
+        env:
+          # GH_REPO lets gh resolve the repository without a checkout.
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          version="${GITHUB_REF_NAME#android-v}"
+          apk="release/Open-Campus-Android-${version}-unsigned.apk"
+          notes="$RUNNER_TEMP/release-notes.md"
+          cat > "$notes" <<EOF
+          未签名构建：这是 Open Campus Android ${version} 的 unsigned APK，不能直接分发给用户。
+
+          发布前必须使用 Open Campus 发布证书签名，并用签名后的 APK 替换本 Release 中的 unsigned 附件，确认无误后才能把 draft 发布为正式版本。
+
+          当前附件：
+          - Open-Campus-Android-${version}-unsigned.apk（未签名，待替换）
+          - SHA256SUMS（上述文件的 SHA-256 校验和）
+
+          签名与校验步骤见 docs/release.md。
+          EOF
+
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            # A previous run already created the Release (for example a re-run
+            # of this workflow). Only a draft may be updated: overwriting the
+            # assets of a published Release would replace the signed APK and
+            # SHA256SUMS with unsigned ones.
+            is_draft="$(gh release view "$GITHUB_REF_NAME" --json isDraft --jq .isDraft)"
+            if [ "$is_draft" != "true" ]; then
+              echo "::error::Release $GITHUB_REF_NAME is already published; refusing to overwrite assets."
+              exit 1
+            fi
+            gh release upload "$GITHUB_REF_NAME" "$apk" release/SHA256SUMS --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" \
+              --draft \
+              --title "Open Campus Android ${version}" \
+              --notes-file "$notes" \
+              "$apk" release/SHA256SUMS
+          fi
