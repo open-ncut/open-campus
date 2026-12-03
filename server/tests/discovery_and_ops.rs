@@ -155,7 +155,7 @@ async fn discover_uses_home_school_and_distinct_local_participants() {
     let local = c.post(FRIEND, "lost", &now, "寻校园卡", 0);
     let imported = c.post(FRIEND, "claimed", &now, "认领的同步贴", 100_000);
     c.set_source(&imported, "xym", Some(school), None);
-    let broad = c.post(&c.add_user("broad"), "broad", &now, "校园闲聊", 0);
+    let broad = c.post(&c.add_user("broad"), "broad", &now, "校园闲聊", 50_000);
     c.set_source(&broad, "xym", Some(school), None);
     let repeated = c.post(&c.add_user("repeat"), "repeat", &now, "校园分享", 50_000);
     c.set_source(&repeated, "xym", Some(school), None);
@@ -260,7 +260,7 @@ async fn discover_reserves_organic_slots_and_keeps_the_snapshot_when_paging() {
         head.iter()
             .filter(|uri| originals.iter().any(|p| p == **uri))
             .count()
-            >= 7
+            >= 5
     );
     assert!(
         head.iter()
@@ -302,6 +302,7 @@ async fn discover_reserves_organic_slots_and_keeps_the_snapshot_when_paging() {
         "刚发的原创",
         0,
     );
+    // Mid-snapshot paging does not inject newly arrived posts ahead of pending snapshot items.
     let rest = c.get(&rest_path, true).await;
     let expected = ordered[3..]
         .iter()
@@ -309,19 +310,17 @@ async fn discover_reserves_organic_slots_and_keeps_the_snapshot_when_paging() {
         .filter(|uri| *uri != removed && uri.split('/').nth(2) != Some(hidden_did))
         .collect::<Vec<_>>();
     let rest_uris = feed_uris(&rest);
-    assert_eq!(rest_uris.first(), Some(&new.as_str()));
-    assert_eq!(
-        rest_uris
-            .iter()
-            .copied()
-            .filter(|uri| ordered.contains(uri))
-            .collect::<Vec<_>>(),
-        expected
-    );
-    let newer = c.post(VIEWER, "newer", &hours_ago(0), "下一批的新帖", 0);
+    assert_eq!(rest_uris, expected);
+    // Retrying the same cursor stays idempotent.
     assert_eq!(c.get(&rest_path, true).await, rest);
-    let next = c.get(&discover_continuation(&rest, 30), true).await;
-    assert_eq!(feed_uris(&next).first(), Some(&newer.as_str()));
+    // Once the snapshot is exhausted, newly arrived posts can be resumed.
+    let after_exhausted = c.get(&discover_continuation(&rest, 30), true).await;
+    assert_eq!(feed_uris(&after_exhausted), [new.as_str()]);
+    let newer = c.post(VIEWER, "newer", &hours_ago(0), "下一批的新帖", 0);
+    let next = c
+        .get(&discover_continuation(&after_exhausted, 30), true)
+        .await;
+    assert_eq!(feed_uris(&next), [newer.as_str()]);
 }
 
 #[tokio::test]
@@ -371,19 +370,14 @@ async fn discover_keeps_author_overflow_and_resumes_an_exhausted_cursor() {
         .map(|n| c.post(FRIEND, &format!("post-{n}"), &recent, "校园原创", 0))
         .collect();
 
-    let mut path = DISCOVER.to_owned();
-    let mut delivered = Vec::new();
-    for expected_size in [2, 2, 1] {
-        let page = c.get(&path, true).await;
-        let uris = feed_uris(&page);
-        assert_eq!(uris.len(), expected_size);
-        delivered.extend(uris.into_iter().map(str::to_owned));
-        path = discover_continuation(&page, 30);
-    }
+    let first_page = c.get(DISCOVER, true).await;
+    let uris = feed_uris(&first_page);
+    assert_eq!(uris.len(), 5);
     assert_eq!(
-        delivered.into_iter().collect::<HashSet<_>>(),
+        uris.into_iter().map(str::to_owned).collect::<HashSet<_>>(),
         originals.into_iter().collect()
     );
+    let path = discover_continuation(&first_page, 30);
 
     let auth = format!("Bearer {}", c.token);
     let end = c
@@ -476,7 +470,7 @@ async fn discover_shadow_compares_ranked_results_without_changing_the_served_ord
     cfg.discover_mode = DiscoverMode::Ranked;
     c.app = build_router(AppState::new(cfg.clone(), c.db.clone()));
     let original = c.post(FRIEND, "original", &hours_ago(5), "原创新帖", 0);
-    let mirror = c.post(VIEWER, "sync", &hours_ago(2), "本校同步", 1_000);
+    let mirror = c.post(VIEWER, "sync", &hours_ago(2), "本校同步", 0);
     c.set_source(&mirror, "xym", Some(cfg.xym_school_id as i64), None);
 
     let ranked = c.get(&format!("{DISCOVER}&limit=1"), true).await;
@@ -500,6 +494,150 @@ async fn discover_shadow_compares_ranked_results_without_changing_the_served_ord
     let body: Value =
         serde_json::from_slice(&to_bytes(response.into_body(), 2048).await.unwrap()).unwrap();
     assert_eq!(body["error"], "InvalidDiscoverCursor");
+}
+
+#[tokio::test]
+async fn discover_ranks_external_engagement_and_demotes_low_value_synced_posts() {
+    let c = Campus::new();
+    let school = Config::from_env().xym_school_id as i64;
+    let dlxy = Config::from_env().dlxy_school_id as i64;
+
+    let hot_synced = c.post(
+        &c.add_user("hot-sync"),
+        "hot-sync",
+        &hours_ago(6),
+        "早上七点半的图书馆真的太美了",
+        34,
+    );
+    c.set_source(&hot_synced, "xym", Some(school), None);
+
+    let normal_synced = c.post(
+        &c.add_user("normal-sync"),
+        "normal-sync",
+        &hours_ago(1),
+        "有人在用新的Android SDK吗",
+        0,
+    );
+    c.set_source(&normal_synced, "dlxy", Some(dlxy), None);
+
+    let dk_spam = c.post(
+        &c.add_user("dk-spam"),
+        "dk-spam",
+        &hours_ago(0),
+        "找明天56节dk女 有偿",
+        0,
+    );
+    c.set_source(&dk_spam, "dlxy", Some(dlxy), None);
+
+    let ranked = c.get(DISCOVER, true).await;
+    assert_eq!(
+        feed_uris(&ranked),
+        [
+            hot_synced.as_str(),
+            normal_synced.as_str(),
+            dk_spam.as_str()
+        ]
+    );
+}
+
+#[tokio::test]
+async fn discover_is_page_size_invariant_and_spaces_repeated_authors() {
+    let c = Campus::new();
+    let school = Config::from_env().xym_school_id as i64;
+    let now = hours_ago(2);
+
+    // One prolific local author with engagement + other authors competing in the same band.
+    for n in 0..4 {
+        let uri = c.post(FRIEND, &format!("burst-{n}"), &now, "校园日常分享", 0);
+        c.db.with_conn(|conn| {
+            conn.execute(
+                "INSERT INTO likes(uri,rkey,user_did,post_uri,created_at)
+                 VALUES (?1,?1,?2,?3,?4)",
+                params![format!("like-{n}"), VIEWER, uri, hours_ago(1)],
+            )
+            .unwrap();
+        });
+    }
+    for n in 0..12 {
+        let did = c.add_user(&format!("other-{n}"));
+        let uri = c.post(&did, "post", &now, "普通校园动态", 0);
+        c.set_source(&uri, "xym", Some(school), None);
+    }
+
+    let single = c.get(&format!("{DISCOVER}&limit=100"), true).await;
+    let single_uris: Vec<String> = feed_uris(&single).into_iter().map(str::to_owned).collect();
+
+    let mut paged_uris = Vec::new();
+    let mut path = format!("{DISCOVER}&limit=5");
+    for _ in 0..10 {
+        let page = c.get(&path, true).await;
+        let uris = feed_uris(&page);
+        if uris.is_empty() {
+            break;
+        }
+        paged_uris.extend(uris.into_iter().map(str::to_owned));
+        let Some(cursor) = page["cursor"].as_str() else {
+            break;
+        };
+        path = format!("{DISCOVER}&limit=5&cursor={}", encode(cursor));
+    }
+
+    assert_eq!(paged_uris, single_uris);
+
+    // In the head where other authors compete, repeated posts from the same author are spaced apart.
+    let head_authors: Vec<&str> = single_uris[..10]
+        .iter()
+        .map(|uri| uri.split('/').nth(2).unwrap())
+        .collect();
+    assert_eq!(head_authors.iter().filter(|&&a| a == FRIEND).count(), 2);
+    for pair in head_authors.windows(2) {
+        assert_ne!(
+            pair[0], pair[1],
+            "adjacent posts share author in {head_authors:?}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn discover_exploration_skips_authors_already_engaged_in_head() {
+    let c = Campus::new();
+    let now = hours_ago(2);
+    let engaged_author = c.add_user("engaged-author");
+    let unengaged_author = c.add_user("unengaged-author");
+
+    let engaged_post = c.post(&engaged_author, "engaged", &now, "有互动的原创", 0);
+    let _second_unengaged_same_author =
+        c.post(&engaged_author, "second", &now, "同作者零互动原创", 0);
+    let fresh_other_author = c.post(&unengaged_author, "fresh", &now, "新作者零互动原创", 0);
+
+    // Give engaged_post a local like from VIEWER.
+    c.db.with_conn(|conn| {
+        conn.execute(
+            "INSERT INTO likes(uri,rkey,user_did,post_uri,created_at)
+             VALUES ('like-1','like-1',?1,?2,?3)",
+            params![VIEWER, engaged_post, hours_ago(1)],
+        )
+        .unwrap();
+    });
+
+    // Add enough other authors so head is populated.
+    for n in 0..8 {
+        let did = c.add_user(&format!("filler-{n}"));
+        c.post(&did, "p", &hours_ago(3 + n), "校园动态", 0);
+    }
+
+    let ranked = c.get(&format!("{DISCOVER}&limit=10"), true).await;
+    let uris = feed_uris(&ranked);
+    assert_eq!(uris[0], engaged_post);
+    // Position 2 (exploration) should pick fresh_other_author, not engaged_author's 2nd post.
+    assert_eq!(uris[2], fresh_other_author);
+    let authors: Vec<&str> = uris
+        .iter()
+        .map(|uri| uri.split('/').nth(2).unwrap())
+        .collect();
+    for pair in authors.windows(2) {
+        assert_ne!(pair[0], pair[1], "adjacent posts share author: {authors:?}");
+    }
 }
 
 #[tokio::test]

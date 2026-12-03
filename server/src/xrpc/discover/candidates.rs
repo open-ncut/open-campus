@@ -1,4 +1,4 @@
-use super::{Candidate, MAX_PER_AUTHOR};
+use super::Candidate;
 use crate::{
     config::Config,
     views::{POST_SELECT_COLS, PostRow, row_to_post, visibility::VISIBLE_AUTHOR},
@@ -11,6 +11,7 @@ use std::sync::LazyLock;
 pub(super) const RECENT_LOCAL: TimeDelta = TimeDelta::hours(72);
 const RECENT_ORIGINAL: TimeDelta = TimeDelta::days(7);
 const RECENT_SYNC: TimeDelta = TimeDelta::hours(48);
+const MAX_EXTERNAL_ENGAGEMENT: i64 = 30;
 
 const ELIGIBLE: &str = "
     p.reply_parent_uri IS NULL
@@ -42,7 +43,7 @@ static CANDIDATES_SQL: LazyLock<String> = LazyLock::new(|| {
     format!(
         "WITH candidates AS MATERIALIZED (
             SELECT p.uri, p.author_did, p.created_at, p.source, p.text, p.facets_json,
-                ({HAS_MEDIA}) AS has_media
+                ({HAS_MEDIA}) AS has_media, p.external_like_count
             FROM posts p {SOURCE_JOINS}
             WHERE p.created_at >= :coarse_since AND {ELIGIBLE} AND {VISIBLE_AUTHOR}
                 AND julianday(p.created_at) BETWEEN
@@ -73,10 +74,25 @@ static CANDIDATES_SQL: LazyLock<String> = LazyLock::new(|| {
          ),
          scores AS (
              SELECT post_uri, min(12, sum(weight)) AS engagement FROM by_actor GROUP BY post_uri
+         ),
+         ext_replies AS (
+             SELECT c.uri AS post_uri, count(*) AS cnt
+             FROM candidates c JOIN posts r
+                 ON r.reply_root_uri = c.uri
+                 OR (r.reply_root_uri IS NULL AND r.reply_parent_uri = c.uri)
+             WHERE c.source != 'local' AND r.source != 'local'
+                 AND julianday(r.created_at) <= julianday(:anchor)
+                 AND NOT EXISTS (SELECT 1 FROM moderation_inbox_removed_posts WHERE uri = r.uri)
+             GROUP BY c.uri
          )
          SELECT c.uri, c.author_did, c.created_at, c.source, c.text, c.facets_json, c.has_media,
-                COALESCE(scores.engagement, 0)
-         FROM candidates c LEFT JOIN scores ON scores.post_uri = c.uri"
+                COALESCE(scores.engagement, 0),
+                CASE WHEN c.source = 'local' THEN 0
+                     ELSE min({MAX_EXTERNAL_ENGAGEMENT}, max(0, c.external_like_count) + 2 * COALESCE(ext_replies.cnt, 0))
+                END
+         FROM candidates c
+         LEFT JOIN scores ON scores.post_uri = c.uri
+         LEFT JOIN ext_replies ON ext_replies.post_uri = c.uri"
     )
 });
 
@@ -108,12 +124,10 @@ pub(super) fn load(
             continue;
         };
         let local = row.get_ref(3)?.as_str()? == "local";
+        let text = row.get_ref(4)?.as_str()?;
         let original = local
             && (row.get::<_, bool>(6)?
-                || has_body(
-                    row.get_ref(4)?.as_str()?,
-                    row.get::<_, Option<String>>(5)?.as_deref(),
-                ));
+                || has_body(text, row.get::<_, Option<String>>(5)?.as_deref()));
         let since = if original {
             older_since
         } else if local {
@@ -128,44 +142,49 @@ pub(super) fn load(
                 created_at,
                 original,
                 engagement: row.get(7)?,
+                external_engagement: row.get(8)?,
+                low_value: !local && is_low_value_synced(text),
             });
         }
     }
     Ok(candidates)
 }
 
-static RECENT_URIS_SQL: LazyLock<String> = LazyLock::new(|| {
-    format!(
-        "SELECT p.uri FROM posts p {SOURCE_JOINS}
-         WHERE p.created_at >= :coarse_since AND {ELIGIBLE} AND {VISIBLE_AUTHOR}
-            AND julianday(p.created_at) BETWEEN
-                julianday(CASE WHEN p.source = 'local' THEN :recent_since ELSE :sync_since END)
-                AND julianday(:anchor)
-         ORDER BY p.created_at DESC, p.uri DESC"
-    )
-});
+const LOW_VALUE_KEYWORDS: &[&str] = &[
+    "代课",
+    "代写",
+    "d写",
+    "d课",
+    "刷课",
+    "跑腿",
+    "代取",
+    "清灰",
+    "包作业",
+    "收门票",
+    "出门票",
+    "交换人生",
+];
 
-pub(super) fn recent_uris(
-    conn: &Connection,
-    cfg: &Config,
-    viewer: Option<&str>,
-    now: DateTime<Utc>,
-) -> rusqlite::Result<Vec<String>> {
-    let recent = now - RECENT_LOCAL;
-    conn.prepare_cached(&RECENT_URIS_SQL)?
-        .query_map(
-            named_params! {
-                ":viewer": viewer,
-                ":dlxy": cfg.dlxy_school_id as i64,
-                ":xym": cfg.xym_school_id as i64,
-                ":coarse_since": (recent - TimeDelta::days(1)).format("%Y-%m-%d").to_string(),
-                ":recent_since": recent.to_rfc3339(),
-                ":sync_since": (now - RECENT_SYNC).to_rfc3339(),
-                ":anchor": now.to_rfc3339(),
-            },
-            |row| row.get(0),
-        )?
-        .collect()
+fn is_low_value_synced(text: &str) -> bool {
+    let lower = text.to_lowercase();
+    LOW_VALUE_KEYWORDS.iter().any(|kw| lower.contains(kw))
+        || contains_standalone_ascii_token(&lower, "dk")
+}
+
+fn contains_standalone_ascii_token(haystack: &str, token: &str) -> bool {
+    let bytes = haystack.as_bytes();
+    let mut start = 0;
+    while let Some(rel) = haystack[start..].find(token) {
+        let idx = start + rel;
+        let end = idx + token.len();
+        let left_ok = idx == 0 || !bytes[idx - 1].is_ascii_alphabetic();
+        let right_ok = end == bytes.len() || !bytes[end].is_ascii_alphabetic();
+        if left_ok && right_ok {
+            return true;
+        }
+        start = idx + 1;
+    }
+    false
 }
 
 pub(super) struct HistoryKey {
@@ -283,17 +302,14 @@ fn has_unlinked_words(text: &str) -> bool {
 
 static VISIBLE_PAGE_SQL: LazyLock<String> = LazyLock::new(|| {
     format!(
-        "WITH visible AS (
-            SELECT p.uri, ordered.key AS position,
-                row_number() OVER (PARTITION BY p.author_did ORDER BY ordered.key) AS author_position
+        "WITH page AS (
+            SELECT p.uri, ordered.key AS position
             FROM json_each(:uris) ordered
             JOIN posts p ON p.uri = ordered.value
             {SOURCE_JOINS}
             WHERE {ELIGIBLE} AND {VISIBLE_AUTHOR}
                 AND (p.source = 'local' OR julianday(p.created_at) >= julianday(:sync_since))
-         ), page AS (
-            SELECT uri, position FROM visible WHERE author_position <= :author_limit
-            ORDER BY position LIMIT :limit
+            ORDER BY ordered.key LIMIT :limit
          )
          SELECT {POST_SELECT_COLS}, page.position
          FROM page JOIN posts p ON p.uri = page.uri
@@ -317,7 +333,6 @@ pub(super) fn visible_page(
                 ":xym": cfg.xym_school_id as i64,
                 ":uris": serde_json::to_string(uris).expect("string arrays are serializable"),
                 ":sync_since": (now - RECENT_SYNC).to_rfc3339(),
-                ":author_limit": sql_limit(MAX_PER_AUTHOR),
                 ":limit": sql_limit(limit),
             },
             |row| {
