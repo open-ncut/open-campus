@@ -12,9 +12,15 @@ use std::{
 use uuid::Uuid;
 
 pub(super) const HEAD_SIZE: usize = 10;
-const ORIGINAL_SLOTS: usize = 7;
-const MAX_PER_AUTHOR: usize = 2;
-const MAX_OLDER_ORIGINALS: usize = 2;
+const ORIGINAL_SLOTS: usize = 5;
+const MAX_PER_AUTHOR_HEAD: usize = 2;
+const MAX_OLDER_ORIGINALS: usize = 1;
+const AUTHOR_GAP: usize = 3;
+const HALF_LIFE_HOURS: f64 = 16.0;
+const ORIGINAL_BONUS: f64 = 0.60;
+const EXTERNAL_ENGAGEMENT_WEIGHT: f64 = 0.30;
+const LOW_VALUE_MULTIPLIER: f64 = 0.40;
+const AUTHOR_REPEAT_DECAY: f64 = 0.55;
 const MAX_SNAPSHOTS: usize = 512;
 const SNAPSHOT_TTL: Duration = Duration::from_secs(30 * 60);
 const CURSOR_PREFIX: &str = "discover-v1|";
@@ -97,15 +103,16 @@ impl Sequence {
     ) -> rusqlite::Result<Vec<PostRow>> {
         loop {
             let rows = candidates::visible_page(conn, cfg, viewer, &self.pending, now, limit)?;
-            if !rows.is_empty() {
+            if let Some((last_pos, _)) = rows.last() {
+                let last_pos = *last_pos;
                 let posts: Vec<_> = rows.into_iter().map(|(_, post)| post).collect();
-                let delivered: HashSet<_> = posts.iter().map(|post| post.uri.as_str()).collect();
-                self.pending.retain(|uri| !delivered.contains(uri.as_str()));
+                self.pending.drain(..=last_pos);
                 self.delivered
                     .extend(posts.iter().map(|post| post.uri.clone()));
                 self.batch_ends.push(self.delivered.len());
                 return Ok(posts);
             }
+            self.pending.clear();
 
             let Some(before) = &self.history_before else {
                 return Ok(Vec::new());
@@ -113,7 +120,7 @@ impl Sequence {
             let (uris, next) = candidates::history(conn, cfg, viewer, before, HISTORY_CHUNK)?;
             self.pending.extend(
                 uris.into_iter()
-                    .filter(|uri| !self.known_recent.contains(uri)),
+                    .filter(|uri| self.known_recent.insert(uri.clone())),
             );
             self.history_before = next;
         }
@@ -154,14 +161,19 @@ impl Sequence {
             offset = end;
         }
 
-        let fresh = candidates::recent_uris(conn, cfg, viewer, now)?;
-        self.pending.splice(
-            ..0,
-            fresh
+        let mut posts = self.advance(conn, cfg, viewer, now, limit)?;
+        if posts.is_empty() {
+            let mut fresh: Vec<_> = candidates::load(conn, cfg, viewer, now)?
                 .into_iter()
-                .filter(|uri| self.known_recent.insert(uri.clone())),
-        );
-        let posts = self.advance(conn, cfg, viewer, now, limit)?;
+                .filter(|post| !self.known_recent.contains(&post.uri))
+                .collect();
+            if !fresh.is_empty() {
+                let ranked = rank(&mut fresh, now);
+                self.known_recent.extend(ranked.iter().cloned());
+                self.pending.extend(ranked);
+                posts = self.advance(conn, cfg, viewer, now, limit)?;
+            }
+        }
         Ok((posts, self.delivered.len()))
     }
 }
@@ -314,35 +326,84 @@ struct Candidate {
     created_at: DateTime<Utc>,
     original: bool,
     engagement: i64,
+    external_engagement: i64,
+    low_value: bool,
 }
 
 impl Candidate {
-    fn score(&self, now: DateTime<Utc>) -> f64 {
-        let age_hours = (now - self.created_at).as_seconds_f64() / 3600.0;
-        let original_bonus = if self.original { 0.75 } else { 0.0 };
-        let engagement = (self.engagement as f64).ln_1p();
-        (1.0 + original_bonus + engagement) * (-age_hours / 36.0).exp2()
+    fn base_score(&self, now: DateTime<Utc>) -> f64 {
+        let age_hours = ((now - self.created_at).as_seconds_f64() / 3600.0).max(0.0);
+        let original_bonus = if self.original { ORIGINAL_BONUS } else { 0.0 };
+        let local_engagement = (self.engagement as f64).ln_1p();
+        let external_engagement =
+            EXTERNAL_ENGAGEMENT_WEIGHT * (self.external_engagement as f64).ln_1p();
+        let quality_multiplier = if self.low_value && self.engagement == 0 {
+            LOW_VALUE_MULTIPLIER
+        } else {
+            1.0
+        };
+        (1.0 + original_bonus + local_engagement + external_engagement)
+            * quality_multiplier
+            * (-age_hours / HALF_LIFE_HOURS).exp2()
     }
+}
+
+struct ScoredCandidate<'a> {
+    post: &'a Candidate,
+    score: f64,
 }
 
 fn rank(candidates: &mut [Candidate], now: DateTime<Utc>) -> Vec<String> {
     let recent = now - candidates::RECENT_LOCAL;
     let exploration_since = now - TimeDelta::hours(24);
-    let by_rank = |a: &Candidate, b: &Candidate| {
-        b.score(now)
-            .total_cmp(&a.score(now))
+    let by_base_rank = |a: &Candidate, b: &Candidate| {
+        b.base_score(now)
+            .total_cmp(&a.base_score(now))
             .then_with(|| b.created_at.cmp(&a.created_at))
             .then_with(|| b.uri.cmp(&a.uri))
     };
-    candidates.sort_by(by_rank);
+    candidates.sort_by(by_base_rank);
+
+    let mut author_seen: HashMap<&str, i32> = HashMap::new();
+    let mut scored: Vec<ScoredCandidate<'_>> = candidates
+        .iter()
+        .map(|post| {
+            let count = author_seen.entry(post.author.as_str()).or_insert(0);
+            let decay = AUTHOR_REPEAT_DECAY.powi(*count);
+            *count += 1;
+            ScoredCandidate {
+                post,
+                score: post.base_score(now) * decay,
+            }
+        })
+        .collect();
+
+    let by_effective_rank = |a: &ScoredCandidate<'_>, b: &ScoredCandidate<'_>| {
+        b.score
+            .total_cmp(&a.score)
+            .then_with(|| b.post.created_at.cmp(&a.post.created_at))
+            .then_with(|| b.post.uri.cmp(&a.post.uri))
+    };
+    scored.sort_by(by_effective_rank);
+
+    let engaged_authors: HashSet<&str> = scored
+        .iter()
+        .filter(|entry| entry.post.engagement > 0 && entry.post.created_at >= recent)
+        .map(|entry| entry.post.author.as_str())
+        .collect();
 
     let mut head = Head::default();
     let mut exploration = Vec::new();
-    for post in candidates.iter().filter(|post| {
-        post.original && post.engagement == 0 && post.created_at >= exploration_since
+    let mut exploration_authors = HashSet::new();
+    for entry in scored.iter().filter(|entry| {
+        entry.post.original
+            && entry.post.engagement == 0
+            && entry.post.created_at >= exploration_since
+            && !engaged_authors.contains(entry.post.author.as_str())
     }) {
-        if !head.authors.contains_key(post.author.as_str()) && head.reserve(post) {
-            exploration.push(post);
+        if !head.authors.contains_key(entry.post.author.as_str()) && head.reserve(entry.post) {
+            exploration_authors.insert(entry.post.author.as_str());
+            exploration.push(entry);
             if exploration.len() == 2 {
                 break;
             }
@@ -350,51 +411,125 @@ fn rank(candidates: &mut [Candidate], now: DateTime<Utc>) -> Vec<String> {
     }
 
     let mut featured = Vec::new();
-    for post in candidates
+    for entry in scored
         .iter()
-        .filter(|post| post.original && post.created_at >= recent)
+        .filter(|entry| entry.post.original && entry.post.created_at >= recent)
     {
         if head.uris.len() == ORIGINAL_SLOTS {
             break;
         }
-        if head.reserve(post) {
-            featured.push(post);
+        if !exploration_authors.contains(entry.post.author.as_str()) && head.reserve(entry.post) {
+            featured.push(entry);
         }
     }
     let older_slots = (ORIGINAL_SLOTS - head.uris.len()).min(MAX_OLDER_ORIGINALS);
     featured.extend(
-        candidates
+        scored
             .iter()
-            .filter(|post| post.original && post.created_at < recent)
-            .filter(|post| head.reserve(post))
+            .filter(|entry| {
+                entry.post.original
+                    && entry.post.created_at < recent
+                    && !exploration_authors.contains(entry.post.author.as_str())
+            })
+            .filter(|entry| head.reserve(entry.post))
             .take(older_slots),
     );
-    let remaining = HEAD_SIZE - head.uris.len();
+    let remaining_head = HEAD_SIZE - head.uris.len();
     featured.extend(
-        candidates
+        scored
             .iter()
-            .filter(|post| post.created_at >= recent)
-            .filter(|post| head.reserve(post))
-            .take(remaining),
+            .filter(|entry| {
+                entry.post.created_at >= recent
+                    && !exploration_authors.contains(entry.post.author.as_str())
+            })
+            .filter(|entry| head.reserve(entry.post))
+            .take(remaining_head),
     );
-    featured.sort_by(|a, b| by_rank(a, b));
-    for (post, position) in exploration.into_iter().zip([2, 7]) {
-        let position = if position <= featured.len() {
+    featured.sort_by(|a, b| by_effective_rank(a, b));
+    let mut ordered = space_by_author(featured, &[], AUTHOR_GAP);
+
+    for (entry, position) in exploration.into_iter().zip([2, 7]) {
+        let position = if position <= ordered.len() {
             position
         } else {
-            featured
+            ordered
                 .iter()
-                .position(|other| by_rank(post, other).is_lt())
-                .unwrap_or(featured.len())
+                .position(|other| by_effective_rank(entry, other).is_lt())
+                .unwrap_or(ordered.len())
         };
-        featured.insert(position, post);
+        ordered.insert(position, entry);
     }
-    let remaining = candidates
+
+    let tail_recent: Vec<_> = scored
         .iter()
-        .filter(|post| !head.uris.contains(post.uri.as_str()));
-    featured.extend(remaining.clone().filter(|post| post.created_at >= recent));
-    featured.extend(remaining.filter(|post| post.created_at < recent));
-    featured.into_iter().map(|post| post.uri.clone()).collect()
+        .filter(|entry| {
+            !head.uris.contains(entry.post.uri.as_str()) && entry.post.created_at >= recent
+        })
+        .collect();
+    let tail_older: Vec<_> = scored
+        .iter()
+        .filter(|entry| {
+            !head.uris.contains(entry.post.uri.as_str()) && entry.post.created_at < recent
+        })
+        .collect();
+
+    let head_tail_authors: Vec<&str> = ordered
+        .iter()
+        .rev()
+        .take(AUTHOR_GAP)
+        .map(|entry| entry.post.author.as_str())
+        .collect::<Vec<_>>()
+        .into_iter()
+        .rev()
+        .collect();
+    let spaced_recent = space_by_author(tail_recent, &head_tail_authors, AUTHOR_GAP);
+    ordered.extend(spaced_recent);
+
+    let recent_tail_authors: Vec<&str> = ordered
+        .iter()
+        .rev()
+        .take(AUTHOR_GAP)
+        .map(|entry| entry.post.author.as_str())
+        .collect::<Vec<_>>()
+        .into_iter()
+        .rev()
+        .collect();
+    let spaced_older = space_by_author(tail_older, &recent_tail_authors, AUTHOR_GAP);
+    ordered.extend(spaced_older);
+
+    ordered
+        .into_iter()
+        .map(|entry| entry.post.uri.clone())
+        .collect()
+}
+
+fn space_by_author<'a>(
+    items: Vec<&'a ScoredCandidate<'a>>,
+    initial_recent: &[&'a str],
+    gap: usize,
+) -> Vec<&'a ScoredCandidate<'a>> {
+    let mut remaining: VecDeque<&'a ScoredCandidate<'a>> = items.into();
+    let mut output = Vec::with_capacity(remaining.len());
+    let mut window: VecDeque<&'a str> = initial_recent.iter().copied().collect();
+    while window.len() > gap {
+        window.pop_front();
+    }
+
+    while !remaining.is_empty() {
+        let pick = remaining
+            .iter()
+            .position(|entry| !window.contains(&entry.post.author.as_str()))
+            .unwrap_or(0);
+        let entry = remaining.remove(pick).expect("remaining is non-empty");
+        if gap > 0 {
+            if window.len() == gap {
+                window.pop_front();
+            }
+            window.push_back(entry.post.author.as_str());
+        }
+        output.push(entry);
+    }
+    output
 }
 
 #[derive(Default)]
@@ -406,7 +541,7 @@ struct Head<'a> {
 impl<'a> Head<'a> {
     fn reserve(&mut self, post: &'a Candidate) -> bool {
         let count = self.authors.entry(&post.author).or_default();
-        if *count == MAX_PER_AUTHOR || !self.uris.insert(&post.uri) {
+        if *count == MAX_PER_AUTHOR_HEAD || !self.uris.insert(&post.uri) {
             return false;
         }
         *count += 1;
