@@ -11,34 +11,61 @@
 
 ## Android 发布流程
 
-Android 发布目前是手动流程，仓库中没有自动签名或自动创建 Release 的流水线。
+Android 采用“自动构建 draft、手动签名发布”的方式：
 
-1. 在 GitHub Actions 中手动运行 **Open Campus Android APK**（`.github/workflows/android-apk.yml`），选择：
-   - `ref`：要构建的分支、标签或完整提交 SHA；留空时使用触发运行时的 `github.sha`。
-   - `archs`：目标 Android ABI，默认 `arm64-v8a`。只有需要支持 32 位设备或模拟器时才增加其他 ABI。
-2. 流水线产出未签名 APK，上传为 artifact `open-campus-android-unsigned`，保留 7 天。同次运行还会上传保留 7 天的 `gradle-profile`。
-3. 下载 `app-release-unsigned.apk`，在本地或受控环境使用 Open Campus 发布证书签名：
+- 推送 `android-vX.Y.Z` 标签会触发 `.github/workflows/android-apk.yml`，自动构建**未签名** APK，并为该标签创建 **draft** GitHub Release，附上 unsigned APK 和 `SHA256SUMS`。
+- 也可以手动运行该 workflow（`workflow_dispatch`），此时只构建并上传 artifact，不会创建 Release。
+- 签名仍是手动步骤，自动发布未启用：维护者需要下载 APK、签名、验证、替换 Release 附件，然后才手动发布 draft。
+
+1. 触发构建，二选一：
+   - 推送 `android-vX.Y.Z` 标签，自动使用默认 ABI `arm64-v8a`：
+
+     ```sh
+     git tag android-vX.Y.Z
+     git push origin android-vX.Y.Z
+     ```
+
+   - 在 GitHub Actions 中手动运行 **Open Campus Android APK**（`.github/workflows/android-apk.yml`），选择：
+     - `ref`：要构建的分支、标签或完整提交 SHA；留空时使用触发运行时的 `github.sha`。
+     - `archs`：目标 Android ABI，默认 `arm64-v8a`。只有需要支持 32 位设备或模拟器时才增加其他 ABI。
+2. 流水线产出未签名 APK，上传为 artifact `open-campus-android-unsigned`，保留 7 天。同次运行还会上传保留 7 天的 `gradle-profile`。标签触发时还会自动创建名为 `android-vX.Y.Z` 的 draft Release，资产为 `Open-Campus-Android-X.Y.Z-unsigned.apk` 和 `SHA256SUMS`。
+3. 下载 unsigned APK（artifact 或 draft Release 附件），在本地或受控环境使用 Open Campus 发布证书签名：
 
    ```sh
    apksigner sign --ks /path/to/open-campus-release.keystore \
-     --out open-campus-X.Y.Z.apk app-release-unsigned.apk
+     --out Open-Campus-Android-X.Y.Z.apk Open-Campus-Android-X.Y.Z-unsigned.apk
    ```
 
 4. 验证签名，并记录证书指纹：
 
    ```sh
-   apksigner verify --print-certs open-campus-X.Y.Z.apk
+   apksigner verify --print-certs Open-Campus-Android-X.Y.Z.apk
    ```
 
-5. 生成校验和：
+5. 重新生成签名后 APK 的校验和，上传签名后的 APK 和新的 `SHA256SUMS`（`--clobber` 只覆盖同名文件，不会删除旧的 unsigned 附件）：
 
    ```sh
-   sha256sum open-campus-X.Y.Z.apk > SHA256SUMS
+   sha256sum Open-Campus-Android-X.Y.Z.apk > SHA256SUMS
+   gh release upload android-vX.Y.Z \
+     Open-Campus-Android-X.Y.Z.apk SHA256SUMS --clobber
    ```
 
-6. 创建 `android-vX.Y.Z` 标签与 GitHub Release，附上签名后的 APK 和 `SHA256SUMS`。Release 正文至少写明版本号、目标 ABI、对应提交 SHA 和证书 SHA-256 指纹。
+6. 删除 draft Release 里的 unsigned 附件：
 
-签名密钥和 keystore 不要放进仓库，也不要上传到 Release。后续若改为自动化，应把签名材料放到受保护的 GitHub Environment / Secrets 中，而不是提交到仓库。
+   ```sh
+   gh release delete-asset android-vX.Y.Z \
+     Open-Campus-Android-X.Y.Z-unsigned.apk --yes
+   ```
+
+7. 检查 draft Release 正文，补全版本号、目标 ABI、对应提交 SHA 和证书 SHA-256 指纹，然后手动发布：
+
+   ```sh
+   gh release edit android-vX.Y.Z --draft=false
+   ```
+
+   也可以直接在 GitHub 页面编辑并发布。发布前必须确认 unsigned 附件已被删除，附件中只保留签名后的 APK 和对应的 `SHA256SUMS`。
+
+签名密钥和 keystore 不要放进仓库，也不要上传到 Release。自动发布未启用；将来若改为自动化，应把签名材料放到受保护的 GitHub Environment / Secrets 中，并增加人工审批，而不是提交到仓库。
 
 ## 容器发布流程
 
