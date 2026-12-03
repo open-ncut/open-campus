@@ -151,6 +151,19 @@ jobs:
           "$GITHUB_WORKSPACE/scripts/android-release/prepare-native.sh" "$app_dir"
           pnpm typecheck:android
 
+      # The C++ speedup depends on Expo generating the PCH scaffold during
+      # prebuild. If usePrecompiledHeaders is ever disabled or the plugin
+      # changes, native builds still work but silently lose the speedup.
+      - name: Verify Android precompiled headers
+        run: |
+          app_dir="$RUNNER_TEMP/open-campus-social-app"
+          if [ -f "$app_dir/android/app/src/main/jni/pch.h" ]; then
+            echo "Android PCH: enabled"
+            grep -n 'appmodules_pch' "$app_dir/android/app/src/main/jni/CMakeLists.txt" | head -3
+          else
+            echo "::warning::Android PCH was not generated; native builds will be slower"
+          fi
+
       # reactNativeArchitectures in the app's gradle.properties is NOT enough:
       # expo-build-properties pulls React Native in as an included build
       # (includeBuild(expoAutolinking.reactNative)), and an included build does
