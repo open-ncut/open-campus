@@ -1,0 +1,16 @@
+# 默认统一使用 LF，检出时按文本处理
+* text=auto eol=lf
+
+# Shell 脚本固定使用 LF
+*.sh text eol=lf
+
+# 二进制文件不做换行与文本转换
+*.apk binary
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.webp binary
+*.zip binary
+*.tar binary
+*.gz binary

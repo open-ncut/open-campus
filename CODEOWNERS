@@ -1,0 +1,14 @@
+# 默认由维护者审核
+* @oak443
+
+# 协作规范与 CI 配置
+/.github/ @oak443
+
+# 部署配置
+/deploy/ @oak443
+
+# 后端
+/server/ @oak443
+
+# 开发与检查脚本
+/scripts/ @oak443
