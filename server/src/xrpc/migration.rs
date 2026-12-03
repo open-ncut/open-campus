@@ -672,9 +672,20 @@ async fn ensure_verification_post(
 
 async fn ensure_challenge_verified(state: &AppState, challenge_id: &str) -> XrpcResult<()> {
     // The server is closed: it never calls dlxy/xym. campus-sync records proof
-    // in `claim_verifications` when it ingests the challenge comment.
+    // in `claim_verifications` when it ingests the challenge comment. Clients
+    // poll this endpoint while the proof is still in flight.
+    if challenge_verification_exists(state, challenge_id).await? {
+        return Ok(());
+    }
+    Err(XrpcError::bad_request_with_code(
+        "VerificationPending",
+        "验证评论尚未被 campus-sync 同步确认，请稍后重试",
+    ))
+}
+
+async fn challenge_verification_exists(state: &AppState, challenge_id: &str) -> XrpcResult<bool> {
     let challenge_id = challenge_id.to_owned();
-    let verified = state
+    state
         .db
         .read(move |conn| {
             Ok(conn
@@ -687,13 +698,7 @@ async fn ensure_challenge_verified(state: &AppState, challenge_id: &str) -> Xrpc
                 .optional()?
                 .unwrap_or(false))
         })
-        .await?;
-    if !verified {
-        return Err(XrpcError::bad_request(
-            "验证评论尚未被 campus-sync 同步确认，请稍后重试",
-        ));
-    }
-    Ok(())
+        .await
 }
 
 async fn load_and_validate_challenge(
