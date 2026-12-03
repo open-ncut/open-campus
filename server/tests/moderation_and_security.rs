@@ -206,7 +206,7 @@ fn v2_database_upgrades_without_reinstalling_search_or_losing_bookmarks() {
                 ("SELECT COUNT(*) FROM sqlite_schema WHERE type='table' AND name IN ('mutes','blocks','moderation_reports','moderation_audit_log')", 4),
                 ("SELECT COUNT(*) FROM bookmarks", 1),
                 ("SELECT COUNT(*) FROM posts_fts WHERE posts_fts MATCH 'archived'", 1),
-            ] { assert_eq!(conn.query_row(sql, [], |r| r.get::<_, usize>(0)).unwrap(), expected); }
+            ] { assert_eq!(conn.query_row(sql, [], |r| r.get::<_, i64>(0)).unwrap(), expected); }
         });
     }
     std::fs::remove_file(path).unwrap();
@@ -594,7 +594,7 @@ async fn takedown_commits_suppression_fts_deletion_report_and_audit_together() {
             ("SELECT COUNT(*) FROM moderation_audit_log", removed),
             ("SELECT COUNT(*) FROM moderation_reports WHERE status='resolved'", removed),
         ] {
-            assert_eq!(conn.query_row(sql,[],|r| r.get::<_, usize>(0)).unwrap(),usize::from(exists),"{sql}");
+            assert_eq!(conn.query_row(sql,[],|r| r.get::<_, i64>(0)).unwrap(),if exists {1} else {0},"{sql}");
         }
     })
     };

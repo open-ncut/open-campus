@@ -1,4 +1,4 @@
-use super::pagination::{MAX_LIMIT, next_cursor, parse_time_key, time_key};
+use super::pagination::{MAX_LIMIT, next_cursor, parse_time_key, sql_limit, time_key};
 use super::{XrpcError, XrpcResult, record_uri};
 use crate::auth::require_viewer_did;
 use crate::state::AppState;
@@ -133,9 +133,11 @@ impl Bookmark {
         };
         match after {
             Some((ts, uri)) => stmt
-                .query_map(params![viewer, limit + 1, ts, uri], read)?
+                .query_map(params![viewer, sql_limit(limit + 1), ts, uri], read)?
                 .collect(),
-            None => stmt.query_map(params![viewer, limit + 1], read)?.collect(),
+            None => stmt
+                .query_map(params![viewer, sql_limit(limit + 1)], read)?
+                .collect(),
         }
     }
 

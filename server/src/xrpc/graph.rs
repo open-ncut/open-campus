@@ -9,7 +9,7 @@ pub(super) use records::{
 pub(super) use starter_packs::record_join as record_starter_pack_join;
 pub(crate) use starter_packs::starter_pack_view_basic;
 
-use super::pagination::{Page, next_cursor, parse_time_key, time_key};
+use super::pagination::{Page, next_cursor, parse_time_key, sql_limit, time_key};
 use crate::auth::{optional_viewer_did, require_viewer_did};
 use crate::state::AppState;
 use crate::views::{UserRow, build_profile_basic, get_post_by_uri, get_user_by_actor, row_to_user};
@@ -189,7 +189,7 @@ async fn follow_page(
         );
         let mut rows = conn.prepare_cached(&sql)?
             .query_map(params![actor.did, known, viewer, cursor.as_ref().map(|key| key.0),
-                cursor.as_ref().map(|key| &key.1), cursor.as_ref().map(|key| &key.2), limit + 1], |row| {
+                cursor.as_ref().map(|key| &key.1), cursor.as_ref().map(|key| &key.2), sql_limit(limit + 1)], |row| {
                 Ok((row_to_user(row)?, row.get::<_, String>(8)?, row.get::<_, String>(9)?, row.get::<_, i64>(10)?))
             })?
             .collect::<rusqlite::Result<Vec<_>>>()?;
@@ -413,7 +413,7 @@ async fn relation_page(
                 .query_map(
                     params![
                         viewer,
-                        limit + 1,
+                        sql_limit(limit + 1),
                         after.map(|key| key.0),
                         after.map(|key| key.1)
                     ],

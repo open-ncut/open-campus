@@ -263,7 +263,7 @@ pub(crate) async fn validate_account_session(
         state
             .db
             .read(move |conn| {
-                let (version, deactivated, password_active): (u64, bool, bool) = conn.query_row(
+                let (version, deactivated, password_active): (i64, bool, bool) = conn.query_row(
                     "SELECT COALESCE((SELECT version FROM account_session_versions WHERE user_did = ?1), 0),
                             EXISTS(SELECT 1 FROM users WHERE did = ?1 AND lifecycle_state = 'deactivated'),
                             ?2 IS NULL OR EXISTS(SELECT 1 FROM app_passwords
@@ -271,7 +271,7 @@ pub(crate) async fn validate_account_session(
                     rusqlite::params![claims.sub, claims.app_password_id],
                     |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
                 )?;
-                if claims.session_version != version || !password_active {
+                if i64::try_from(claims.session_version).ok() != Some(version) || !password_active {
                     return Err(XrpcError::unauthorized("Session has expired"));
                 }
                 if writes_as_active && deactivated {

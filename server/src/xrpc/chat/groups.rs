@@ -12,7 +12,7 @@ use crate::{
     xrpc::{
         XrpcError, XrpcResult,
         notification::{ChatEventKind, queue_chat_event},
-        pagination::Page,
+        pagination::{Page, sql_limit, sql_usize},
         record_uri,
     },
 };
@@ -115,10 +115,11 @@ pub(super) fn can_send(conn: &Connection, member: &Membership) -> XrpcResult<()>
 }
 
 fn member_count(conn: &Connection, id: &str) -> rusqlite::Result<usize> {
-    conn.query_row(
+    let count: i64 = conn.query_row(
         "SELECT COUNT(*) FROM chat_members WHERE convo_id = ?1 AND status IN ('accepted', 'request')",
         [id], |row| row.get(0),
-    )
+    )?;
+    sql_usize(count, 0)
 }
 
 pub(super) fn view(conn: &Connection, id: &str, viewer: &str) -> XrpcResult<Value> {
@@ -630,9 +631,10 @@ async fn mutual(
              ORDER BY c.id LIMIT ?4",
             )?;
             let mut ids = stmt
-                .query_map(params![viewer, q.subject, q.cursor, limit + 1], |row| {
-                    row.get::<_, String>(0)
-                })?
+                .query_map(
+                    params![viewer, q.subject, q.cursor, sql_limit(limit + 1)],
+                    |row| row.get::<_, String>(0),
+                )?
                 .collect::<rusqlite::Result<Vec<_>>>()?;
             let cursor = next_cursor(&mut ids, limit, Clone::clone);
             let convos = ids

@@ -2,7 +2,12 @@ mod preferences;
 mod push;
 pub(super) use push::{ChatEventKind, queue_chat_event};
 
-use super::{XrpcError, XrpcResult, actor::parse_multi_param, auxiliary, pagination::Page};
+use super::{
+    XrpcError, XrpcResult,
+    actor::parse_multi_param,
+    auxiliary,
+    pagination::{Page, sql_limit},
+};
 use crate::{
     auth::require_viewer_did,
     state::AppState,
@@ -236,7 +241,7 @@ async fn list(
             let (at, id) = after.unzip();
             let mut rows = stmt.query_map(named_params! {
             ":viewer": viewer, ":at": at, ":id": id, ":reasons": json!(reasons).to_string(),
-            ":limit": limit + 1,
+            ":limit": sql_limit(limit + 1),
         }, Notification::load)?.collect::<rusqlite::Result<Vec<_>>>()?;
             let next = super::pagination::next_cursor(&mut rows, limit, |r| {
                 format!("{}|{}", r.indexed_at, r.id)
@@ -340,7 +345,7 @@ async fn grouped(
             query.feed.condition(),
         ))?;
         let mut rows = stmt.query(named_params! {
-            ":viewer": viewer, ":at": at, ":id": id, ":limit": limit + 1,
+            ":viewer": viewer, ":at": at, ":id": id, ":limit": sql_limit(limit + 1),
             ":group_follows": group_follows,
         })?;
         let mut groups: Vec<Group> = Vec::new();

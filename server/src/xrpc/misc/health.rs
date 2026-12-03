@@ -6,9 +6,9 @@ use serde::Serialize;
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct SyncHealth {
-    enabled_sources: usize,
-    stale_sources: usize,
-    failing_sources: usize,
+    enabled_sources: i64,
+    stale_sources: i64,
+    failing_sources: i64,
     latest_synced_at: Option<String>,
 }
 

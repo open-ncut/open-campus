@@ -2,7 +2,7 @@ pub(super) mod activity;
 pub(super) mod extras;
 pub(super) mod selection;
 
-use super::pagination::{next_cursor, time_key};
+use super::pagination::{next_cursor, sql_limit, sql_usize, time_key};
 use crate::auth::optional_viewer_did;
 use crate::config::DiscoverMode;
 use crate::state::AppState;
@@ -520,7 +520,7 @@ impl ThreadV2<'_> {
         self.conn.prepare(&format!("SELECT {POST_SELECT_COLS} FROM posts p WHERE p.reply_parent_uri = ?1
             AND NOT EXISTS (SELECT 1 FROM users WHERE did = p.author_did AND lifecycle_state = 'deactivated')
             ORDER BY {order}, p.uri LIMIT ?2"))?
-            .query_map(params![uri, limit], row_to_post)?.collect()
+            .query_map(params![uri, sql_limit(limit)], row_to_post)?.collect()
     }
 
     fn subtree(
@@ -535,11 +535,12 @@ impl ThreadV2<'_> {
             self.push_blocked(depth as i64, blocked);
             return Ok(());
         }
-        let count: usize = self.conn.query_row(
+        let count: i64 = self.conn.query_row(
             "SELECT COUNT(*) FROM posts WHERE reply_parent_uri = ?1",
             [&post.uri],
             |r| r.get(0),
         )?;
+        let count = sql_usize(count, 0)?;
         let mut children = self.children(&post.uri, depth)?;
         let before = children.len();
         children.retain(|child| !self.hidden.contains(&child.uri));

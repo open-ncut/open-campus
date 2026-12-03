@@ -3,7 +3,7 @@ use crate::{
     state::AppState,
     xrpc::{
         XrpcError, XrpcResult,
-        pagination::{Page, next_cursor},
+        pagination::{Page, next_cursor, sql_limit},
     },
 };
 use axum::{
@@ -84,7 +84,7 @@ pub(super) async fn list(
              ORDER BY julianday({sort}) {direction}, r.id {direction} LIMIT :limit"
         ))?;
         let mut rows = stmt.query_map(named_params!{
-            ":did":did, ":filter":query.filter.as_str(), ":at":at, ":id":id, ":limit":limit+1
+            ":did":did, ":filter":query.filter.as_str(), ":at":at, ":id":id, ":limit":sql_limit(limit+1)
         }, |row| report(row, &src))?.collect::<rusqlite::Result<Vec<_>>>()?;
         let cursor = next_cursor(&mut rows, limit, |(id, at, _, _)| format!("{at}|{id}"));
         let mut result = json!({"reports":rows.into_iter().map(|(_, _, report, _)| report).collect::<Vec<_>>()});

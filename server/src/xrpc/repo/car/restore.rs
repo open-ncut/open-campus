@@ -99,10 +99,10 @@ pub(super) async fn import_repo(
             let current_version = tx.query_row(
                 "SELECT COALESCE((SELECT version FROM account_session_versions WHERE user_did = ?1), 0)",
                 [did],
-                |row| row.get::<_, u64>(0),
+                |row| row.get::<_, i64>(0),
             )?;
             if verify_token(&token, &cfg.jwt_secret, SCOPE_ACCESS).is_none()
-                || current_version != claims.session_version
+                || i64::try_from(claims.session_version).ok() != Some(current_version)
             {
                 return Err(XrpcError::unauthorized("Session has expired"));
             }

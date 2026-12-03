@@ -5,7 +5,10 @@ use crate::{
     auth::require_primary_session_did,
     security::limit_write,
     state::AppState,
-    xrpc::{XrpcError, XrpcResult, pagination::Page},
+    xrpc::{
+        XrpcError, XrpcResult,
+        pagination::{Page, sql_limit},
+    },
 };
 use axum::{
     Json, Router,
@@ -462,7 +465,7 @@ async fn list_notifications(
              ORDER BY e.id DESC LIMIT ?6"
         ))?;
         let mut rows = stmt.query(params![
-            did, before, query.section.map(Section::key), query.unread_only, json!(reasons).to_string(), limit + 1
+            did, before, query.section.map(Section::key), query.unread_only, json!(reasons).to_string(), sql_limit(limit + 1)
         ])?;
         let mut entries = Vec::new();
         while let Some(row) = rows.next()? {

@@ -62,7 +62,7 @@ pub(super) async fn export(
     };
     let unsigned = serde_ipld_dagcbor::to_vec(&commit).map_err(encode_error)?;
     let sig: Signature = key.try_sign(&unsigned).map_err(encode_error)?;
-    let sig = sig.normalize_s().unwrap_or(sig).to_bytes();
+    let sig = sig.normalize_s().to_bytes();
     let bytes =
         serde_ipld_dagcbor::to_vec(&SignedCommit { commit, sig: &sig }).map_err(encode_error)?;
     let root = blocks

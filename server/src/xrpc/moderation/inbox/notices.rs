@@ -7,7 +7,7 @@ use crate::{
     xrpc::{
         XrpcError, XrpcResult,
         auxiliary::parse_record,
-        pagination::{Page, next_cursor},
+        pagination::{Page, next_cursor, sql_limit},
         record_uri,
     },
 };
@@ -207,7 +207,7 @@ pub(super) async fn list(
              ORDER BY julianday(n.{sort}) {direction}, n.id {direction} LIMIT :limit"
             ))?;
             let mut notices = stmt.query_map(named_params!{
-            ":did": did, ":filter": query.filter.as_str(), ":at": at, ":id": id, ":limit": limit + 1
+            ":did": did, ":filter": query.filter.as_str(), ":at": at, ":id": id, ":limit": sql_limit(limit + 1)
         }, Notice::read)?.collect::<rusqlite::Result<Vec<_>>>()?;
             let cursor = next_cursor(&mut notices, limit, |notice| {
                 let at = if sort == "created_at" {
@@ -256,7 +256,10 @@ pub(super) async fn detail(
              ORDER BY id DESC LIMIT ?3",
         )?;
             let mut actions = stmt
-                .query_map(params![notice.id, before, limit + 1], Action::read)?
+                .query_map(
+                    params![notice.id, before, sql_limit(limit + 1)],
+                    Action::read,
+                )?
                 .collect::<rusqlite::Result<Vec<_>>>()?;
             let cursor = next_cursor(&mut actions, limit, |action| action.id.to_string());
             let mut view = notice.view(conn, &state.config)?;
@@ -709,7 +712,7 @@ pub(crate) async fn list_appeals(
              ORDER BY a.action_id DESC LIMIT ?3",
         )?;
             let mut entries = stmt
-                .query_map(params![before, pending, limit + 1], |row| {
+                .query_map(params![before, pending, sql_limit(limit + 1)], |row| {
                     let action_id: i64 = row.get(0)?;
                     Ok((
                         action_id,

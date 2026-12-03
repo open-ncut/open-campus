@@ -8,7 +8,7 @@ pub(super) use settings::{delete_user_chat, validate_declaration};
 
 use super::{
     XrpcError, XrpcResult,
-    pagination::{Page, next_cursor},
+    pagination::{Page, next_cursor, sql_limit},
 };
 use crate::{
     auth::require_primary_session_did,
@@ -630,7 +630,7 @@ async fn list_page(
         ))?;
         let mut rows = stmt.query_map(params![
             viewer, q.status.map(Status::as_str), q.read_state.unwrap_or_default(),
-            after.as_ref().map(|c| c.activity), after.as_ref().map(|c| &c.id), limit + 1,
+            after.as_ref().map(|c| c.activity), after.as_ref().map(|c| &c.id), sql_limit(limit + 1),
             q.kind, q.lock_status, name == "requests",
         ], |row| Ok((row.get::<_, String>(0)?, row.get::<_, i64>(1)?, row.get::<_, bool>(2)?)))?
             .collect::<rusqlite::Result<Vec<_>>>()?;

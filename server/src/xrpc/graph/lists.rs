@@ -11,7 +11,7 @@ use crate::{
     xrpc::{
         XrpcError, XrpcResult,
         actor::parse_multi_param,
-        pagination::{Page, next_cursor},
+        pagination::{Page, next_cursor, sql_limit},
     },
 };
 use axum::{
@@ -100,7 +100,7 @@ impl ListView<'_> {
         Ok(view)
     }
 
-    pub(super) fn member_count(&self) -> rusqlite::Result<usize> {
+    pub(super) fn member_count(&self) -> rusqlite::Result<i64> {
         self.conn.query_row(
             "SELECT count(DISTINCT i.subject_did) FROM list_items i WHERE i.list_uri = ?1
              AND NOT EXISTS (SELECT 1 FROM reference_list_opt_outs o
@@ -134,7 +134,7 @@ impl ListView<'_> {
                 self.list.uri,
                 subject,
                 cursor,
-                limit,
+                sql_limit(limit),
                 self.is_reference_list(),
                 show_opted_out
             ],
@@ -311,7 +311,7 @@ fn list_page(
     let mut rows = conn
         .prepare_cached(&sql)?
         .query_map(
-            params![actor, after, limit + 1, moderation, curation],
+            params![actor, after, sql_limit(limit + 1), moderation, curation],
             GraphRecord::read,
         )?
         .collect::<rusqlite::Result<Vec<_>>>()?;

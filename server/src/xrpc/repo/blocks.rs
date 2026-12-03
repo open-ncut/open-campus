@@ -2,7 +2,7 @@ use super::{XrpcError, XrpcResult, cid_from_bytes, validate_rkey};
 use crate::{
     views::get_user_by_actor,
     xrpc::{
-        pagination::{Page, next_cursor},
+        pagination::{Page, next_cursor, sql_limit},
         record_uri::valid_did,
     },
 };
@@ -124,7 +124,10 @@ pub(super) fn list(conn: &Connection, query: ListQuery) -> XrpcResult<Value> {
         WHERE blocker_did = ?1 AND (?2 IS NULL OR rkey {op} ?2) ORDER BY rkey {order} LIMIT ?3"
     ))?;
     let mut rows = stmt
-        .query_map(params![owner.did, query.cursor, limit + 1], Block::read)?
+        .query_map(
+            params![owner.did, query.cursor, sql_limit(limit + 1)],
+            Block::read,
+        )?
         .collect::<rusqlite::Result<Vec<_>>>()?;
     let cursor = next_cursor(&mut rows, limit, |row| row.rkey.clone());
     let mut result = json!({"records": rows.iter().map(Block::view).collect::<Vec<_>>()});

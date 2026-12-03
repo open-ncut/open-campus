@@ -4,6 +4,17 @@ use serde::Deserialize;
 
 pub(super) const MAX_LIMIT: usize = 100;
 
+/// SQLite only accepts signed 64-bit integers. Page limits are validated to a
+/// small range; clamp defensively so an unexpected caller cannot wrap.
+pub(super) fn sql_limit(limit: usize) -> i64 {
+    i64::try_from(limit).unwrap_or(i64::MAX)
+}
+
+/// Convert a non-negative SQLite COUNT/size column into `usize`.
+pub(super) fn sql_usize(value: i64, column: usize) -> rusqlite::Result<usize> {
+    usize::try_from(value).map_err(|_| rusqlite::Error::IntegralValueOutOfRange(column, value))
+}
+
 // SQLite rounds fractional seconds to milliseconds. Read the whole second
 // with its UTC offset and compare the original fraction separately.
 pub(super) const DATE_COLUMNS: &str = ",

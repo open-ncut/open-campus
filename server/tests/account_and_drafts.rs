@@ -276,7 +276,7 @@ async fn account_mail_codes_gate_security_changes_and_reset_sessions() {
         StatusCode::UNAUTHORIZED
     );
     db.with_conn(|conn| {
-        let count: usize = conn
+        let count: i64 = conn
             .query_row(
                 "SELECT COUNT(*) FROM users WHERE email = ?1",
                 [next_address],

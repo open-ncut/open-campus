@@ -1,4 +1,6 @@
-use super::{PART_SIZE, Service, XrpcError, XrpcResult, io_error, plan, transcode};
+use super::{
+    PART_SIZE, Service, XrpcError, XrpcResult, io_error, plan, sql_i64, sql_u64, transcode,
+};
 use crate::{cid::cid_from_bytes, state::AppState};
 use chrono::Utc;
 use rusqlite::{Connection, OptionalExtension, Row, TransactionBehavior, params};
@@ -36,7 +38,7 @@ impl Job {
         Ok(Self {
             id: row.get("id")?,
             owner: row.get("owner_did")?,
-            size_bytes: row.get("size_bytes")?,
+            size_bytes: sql_u64(row.get::<_, i64>("size_bytes")?, 4)?,
             state: row.get("state")?,
             expires_at: row.get("expires_at")?,
             progress: row.get("progress")?,
@@ -83,7 +85,7 @@ impl Job {
         status["state"] = json!(state);
         let parts = conn
             .prepare("SELECT part_number FROM video_parts WHERE job_id = ?1 ORDER BY part_number")?
-            .query_map([&self.id], |row| row.get::<_, u64>(0))?
+            .query_map([&self.id], |row| sql_u64(row.get(0)?, 0))?
             .collect::<rusqlite::Result<Vec<_>>>()?;
         status["receivedParts"] = json!(parts);
         if finished {
@@ -109,7 +111,7 @@ impl Job {
             let size = conn.query_row(
                 "SELECT size FROM blobs WHERE cid = ?1",
                 [result_cid],
-                |row| row.get::<_, u64>(0),
+                |row| sql_u64(row.get(0)?, 0),
             )?;
             status["blob"] = json!({
                 "$type": "blob", "ref": {"$link": result_cid}, "size": size, "mimeType": "video/mp4"
@@ -242,7 +244,7 @@ async fn prepare(
         Ok(conn.prepare(
             "SELECT part_number, cid, size_bytes FROM video_parts WHERE job_id = ?1 ORDER BY part_number",
         )?.query_map([id], |row| {
-            Ok((row.get::<_,u64>(0)?, row.get::<_,String>(1)?, row.get::<_,u64>(2)?))
+            Ok((sql_u64(row.get(0)?, 0)?, row.get::<_,String>(1)?, sql_u64(row.get(2)?, 2)?))
         })?.collect::<rusqlite::Result<Vec<_>>>()?)
     }).await.map_err(|error| {
         tracing::error!(message = %error.message, "Could not read stored video parts");
@@ -313,7 +315,7 @@ async fn publish_result(
                          VALUES (?1, ?2, ?3, ?4, ?5, ?6)
                          ON CONFLICT(cid) DO UPDATE SET mime_type = excluded.mime_type,
                              size = excluded.size, file_path = excluded.file_path",
-                        params![asset.cid, asset.mime, asset.size, destination.to_string_lossy(), job.owner, Utc::now().to_rfc3339()],
+                        params![asset.cid, asset.mime, sql_i64(asset.size)?, destination.to_string_lossy(), job.owner, Utc::now().to_rfc3339()],
                     )?;
                 }
                 std::fs::File::open(&blobs).and_then(|dir| dir.sync_all()).map_err(io_error)?;

@@ -13,7 +13,7 @@ use crate::{
             optional_membership, page_json, profile,
         },
         notification::{ChatEventKind, queue_chat_event},
-        pagination::Page,
+        pagination::{Page, sql_limit},
     },
 };
 use axum::{
@@ -460,7 +460,7 @@ async fn list(
              WHERE convo_id = ?1 AND (?2 IS NULL OR did > ?2) ORDER BY did LIMIT ?3",
             )?;
             let mut rows = stmt
-                .query_map(params![q.convo_id, q.cursor, limit + 1], |row| {
+                .query_map(params![q.convo_id, q.cursor, sql_limit(limit + 1)], |row| {
                     Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
                 })?
                 .collect::<rusqlite::Result<Vec<_>>>()?;
