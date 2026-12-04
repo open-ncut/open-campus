@@ -789,7 +789,7 @@ async fn version_zero_upgrade_indexes_history_once_and_keeps_bookmarks() {
         let c = Campus::from_db(Db::open(&path).unwrap());
         c.db.with_conn(|conn| {
             let version: i32 = conn.pragma_query_value(None, "user_version", |r| r.get(0)).unwrap();
-            assert_eq!(version, 11);
+            assert_eq!(version, 12);
             if !first_open {
                 assert_eq!(conn.total_changes(), 0, "reopen must not rebuild or backfill");
             }
