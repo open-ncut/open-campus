@@ -11,12 +11,10 @@ on:
       - .gitattributes
       - .editorconfig
   pull_request:
-    paths-ignore:
-      - "docs/**"
-      - "**.md"
-      - LICENSE
-      - .gitattributes
-      - .editorconfig
+    paths:
+      - Containerfile
+      - "deploy/**"
+      - "scripts/*images.sh"
   workflow_dispatch:
     inputs:
       platforms:
