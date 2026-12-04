@@ -440,7 +440,7 @@ async fn discover_migrates_the_old_default_feed_entry_without_repinning() {
     let all = cfg.feed_uri("all");
     assert_eq!(
         c.get(path, true).await["preferences"][0]["items"][0]["value"],
-        discover
+        "following"
     );
     let stored = json!([{
         "$type": "app.bsky.actor.defs#savedFeedsPrefV2",
@@ -461,6 +461,55 @@ async fn discover_migrates_the_old_default_feed_entry_without_repinning() {
     let mut expected = stored;
     expected[0]["items"][1]["value"] = json!(discover);
     assert_eq!(actual["preferences"], expected);
+}
+
+#[tokio::test]
+async fn legacy_default_feeds_move_following_first_and_drop_mirrors() {
+    let c = Campus::new();
+    let cfg = Config::from_env();
+    let path = "/xrpc/app.bsky.actor.getPreferences";
+    let discover = cfg.feed_uri("discover");
+    let campus_wall = cfg.feed_uri("campus-wall");
+    let xym = cfg.feed_uri("xym");
+    let store = |items: Value| {
+        c.db.with_conn(|conn| {
+            conn.execute(
+                "INSERT OR REPLACE INTO user_preferences VALUES (?1,?2,?3)",
+                params![
+                    VIEWER,
+                    json!([{
+                        "$type": "app.bsky.actor.defs#savedFeedsPrefV2",
+                        "items": items,
+                    }])
+                    .to_string(),
+                    hours_ago(1)
+                ],
+            )
+            .unwrap();
+        });
+    };
+
+    store(json!([
+        {"id":"feed-discover", "type":"feed", "value":discover.clone(), "pinned":true},
+        {"id":"feed-campus-wall", "type":"feed", "value":campus_wall, "pinned":true},
+        {"id":"feed-xym", "type":"feed", "value":xym, "pinned":true},
+        {"id":"feed-following", "type":"timeline", "value":"following", "pinned":true}
+    ]));
+    let actual = c.get(path, true).await;
+    let items = actual["preferences"][0]["items"].as_array().unwrap();
+    // Following is the default landing tab now; mirrored feeds stay discoverable
+    // in the feed browser but are no longer default tabs.
+    assert_eq!(items.len(), 2);
+    assert_eq!(items[0]["value"], "following");
+    assert_eq!(items[1]["value"], discover);
+
+    store(json!([
+        {"id":"custom", "type":"feed", "value":"at://did:web:campus.local/app.bsky.feed.generator/custom", "pinned":true},
+        {"id":"feed-following", "type":"timeline", "value":"following", "pinned":true},
+        {"id":"feed-discover", "type":"feed", "value":discover, "pinned":true}
+    ]));
+    let actual = c.get(path, true).await;
+    assert_eq!(actual["preferences"][0]["items"][0]["id"], "custom");
 }
 
 #[tokio::test]

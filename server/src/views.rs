@@ -909,27 +909,15 @@ pub fn default_preferences(cfg: &Config) -> Value {
             "$type": "app.bsky.actor.defs#savedFeedsPrefV2",
             "items": [
                 {
-                    "id": "feed-discover",
-                    "type": "feed",
-                    "value": cfg.feed_uri("discover"),
-                    "pinned": true
-                },
-                {
-                    "id": "feed-campus-wall",
-                    "type": "feed",
-                    "value": cfg.feed_uri("campus-wall"),
-                    "pinned": true
-                },
-                {
-                    "id": "feed-xym",
-                    "type": "feed",
-                    "value": cfg.feed_uri("xym"),
-                    "pinned": true
-                },
-                {
                     "id": "feed-following",
                     "type": "timeline",
                     "value": "following",
+                    "pinned": true
+                },
+                {
+                    "id": "feed-discover",
+                    "type": "feed",
+                    "value": cfg.feed_uri("discover"),
                     "pinned": true
                 }
             ]

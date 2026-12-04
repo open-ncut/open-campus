@@ -105,7 +105,7 @@ pub async fn get_preferences(
         if let Some(s) = stored
             && let Ok(mut val) = serde_json::from_str::<Value>(&s)
         {
-            migrate_default_discover(&state.config, &mut val);
+            migrate_default_feeds(&state.config, &mut val);
             return Ok(Json(json!({ "preferences": val })));
         }
     }
@@ -115,12 +115,14 @@ pub async fn get_preferences(
     })))
 }
 
-fn migrate_default_discover(cfg: &crate::config::Config, preferences: &mut Value) {
+fn migrate_default_feeds(cfg: &crate::config::Config, preferences: &mut Value) {
     let Some(preferences) = preferences.as_array_mut() else {
         return;
     };
     let all = cfg.feed_uri("all");
     let discover = cfg.feed_uri("discover");
+    let campus_wall = cfg.feed_uri("campus-wall");
+    let xym = cfg.feed_uri("xym");
     for pref in preferences {
         if pref["$type"] != "app.bsky.actor.defs#savedFeedsPrefV2" {
             continue;
@@ -128,18 +130,55 @@ fn migrate_default_discover(cfg: &crate::config::Config, preferences: &mut Value
         let Some(items) = pref.get_mut("items").and_then(Value::as_array_mut) else {
             continue;
         };
-        if items
+        if !items
             .iter()
             .any(|item| item["type"] == "feed" && item["value"] == discover)
-        {
-            continue;
-        }
-        if let Some(item) = items
-            .iter_mut()
-            .find(|item| item["id"] == "feed-all" && item["type"] == "feed" && item["value"] == all)
+            && let Some(item) = items.iter_mut().find(|item| {
+                item["id"] == "feed-all" && item["type"] == "feed" && item["value"] == all
+            })
         {
             item["value"] = json!(discover);
         }
+        migrate_legacy_feed_order(items, &discover, &campus_wall, &xym);
+    }
+}
+
+/**
+ * Older builds pinned the mirrored campus feeds and parked users on Discover.
+ * When the saved set is still an untouched legacy default, move Following to
+ * the front and drop the mirrored feeds from the default tabs. Customised feed
+ * lists are left alone.
+ */
+fn migrate_legacy_feed_order(items: &mut Vec<Value>, discover: &str, campus_wall: &str, xym: &str) {
+    let is_legacy_default = |item: &Value| match item["type"].as_str() {
+        Some("timeline") => item["value"].as_str() == Some("following"),
+        Some("feed") => matches!(
+            item["value"].as_str(),
+            Some(value) if value == discover || value == campus_wall || value == xym
+        ),
+        _ => false,
+    };
+    let has_following = items
+        .iter()
+        .any(|item| item["type"] == "timeline" && item["value"] == "following");
+    if items.is_empty() || !has_following || !items.iter().all(is_legacy_default) {
+        return;
+    }
+
+    let mut following = None;
+    let mut discover_item = None;
+    for item in items.drain(..) {
+        if item["type"] == "timeline" && item["value"] == "following" {
+            following.get_or_insert(item);
+        } else if item["type"] == "feed" && item["value"] == discover {
+            discover_item.get_or_insert(item);
+        }
+    }
+    if let Some(following) = following {
+        items.push(following);
+    }
+    if let Some(discover_item) = discover_item {
+        items.push(discover_item);
     }
 }
 
