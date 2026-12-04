@@ -325,7 +325,7 @@ async fn grouped(
                     ELSE CAST(id AS TEXT) END AS group_key
                  FROM candidates
                  WHERE {VISIBLE} AND ({})
-                    AND reason IN ('like','repost','follow','reply','mention','quote','subscribed-post','starterpack-joined')
+                    AND reason IN ('like','repost','follow','reply','mention','quote','subscribed-post','starterpack-joined','verified','unverified')
              ),
              ranked AS (
                  SELECT *, row_number() OVER newest AS pos, first_value(id) OVER newest AS group_id,
@@ -427,6 +427,13 @@ impl Group {
                     item["parent"] = json!(subject);
                 }
                 json!({"$type": format!("{namespace}#subscribedPostGroup"), "items": [item]})
+            }
+            reason @ ("verified" | "unverified") => {
+                views.profile(&first.author)?;
+                json!({
+                    "$type": format!("{namespace}#{reason}Notification"),
+                    "actor": first.author,
+                })
             }
             reason => {
                 views.post(&first.uri)?;

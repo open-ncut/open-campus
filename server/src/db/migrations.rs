@@ -51,6 +51,10 @@ const MIGRATIONS: &[Migration] = &[
         version: 11,
         apply: |conn| conn.execute_batch(include_str!("polls.sql")),
     },
+    Migration {
+        version: 12,
+        apply: |conn| conn.execute_batch(include_str!("verification.sql")),
+    },
 ];
 
 pub(super) fn run(conn: &mut Connection) -> Result<()> {

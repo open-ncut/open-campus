@@ -5,6 +5,7 @@ mod xrpc_core {
     mod polls;
     mod records;
     mod threads;
+    mod trusted_verifier;
 }
 
 mod xrpc_hardening {

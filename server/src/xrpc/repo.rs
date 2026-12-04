@@ -10,8 +10,9 @@ use super::{
     graph::{GraphCollection, GraphWrite},
     poll::{self, WriteMode},
     post_features::{self, PostWrite},
+    verification,
 };
-use crate::auth::require_viewer_did;
+use crate::auth::{require_viewer_claims, require_viewer_did};
 use crate::cid::{cid_from_bytes, next_tid};
 use crate::state::AppState;
 use crate::views::{
@@ -142,9 +143,9 @@ pub async fn create_record(
     headers: HeaderMap,
     Json(body): Json<CreateRecordInput>,
 ) -> XrpcResult<Json<Value>> {
-    let viewer_did =
-        require_viewer_did(&headers, &state.config.jwt_secret).map_err(XrpcError::unauthorized)?;
-    verify_repo_owner(&state, &body.repo, &viewer_did).await?;
+    let claims = require_viewer_claims(&headers, &state.config.jwt_secret)
+        .map_err(XrpcError::unauthorized)?;
+    verify_repo_owner(&state, &body.repo, &claims.sub).await?;
     let (uri, cid) = state
         .db
         .write(move |conn| {
@@ -152,11 +153,12 @@ pub async fn create_record(
             let result = perform_create_record(
                 &tx,
                 &state.config,
-                &viewer_did,
+                &claims.sub,
                 &body.collection,
                 body.rkey,
                 &body.record,
                 WriteMode::Create,
+                claims.app_password_id.as_deref(),
             )?;
             tx.commit()?;
             Ok(result)
@@ -212,6 +214,7 @@ fn extract_created_at(record: &Value) -> Result<String, XrpcError> {
     normalize_created_at(raw)
 }
 
+#[allow(clippy::too_many_arguments)]
 fn perform_create_record(
     conn: &rusqlite::Connection,
     cfg: &crate::config::Config,
@@ -220,11 +223,32 @@ fn perform_create_record(
     rkey: Option<String>,
     record: &Value,
     mode: WriteMode,
+    audit_app_password_id: Option<&str>,
 ) -> XrpcResult<(String, String)> {
     let rkey = rkey.unwrap_or_else(next_tid);
     validate_rkey(&rkey).map_err(XrpcError::bad_request)?;
     let uri = format!("at://{viewer_did}/{collection}/{rkey}");
     let created_at = extract_created_at(record)?;
+    if collection == verification::COLLECTION {
+        verification::ensure_trusted(conn, viewer_did)?;
+        let (uri, cid) = auxiliary::save(conn, viewer_did, collection, &rkey, record, false)?;
+        let subject_did =
+            verification::index_create(conn, viewer_did, &rkey, &uri, &cid, record, &created_at)?;
+        verification::write_audit(
+            conn,
+            "create",
+            viewer_did,
+            Some(&subject_did),
+            &uri,
+            audit_app_password_id,
+            json!({
+                "collection": collection,
+                "rkey": rkey,
+                "cid": cid,
+            }),
+        )?;
+        return Ok((uri, cid));
+    }
     if auxiliary::supports(collection) {
         return auxiliary::save(conn, viewer_did, collection, &rkey, record, false);
     }
@@ -492,14 +516,20 @@ pub async fn delete_record(
     headers: HeaderMap,
     Json(body): Json<DeleteRecordInput>,
 ) -> XrpcResult<Json<Value>> {
-    let viewer_did =
-        require_viewer_did(&headers, &state.config.jwt_secret).map_err(XrpcError::unauthorized)?;
-    verify_repo_owner(&state, &body.repo, &viewer_did).await?;
+    let claims = require_viewer_claims(&headers, &state.config.jwt_secret)
+        .map_err(XrpcError::unauthorized)?;
+    verify_repo_owner(&state, &body.repo, &claims.sub).await?;
     state
         .db
         .write(move |conn| {
             let tx = conn.transaction()?;
-            perform_delete_record(&tx, &viewer_did, &body.collection, &body.rkey)?;
+            perform_delete_record(
+                &tx,
+                &claims.sub,
+                &body.collection,
+                &body.rkey,
+                claims.app_password_id.as_deref(),
+            )?;
             tx.commit()?;
             Ok(())
         })
@@ -512,10 +542,30 @@ fn perform_delete_record(
     viewer_did: &str,
     collection: &str,
     rkey: &str,
+    audit_app_password_id: Option<&str>,
 ) -> XrpcResult<()> {
     validate_rkey(rkey).map_err(XrpcError::bad_request)?;
     if let Some(collection) = GraphCollection::from_nsid(collection) {
         return collection.delete(conn, viewer_did, rkey);
+    }
+    if collection == verification::COLLECTION {
+        let uri = format!("at://{viewer_did}/{collection}/{rkey}");
+        if let Some(subject_did) = verification::unindex_delete(conn, viewer_did, rkey)? {
+            verification::write_audit(
+                conn,
+                "delete",
+                viewer_did,
+                Some(&subject_did),
+                &uri,
+                audit_app_password_id,
+                json!({
+                    "collection": collection,
+                    "rkey": rkey,
+                }),
+            )?;
+        }
+        auxiliary::remove(conn, viewer_did, collection, rkey)?;
+        return Ok(());
     }
     if auxiliary::supports(collection) {
         auxiliary::remove(conn, viewer_did, collection, rkey)?;
@@ -868,9 +918,9 @@ pub async fn apply_writes(
     headers: HeaderMap,
     Json(body): Json<ApplyWritesInput>,
 ) -> XrpcResult<Json<Value>> {
-    let viewer_did =
-        require_viewer_did(&headers, &state.config.jwt_secret).map_err(XrpcError::unauthorized)?;
-    verify_repo_owner(&state, &body.repo, &viewer_did).await?;
+    let claims = require_viewer_claims(&headers, &state.config.jwt_secret)
+        .map_err(XrpcError::unauthorized)?;
+    verify_repo_owner(&state, &body.repo, &claims.sub).await?;
 
     let config = state.config.clone();
     let results = state
@@ -879,6 +929,8 @@ pub async fn apply_writes(
             let tx = conn
                 .transaction()
                 .map_err(|e| XrpcError::internal(format!("begin transaction failed: {e}")))?;
+            let viewer_did = &claims.sub;
+            let audit_app_password_id = claims.app_password_id.as_deref();
             let mut results = Vec::with_capacity(body.writes.len());
             for op in body.writes {
                 match op.kind.as_str() {
@@ -889,11 +941,12 @@ pub async fn apply_writes(
                         let (uri, cid) = perform_create_record(
                             &tx,
                             &config,
-                            &viewer_did,
+                            viewer_did,
                             &op.collection,
                             op.rkey,
                             &record,
                             WriteMode::Create,
+                            audit_app_password_id,
                         )?;
                         results.push(json!({
                             "$type": "com.atproto.repo.applyWrites#createResult",
@@ -912,7 +965,7 @@ pub async fn apply_writes(
                         let (uri, cid) = perform_put_record(
                             &tx,
                             &config,
-                            &viewer_did,
+                            viewer_did,
                             &op.collection,
                             &rkey,
                             &record,
@@ -928,7 +981,13 @@ pub async fn apply_writes(
                         let rkey = op.rkey.ok_or_else(|| {
                             XrpcError::bad_request("Missing rkey for delete write")
                         })?;
-                        perform_delete_record(&tx, &viewer_did, &op.collection, &rkey)?;
+                        perform_delete_record(
+                            &tx,
+                            viewer_did,
+                            &op.collection,
+                            &rkey,
+                            audit_app_password_id,
+                        )?;
                         results.push(json!({
                             "$type": "com.atproto.repo.applyWrites#deleteResult"
                         }));
@@ -991,7 +1050,7 @@ fn read_record(conn: &rusqlite::Connection, q: &GetRecordQuery) -> XrpcResult<Va
     if q.collection == blocks::COLLECTION {
         return blocks::get(conn, &q.repo, &q.rkey);
     }
-    if auxiliary::supports(&q.collection) {
+    if q.collection == verification::COLLECTION || auxiliary::supports(&q.collection) {
         return auxiliary::get(conn, &q.repo, &q.collection, &q.rkey);
     }
     match q.collection.as_str() {
@@ -1201,7 +1260,7 @@ fn list_records_in(conn: &rusqlite::Connection, q: ListQuery) -> XrpcResult<Valu
     if q.collection == blocks::COLLECTION {
         return blocks::list(conn, q);
     }
-    if auxiliary::supports(&q.collection) {
+    if q.collection == verification::COLLECTION || auxiliary::supports(&q.collection) {
         return auxiliary::list(conn, q);
     }
     records::list(conn, q)

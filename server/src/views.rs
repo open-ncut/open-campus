@@ -347,34 +347,47 @@ pub fn build_profile_basic(
 fn build_verification_state(conn: &Connection, did: &str) -> Option<Value> {
     let mut stmt = conn
         .prepare(
-            "SELECT uri, issuer_did, created_at
-             FROM verifications
-             WHERE subject_did = ?1
-             ORDER BY created_at ASC",
+            "SELECT
+                EXISTS(SELECT 1 FROM trusted_verifiers WHERE did = ?1),
+                v.uri,
+                v.issuer_did,
+                v.created_at
+             FROM (SELECT 1)
+             LEFT JOIN verifications v ON v.subject_did = ?1
+             ORDER BY v.created_at ASC",
         )
         .ok()?;
-    let rows: Vec<Value> = stmt
+    let mut is_trusted = false;
+    let mut rows = Vec::new();
+    let mapped = stmt
         .query_map(params![did], |r| {
-            let uri: String = r.get(0)?;
-            let issuer: String = r.get(1)?;
-            let created_at: String = r.get(2)?;
-            Ok(json!({
+            Ok((
+                r.get::<_, bool>(0)?,
+                r.get::<_, Option<String>>(1)?,
+                r.get::<_, Option<String>>(2)?,
+                r.get::<_, Option<String>>(3)?,
+            ))
+        })
+        .ok()?;
+    for item in mapped.flatten() {
+        let (trusted, uri, issuer, created_at) = item;
+        is_trusted = trusted;
+        if let (Some(uri), Some(issuer), Some(created_at)) = (uri, issuer, created_at) {
+            rows.push(json!({
                 "issuer": issuer,
                 "uri": uri,
                 "isValid": true,
                 "createdAt": created_at,
-            }))
-        })
-        .ok()?
-        .filter_map(Result::ok)
-        .collect();
-    if rows.is_empty() {
+            }));
+        }
+    }
+    if rows.is_empty() && !is_trusted {
         return None;
     }
     Some(json!({
         "verifications": rows,
-        "verifiedStatus": "valid",
-        "trustedVerifierStatus": "none"
+        "verifiedStatus": if rows.is_empty() { "none" } else { "valid" },
+        "trustedVerifierStatus": if is_trusted { "valid" } else { "none" },
     }))
 }
 

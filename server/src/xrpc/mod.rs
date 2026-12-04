@@ -21,6 +21,7 @@ mod search;
 pub mod server;
 mod tags;
 mod trends;
+mod verification;
 mod video;
 
 use crate::state::AppState;

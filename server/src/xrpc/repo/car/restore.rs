@@ -177,6 +177,7 @@ fn restore_records(
                 Some(rkey.into()),
                 &value,
                 WriteMode::Import,
+                None,
             )?;
         }
         let saved = read_record(conn, &query)?;

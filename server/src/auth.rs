@@ -326,11 +326,13 @@ pub fn optional_viewer_did(headers: &HeaderMap, secret: &str) -> Option<String> 
     verify_token(token, secret, SCOPE_ACCESS).map(|c| c.sub)
 }
 
-pub fn require_viewer_did(headers: &HeaderMap, secret: &str) -> Result<String, &'static str> {
+pub fn require_viewer_claims(headers: &HeaderMap, secret: &str) -> Result<Claims, &'static str> {
     let token = extract_bearer(headers).ok_or("Missing Authorization Bearer token")?;
-    verify_token(token, secret, SCOPE_ACCESS)
-        .map(|c| c.sub)
-        .ok_or("Invalid or expired access token")
+    verify_token(token, secret, SCOPE_ACCESS).ok_or("Invalid or expired access token")
+}
+
+pub fn require_viewer_did(headers: &HeaderMap, secret: &str) -> Result<String, &'static str> {
+    require_viewer_claims(headers, secret).map(|c| c.sub)
 }
 
 /// Requires an access token that is NOT a non-privileged App Password.
