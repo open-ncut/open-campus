@@ -98,6 +98,18 @@ jobs:
         working-directory: social-app
         run: pnpm intl:compile
 
+      - name: Check source locale catalog is up to date
+        working-directory: social-app
+        run: |
+          pnpm intl:extract
+          if git diff -U0 -- src/locale/locales/en/messages.po | grep -qE '^[+-]msgid '; then
+            echo "::error::English catalog is out of date. Run pnpm intl:extract and commit the result."
+            git diff -- src/locale/locales/en/messages.po
+            git checkout -- src/locale/locales/en/messages.po
+            exit 1
+          fi
+          git checkout -- src/locale/locales/en/messages.po
+
       - name: Enforce closed-web source policy
         run: ./scripts/check-closed-web.sh
 
