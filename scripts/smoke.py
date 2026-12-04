@@ -19,6 +19,7 @@ import urllib.parse
 import urllib.request
 import uuid
 import xml.etree.ElementTree as ET
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 BASE = os.environ.get("BASE_URL", "http://localhost:3000").rstrip("/")
@@ -382,6 +383,93 @@ def run_suite():
     unread, _, _ = req("GET", "/xrpc/app.bsky.notification.getUnreadCount", token=tok_a)
     check(isinstance(unread, dict) and unread.get("count", 0) >= 4, f"unread notifications >= 4 ({unread})")
 
+    # 5b. Image poll (create -> getPosts -> votePoll -> endPoll)
+    poll_uri = None
+    if blob_cid:
+        blob_ref = (
+            blob_res["blob"]
+            if isinstance(blob_res, dict) and isinstance(blob_res.get("blob"), dict)
+            else {
+                "$type": "blob",
+                "ref": {"$link": blob_cid},
+                "mimeType": "image/png",
+                "size": len(png),
+            }
+        )
+        closes_at = (datetime.now(timezone.utc) + timedelta(hours=2)).isoformat().replace("+00:00", "Z")
+        poll_rec, _, _ = req("POST", "/xrpc/com.atproto.repo.createRecord", {
+            "repo": did_a,
+            "collection": "app.bsky.feed.post",
+            "record": {
+                "$type": "app.bsky.feed.post",
+                "text": f"Smoke image poll {suffix}",
+                "embed": {
+                    "$type": "social.opencampus.embed.poll",
+                    "options": [
+                        {
+                            "text": "Option A",
+                            "image": {
+                                "image": blob_ref,
+                                "aspectRatio": {"width": 1, "height": 1},
+                            },
+                        },
+                        {"text": "Option B"},
+                    ],
+                    "closesAt": closes_at,
+                },
+            },
+        }, token=tok_a)
+        poll_uri = poll_rec.get("uri") if isinstance(poll_rec, dict) else None
+        check(bool(poll_uri), "createRecord image poll")
+
+        if poll_uri:
+            gp, _, _ = req(
+                "GET",
+                f"/xrpc/app.bsky.feed.getPosts?{urllib.parse.urlencode({'uris': poll_uri})}",
+                token=tok_b,
+            )
+            poll_post = gp["posts"][0] if isinstance(gp, dict) and gp.get("posts") else {}
+            poll_embed = poll_post.get("embed", {}) if isinstance(poll_post, dict) else {}
+            poll_opts = poll_embed.get("options", []) if isinstance(poll_embed.get("options"), list) else []
+            check(
+                poll_embed.get("$type") == "social.opencampus.embed.poll#view"
+                and len(poll_opts) == 2
+                and poll_opts[0].get("image", {}).get("thumb", "").endswith(f"/blobs/{blob_cid}")
+                and poll_opts[1].get("image") is None,
+                "getPosts returns image poll view with option image",
+            )
+            check(
+                poll_embed.get("showResults") is False and poll_embed.get("totalVotes") is None,
+                "getPosts hides image poll results before voting",
+            )
+
+            vp, _, _ = req("POST", "/xrpc/social.opencampus.feed.votePoll", {
+                "post": poll_uri,
+                "option": 0,
+            }, token=tok_b)
+            voted_poll = vp.get("poll", {}) if isinstance(vp, dict) else {}
+            voted_opts = voted_poll.get("options", []) if isinstance(voted_poll.get("options"), list) else []
+            check(
+                voted_poll.get("showResults") is True
+                and voted_poll.get("totalVotes") == 1
+                and voted_poll.get("viewerVote") == 0
+                and len(voted_opts) == 2
+                and voted_opts[0].get("votes") == 1,
+                "votePoll reveals results and counts option 0",
+            )
+
+            ep_res, _, _ = req("POST", "/xrpc/social.opencampus.feed.endPoll", {
+                "post": poll_uri,
+            }, token=tok_a)
+            ended_poll = ep_res.get("poll", {}) if isinstance(ep_res, dict) else {}
+            ended_opts = ended_poll.get("options", []) if isinstance(ended_poll.get("options"), list) else []
+            check(
+                ended_poll.get("isClosed") is True
+                and len(ended_opts) == 2
+                and ended_opts[0].get("image", {}).get("thumb", "").endswith(f"/blobs/{blob_cid}"),
+                "endPoll closes image poll and keeps option image",
+            )
+
     # 6. Feeds, ThreadV2 (with handle URI & branchingFactor=1), Search
     tl, _, _ = req("GET", "/xrpc/app.bsky.feed.getTimeline", token=tok_b)
     check(isinstance(tl, dict) and any(i["post"]["uri"] == post_uri for i in tl.get("feed", [])), "getTimeline contains smoke post")
@@ -446,6 +534,11 @@ def run_suite():
         req("POST", "/xrpc/com.atproto.repo.applyWrites", {
             "repo": did_a,
             "writes": [{"$type": "com.atproto.repo.applyWrites#delete", "collection": "app.bsky.feed.post", "rkey": gallery_uri.rsplit("/", 1)[-1]}],
+        }, token=tok_a)
+    if poll_uri:
+        req("POST", "/xrpc/com.atproto.repo.applyWrites", {
+            "repo": did_a,
+            "writes": [{"$type": "com.atproto.repo.applyWrites#delete", "collection": "app.bsky.feed.post", "rkey": poll_uri.rsplit("/", 1)[-1]}],
         }, token=tok_a)
     check(True, "applyWrites delete cleanup")
 

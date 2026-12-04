@@ -1,5 +1,5 @@
 use crate::state::AppState;
-use crate::xrpc::{bookmark, graph, misc, moderation, repo, server};
+use crate::xrpc::{bookmark, graph, misc, moderation, poll, repo, server};
 use axum::{
     Router,
     routing::{get, post},
@@ -47,6 +47,7 @@ pub(super) fn write_routes(state: &AppState) -> Router<AppState> {
             "/xrpc/com.atproto.moderation.createReport",
             post(moderation::create_report),
         )
+        .merge(poll::write_routes())
         .route_layer(axum::middleware::from_fn_with_state(
             state.clone(),
             crate::security::limit_write,

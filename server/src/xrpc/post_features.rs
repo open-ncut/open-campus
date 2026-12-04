@@ -1,4 +1,4 @@
-use super::{XrpcError, XrpcResult, auxiliary, record_uri};
+use super::{XrpcError, XrpcResult, auxiliary, poll, record_uri};
 use crate::{
     config::Config,
     views::{PostRow, get_post_by_uri, try_resolve_at_uri, visibility::blocked_post},
@@ -279,6 +279,9 @@ pub(crate) fn embed_view(
     include_quote: bool,
 ) -> rusqlite::Result<Option<Value>> {
     let embed = &record["embed"];
+    if embed["$type"].as_str() == Some(poll::EMBED_TYPE) {
+        return poll::view(conn, cfg, post, viewer, embed);
+    }
     let media = if embed["$type"] == "app.bsky.embed.recordWithMedia" {
         &embed["media"]
     } else {

@@ -8,6 +8,7 @@ pub(super) use records::describe_repo;
 use super::{
     auxiliary,
     graph::{GraphCollection, GraphWrite},
+    poll::{self, WriteMode},
     post_features::{self, PostWrite},
 };
 use crate::auth::require_viewer_did;
@@ -155,6 +156,7 @@ pub async fn create_record(
                 &body.collection,
                 body.rkey,
                 &body.record,
+                WriteMode::Create,
             )?;
             tx.commit()?;
             Ok(result)
@@ -217,6 +219,7 @@ fn perform_create_record(
     collection: &str,
     rkey: Option<String>,
     record: &Value,
+    mode: WriteMode,
 ) -> XrpcResult<(String, String)> {
     let rkey = rkey.unwrap_or_else(next_tid);
     validate_rkey(&rkey).map_err(XrpcError::bad_request)?;
@@ -252,6 +255,7 @@ fn perform_create_record(
         &cid,
         record,
         &created_at,
+        mode,
     )?;
     Ok((uri, cid))
 }
@@ -269,6 +273,7 @@ fn create_collection_record(
     cid: &str,
     record: &Value,
     created_at: &str,
+    mode: WriteMode,
 ) -> XrpcResult<()> {
     match collection {
         "app.bsky.feed.post" => save_post(
@@ -282,6 +287,7 @@ fn create_collection_record(
             },
             rkey,
             false,
+            mode,
         )?,
         "app.bsky.feed.like" => {
             create_like(conn, cfg, viewer_did, uri, rkey, cid, record, created_at)?
@@ -689,6 +695,7 @@ fn perform_put_record(
                 },
                 rkey,
                 true,
+                WriteMode::Update,
             )?;
             Ok((uri, cid))
         }
@@ -755,6 +762,7 @@ fn save_post(
     write: PostWrite<'_>,
     rkey: &str,
     replace: bool,
+    mode: WriteMode,
 ) -> XrpcResult<()> {
     super::moderation::ensure_post_not_removed(conn, write.uri)?;
     let text = write.record["text"].as_str().unwrap_or_default();
@@ -796,6 +804,22 @@ fn save_post(
     };
     let same_parent = previous.as_ref().is_some_and(|(_, uri)| uri == &parent);
     write.validate(conn, root.as_deref(), parent.as_deref(), same_parent)?;
+
+    if mode == WriteMode::Update && poll::has_poll(conn, write.uri)? {
+        return Err(poll::immutable());
+    }
+    let poll_meta = match poll::validate_record(conn, write.record, write.created_at, mode) {
+        Ok(poll) => poll,
+        Err(error) if mode == WriteMode::Import => {
+            tracing::warn!(uri = %write.uri, ?error, "skipping invalid imported poll");
+            None
+        }
+        Err(error) => return Err(error),
+    };
+    if mode == WriteMode::Create && poll_meta.is_some() {
+        poll::ensure_quota(conn, write.author)?;
+    }
+
     let saved = conn.execute(
         "INSERT INTO posts (uri, rkey, cid, author_did, text, images_json, facets_json,
                             reply_root_uri, reply_root_cid, reply_parent_uri, reply_parent_cid,
@@ -817,7 +841,11 @@ fn save_post(
     if saved == 0 {
         return Err(XrpcError::bad_request("Record already exists"));
     }
-    write.store(conn, parent.as_deref(), previous.is_none())
+    write.store(conn, parent.as_deref(), previous.is_none())?;
+    if let Some(poll) = &poll_meta {
+        poll::insert_poll(conn, write.uri, poll, write.created_at)?;
+    }
+    Ok(())
 }
 
 #[derive(Debug, Deserialize)]
@@ -865,6 +893,7 @@ pub async fn apply_writes(
                             &op.collection,
                             op.rkey,
                             &record,
+                            WriteMode::Create,
                         )?;
                         results.push(json!({
                             "$type": "com.atproto.repo.applyWrites#createResult",

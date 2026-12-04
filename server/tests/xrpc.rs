@@ -2,6 +2,7 @@ mod support;
 
 mod xrpc_core {
     mod mvp;
+    mod polls;
     mod records;
     mod threads;
 }

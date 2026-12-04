@@ -11,9 +11,14 @@ pub(crate) fn test_config() -> Config {
 }
 
 pub(crate) fn test_app() -> Router {
+    test_app_with_db().0
+}
+
+pub(crate) fn test_app_with_db() -> (Router, Db) {
     let cfg = test_config();
     let db = Db::open_in_memory().unwrap();
-    xrpc::build_router(AppState::new(cfg, db))
+    let app = xrpc::build_router(AppState::new(cfg, db.clone()));
+    (app, db)
 }
 
 pub(crate) async fn json_body(res: axum::response::Response) -> Value {

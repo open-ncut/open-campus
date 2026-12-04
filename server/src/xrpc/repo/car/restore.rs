@@ -9,6 +9,7 @@ use crate::{
     views::try_resolve_at_uri,
     xrpc::{
         XrpcError, XrpcResult, auxiliary,
+        poll::WriteMode,
         repo::{
             GetRecordQuery, perform_create_record, perform_put_record, read_record,
             records::Interaction,
@@ -168,7 +169,15 @@ fn restore_records(
             perform_put_record(conn, cfg, did, collection, rkey, &value)?;
         } else {
             ensure_no_subject_conflict(conn, did, collection, &path, &value)?;
-            perform_create_record(conn, cfg, did, collection, Some(rkey.into()), &value)?;
+            perform_create_record(
+                conn,
+                cfg,
+                did,
+                collection,
+                Some(rkey.into()),
+                &value,
+                WriteMode::Import,
+            )?;
         }
         let saved = read_record(conn, &query)?;
         if codec::encode_record(&saved["value"])? != bytes {
