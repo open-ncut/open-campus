@@ -9,6 +9,7 @@ pub const LABEL_MIRROR_XYM: &str = "mirror-xym";
 pub const LABEL_ANON_MIRROR: &str = "anon-mirror";
 pub const LABEL_MIGRATED_DLXY: &str = "migrated-dlxy";
 pub const LABEL_MIGRATED_XYM: &str = "migrated-xym";
+pub const LABEL_SYNCED: &str = "synced";
 pub const LABEL_SYNCED_DLXY: &str = "synced-dlxy";
 pub const LABEL_SYNCED_XYM: &str = "synced-xym";
 
@@ -145,6 +146,7 @@ const LABELS: &[(&str, &str, &str)] = &[
     (LABEL_ANON_MIRROR, "匿名帖", "同步自旧平台的匿名发帖内容。"),
     (LABEL_MIGRATED_DLXY, "哆啦校圈", "已关联哆啦校圈账号。"),
     (LABEL_MIGRATED_XYM, "校园喵", "已关联校园喵账号。"),
+    (LABEL_SYNCED, "外部同步", "同步自外部校园平台的内容"),
     (LABEL_SYNCED_DLXY, "哆啦校圈", "同步自哆啦校圈的内容。"),
     (LABEL_SYNCED_XYM, "校园喵", "同步自校园喵的内容。"),
     (LABEL_SPAM, "垃圾信息", "重复发布或未经请求的推广内容。"),
@@ -198,6 +200,7 @@ fn is_silent_origin_label(identifier: &str) -> bool {
             | LABEL_ANON_MIRROR
             | LABEL_MIGRATED_DLXY
             | LABEL_MIGRATED_XYM
+            | LABEL_SYNCED
             | LABEL_SYNCED_DLXY
             | LABEL_SYNCED_XYM
     )
