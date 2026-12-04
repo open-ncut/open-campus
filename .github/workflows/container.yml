@@ -61,7 +61,7 @@ jobs:
         run: |
           mkdir -p images
           for component in server edge push-relay; do
-            podman save --output "images/$component.tar" "localhost/open-campus-$component:$ARCH"
+            podman save --output "images/$component-$ARCH.tar" "localhost/open-campus-$component:$ARCH"
           done
 
       - uses: actions/upload-artifact@v7
@@ -85,6 +85,7 @@ jobs:
         with:
           pattern: images-*
           path: images
+          merge-multiple: true
 
       - name: Publish manifests to GHCR
         env:
@@ -104,9 +105,13 @@ jobs:
           for component in server edge push-relay; do
             image="ghcr.io/${GITHUB_REPOSITORY,,}-$component"
             podman manifest create "$image"
-            for archive in images/images-*/"$component.tar"; do
-              directory="$(basename "$(dirname "$archive")")"
-              arch="${directory#images-}"
+            for archive in images/"$component"-*.tar; do
+              if [ ! -f "$archive" ]; then
+                echo "error: no image archive found for $component" >&2
+                exit 1
+              fi
+              arch="$(basename "$archive" .tar)"
+              arch="${arch#"$component"-}"
               podman load --input "$archive"
               podman manifest add "$image" "containers-storage:localhost/open-campus-$component:$arch"
             done
