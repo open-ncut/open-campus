@@ -10,6 +10,7 @@ use open_campus_server::{
     cid::cid_from_bytes,
     config::{Config, DiscoverMode},
     db::Db,
+    labels::{LABEL_SYNCED, LABEL_SYNCED_DLXY, emit_label},
     state::AppState,
     xrpc::build_router,
 };
@@ -1275,4 +1276,83 @@ async fn wal_pool_serves_eight_readers_and_a_writer_and_recovers_from_a_panic() 
     .unwrap();
     drop(db);
     std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[tokio::test]
+async fn feed_synthesizes_synced_label_for_external_posts_only() {
+    let c = Campus::new();
+    let cfg = Config::from_env();
+    let time = hours_ago(1);
+
+    let local = c.post(FRIEND, "local-post", &time, "站内原创帖", 0);
+    let dlxy = c.post(
+        &c.add_user("dlxy-author"),
+        "dlxy-post",
+        &time,
+        "校圈同步帖",
+        0,
+    );
+    c.set_source(&dlxy, "dlxy", Some(cfg.dlxy_school_id as i64), None);
+    let xym = c.post(
+        &c.add_user("xym-author"),
+        "xym-post",
+        &time,
+        "校园喵同步帖",
+        0,
+    );
+    c.set_source(&xym, "xym", Some(cfg.xym_school_id as i64), None);
+
+    c.db.with_conn(|conn| {
+        emit_label(conn, &cfg, &dlxy, None, LABEL_SYNCED_DLXY).unwrap();
+        emit_label(conn, &cfg, &xym, None, LABEL_SYNCED).unwrap();
+    });
+
+    let response = c.get("/xrpc/app.bsky.feed.getFeed?feed=all", true).await;
+    let feed = response["feed"].as_array().unwrap();
+    let labels_for = |uri: &str| -> Vec<&Value> {
+        feed.iter()
+            .find(|item| item["post"]["uri"] == uri)
+            .expect("post should be present in feed")["post"]["labels"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .collect()
+    };
+
+    let local_labels = labels_for(&local);
+    assert!(
+        !local_labels.iter().any(|l| l["val"] == LABEL_SYNCED),
+        "local post should not have synced label: {local_labels:?}"
+    );
+
+    let dlxy_labels = labels_for(&dlxy);
+    assert!(
+        dlxy_labels.iter().any(|l| l["val"] == LABEL_SYNCED_DLXY),
+        "dlxy post should keep synced-dlxy label: {dlxy_labels:?}"
+    );
+    let dlxy_synced: Vec<_> = dlxy_labels
+        .iter()
+        .filter(|l| l["val"] == LABEL_SYNCED)
+        .collect();
+    assert_eq!(dlxy_synced.len(), 1);
+    assert_eq!(
+        *dlxy_synced[0],
+        &json!({
+            "ver": 1,
+            "src": cfg.labeler_did(),
+            "uri": dlxy,
+            "val": LABEL_SYNCED,
+            "cts": time,
+        })
+    );
+
+    let xym_labels = labels_for(&xym);
+    assert_eq!(
+        xym_labels
+            .iter()
+            .filter(|l| l["val"] == LABEL_SYNCED)
+            .count(),
+        1,
+        "pre-existing synced label should not be duplicated: {xym_labels:?}"
+    );
 }

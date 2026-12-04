@@ -488,6 +488,29 @@ pub(crate) fn try_build_post_view(
     Ok(serde_json::to_value(view).unwrap_or(Value::Null))
 }
 
+fn contains_han(text: &str) -> bool {
+    text.chars().any(|c| {
+        matches!(
+            c,
+            '\u{3400}'..='\u{4DBF}' | '\u{4E00}'..='\u{9FFF}' | '\u{F900}'..='\u{FAFF}'
+        )
+    })
+}
+
+/**
+ * Synced rows do not carry the source record's optional `langs` field. Without
+ * it, clients treat CJK text as space-delimited words, so muted words embedded
+ * in Chinese sentences never match (Bluesky's mute-word matcher only falls
+ * back to substring matching when the post declares a CJK language). Tag
+ * Chinese synced posts as `zh` so client-side muting behaves consistently.
+ */
+fn inferred_synced_langs(post: &PostRow) -> Option<Vec<&'static str>> {
+    if post.source == "local" || !contains_han(&post.text) {
+        return None;
+    }
+    Some(vec!["zh"])
+}
+
 pub(crate) fn post_view(
     conn: &Connection,
     cfg: &Config,
@@ -510,6 +533,9 @@ pub(crate) fn post_view(
         && let Ok(facets_val) = serde_json::from_str::<Value>(facets_str)
     {
         record["facets"] = facets_val;
+    }
+    if let Some(langs) = inferred_synced_langs(post) {
+        record["langs"] = json!(langs);
     }
     if let (Some(root_uri), Some(root_cid), Some(parent_uri), Some(parent_cid)) = (
         &post.reply_root_uri,
@@ -537,7 +563,20 @@ pub(crate) fn post_view(
     let mut viewer = counts.viewer;
     viewer["replyDisabled"] = json!(post_features::reply_disabled(conn, post, viewer_did)?);
     viewer["embeddingDisabled"] = json!(post_features::embedding_disabled(conn, post)?);
-    let post_labels = crate::labels::get_active_labels(conn, &post.uri);
+    let mut post_labels = crate::labels::get_active_labels(conn, &post.uri);
+    if post.source != "local"
+        && !post_labels.iter().any(|label| {
+            label.get("val").and_then(Value::as_str) == Some(crate::labels::LABEL_SYNCED)
+        })
+    {
+        post_labels.push(json!({
+            "ver": 1,
+            "src": cfg.labeler_did(),
+            "uri": post.uri,
+            "val": crate::labels::LABEL_SYNCED,
+            "cts": post.created_at,
+        }));
+    }
     let mut post_view = PostView {
         uri: post.uri.clone(),
         cid: post.cid.clone(),
@@ -1016,6 +1055,16 @@ mod tests {
         let images = embed_images(&view);
         assert_eq!(images.len(), 3);
         assert_eq!(images[2]["alt"], "图 2");
+    }
+
+    #[test]
+    fn synced_post_view_infers_chinese_language() {
+        let (db, cfg, post) = post_with_images(0);
+        assert_eq!(post.source, "dlxy");
+        let view = db
+            .with_conn(|conn| build_post_view(conn, &cfg, &post, None))
+            .unwrap();
+        assert_eq!(view["record"]["langs"], json!(["zh"]));
     }
 
     #[test]
