@@ -28,6 +28,8 @@ just dev
 - [竞品分析](docs/competitive-analysis.md)：竞品分层、功能对比、定位与策略建议。
 - [官方账号运营](docs/official-account.md)：账号定位、内容栏目、发布节奏、指标与上线清单。
 - [私信调研](docs/dm-user-research.md)：校园墙用户行为、私信场景与 MVP 建议。
+- [原生投票](docs/polls-implementation.md)：数据模型、XRPC 接口、前端交互与验收清单。
+- [投票选项图片](docs/polls-option-images.md)：对齐 X 的图片投票方案，含记录格式、服务端校验、前端展示与验收清单。
 - [发布流程](docs/release.md)：Android APK 与容器镜像的版本约定、发布步骤和安全要求。
 - [生产部署](deploy/closed/README.md)：systemd + nginx 安装与验证。
 - [Podman 打包](deploy/podman/README.md)包含 GHCR 发布规则、本地构建与容器启动方式。
