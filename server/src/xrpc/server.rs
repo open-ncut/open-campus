@@ -169,8 +169,10 @@ pub async fn create_account(
         .as_deref()
         .map(str::trim)
         .filter(|e| !e.is_empty())
-        .map(account::normalize_email)
-        .transpose()?;
+        .ok_or_else(|| {
+            XrpcError::bad_request_with_code("InvalidEmail", "An email address is required")
+        })?;
+    let email = account::normalize_email(email)?;
 
     let password_owned = password.to_string();
     let password_hash = password_task(&state, move || hash_password(&password_owned)).await?;
@@ -251,19 +253,17 @@ pub async fn create_account(
     let (access_jwt, refresh_jwt) =
         issue_tokens(&did, &state.config.jwt_secret).map_err(XrpcError::internal)?;
 
-    let mut response = json!({
+    let response = json!({
         "accessJwt": access_jwt,
         "refreshJwt": refresh_jwt,
         "handle": handle,
         "did": did,
         "didDoc": did_doc,
-        "active": true
+        "active": true,
+        "email": email,
+        "emailConfirmed": false,
+        "emailAuthFactor": false
     });
-    if let Some(email) = email {
-        response["email"] = json!(email);
-        response["emailConfirmed"] = json!(false);
-        response["emailAuthFactor"] = json!(false);
-    }
     Ok(Json(response))
 }
 

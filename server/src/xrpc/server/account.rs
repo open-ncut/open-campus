@@ -3,6 +3,7 @@ mod mail;
 use crate::{
     auth::{SCOPE_ACCESS, extract_bearer, hash_password, verify_password, verify_token},
     config::Config,
+    security::PasswordResetLimit,
     state::AppState,
     xrpc::{XrpcError, XrpcResult},
 };
@@ -119,10 +120,24 @@ struct EmailInput {
 
 async fn request_password_reset(
     State(state): State<AppState>,
+    headers: HeaderMap,
     Json(input): Json<EmailInput>,
 ) -> XrpcResult<StatusCode> {
     mail_config(&state.config)?;
     let email = normalize_email(&input.email)?;
+    match crate::security::check_password_reset_limit(&state, &headers, &email) {
+        PasswordResetLimit::Allowed => {}
+        PasswordResetLimit::Throttled => {
+            tracing::info!(
+                target: "open_campus::audit",
+                event = "password_reset_throttled",
+                email_domain = email_domain(&email),
+                "password reset throttled"
+            );
+            return Ok(StatusCode::OK);
+        }
+        PasswordResetLimit::IpLimited => return Err(XrpcError::too_many_requests()),
+    }
     let account = state
         .db
         .read(move |conn| {
@@ -136,8 +151,19 @@ async fn request_password_reset(
         .await?;
     if let Some((did, email)) = account {
         issue_code(&state, &did, &email, Purpose::PasswordReset).await?;
+        tracing::info!(
+            target: "open_campus::audit",
+            event = "password_reset_requested",
+            did = %did,
+            email_domain = email_domain(&email),
+            "password reset requested"
+        );
     }
     Ok(StatusCode::OK)
+}
+
+fn email_domain(email: &str) -> &str {
+    email.rsplit_once('@').map_or("", |(_, domain)| domain)
 }
 
 #[derive(Deserialize)]
@@ -174,6 +200,12 @@ async fn reset_password(
             )?;
             invalidate_sessions(&tx, &did)?;
             tx.commit()?;
+            tracing::info!(
+                target: "open_campus::audit",
+                event = "password_reset_completed",
+                did = %did,
+                "password reset completed"
+            );
             Ok(StatusCode::OK)
         })
         .await

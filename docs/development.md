@@ -100,7 +100,7 @@ sort = "newest"
 
 封闭模式下，客户端通过本地 XRPC 使用关注与列表、入门包、引用帖与回复权限、活动订阅、私信与群聊。群聊邀请与入门包分享链接使用当前 Web 站点。私有草稿同步至站内账号，尚未发布的媒体沿用客户端的设备本地引用。
 
-账号邮箱确认、换绑、邮箱两步验证、密码重置和删除确认通过本地 sendmail 兼容程序投递。两个邮件环境变量均配置后才启用投递，依赖邮件的操作在邮件不可用时返回 503。应用密码撤销后，由该密码新签发的会话也会失效。升级前签发且没有凭据标识的访问令牌可以用到原定到期时间，刷新时需要重新登录。
+账号邮箱确认、换绑、邮箱两步验证、密码重置和删除确认通过 Resend API 投递；未配置 Resend 时可用本地 sendmail 兼容程序作为开发或降级通道。配置 `OPEN_CAMPUS_RESEND_API_KEY` 与 `OPEN_CAMPUS_MAIL_FROM`（或 `OPEN_CAMPUS_SENDMAIL` 与 `OPEN_CAMPUS_MAIL_FROM`）后启用投递，发件地址需属于 Resend 已验证域名，依赖邮件的操作在邮件不可用时返回 503。密码重置请求按调用方 IP 和目标邮箱限流；验证码 15 分钟过期、单次使用，重置成功后旧会话全部失效，应用密码保持不变。应用密码撤销后，由该密码新签发的会话也会失效。升级前签发且没有凭据标识的访问令牌可以用到原定到期时间，刷新时需要重新登录。
 
 账号设置的「导出我的数据」下载带签名的 AT Protocol CAR。备份包含公开仓库记录。恢复接口 `com.atproto.repo.importRepo` 验证原账号签名，只补齐同一 DID 的缺失记录，遇到冲突时整批回滚。媒体二进制、私信、草稿和通知属于独立数据。
 
@@ -127,8 +127,13 @@ Web、iOS 和 Android 通过站内视频服务上传和播放视频。API 调用
 | `OPEN_CAMPUS_XYM_SCHOOL_ID` | `3` | 默认校园喵学校 |
 | `OPEN_CAMPUS_DISCOVER_MODE` | `ranked` | `ranked` 为推荐，`shadow` 为时间流加旁路对照，`chronological` 为时间流 |
 | `OPEN_CAMPUS_FEEDS_FILE` | 未设置 | 校园订阅规则 TOML 路径 |
-| `OPEN_CAMPUS_SENDMAIL` | 未设置 | 本地 sendmail 兼容程序的绝对路径，调用参数为 `-i -t` |
+| `OPEN_CAMPUS_SENDMAIL` | 未设置 | 本地 sendmail 兼容程序的绝对路径，调用参数为 `-i -t`；Resend 未配置时使用 |
+| `OPEN_CAMPUS_RESEND_API_KEY` | 未设置 | Resend API Key；设置后优先通过 Resend 发信 |
+| `OPEN_CAMPUS_RESEND_URL` | `https://api.resend.com/emails` | Resend API 地址；无直接出网时可指向边缘 `/resend/` 中继 |
 | `OPEN_CAMPUS_MAIL_FROM` | 未设置 | 账号邮件的发件地址 |
+| `OPEN_CAMPUS_CURL` | `curl` | 调用 Resend API 的 curl 程序路径 |
+| `OPEN_CAMPUS_PASSWORD_RESET_PER_MIN` | `20` | 每个调用方 IP 每分钟的找回密码请求上限 |
+| `OPEN_CAMPUS_PASSWORD_RESET_PER_EMAIL_DAILY` | `3` | 每个邮箱每日的找回密码请求上限 |
 | `OPEN_CAMPUS_FFMPEG` | `/usr/bin/ffmpeg` | 站内视频转码程序的绝对路径 |
 | `OPEN_CAMPUS_FFPROBE` | `/usr/bin/ffprobe` | 站内视频检测程序的绝对路径 |
 | `OPEN_CAMPUS_PUSH_WORKER_TOKEN` | 未设置 | 启用原生推送时供本机中继访问队列的独立凭据 |

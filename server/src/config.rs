@@ -42,10 +42,34 @@ fn hmac_sha256(key: &[u8], data: &[u8]) -> [u8; 32] {
     out
 }
 
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct MailConfig {
-    pub sendmail: PathBuf,
     pub from: String,
+    /// Absolute path to a sendmail-compatible program. Used for local
+    /// development and as a fallback when Resend is not configured.
+    pub sendmail: Option<PathBuf>,
+    /// Resend API key. Takes precedence over `sendmail` when set.
+    pub resend_api_key: Option<String>,
+    /// Resend API endpoint. Deployments without direct API egress can point
+    /// this at a local relay such as the edge `/resend/` route.
+    pub resend_url: String,
+    /// Program used to POST to the Resend API.
+    pub curl: PathBuf,
+}
+
+impl std::fmt::Debug for MailConfig {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("MailConfig")
+            .field("from", &self.from)
+            .field("sendmail", &self.sendmail)
+            .field(
+                "resend_api_key",
+                &self.resend_api_key.as_ref().map(|_| "<redacted>"),
+            )
+            .field("resend_url", &self.resend_url)
+            .field("curl", &self.curl)
+            .finish()
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -70,6 +94,8 @@ pub struct Config {
     pub is_production: bool,
     pub sync_stale_minutes: i64,
     pub rate_limit_per_min: u32,
+    pub password_reset_per_min: u32,
+    pub password_reset_per_email_daily: u32,
     pub share_daily_limit: u32,
     pub jwt_secret: String,
     pub key_secret: String,
@@ -114,12 +140,32 @@ impl Config {
             .ok()
             .and_then(|v| v.parse().ok())
             .unwrap_or(DEFAULT_XYM_SCHOOL_ID);
-        let mail = std::env::var_os("OPEN_CAMPUS_SENDMAIL")
-            .zip(std::env::var("OPEN_CAMPUS_MAIL_FROM").ok())
-            .map(|(path, from)| MailConfig {
-                sendmail: path.into(),
-                from,
-            });
+        let mail_from = std::env::var("OPEN_CAMPUS_MAIL_FROM")
+            .ok()
+            .map(|value| value.trim().to_owned())
+            .filter(|value| !value.is_empty());
+        let sendmail = std::env::var_os("OPEN_CAMPUS_SENDMAIL")
+            .map(PathBuf::from)
+            .filter(|path| path.is_absolute());
+        let resend_api_key = std::env::var("OPEN_CAMPUS_RESEND_API_KEY")
+            .ok()
+            .map(|value| value.trim().to_owned())
+            .filter(|value| !value.is_empty());
+        let resend_url = std::env::var("OPEN_CAMPUS_RESEND_URL")
+            .ok()
+            .map(|value| value.trim().to_owned())
+            .filter(|value| !value.is_empty())
+            .unwrap_or_else(|| "https://api.resend.com/emails".to_string());
+        let curl = std::env::var_os("OPEN_CAMPUS_CURL")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| PathBuf::from("curl"));
+        let mail = mail_from.map(|from| MailConfig {
+            from,
+            sendmail,
+            resend_api_key,
+            resend_url,
+            curl,
+        });
 
         Self {
             host,
@@ -157,6 +203,16 @@ impl Config {
                 .ok()
                 .and_then(|s| s.trim().parse().ok())
                 .unwrap_or(60),
+            password_reset_per_min: std::env::var("OPEN_CAMPUS_PASSWORD_RESET_PER_MIN")
+                .ok()
+                .and_then(|s| s.trim().parse().ok())
+                .unwrap_or(20),
+            password_reset_per_email_daily: std::env::var(
+                "OPEN_CAMPUS_PASSWORD_RESET_PER_EMAIL_DAILY",
+            )
+            .ok()
+            .and_then(|s| s.trim().parse().ok())
+            .unwrap_or(3),
             share_daily_limit: std::env::var("OPEN_CAMPUS_SHARE_DAILY_LIMIT")
                 .ok()
                 .and_then(|s| s.trim().parse::<i64>().ok())

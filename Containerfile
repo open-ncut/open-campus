@@ -53,14 +53,16 @@ ENTRYPOINT ["open-campus-push-relay"]
 
 FROM docker.io/library/debian:bookworm-slim AS edge
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends nginx \
+    && apt-get install -y --no-install-recommends nginx ca-certificates \
     && rm -rf /var/lib/apt/lists/* \
     && install -d -o 10001 -g 10001 -m 0750 /run/open-campus /var/lib/open-campus-edge
 COPY deploy/closed/nginx.conf /etc/nginx/open-campus.conf
 COPY deploy/podman/relay.conf /etc/nginx/open-campus-relay.conf
+COPY deploy/podman/resend.conf /etc/nginx/open-campus-resend.conf
 RUN sed -i -e 's/listen 80;/listen 8080;/' \
     -e 's|proxy_pass http://127.0.0.1:3000;|proxy_pass http://open-campus-api:3000;|' \
-    -e '/^http {/a\  include /etc/nginx/open-campus-relay.conf;' /etc/nginx/open-campus.conf
+    -e '/^http {/a\  include /etc/nginx/open-campus-relay.conf;' \
+    -e '/^http {/a\  include /etc/nginx/open-campus-resend.conf;' /etc/nginx/open-campus.conf
 COPY --from=build-web /src/social-app/dist/ /srv/open-campus/web/
 USER 10001:10001
 EXPOSE 8080

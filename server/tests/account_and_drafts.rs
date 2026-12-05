@@ -81,13 +81,26 @@ impl TestMailer {
         let path = std::env::temp_dir().join(format!("oc-mail-{}", uuid::Uuid::new_v4()));
         fs::create_dir(&path).unwrap();
         let program = path.join("sendmail");
-        fs::write(&program, "#!/bin/sh\ncat > \"$0.message\"\n").unwrap();
+        fs::write(
+            &program,
+            "#!/bin/sh\ncat > \"$0.message\"\necho call >> \"$0.calls\"\n",
+        )
+        .unwrap();
         fs::set_permissions(&program, fs::Permissions::from_mode(0o700)).unwrap();
         config.mail = Some(MailConfig {
-            sendmail: program,
             from: "team@example.test".into(),
+            sendmail: Some(program),
+            resend_api_key: None,
+            resend_url: "https://api.resend.com/emails".into(),
+            curl: PathBuf::from("curl"),
         });
         Self(path)
+    }
+
+    fn calls(&self) -> usize {
+        fs::read_to_string(self.0.join("sendmail.calls"))
+            .map(|calls| calls.lines().count())
+            .unwrap_or(0)
     }
 
     fn code(&self, address: &str, subject: &str) -> String {
@@ -97,8 +110,19 @@ impl TestMailer {
             message.contains(&format!("Subject: Open Campus {subject}\r\n")),
             "{message}"
         );
-        message
-            .split_once("Your verification code is ")
+        assert!(message.contains("\r\nMIME-Version: 1.0\r\n"), "{message}");
+        assert!(
+            message.contains("\r\nContent-Type: text/plain; charset=utf-8\r\n"),
+            "{message}"
+        );
+        assert!(
+            !message.lines().any(|line| line.starts_with('+')),
+            "{message}"
+        );
+        let body = message
+            .split_once("\r\n\r\n")
+            .map_or(message.as_str(), |(_, body)| body);
+        body.split_once("code is ")
             .unwrap()
             .1
             .split_once('.')
@@ -462,4 +486,227 @@ async fn identity_tracks_handle_changes_and_deactivated_sessions_cannot_write() 
         .0,
         StatusCode::OK
     );
+}
+
+#[tokio::test]
+async fn create_account_requires_email() {
+    let app = build_router(AppState::new(
+        Config::from_env(),
+        Db::open_in_memory().unwrap(),
+    ));
+    let (status, body) = server(
+        &app,
+        "createAccount",
+        None,
+        json!({ "handle": "no-email", "password": "first password" }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+    assert_eq!(body["error"], "InvalidEmail");
+}
+
+#[tokio::test]
+async fn password_reset_is_rate_limited_without_enumerating_accounts() {
+    let mut config = Config::from_env();
+    let mail = TestMailer::install(&mut config);
+    config.password_reset_per_min = 100;
+    config.password_reset_per_email_daily = 1;
+    let app = build_router(AppState::new(config, Db::open_in_memory().unwrap()));
+    let address = "rate-limited@example.test";
+    create_account(&app, "ratelimited", address).await;
+    assert_eq!(mail.calls(), 0);
+
+    assert_eq!(
+        server(
+            &app,
+            "requestPasswordReset",
+            None,
+            json!({ "email": "missing@example.test" })
+        )
+        .await
+        .0,
+        StatusCode::OK
+    );
+    assert_eq!(mail.calls(), 0);
+    assert_eq!(
+        server(
+            &app,
+            "requestPasswordReset",
+            None,
+            json!({ "email": address })
+        )
+        .await
+        .0,
+        StatusCode::OK
+    );
+    assert_eq!(mail.calls(), 1);
+    assert_eq!(
+        server(
+            &app,
+            "requestPasswordReset",
+            None,
+            json!({ "email": address })
+        )
+        .await
+        .0,
+        StatusCode::OK
+    );
+    assert_eq!(mail.calls(), 1);
+}
+
+struct TestCurl(PathBuf);
+
+impl TestCurl {
+    fn install(config: &mut Config) -> Self {
+        let path = std::env::temp_dir().join(format!("oc-curl-{}", uuid::Uuid::new_v4()));
+        fs::create_dir(&path).unwrap();
+        let program = path.join("curl");
+        fs::write(
+            &program,
+            "#!/bin/sh\nprintf '%s\\n' \"$@\" > \"$0.args\"\ncat > \"$0.headers\"\ntail=\"\"\nfor arg in \"$@\"; do tail=\"$arg\"; done\nbody=${tail#@}\ncat \"$body\" > \"$0.body\"\n",
+        )
+        .unwrap();
+        fs::set_permissions(&program, fs::Permissions::from_mode(0o700)).unwrap();
+        config.mail = Some(MailConfig {
+            from: "team@example.test".into(),
+            sendmail: None,
+            resend_api_key: Some("re_test_key".into()),
+            resend_url: "https://api.resend.com/emails".into(),
+            curl: program,
+        });
+        Self(path)
+    }
+
+    fn read(&self, name: &str) -> String {
+        fs::read_to_string(self.0.join(format!("curl.{name}"))).unwrap()
+    }
+}
+
+impl Drop for TestCurl {
+    fn drop(&mut self) {
+        fs::remove_dir_all(&self.0).unwrap();
+    }
+}
+
+#[tokio::test]
+async fn password_reset_uses_resend_api() {
+    let mut config = Config::from_env();
+    let curl = TestCurl::install(&mut config);
+    let app = build_router(AppState::new(config, Db::open_in_memory().unwrap()));
+    let address = "resend@example.test";
+    create_account(&app, "resenduser", address).await;
+
+    assert_eq!(
+        server(
+            &app,
+            "requestPasswordReset",
+            None,
+            json!({ "email": address })
+        )
+        .await
+        .0,
+        StatusCode::OK
+    );
+
+    let args = curl.read("args");
+    assert!(!args.contains("re_test_key"), "{args}");
+    let headers = curl.read("headers");
+    assert!(
+        headers.contains("Authorization: Bearer re_test_key\r\n"),
+        "{headers}"
+    );
+    assert!(
+        headers.contains("Content-Type: application/json\r\n"),
+        "{headers}"
+    );
+    let body: Value = serde_json::from_str(&curl.read("body")).unwrap();
+    assert_eq!(body["from"], "team@example.test");
+    assert_eq!(body["to"][0], address);
+    assert_eq!(body["subject"], "Open Campus password reset");
+    let text = body["text"].as_str().unwrap();
+    assert!(text.contains("Your password reset code is "), "{text}");
+    assert!(text.contains("It expires in 15 minutes."), "{text}");
+}
+
+#[tokio::test]
+async fn password_reset_is_rate_limited_per_caller() {
+    let mut config = Config::from_env();
+    let _mail = TestMailer::install(&mut config);
+    config.password_reset_per_min = 1;
+    config.password_reset_per_email_daily = 100;
+    let app = build_router(AppState::new(config, Db::open_in_memory().unwrap()));
+
+    assert_eq!(
+        server(
+            &app,
+            "requestPasswordReset",
+            None,
+            json!({ "email": "first@example.test" })
+        )
+        .await
+        .0,
+        StatusCode::OK
+    );
+    assert_eq!(
+        server(
+            &app,
+            "requestPasswordReset",
+            None,
+            json!({ "email": "second@example.test" })
+        )
+        .await
+        .0,
+        StatusCode::TOO_MANY_REQUESTS
+    );
+}
+
+#[tokio::test]
+async fn password_reset_keeps_app_passwords_valid() {
+    let mut config = Config::from_env();
+    let mail = TestMailer::install(&mut config);
+    let app = build_router(AppState::new(config, Db::open_in_memory().unwrap()));
+    let address = "app-password@example.test";
+    let account = create_account(&app, "apppassword", address).await;
+    let access = account["accessJwt"].as_str().unwrap();
+    let (status, created) = server(
+        &app,
+        "createAppPassword",
+        Some(access),
+        json!({ "name": "device" }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{created}");
+    let app_password = created["password"].as_str().unwrap();
+
+    assert_eq!(
+        server(
+            &app,
+            "requestPasswordReset",
+            None,
+            json!({ "email": address })
+        )
+        .await
+        .0,
+        StatusCode::OK
+    );
+    let token = mail.code(address, "password reset");
+    assert_eq!(
+        server(
+            &app,
+            "resetPassword",
+            None,
+            json!({ "token": token, "password": "new-password-456" })
+        )
+        .await
+        .0,
+        StatusCode::OK
+    );
+    let (status, session) = server(
+        &app,
+        "createSession",
+        None,
+        json!({ "identifier": address, "password": app_password }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{session}");
 }

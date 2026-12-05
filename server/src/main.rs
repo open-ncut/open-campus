@@ -54,8 +54,9 @@ fn main() -> ExitCode {
 async fn run_server() -> Result<(), Box<dyn std::error::Error>> {
     tracing_subscriber::fmt()
         .with_env_filter(
-            tracing_subscriber::EnvFilter::try_from_default_env()
-                .unwrap_or_else(|_| "open_campus_server=info,tower_http=info".into()),
+            tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| {
+                "open_campus_server=info,open_campus=info,tower_http=info".into()
+            }),
         )
         .init();
 
