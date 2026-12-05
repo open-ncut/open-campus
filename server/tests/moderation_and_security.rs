@@ -201,7 +201,7 @@ fn v2_database_upgrades_without_reinstalling_search_or_losing_bookmarks() {
     drop(conn);
     for _ in 0..2 {
         Db::open(&path).unwrap().with_conn(|conn| {
-            assert_eq!(conn.pragma_query_value(None, "user_version", |r| r.get::<_, u32>(0)).unwrap(), 12);
+            assert_eq!(conn.pragma_query_value(None, "user_version", |r| r.get::<_, u32>(0)).unwrap(), 13);
             for (sql, expected) in [
                 ("SELECT COUNT(*) FROM sqlite_schema WHERE type='table' AND name IN ('mutes','blocks','moderation_reports','moderation_audit_log')", 4),
                 ("SELECT COUNT(*) FROM bookmarks", 1),

@@ -149,6 +149,8 @@ pub struct CreateAccountInput {
     pub handle: String,
     pub email: Option<String>,
     pub password: Option<String>,
+    #[serde(default, rename = "shareCardId")]
+    pub share_card_id: Option<String>,
 }
 
 pub async fn create_account(
@@ -174,6 +176,12 @@ pub async fn create_account(
     let password_hash = password_task(&state, move || hash_password(&password_owned)).await?;
     let display_name = handle.split('.').next().unwrap_or(&handle).to_string();
     let now = Utc::now().to_rfc3339();
+    let share_card_id = body
+        .share_card_id
+        .as_deref()
+        .map(str::trim)
+        .filter(|id| !id.is_empty() && id.len() <= 64 && !id.chars().any(char::is_whitespace))
+        .map(ToOwned::to_owned);
 
     let config = state.config.clone();
     let handle_for_db = handle.clone();
@@ -221,6 +229,16 @@ pub async fn create_account(
                 }
                 tracing::error!("create_account insert failed: {err}");
                 return Err(XrpcError::internal("Failed to create account"));
+            }
+
+            if let Some(card_id) = share_card_id.as_deref() {
+                // Attribute only known cards; a missing/invalid id must never
+                // roll back account creation.
+                tx.execute(
+                    "INSERT OR IGNORE INTO share_conversions (card_id, user_did, created_at)
+                     SELECT ?1, ?2, ?3 WHERE EXISTS (SELECT 1 FROM share_cards WHERE id = ?1)",
+                    params![card_id, plc.did, now],
+                )?;
             }
 
             tx.commit()

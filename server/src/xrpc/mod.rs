@@ -19,6 +19,7 @@ pub mod repo;
 mod routes;
 mod search;
 pub mod server;
+mod share;
 mod tags;
 mod trends;
 mod verification;

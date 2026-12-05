@@ -49,10 +49,14 @@ impl AppError {
     }
 
     pub fn too_many_requests() -> Self {
+        Self::too_many_requests_with_message("Write limit reached. Retry in a minute.")
+    }
+
+    pub fn too_many_requests_with_message(msg: impl Into<String>) -> Self {
         Self {
             status: StatusCode::TOO_MANY_REQUESTS,
             error: "RateLimitExceeded".into(),
-            message: "Write limit reached. Retry in a minute.".into(),
+            message: msg.into(),
         }
     }
 
