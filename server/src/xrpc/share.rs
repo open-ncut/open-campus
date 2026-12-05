@@ -13,20 +13,49 @@ use axum::{
     Extension, Json, Router,
     extract::{ConnectInfo, Query, State},
     http::HeaderMap,
-    routing::post,
+    routing::{get, post},
 };
 use chrono::{Duration, Utc};
+use rand_core::{OsRng, RngCore};
 use rusqlite::{OptionalExtension, params};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::{collections::HashMap, net::SocketAddr};
-use uuid::Uuid;
+
+/// Eight base62 characters without a prefix. This keeps `/s/{id}` short enough
+/// for a low-density QR code while still carrying about 48 bits of entropy.
+const SHARE_CARD_ID_ALPHABET: &[u8] =
+    b"0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
+const SHARE_CARD_ID_LEN: usize = 8;
 
 pub(crate) fn write_routes() -> Router<AppState> {
     Router::new()
         .route("/xrpc/app.openncut.share.createCard", post(create_card))
         .route("/xrpc/app.openncut.share.trackScan", post(track_scan))
         .route("/xrpc/app.openncut.share.trackView", post(track_view))
+}
+
+pub(crate) fn public_routes() -> Router<AppState> {
+    Router::new().route("/xrpc/app.openncut.share.resolveCard", get(resolve_card))
+}
+
+fn new_share_card_id() -> String {
+    let mut entropy = [0u8; SHARE_CARD_ID_LEN];
+    OsRng.fill_bytes(&mut entropy);
+    let mut id = String::with_capacity(SHARE_CARD_ID_LEN);
+    for byte in entropy {
+        id.push(SHARE_CARD_ID_ALPHABET[byte as usize % SHARE_CARD_ID_ALPHABET.len()] as char);
+    }
+    id
+}
+
+fn is_valid_card_id(value: &str) -> bool {
+    let is_alphanumeric = |text: &str| text.chars().all(|c| c.is_ascii_alphanumeric());
+    (value.len() == SHARE_CARD_ID_LEN && is_alphanumeric(value))
+        || (value.len() <= 64
+            && value
+                .strip_prefix("sc_")
+                .is_some_and(|rest| !rest.is_empty() && is_alphanumeric(rest)))
 }
 
 #[derive(Debug, Deserialize)]
@@ -48,7 +77,7 @@ pub async fn create_card(
         ));
     }
     let post_uri = body.post_uri.trim().to_owned();
-    let card_id = format!("sc_{}", Uuid::new_v4().simple());
+    let card_id = new_share_card_id();
     let now = Utc::now().to_rfc3339();
     let cfg = state.config.clone();
 
@@ -87,6 +116,55 @@ pub async fn create_card(
         "cardId": card_id,
         "postUri": post_uri,
         "sharePath": share_path,
+        "shortPath": format!("/s/{card_id}"),
+    })))
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ResolveCardQuery {
+    pub card_id: String,
+}
+
+/// Resolves a compact `/s/{cardId}` link back to the canonical post share URL.
+/// The client uses this before replacing the address bar, so the short link
+/// does not need a separate server redirect or edge proxy rule.
+pub async fn resolve_card(
+    State(state): State<AppState>,
+    Query(query): Query<ResolveCardQuery>,
+) -> XrpcResult<Json<Value>> {
+    let card_id = query.card_id.trim().to_owned();
+    if !is_valid_card_id(&card_id) {
+        return Err(XrpcError::bad_request("Invalid cardId"));
+    }
+    let lookup_id = card_id.clone();
+    let share_id = card_id.clone();
+    let share_path = state
+        .db
+        .read(move |conn| {
+            Ok(conn
+                .query_row(
+                    "SELECT u.handle, p.rkey
+                     FROM share_cards c
+                     JOIN users u ON u.did = c.author_did
+                     JOIN posts p ON p.uri = c.post_uri
+                     WHERE c.id = ?1",
+                    params![lookup_id],
+                    |row| {
+                        let handle: String = row.get(0)?;
+                        let rkey: String = row.get(1)?;
+                        Ok(format!("/profile/{handle}/post/{rkey}?share={share_id}"))
+                    },
+                )
+                .optional()?)
+        })
+        .await?;
+    let share_path = share_path.ok_or_else(|| XrpcError::not_found("Share card not found"))?;
+
+    Ok(Json(json!({
+        "cardId": card_id,
+        "sharePath": share_path,
+        "shortPath": format!("/s/{card_id}"),
     })))
 }
 

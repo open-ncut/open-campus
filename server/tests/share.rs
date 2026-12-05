@@ -18,6 +18,7 @@ const ADMIN: &str = "test-admin";
 const CREATE_CARD: &str = "/xrpc/app.openncut.share.createCard";
 const TRACK_SCAN: &str = "/xrpc/app.openncut.share.trackScan";
 const TRACK_VIEW: &str = "/xrpc/app.openncut.share.trackView";
+const RESOLVE_CARD: &str = "/xrpc/app.openncut.share.resolveCard";
 const CREATE_ACCOUNT: &str = "/xrpc/com.atproto.server.createAccount";
 
 struct Harness {
@@ -183,12 +184,21 @@ async fn create_card_requires_auth_and_persists_each_call() {
 
     let first = h.create_card(&uri).await;
     let card_id = first["cardId"].as_str().unwrap();
-    assert!(card_id.starts_with("sc_"));
+    assert_eq!(card_id.len(), 8, "card id should be eight chars: {card_id}");
+    assert!(
+        card_id.chars().all(|c| c.is_ascii_alphanumeric()),
+        "card id should be alphanumeric: {card_id}"
+    );
     assert_eq!(first["postUri"].as_str(), Some(uri.as_str()));
     let expected_share_path = format!("/profile/alice.test/post/one?share={card_id}");
     assert_eq!(
         first["sharePath"].as_str(),
         Some(expected_share_path.as_str())
+    );
+    let expected_short_path = format!("/s/{card_id}");
+    assert_eq!(
+        first["shortPath"].as_str(),
+        Some(expected_short_path.as_str())
     );
 
     let row: (String, String, String, String) = h.db.with_conn(|conn| {
@@ -222,6 +232,38 @@ async fn create_card_requires_auth_and_persists_each_call() {
             .unwrap()),
         2
     );
+}
+
+#[tokio::test]
+async fn resolve_card_returns_the_canonical_share_path() {
+    let h = Harness::new();
+    let uri = h.add_post(ALICE, "one", "local");
+    let card = h.create_card(&uri).await;
+    let card_id = card["cardId"].as_str().unwrap();
+
+    let (status, body) = h
+        .get(&format!("{RESOLVE_CARD}?cardId={card_id}"), None)
+        .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["cardId"].as_str(), Some(card_id));
+    let expected_share_path = format!("/profile/alice.test/post/one?share={card_id}");
+    assert_eq!(
+        body["sharePath"].as_str(),
+        Some(expected_share_path.as_str())
+    );
+    let expected_short_path = format!("/s/{card_id}");
+    assert_eq!(
+        body["shortPath"].as_str(),
+        Some(expected_short_path.as_str())
+    );
+
+    let (status, _) = h
+        .get(&format!("{RESOLVE_CARD}?cardId=sc_missing"), None)
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+
+    let (status, _) = h.get(&format!("{RESOLVE_CARD}?cardId=bad"), None).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
 }
 
 #[tokio::test]
