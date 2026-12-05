@@ -10,6 +10,8 @@ pub struct AppState {
     pub config: Config,
     pub db: Db,
     pub rate_limiter: Arc<crate::security::RateLimiter>,
+    pub password_reset_limiter: Arc<crate::security::RateLimiter>,
+    pub password_reset_daily_limiter: Arc<crate::security::DailyLimiter>,
     pub share_daily_limiter: Arc<crate::security::DailyLimiter>,
     pub password_semaphore: Arc<Semaphore>,
     pub(crate) discover_snapshots: Arc<crate::xrpc::discover::Snapshots>,
@@ -18,12 +20,20 @@ pub struct AppState {
 impl AppState {
     pub fn new(config: Config, db: Db) -> Self {
         let rate_limiter = Arc::new(crate::security::RateLimiter::new(config.rate_limit_per_min));
+        let password_reset_limiter = Arc::new(crate::security::RateLimiter::new(
+            config.password_reset_per_min,
+        ));
+        let password_reset_daily_limiter = Arc::new(crate::security::DailyLimiter::new(
+            config.password_reset_per_email_daily,
+        ));
         let share_daily_limiter =
             Arc::new(crate::security::DailyLimiter::new(config.share_daily_limit));
         Self {
             config,
             db,
             rate_limiter,
+            password_reset_limiter,
+            password_reset_daily_limiter,
             share_daily_limiter,
             password_semaphore: Arc::new(Semaphore::new(PASSWORD_HASH_CONCURRENCY)),
             discover_snapshots: Arc::default(),

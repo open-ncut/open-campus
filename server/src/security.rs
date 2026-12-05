@@ -263,6 +263,37 @@ pub(crate) async fn limit_write(
     Ok(next.run(req).await)
 }
 
+/// Outcome of the password-reset pre-checks.
+pub(crate) enum PasswordResetLimit {
+    Allowed,
+    /// The target email has hit its daily cap. Callers should return the same
+    /// success response as a normal request so the cap cannot be used to probe
+    /// whether an address exists.
+    Throttled,
+    /// The caller IP has hit its per-minute cap.
+    IpLimited,
+}
+
+/// Rate-limit unauthenticated password-reset requests by both caller IP and
+/// target email. The caller IP bucket prevents spraying many addresses and the
+/// email bucket prevents mailbox flooding. Both limits are checked before any
+/// account lookup so the response does not reveal whether the address exists.
+pub(crate) fn check_password_reset_limit(
+    state: &AppState,
+    headers: &HeaderMap,
+    email: &str,
+) -> PasswordResetLimit {
+    let key = client_ip_from_headers(headers, None)
+        .map_or_else(|| "local".to_string(), |ip| ip.to_string());
+    if state.password_reset_limiter.limit > 0 && !state.password_reset_limiter.admit(key) {
+        return PasswordResetLimit::IpLimited;
+    }
+    if !state.password_reset_daily_limiter.admit(email) {
+        return PasswordResetLimit::Throttled;
+    }
+    PasswordResetLimit::Allowed
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

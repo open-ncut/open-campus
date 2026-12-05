@@ -180,7 +180,7 @@ async fn dual_platform_smooth_migration_all_paths_e2e() {
                 Request::post("/xrpc/com.atproto.server.createAccount")
                     .header("content-type", "application/json")
                     .body(Body::from(
-                        json!({ "handle": "bob.campus.local", "password": "password123" })
+                        json!({ "handle": "bob.campus.local", "email": "bob@example.test", "password": "password123" })
                             .to_string(),
                     ))
                     .unwrap(),

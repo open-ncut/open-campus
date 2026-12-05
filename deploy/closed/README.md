@@ -75,6 +75,12 @@ API 用 systemd 地址过滤阻断非回环流量；edge 必须接受公网入�
 
    启动顺序是 API → edge → sync；`campus-sync` 已声明 `After=` 和 `Requires=open-campus.service`。两个服务共享 `/var/lib/open-campus`；外部媒体只由 `campus-sync` 写入，API 只写本地上传的 Blob。
 
+## 账号邮件
+
+找回密码、邮箱验证和账号删除确认通过 Resend 发送。在 `server.env` 中配置 `OPEN_CAMPUS_MAIL_FROM` 和 `OPEN_CAMPUS_RESEND_API_KEY`；未配置 Resend 时可用 `OPEN_CAMPUS_SENDMAIL` 指向本地 sendmail 兼容程序。Resend 通过 `curl` 调用，默认从 `PATH` 查找，也可用 `OPEN_CAMPUS_CURL` 指定绝对路径。
+
+`open-campus.service` 默认通过 `IPAddressDeny=any` 禁止所有非回环出网。Podman 部署中 API 只在 `open-campus-private` 内部网络，应把 `OPEN_CAMPUS_RESEND_URL` 指向 edge 的 `/resend/` 中继（`http://open-campus-edge:8081/resend/emails`），不需要给 API 放行出网。使用 systemd 直部 API 时，需要给 `open-campus.service` 增加仅放行 Resend 的 drop-in，或在同机运行独立的本机邮件中继并让 API 只访问回环。不要把 API 的出网限制整体移除；改完后同步调整 `verify.sh` 的边界断言。
+
 ## 验证
 
 ```bash
