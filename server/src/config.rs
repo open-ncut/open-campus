@@ -70,6 +70,7 @@ pub struct Config {
     pub is_production: bool,
     pub sync_stale_minutes: i64,
     pub rate_limit_per_min: u32,
+    pub share_daily_limit: u32,
     pub jwt_secret: String,
     pub key_secret: String,
     pub mail: Option<MailConfig>,
@@ -156,6 +157,11 @@ impl Config {
                 .ok()
                 .and_then(|s| s.trim().parse().ok())
                 .unwrap_or(60),
+            share_daily_limit: std::env::var("OPEN_CAMPUS_SHARE_DAILY_LIMIT")
+                .ok()
+                .and_then(|s| s.trim().parse::<i64>().ok())
+                .unwrap_or(20)
+                .clamp(0, 1000) as u32,
             jwt_secret,
             key_secret,
             mail,

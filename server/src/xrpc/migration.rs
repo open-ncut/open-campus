@@ -13,6 +13,7 @@ use crate::labels::{
     emit_label, migrated_label_for_platform, mirror_label_for_platform, negate_label,
 };
 use crate::plc::{append_plc_handle_update, resolve_plc_did_doc};
+use crate::security::hashed_client_ip;
 use crate::state::AppState;
 use crate::xrpc::{XrpcError, XrpcResult};
 use axum::{
@@ -25,7 +26,6 @@ use ring::rand::{SecureRandom, SystemRandom};
 use rusqlite::{OptionalExtension, params};
 use serde::Deserialize;
 use serde_json::{Value, json};
-use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
 const CHALLENGE_ALPHABET: &[u8] = b"23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
@@ -80,28 +80,6 @@ fn generate_challenge_code() -> String {
         code.push(CHALLENGE_ALPHABET[usize::from(b) % CHALLENGE_ALPHABET.len()] as char);
     }
     code
-}
-
-fn hash_requester_ip(headers: &HeaderMap, salt: &str) -> String {
-    let raw_ip = headers
-        .get("x-forwarded-for")
-        .and_then(|v| v.to_str().ok())
-        .and_then(|s| s.split(',').next())
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .or_else(|| {
-            headers
-                .get("x-real-ip")
-                .and_then(|v| v.to_str().ok())
-                .map(str::trim)
-                .filter(|s| !s.is_empty())
-        })
-        .unwrap_or("local");
-    let mut hasher = Sha256::new();
-    hasher.update(salt.as_bytes());
-    hasher.update(b":");
-    hasher.update(raw_ip.as_bytes());
-    hex::encode(&hasher.finalize()[..16])
 }
 
 #[derive(Debug, Deserialize)]
@@ -445,7 +423,7 @@ pub async fn create_challenge(
     let challenge = NewChallenge {
         id: Uuid::new_v4().to_string(),
         requester_did,
-        ip_hash: hash_requester_ip(&headers, &state.config.jwt_secret),
+        ip_hash: hashed_client_ip(&headers, None, &state.config.jwt_secret),
         platform,
         external_uid,
         action,

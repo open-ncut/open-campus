@@ -55,6 +55,10 @@ const MIGRATIONS: &[Migration] = &[
         version: 12,
         apply: |conn| conn.execute_batch(include_str!("verification.sql")),
     },
+    Migration {
+        version: 13,
+        apply: |conn| conn.execute_batch(include_str!("share_cards.sql")),
+    },
 ];
 
 pub(super) fn run(conn: &mut Connection) -> Result<()> {
@@ -188,6 +192,61 @@ mod tests {
              SELECT author_did, uri, cid, created_at FROM posts",
             [],
         )?;
+        Ok(())
+    }
+
+    #[test]
+    fn share_card_migration_is_idempotent_and_deduplicates() -> Result<()> {
+        let mut conn = Connection::open_in_memory()?;
+        apply_migrations(&mut conn, MIGRATIONS)?;
+        apply_migrations(&mut conn, MIGRATIONS)?;
+
+        let version: i32 = conn.pragma_query_value(None, "user_version", |row| row.get(0))?;
+        assert_eq!(version, 13);
+
+        let table_count: i64 = conn.query_row(
+            "SELECT COUNT(*) FROM sqlite_schema
+             WHERE type = 'table'
+               AND name IN ('share_cards', 'share_scans', 'share_conversions', 'post_views')",
+            [],
+            |row| row.get(0),
+        )?;
+        assert_eq!(table_count, 4);
+
+        conn.execute(
+            "INSERT INTO share_cards (id, post_uri, author_did, created_at)
+             VALUES ('card-1', 'at://did:test:author/app.bsky.feed.post/one',
+                     'did:test:author', '2026-12-05T00:00:00Z')",
+            [],
+        )?;
+        conn.execute(
+            "INSERT INTO share_scans (card_id, day, ip_hash, created_at)
+             VALUES ('card-1', '2026-12-05', 'ip-hash-1', '2026-12-05T00:00:00Z')",
+            [],
+        )?;
+        assert!(
+            conn.execute(
+                "INSERT INTO share_scans (card_id, day, ip_hash, created_at)
+                 VALUES ('card-1', '2026-12-05', 'ip-hash-1', '2026-12-05T00:00:01Z')",
+                [],
+            )
+            .is_err()
+        );
+
+        conn.execute(
+            "INSERT INTO share_conversions (card_id, user_did, created_at)
+             VALUES ('card-1', 'did:test:user', '2026-12-05T00:00:00Z')",
+            [],
+        )?;
+        assert!(
+            conn.execute(
+                "INSERT INTO share_conversions (card_id, user_did, created_at)
+                 VALUES ('card-1', 'did:test:user', '2026-12-05T00:00:01Z')",
+                [],
+            )
+            .is_err()
+        );
+
         Ok(())
     }
 }

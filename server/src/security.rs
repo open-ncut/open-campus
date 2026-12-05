@@ -6,11 +6,13 @@ use crate::{
 };
 use axum::{
     extract::{ConnectInfo, Request, State},
-    http::{HeaderValue, Uri, header::AUTHORIZATION},
+    http::{HeaderMap, HeaderValue, Uri, header::AUTHORIZATION},
     middleware::Next,
     response::Response,
 };
+use chrono::Utc;
 use ring::digest::{SHA256, digest};
+use sha2::{Digest, Sha256};
 use std::{
     collections::HashMap,
     net::{IpAddr, SocketAddr},
@@ -161,24 +163,89 @@ impl RateLimiter {
     }
 }
 
+struct DayBucket {
+    day: String,
+    count: u32,
+}
+
+/// Process-local per-key daily counter. Restarting the process resets it, which
+/// is acceptable for the single-instance closed deployment.
+pub struct DailyLimiter {
+    limit: u32,
+    buckets: Mutex<HashMap<String, DayBucket>>,
+}
+
+impl DailyLimiter {
+    pub fn new(limit: u32) -> Self {
+        Self {
+            limit,
+            buckets: Mutex::new(HashMap::new()),
+        }
+    }
+
+    pub fn admit(&self, key: &str) -> bool {
+        let day = Utc::now().format("%Y-%m-%d").to_string();
+        self.admit_at(key, &day)
+    }
+
+    pub fn admit_at(&self, key: &str, day: &str) -> bool {
+        if self.limit == 0 {
+            return true;
+        }
+
+        let mut buckets = self.buckets.lock().unwrap_or_else(|e| e.into_inner());
+        if !buckets.contains_key(key) && buckets.len() >= MAX_BUCKETS {
+            buckets.retain(|_, bucket| bucket.day == day);
+        }
+        let bucket = buckets.entry(key.to_owned()).or_insert_with(|| DayBucket {
+            day: day.to_owned(),
+            count: 0,
+        });
+        if bucket.day != day {
+            bucket.day = day.to_owned();
+            bucket.count = 0;
+        }
+        if bucket.count >= self.limit {
+            return false;
+        }
+        bucket.count += 1;
+        true
+    }
+}
+
 fn client_ip(req: &Request) -> Option<IpAddr> {
     let peer = req
         .extensions()
         .get::<ConnectInfo<SocketAddr>>()
         .map(|info| info.0.ip());
-    // The closed deployment's loopback nginx appends the actual client on the right.
-    if peer.is_none_or(|ip| ip.is_loopback())
-        && let Some(ip) = req
-            .headers()
-            .get_all("x-forwarded-for")
-            .iter()
-            .next_back()
-            .and_then(|v| v.to_str().ok())
-            .and_then(|v| v.rsplit(',').next()?.trim().parse().ok())
-    {
-        return Some(ip);
+    client_ip_from_headers(req.headers(), peer)
+}
+
+/// Resolve the caller IP with the same proxy assumptions as the rate limiter.
+/// The closed deployment's loopback nginx appends the actual client on the right.
+pub(crate) fn client_ip_from_headers(headers: &HeaderMap, peer: Option<IpAddr>) -> Option<IpAddr> {
+    let forwarded = headers
+        .get_all("x-forwarded-for")
+        .iter()
+        .next_back()
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| v.rsplit(',').next()?.trim().parse().ok());
+    if peer.is_none_or(|ip| ip.is_loopback()) && forwarded.is_some() {
+        return forwarded;
     }
     peer
+}
+
+/// Stable, salted client IP hash used by share scans and legacy challenge limits.
+pub(crate) fn hashed_client_ip(headers: &HeaderMap, peer: Option<IpAddr>, salt: &str) -> String {
+    let raw_ip = client_ip_from_headers(headers, peer)
+        .map(|ip| ip.to_string())
+        .unwrap_or_else(|| "local".to_string());
+    let mut hasher = Sha256::new();
+    hasher.update(salt.as_bytes());
+    hasher.update(b":");
+    hasher.update(raw_ip.as_bytes());
+    hex::encode(&hasher.finalize()[..16])
 }
 
 pub(crate) async fn limit_write(
@@ -194,4 +261,63 @@ pub(crate) async fn limit_write(
         }
     }
     Ok(next.run(req).await)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn headers(xff: Option<&str>) -> HeaderMap {
+        let mut headers = HeaderMap::new();
+        if let Some(value) = xff {
+            headers.insert("x-forwarded-for", HeaderValue::from_str(value).unwrap());
+        }
+        headers
+    }
+
+    #[test]
+    fn hashed_client_ip_is_stable_and_salted() {
+        let h = headers(Some("203.0.113.9"));
+        let first = hashed_client_ip(&h, None, "secret-a");
+        assert_eq!(first, hashed_client_ip(&h, None, "secret-a"));
+        assert_ne!(first, hashed_client_ip(&h, None, "secret-b"));
+    }
+
+    #[test]
+    fn hashed_client_ip_uses_the_rightmost_forwarded_entry() {
+        let forwarded = headers(Some("198.51.100.1, 203.0.113.9"));
+        let rightmost = headers(Some("203.0.113.9"));
+        let leftmost = headers(Some("198.51.100.1"));
+        assert_eq!(
+            hashed_client_ip(&forwarded, None, "secret"),
+            hashed_client_ip(&rightmost, None, "secret")
+        );
+        assert_ne!(
+            hashed_client_ip(&forwarded, None, "secret"),
+            hashed_client_ip(&leftmost, None, "secret")
+        );
+    }
+
+    #[test]
+    fn hashed_client_ip_prefers_a_non_loopback_peer() {
+        let peer: IpAddr = "198.51.100.4".parse().unwrap();
+        let with_forwarded = hashed_client_ip(&headers(Some("203.0.113.9")), Some(peer), "secret");
+        let without_forwarded = hashed_client_ip(&headers(None), Some(peer), "secret");
+        assert_eq!(with_forwarded, without_forwarded);
+    }
+
+    #[test]
+    fn daily_limiter_counts_per_key_and_day() {
+        let limiter = DailyLimiter::new(2);
+        assert!(limiter.admit_at("alice", "2026-12-05"));
+        assert!(limiter.admit_at("alice", "2026-12-05"));
+        assert!(!limiter.admit_at("alice", "2026-12-05"));
+        assert!(limiter.admit_at("bob", "2026-12-05"));
+        assert!(limiter.admit_at("alice", "2026-12-06"));
+
+        let unlimited = DailyLimiter::new(0);
+        for _ in 0..10 {
+            assert!(unlimited.admit_at("alice", "2026-12-05"));
+        }
+    }
 }
