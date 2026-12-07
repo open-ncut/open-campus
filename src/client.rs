@@ -144,8 +144,8 @@ impl XymClient {
         for (name, value) in &config.extra_headers {
             let header_name = HeaderName::from_bytes(name.as_bytes())
                 .map_err(|_| Error::InvalidHeader(name.clone()))?;
-            let header_value = HeaderValue::from_str(value)
-                .map_err(|_| Error::InvalidHeader(name.clone()))?;
+            let header_value =
+                HeaderValue::from_str(value).map_err(|_| Error::InvalidHeader(name.clone()))?;
             headers.insert(header_name, header_value);
         }
 
@@ -260,7 +260,10 @@ impl XymClient {
     fn fetch_question_page(&self, page: usize, with_top: bool) -> Result<QuestionListData> {
         let query = QuestionQuery {
             page,
-            size: self.config.send_page_size.then_some(self.config.page_size.get()),
+            size: self
+                .config
+                .send_page_size
+                .then_some(self.config.page_size.get()),
             school_id: self.config.school_id,
             with_top: with_top.then_some(1),
             tag_id: self.config.tag_id,
@@ -272,7 +275,10 @@ impl XymClient {
     fn fetch_answer_page(&self, post_id: u64, page: usize) -> Result<AnswerListData> {
         let query = AnswerQuery {
             page,
-            size: self.config.send_page_size.then_some(self.config.page_size.get()),
+            size: self
+                .config
+                .send_page_size
+                .then_some(self.config.page_size.get()),
             subject_id: post_id,
             subject_kind: SUBJECT_KIND_QUESTION,
         };
@@ -288,7 +294,10 @@ impl XymClient {
     ) -> Result<AnswerListData> {
         let query = ChildrenQuery {
             page,
-            size: self.config.send_page_size.then_some(self.config.page_size.get()),
+            size: self
+                .config
+                .send_page_size
+                .then_some(self.config.page_size.get()),
             subject_id: post_id,
             subject_kind: SUBJECT_KIND_QUESTION,
             subject_answer_id: answer_id,
