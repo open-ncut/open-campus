@@ -84,6 +84,7 @@ jobs:
           ref: ${{ inputs.ref || github.sha }}
           submodules: recursive
           persist-credentials: false
+          token: ${{ secrets.ORG_READ_TOKEN || github.token }}
 
       - uses: pnpm/action-setup@v6
         with:

@@ -29,6 +29,14 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Configure optional git authentication
+        env:
+          ORG_READ_TOKEN: ${{ secrets.ORG_READ_TOKEN }}
+        run: |
+          if [ -n "$ORG_READ_TOKEN" ]; then
+            git config --global url."https://x-access-token:${ORG_READ_TOKEN}@github.com/open-ncut/".insteadOf "https://github.com/open-ncut/"
+          fi
+
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy
@@ -79,6 +87,7 @@ jobs:
         with:
           submodules: true
           persist-credentials: false
+          token: ${{ secrets.ORG_READ_TOKEN || github.token }}
 
       - uses: pnpm/action-setup@v6
         with:

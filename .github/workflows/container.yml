@@ -49,8 +49,11 @@ jobs:
         with:
           submodules: true
           persist-credentials: false
+          token: ${{ secrets.ORG_READ_TOKEN || github.token }}
 
       - name: Build OCI images
+        env:
+          ORG_READ_TOKEN: ${{ secrets.ORG_READ_TOKEN }}
         run: bash scripts/build-images.sh "$ARCH"
 
       - name: Smoke test API, edge and push relay
