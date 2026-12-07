@@ -35,7 +35,7 @@
 
 `just e2e --with-dlxy --with-xym` 用临时数据目录联调后端、同步器和 Web。每个启用的上游来源完成同步后，脚本会生成该来源的事件简报，把简报中的原帖 URI 交给后端回查。双源联调需要回环 TCP 和到两个上游的 HTTPS 连接。
 
-Cargo 1.91 及以上在组织工作区的 `target/cargo-build/` 复用中间产物，各仓的可执行文件仍放在各自的 `target/`。Web 类型检查会复用上次结果。`just setup` 会按需编译翻译，调试 Metro 缓存问题时用 `just web --clear`。
+Cargo 1.91 及以上在组织工作区的 `target/cargo-build/` 复用中间产物，各仓的可执行文件仍放在各自的 `target/`。Web 类型检查会复用上次结果。`just setup` 会按需编译翻译，调试 Metro 缓存问题时用 `just web --clear`；`just dev` / `just web` 在 `react-native-worklets` 生成目录为空时会自动清理缓存并重建。
 
 `just dev` 会自动停掉本项目遗留的旧实例；端口被其他程序占用时会直接报错。
 
