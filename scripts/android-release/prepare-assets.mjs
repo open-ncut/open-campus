@@ -31,8 +31,8 @@ await replaceRasters([
   const height = Math.max(1, Math.round(originalHeight * scale))
   const splash = file.startsWith('assets/illustrations/')
   const dark = /dark|dim/.test(file)
-  const darkBg = file.includes('dim') ? '#222b40' : '#181f32'
-  const background = dark ? darkBg : '#edf2ff'
+  const darkBg = file.includes('dim') ? '#1F2937' : '#151D28'
+  const background = dark ? darkBg : '#F5F5F7'
   let image = sharp({create: {width, height, channels: 4, background}})
   if (file.includes('chat-desktop-bg') || file.includes('chat-mobile-bg')) return image
 
@@ -41,7 +41,14 @@ await replaceRasters([
       : /welcome|bookmarks|value_prop_1/.test(file) ? 'reading'
         : /announcement|value_prop_2/.test(file) ? 'unboxing' : 'strolling'
   let illustration = readFileSync(join(gallery, 'doodles', name + '.svg'), 'utf8')
-  if (dark) illustration = illustration.replaceAll('#000000', '#CEDBFA').replaceAll('#FFFFFF', '#536386')
+  if (dark) {
+    illustration = illustration
+      .replaceAll('#000000', '#E5E7EB')
+      .replaceAll('#FFFFFF', '#6B7280')
+      .replaceAll('#FF5678', '#9CA3AF')
+  } else {
+    illustration = illustration.replaceAll('#FF5678', '#6B7280')
+  }
   const artWidth = Math.max(1, Math.round(width * (splash ? 0.90 : 0.76)))
   const artHeight = Math.max(1, Math.round(height * (splash ? 0.55 : 0.86)))
   const art = await sharp(Buffer.from(illustration))
