@@ -676,6 +676,7 @@ fn digest_counts_the_window_and_ranks_root_posts_within_the_source() {
     );
 }
 
+#[allow(clippy::too_many_lines)]
 #[test]
 fn whitelisted_xym_fallback_persists_only_when_unlocalized_and_upgrades_to_cid() {
     let dir = tempfile::tempdir().unwrap();
