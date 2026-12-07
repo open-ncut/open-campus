@@ -1,6 +1,6 @@
 use crate::state::AppState;
 use crate::xrpc::{
-    bookmark, graph, invite, migration, misc, moderation, poll, repo, server, share,
+    bookmark, graph, invite, migration, misc, moderation, notification, poll, repo, server, share,
 };
 use axum::{
     Router,
@@ -15,6 +15,10 @@ pub(super) fn routes(state: &AppState) -> Router<AppState> {
         .route("/admin/moderation/actions", post(moderation::take_action))
         .route("/admin/moderation/audit", get(moderation::audit))
         .route("/admin/share/stats", get(share::share_stats))
+        .route(
+            "/admin/notifications/system",
+            post(notification::send_system_notice),
+        )
         .route_layer(axum::middleware::from_fn_with_state(
             state.clone(),
             crate::security::authorize_admin,

@@ -9,6 +9,8 @@ pub const DEFAULT_JWT_SECRET: &str = "open-campus-dev-secret-change-in-productio
 pub const DEFAULT_DLXY_SCHOOL_ID: u64 = 12;
 /// Default Campus Cat (校园喵) school id: North China University of Technology (北方工业大学).
 pub const DEFAULT_XYM_SCHOOL_ID: u64 = 3;
+/// Default author DID for admin-sent system notices (official Open Campus account).
+pub const DEFAULT_SYSTEM_NOTICE_AUTHOR_DID: &str = "did:plc:vcwy72su266i5wui6gcaq5ru";
 
 #[derive(Clone)]
 pub struct MailConfig {
@@ -88,6 +90,7 @@ pub struct Config {
     pub db_path: PathBuf,
     pub blob_dir: PathBuf,
     pub admin_token: Option<String>,
+    pub system_notice_author_did: String,
     pub push_worker_token: Option<String>,
     pub allowed_origins: Vec<String>,
     pub is_production: bool,
@@ -172,6 +175,8 @@ impl Config {
             } else {
                 RequireLogin::Off
             });
+        let system_notice_author_did = env_str("OPEN_CAMPUS_SYSTEM_NOTICE_AUTHOR_DID")
+            .unwrap_or_else(|| DEFAULT_SYSTEM_NOTICE_AUTHOR_DID.into());
         let invite_required = std::env::var("OPEN_CAMPUS_INVITE_REQUIRED")
             .ok()
             .map(|v| parse_enabled_flag(&v))
@@ -186,6 +191,7 @@ impl Config {
             db_path,
             blob_dir,
             admin_token: env_str("OPEN_CAMPUS_ADMIN_TOKEN"),
+            system_notice_author_did,
             push_worker_token: std::env::var("OPEN_CAMPUS_PUSH_WORKER_TOKEN")
                 .ok()
                 .filter(|s| !s.is_empty()),
@@ -384,6 +390,12 @@ mod tests {
         }
         if std::env::var_os("OPEN_CAMPUS_XYM_SCHOOL_ID").is_none() {
             assert_eq!(cfg.xym_school_id, DEFAULT_XYM_SCHOOL_ID);
+        }
+        if std::env::var_os("OPEN_CAMPUS_SYSTEM_NOTICE_AUTHOR_DID").is_none() {
+            assert_eq!(
+                cfg.system_notice_author_did,
+                DEFAULT_SYSTEM_NOTICE_AUTHOR_DID
+            );
         }
     }
 

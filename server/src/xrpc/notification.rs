@@ -1,7 +1,9 @@
 mod preferences;
 mod push;
+mod system_notice;
 pub(crate) use preferences::subscription_allowed_sql;
 pub(super) use push::{ChatEventKind, queue_chat_event};
+pub(super) use system_notice::send_system_notice;
 
 use super::{
     XrpcError, XrpcResult,
@@ -71,13 +73,15 @@ fn candidates_sql() -> String {
           WHEN 'starterpack-joined' THEN 'starterpackJoined'
           WHEN 'like-via-repost' THEN 'likeViaRepost'
           WHEN 'repost-via-repost' THEN 'repostViaRepost'
+          WHEN 'system-notice' THEN 'systemNotice'
           ELSE n.reason END AS channel
     FROM notifications n
-    JOIN users a ON a.did = n.author_did AND a.lifecycle_state <> 'deactivated'
+    LEFT JOIN users a ON a.did = n.author_did
     LEFT JOIN notification_settings k ON k.user_did = n.recipient_did
     LEFT JOIN posts related ON related.uri = n.reason_subject
     LEFT JOIN posts origin ON origin.uri = n.record_uri
     WHERE n.recipient_did = :viewer
+      AND (n.reason = 'system-notice' OR (a.did IS NOT NULL AND a.lifecycle_state <> 'deactivated'))
       AND n.author_did NOT IN ({excluded})
       AND NOT EXISTS (
         SELECT 1 FROM thread_mutes t WHERE t.user_did = :viewer
@@ -177,21 +181,35 @@ const COLUMNS: &str = "id, author_did, reason, reason_subject, record_uri, recor
 
 impl Notification {
     fn load(row: &Row<'_>) -> rusqlite::Result<Self> {
-        let record: String = row.get(6)?;
-        Ok(Self {
-            id: row.get(0)?,
-            author: row.get(1)?,
-            reason: row.get(2)?,
-            subject: row.get(3)?,
-            uri: row.get(4)?,
-            cid: row.get(5)?,
-            record: serde_json::from_str(&record).map_err(|err| {
-                rusqlite::Error::FromSqlConversionFailure(
+        let id: i64 = row.get(0)?;
+        let reason: String = row.get(2)?;
+        let record_raw: String = row.get(6)?;
+        let record = match serde_json::from_str(&record_raw) {
+            Ok(value) => value,
+            Err(err) if reason == system_notice::SYSTEM_NOTICE_REASON => {
+                tracing::warn!(
+                    notification_id = id,
+                    %err,
+                    "ignoring malformed system-notice record_json"
+                );
+                Value::Null
+            }
+            Err(err) => {
+                return Err(rusqlite::Error::FromSqlConversionFailure(
                     6,
                     rusqlite::types::Type::Text,
                     Box::new(err),
-                )
-            })?,
+                ));
+            }
+        };
+        Ok(Self {
+            id,
+            author: row.get(1)?,
+            reason,
+            subject: row.get(3)?,
+            uri: row.get(4)?,
+            cid: row.get(5)?,
+            record,
             read: row.get(7)?,
             indexed_at: row.get(8)?,
         })
@@ -242,11 +260,23 @@ async fn list(
             });
             let mut notifications = Vec::with_capacity(rows.len());
             for row in rows {
-                let user = get_user_by_actor(conn, &row.author)?
-                    .ok_or(rusqlite::Error::QueryReturnedNoRows)?;
+                let author = match get_user_by_actor(conn, &row.author)? {
+                    Some(user) => json!(build_profile_basic(
+                        conn,
+                        &state.config,
+                        &user,
+                        Some(&viewer),
+                    )),
+                    None if row.reason == system_notice::SYSTEM_NOTICE_REASON => json!({
+                        "did": row.author,
+                        "handle": state.config.service_handle(),
+                        "labels": [],
+                    }),
+                    None => return Err(rusqlite::Error::QueryReturnedNoRows.into()),
+                };
                 let mut view = json!({
                     "uri": row.uri, "cid": row.cid,
-                    "author": build_profile_basic(conn, &state.config, &user, Some(&viewer)),
+                    "author": author,
                     "reason": row.reason, "record": row.record, "isRead": row.read,
                     "indexedAt": row.indexed_at, "labels": [],
                 });
@@ -319,7 +349,7 @@ async fn grouped(
                     ELSE CAST(id AS TEXT) END AS group_key
                  FROM candidates
                  WHERE {VISIBLE} AND ({})
-                    AND reason IN ('like','repost','follow','reply','mention','quote','subscribed-post','starterpack-joined','verified','unverified')
+                    AND reason IN ('like','repost','follow','reply','mention','quote','subscribed-post','starterpack-joined','verified','unverified','system-notice')
              ),
              ranked AS (
                  SELECT *, row_number() OVER newest AS pos, first_value(id) OVER newest AS group_id,
@@ -356,10 +386,14 @@ async fn grouped(
             format!("{}|{}", g.items[0].indexed_at, g.id)
         });
         let mut views = RelatedViews { conn, cfg: &state.config, viewer: &viewer, items: BTreeMap::new() };
-        let groups = groups.iter().map(|group| group.render(&mut views))
-            .collect::<XrpcResult<Vec<_>>>()?;
+        let mut rendered = Vec::with_capacity(groups.len());
+        for group in &groups {
+            if let Some(view) = group.render(&mut views)? {
+                rendered.push(view);
+            }
+        }
         Ok(Json(page_response(conn, &viewer, json!({
-            "groups": groups, "relatedViews": views.items.into_values().collect::<Vec<_>>(),
+            "groups": rendered, "relatedViews": views.items.into_values().collect::<Vec<_>>(),
         }), next)?))
     }).await
 }
@@ -387,7 +421,7 @@ struct Group {
 }
 
 impl Group {
-    fn render(&self, views: &mut RelatedViews<'_>) -> XrpcResult<Value> {
+    fn render(&self, views: &mut RelatedViews<'_>) -> XrpcResult<Option<Value>> {
         let first = &self.items[0];
         let namespace = "app.bsky.notification.getGroupedNotifications";
         let kind = match first.reason.as_str() {
@@ -429,6 +463,25 @@ impl Group {
                     "actor": first.author,
                 })
             }
+            "system-notice" => {
+                let Some(notice) = system_notice::parse_record(&first.record) else {
+                    tracing::warn!(
+                        notification_id = first.id,
+                        "skipping system-notice with invalid record_json"
+                    );
+                    return Ok(None);
+                };
+                let mut kind = json!({
+                    "$type": format!("{namespace}#systemNoticeNotification"),
+                    "title": notice.title,
+                    "body": notice.body,
+                    "level": notice.level.as_str(),
+                });
+                if let Some(url) = notice.url {
+                    kind["url"] = json!(url);
+                }
+                kind
+            }
             reason => {
                 views.post(&first.uri)?;
                 let mut kind = json!({"$type": format!("{namespace}#{reason}Notification"), "post": first.uri});
@@ -439,10 +492,10 @@ impl Group {
                 kind
             }
         };
-        Ok(json!({
+        Ok(Some(json!({
             "id": self.id.to_string(), "isRead": self.read, "count": self.count,
             "indexedAt": first.indexed_at, "kind": kind,
-        }))
+        })))
     }
 }
 
