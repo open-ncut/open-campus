@@ -4,8 +4,14 @@ RUN apt-get update \
     && apt-get install -y --no-install-recommends git \
     && rm -rf /var/lib/apt/lists/*
 ENV CARGO_NET_GIT_FETCH_WITH_CLI=true
+ARG ORG_READ_TOKEN
 COPY Cargo.toml Cargo.lock ./
-RUN mkdir src && touch src/main.rs && cargo fetch --locked
+RUN if [ -n "$ORG_READ_TOKEN" ]; then \
+        export GIT_CONFIG_COUNT=1 \
+               GIT_CONFIG_KEY_0="url.https://x-access-token:${ORG_READ_TOKEN}@github.com/open-ncut/.insteadOf" \
+               GIT_CONFIG_VALUE_0="https://github.com/open-ncut/"; \
+    fi \
+    && mkdir src && touch src/main.rs && cargo fetch --locked
 COPY src ./src
 RUN cargo build --release --locked --offline --bin campus-sync
 

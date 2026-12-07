@@ -37,8 +37,11 @@ jobs:
           persist-credentials: false
 
       - name: Build OCI image
+        env:
+          ORG_READ_TOKEN: ${{ secrets.ORG_READ_TOKEN }}
         run: |
           podman build --layers \
+            --build-arg ORG_READ_TOKEN \
             --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
             --label "org.opencontainers.image.revision=$GITHUB_SHA" \
             --tag "localhost/campus-sync:$ARCH" .
