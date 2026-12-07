@@ -18,7 +18,8 @@ CREATE TABLE IF NOT EXISTS users (
     signing_key_enc BLOB,
     rotation_key_enc BLOB,
     created_at TEXT NOT NULL,
-    claimed_at TEXT
+    claimed_at TEXT,
+    invited_by_did TEXT REFERENCES users(did) ON DELETE SET NULL
 );
 
 CREATE INDEX IF NOT EXISTS idx_users_lifecycle ON users(account_type, lifecycle_state);

@@ -1,7 +1,7 @@
 # 外部聚合内容登录可见决策记录
 
 - 日期：2026-12-07
-- 状态：已实现
+- 状态：已被 [`decisions-login-required-sitewide.md`](./decisions-login-required-sitewide.md) 取代（匿名可见面）；外部内容来源标记与迁移申诉例外仍有效
 - 范围：`open-campus` 匿名可读面
 
 ## 结论

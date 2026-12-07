@@ -9,15 +9,15 @@ pub use sessions::{
 };
 
 use crate::auth::{
-    hash_password, issue_tokens, normalize_handle, require_primary_session_did, require_viewer_did,
-    validate_handle,
+    blob_set_cookie_header, hash_password, issue_tokens, normalize_handle,
+    require_primary_session_did, require_viewer_did, validate_handle,
 };
 use crate::plc::{
     append_plc_handle_update, build_service_did_doc, create_plc_identity, resolve_plc_audit_log,
     resolve_plc_did_doc,
 };
 use crate::state::AppState;
-use crate::xrpc::{XrpcError, XrpcResult};
+use crate::xrpc::{XrpcError, XrpcResult, invite};
 use axum::{
     Json, Router,
     extract::{Path, State},
@@ -25,7 +25,7 @@ use axum::{
     response::{IntoResponse, Response},
 };
 use chrono::Utc;
-use rusqlite::{OptionalExtension, params};
+use rusqlite::{OptionalExtension, TransactionBehavior, params};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use uuid::Uuid;
@@ -60,7 +60,7 @@ pub async fn describe_server(State(state): State<AppState>) -> Json<Value> {
     Json(json!({
         "did": state.config.service_did,
         "availableUserDomains": [format!(".{}", state.config.domain)],
-        "inviteCodeRequired": false,
+        "inviteCodeRequired": state.config.invite_required,
         "phoneVerificationRequired": false,
         "links": {}
     }))
@@ -149,6 +149,8 @@ pub struct CreateAccountInput {
     pub handle: String,
     pub email: Option<String>,
     pub password: Option<String>,
+    #[serde(default, rename = "inviteCode")]
+    pub invite_code: Option<String>,
     #[serde(default, rename = "shareCardId")]
     pub share_card_id: Option<String>,
 }
@@ -156,7 +158,7 @@ pub struct CreateAccountInput {
 pub async fn create_account(
     State(state): State<AppState>,
     Json(body): Json<CreateAccountInput>,
-) -> XrpcResult<Json<Value>> {
+) -> XrpcResult<Response> {
     let handle = normalize_handle(&body.handle, &state.config.domain);
     validate_handle(&handle, &state.config.domain).map_err(XrpcError::bad_request)?;
     let password = body
@@ -174,10 +176,27 @@ pub async fn create_account(
         })?;
     let email = account::normalize_email(email)?;
 
+    let raw_invite = body
+        .invite_code
+        .as_deref()
+        .map(str::trim)
+        .filter(|code| !code.is_empty());
+    let invite_hash = match raw_invite {
+        Some(raw) => {
+            if invite::normalize_code(raw).is_empty() {
+                return Err(invite::invalid_invite_code());
+            }
+            Some(invite::hash_code(&state.config, raw))
+        }
+        None if state.config.invite_required => return Err(invite::invalid_invite_code()),
+        None => None,
+    };
+
     let password_owned = password.to_string();
     let password_hash = password_task(&state, move || hash_password(&password_owned)).await?;
     let display_name = handle.split('.').next().unwrap_or(&handle).to_string();
-    let now = Utc::now().to_rfc3339();
+    let now_dt = Utc::now();
+    let now = now_dt.to_rfc3339();
     let share_card_id = body
         .share_card_id
         .as_deref()
@@ -192,8 +211,14 @@ pub async fn create_account(
         .db
         .write(move |conn| -> XrpcResult<(String, Value)> {
             let tx = conn
-                .transaction()
+                .transaction_with_behavior(TransactionBehavior::Immediate)
                 .map_err(|e| XrpcError::internal(format!("begin transaction failed: {e}")))?;
+
+            let validated_invite = match invite_hash.as_deref() {
+                Some(code_hash) => Some(invite::lookup_valid_invite(&tx, code_hash, now_dt)?),
+                None if config.invite_required => return Err(invite::invalid_invite_code()),
+                None => None,
+            };
 
             if identity::handle_taken(&tx, &handle_for_db, None)? {
                 return Err(XrpcError::bad_request("Handle is reserved or already used"));
@@ -201,13 +226,16 @@ pub async fn create_account(
 
             let plc =
                 create_plc_identity(&tx, &config, &handle_for_db).map_err(XrpcError::internal)?;
+            let invited_by_did = validated_invite
+                .as_ref()
+                .and_then(|inv| inv.inviter_did.as_deref());
 
             let insert_res = tx.execute(
                 "INSERT INTO users (
                     did, handle, email, password_hash, display_name,
                     is_external, account_type, lifecycle_state,
-                    signing_key_enc, rotation_key_enc, created_at
-                 ) VALUES (?1, ?2, ?3, ?4, ?5, 0, 'active', 'active', ?6, ?7, ?8)",
+                    signing_key_enc, rotation_key_enc, created_at, invited_by_did
+                 ) VALUES (?1, ?2, ?3, ?4, ?5, 0, 'active', 'active', ?6, ?7, ?8, ?9)",
                 params![
                     plc.did,
                     handle_for_db,
@@ -217,6 +245,7 @@ pub async fn create_account(
                     plc.signing_key_enc,
                     plc.rotation_key_enc,
                     now,
+                    invited_by_did,
                 ],
             );
 
@@ -231,6 +260,10 @@ pub async fn create_account(
                 }
                 tracing::error!("create_account insert failed: {err}");
                 return Err(XrpcError::internal("Failed to create account"));
+            }
+
+            if let Some(ref inv) = validated_invite {
+                invite::redeem_invite(&tx, &inv.id, &plc.did, &now)?;
             }
 
             if let Some(card_id) = share_card_id.as_deref() {
@@ -252,6 +285,7 @@ pub async fn create_account(
     let (did, did_doc) = created;
     let (access_jwt, refresh_jwt) =
         issue_tokens(&did, &state.config.jwt_secret).map_err(XrpcError::internal)?;
+    let cookie = blob_set_cookie_header(&state.config, &access_jwt).map_err(XrpcError::internal)?;
 
     let response = json!({
         "accessJwt": access_jwt,
@@ -264,7 +298,7 @@ pub async fn create_account(
         "emailConfirmed": false,
         "emailAuthFactor": false
     });
-    Ok(Json(response))
+    Ok(([(header::SET_COOKIE, cookie)], Json(response)).into_response())
 }
 
 #[derive(Debug, Deserialize)]

@@ -25,6 +25,7 @@ just dev
 ## 文档
 
 - [封闭模式](docs/closed-mode.md)：媒体与前端如何隔断外网。
+- [全站登录可见](docs/decisions-login-required-sitewide.md)：匿名零内容、ATProto 读关闭、Blob 会话鉴权与邀请制。
 - [本地开发](docs/development.md)：项目结构、常用命令、调试接口和环境变量。
 - [竞品分析](docs/competitive-analysis.md)：竞品分层、功能对比、定位与策略建议。
 - [官方账号运营](docs/official-account.md)：账号定位、内容栏目、发布节奏、指标与上线清单。

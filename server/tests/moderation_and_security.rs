@@ -201,7 +201,7 @@ fn v2_database_upgrades_without_reinstalling_search_or_losing_bookmarks() {
     drop(conn);
     for _ in 0..2 {
         Db::open(&path).unwrap().with_conn(|conn| {
-            assert_eq!(conn.pragma_query_value(None, "user_version", |r| r.get::<_, u32>(0)).unwrap(), 13);
+            assert_eq!(conn.pragma_query_value(None, "user_version", |r| r.get::<_, u32>(0)).unwrap(), 14);
             for (sql, expected) in [
                 ("SELECT COUNT(*) FROM sqlite_schema WHERE type='table' AND name IN ('mutes','blocks','moderation_reports','moderation_audit_log')", 4),
                 ("SELECT COUNT(*) FROM bookmarks", 1),
@@ -893,7 +893,7 @@ async fn cors_limits_public_requests_to_parsed_origins() {
     cfg.allowed_origins.clear();
     cfg.public_url = "http://localhost:3000".into();
     let other = "https://viewer.test";
-    assert_eq!(cors_origin(&cfg, other).await.as_deref(), Some("*"));
+    assert_eq!(cors_origin(&cfg, other).await.as_deref(), Some(other));
     cfg.public_url = "https://campus.test/path".into();
     assert_eq!(
         cors_origin(&cfg, "https://campus.test").await.as_deref(),

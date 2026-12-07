@@ -6,7 +6,7 @@ use crate::{
 };
 use axum::{
     extract::{ConnectInfo, Request, State},
-    http::{HeaderMap, HeaderValue, Uri, header::AUTHORIZATION},
+    http::{HeaderMap, HeaderValue, Uri, header, header::AUTHORIZATION},
     middleware::Next,
     response::Response,
 };
@@ -19,7 +19,7 @@ use std::{
     sync::Mutex,
     time::{Duration, Instant},
 };
-use tower_http::cors::{Any, CorsLayer};
+use tower_http::cors::{AllowHeaders, AllowMethods, AllowOrigin, CorsLayer};
 
 fn http_url(raw: &str) -> Option<Uri> {
     let uri: Uri = raw.parse().ok()?;
@@ -63,7 +63,10 @@ fn origin(raw: &str, allow_path: bool) -> Option<HeaderValue> {
 }
 
 pub fn build_cors_layer(cfg: &Config) -> CorsLayer {
-    let layer = CorsLayer::new().allow_methods(Any).allow_headers(Any);
+    let layer = CorsLayer::new()
+        .allow_credentials(true)
+        .allow_methods(AllowMethods::mirror_request())
+        .allow_headers(AllowHeaders::mirror_request());
     if !cfg.allowed_origins.is_empty() {
         layer.allow_origin(
             cfg.allowed_origins
@@ -72,7 +75,7 @@ pub fn build_cors_layer(cfg: &Config) -> CorsLayer {
                 .collect::<Vec<_>>(),
         )
     } else if cfg.local_development() {
-        layer.allow_origin(Any)
+        layer.allow_origin(AllowOrigin::mirror_request())
     } else {
         layer.allow_origin(
             origin(&cfg.public_url, true)
@@ -248,6 +251,46 @@ pub(crate) fn hashed_client_ip(headers: &HeaderMap, peer: Option<IpAddr>, salt: 
     hex::encode(&hasher.finalize()[..16])
 }
 
+pub(crate) async fn no_store_xrpc(req: Request, next: Next) -> Response {
+    let is_xrpc = req.uri().path().starts_with("/xrpc/");
+    let mut response = next.run(req).await;
+    if is_xrpc && !has_strict_no_store(response.headers()) {
+        response
+            .headers_mut()
+            .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    }
+    response
+}
+
+fn has_strict_no_store(headers: &HeaderMap) -> bool {
+    let mut values = headers.get_all(header::CACHE_CONTROL).iter();
+    let Some(first) = values.next() else {
+        return false;
+    };
+    if values.next().is_some() {
+        return false;
+    }
+    let Ok(raw) = first.to_str() else {
+        return false;
+    };
+    let mut has_no_store = false;
+    for directive in raw.split(',').map(str::trim) {
+        if directive.eq_ignore_ascii_case("no-store") {
+            has_no_store = true;
+        } else {
+            let lower = directive.to_ascii_lowercase();
+            if lower == "public"
+                || lower == "immutable"
+                || lower.starts_with("max-age")
+                || lower.starts_with("s-maxage")
+            {
+                return false;
+            }
+        }
+    }
+    has_no_store
+}
+
 pub(crate) async fn limit_write(
     State(state): State<AppState>,
     req: Request,
@@ -350,5 +393,212 @@ mod tests {
         for _ in 0..10 {
             assert!(unlimited.admit_at("alice", "2026-12-05"));
         }
+    }
+
+    fn cors_test_config(
+        public_url: &str,
+        is_production: bool,
+        allowed_origins: Vec<&str>,
+    ) -> Config {
+        let mut cfg = Config::from_env();
+        cfg.public_url = public_url.to_string();
+        cfg.is_production = is_production;
+        cfg.allowed_origins = allowed_origins.into_iter().map(str::to_owned).collect();
+        cfg
+    }
+
+    fn cors_test_router(cfg: &Config) -> axum::Router {
+        axum::Router::new()
+            .route(
+                "/xrpc/com.atproto.server.createSession",
+                axum::routing::post(|| async { "ok" }),
+            )
+            .layer(build_cors_layer(cfg))
+    }
+
+    #[tokio::test]
+    async fn cors_local_dev_mirrors_origin_with_credentials() {
+        use axum::body::Body;
+        use axum::http::{Method, Request, StatusCode};
+        use tower::ServiceExt;
+
+        let cfg = cors_test_config("http://localhost:3000", false, vec![]);
+        assert!(cfg.local_development());
+        let app = cors_test_router(&cfg);
+
+        let preflight = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method(Method::OPTIONS)
+                    .uri("/xrpc/com.atproto.server.createSession")
+                    .header(header::ORIGIN, "http://localhost:8081")
+                    .header(header::ACCESS_CONTROL_REQUEST_METHOD, "POST")
+                    .header(
+                        header::ACCESS_CONTROL_REQUEST_HEADERS,
+                        "authorization, content-type",
+                    )
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(preflight.status(), StatusCode::OK);
+        assert_eq!(
+            preflight.headers().get(header::ACCESS_CONTROL_ALLOW_ORIGIN),
+            Some(&HeaderValue::from_static("http://localhost:8081"))
+        );
+        assert_eq!(
+            preflight
+                .headers()
+                .get(header::ACCESS_CONTROL_ALLOW_CREDENTIALS),
+            Some(&HeaderValue::from_static("true"))
+        );
+        assert_eq!(
+            preflight
+                .headers()
+                .get(header::ACCESS_CONTROL_ALLOW_METHODS),
+            Some(&HeaderValue::from_static("POST"))
+        );
+        assert_eq!(
+            preflight
+                .headers()
+                .get(header::ACCESS_CONTROL_ALLOW_HEADERS),
+            Some(&HeaderValue::from_static("authorization, content-type"))
+        );
+
+        let post_resp = app
+            .oneshot(
+                Request::builder()
+                    .method(Method::POST)
+                    .uri("/xrpc/com.atproto.server.createSession")
+                    .header(header::ORIGIN, "http://localhost:8081")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(post_resp.status(), StatusCode::OK);
+        assert_eq!(
+            post_resp.headers().get(header::ACCESS_CONTROL_ALLOW_ORIGIN),
+            Some(&HeaderValue::from_static("http://localhost:8081"))
+        );
+        assert_eq!(
+            post_resp
+                .headers()
+                .get(header::ACCESS_CONTROL_ALLOW_CREDENTIALS),
+            Some(&HeaderValue::from_static("true"))
+        );
+    }
+
+    #[tokio::test]
+    async fn cors_production_allows_only_public_origin_with_credentials() {
+        use axum::body::Body;
+        use axum::http::{Method, Request};
+        use tower::ServiceExt;
+
+        let cfg = cors_test_config("https://campus.example.edu/app", true, vec![]);
+        assert!(!cfg.local_development());
+        let app = cors_test_router(&cfg);
+
+        let allowed = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method(Method::OPTIONS)
+                    .uri("/xrpc/com.atproto.server.createSession")
+                    .header(header::ORIGIN, "https://campus.example.edu")
+                    .header(header::ACCESS_CONTROL_REQUEST_METHOD, "POST")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(
+            allowed.headers().get(header::ACCESS_CONTROL_ALLOW_ORIGIN),
+            Some(&HeaderValue::from_static("https://campus.example.edu"))
+        );
+        assert_eq!(
+            allowed
+                .headers()
+                .get(header::ACCESS_CONTROL_ALLOW_CREDENTIALS),
+            Some(&HeaderValue::from_static("true"))
+        );
+
+        let disallowed = app
+            .oneshot(
+                Request::builder()
+                    .method(Method::OPTIONS)
+                    .uri("/xrpc/com.atproto.server.createSession")
+                    .header(header::ORIGIN, "https://evil.example")
+                    .header(header::ACCESS_CONTROL_REQUEST_METHOD, "POST")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(
+            disallowed
+                .headers()
+                .get(header::ACCESS_CONTROL_ALLOW_ORIGIN),
+            None
+        );
+    }
+
+    #[tokio::test]
+    async fn cors_explicit_allowed_origins_take_precedence() {
+        use axum::body::Body;
+        use axum::http::{Method, Request};
+        use tower::ServiceExt;
+
+        let cfg = cors_test_config(
+            "http://localhost:3000",
+            false,
+            vec!["https://web.campus.example"],
+        );
+        let app = cors_test_router(&cfg);
+
+        let allowed = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method(Method::OPTIONS)
+                    .uri("/xrpc/com.atproto.server.createSession")
+                    .header(header::ORIGIN, "https://web.campus.example")
+                    .header(header::ACCESS_CONTROL_REQUEST_METHOD, "POST")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(
+            allowed.headers().get(header::ACCESS_CONTROL_ALLOW_ORIGIN),
+            Some(&HeaderValue::from_static("https://web.campus.example"))
+        );
+        assert_eq!(
+            allowed
+                .headers()
+                .get(header::ACCESS_CONTROL_ALLOW_CREDENTIALS),
+            Some(&HeaderValue::from_static("true"))
+        );
+
+        let disallowed = app
+            .oneshot(
+                Request::builder()
+                    .method(Method::OPTIONS)
+                    .uri("/xrpc/com.atproto.server.createSession")
+                    .header(header::ORIGIN, "http://localhost:8081")
+                    .header(header::ACCESS_CONTROL_REQUEST_METHOD, "POST")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(
+            disallowed
+                .headers()
+                .get(header::ACCESS_CONTROL_ALLOW_ORIGIN),
+            None
+        );
     }
 }

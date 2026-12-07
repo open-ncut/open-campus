@@ -531,12 +531,9 @@ async fn discover_shadow_compares_ranked_results_without_changing_the_served_ord
     c.app = build_router(AppState::new(cfg, c.db.clone()));
     let shadow = c.get(DISCOVER, true).await;
     assert_eq!(feed_uris(&shadow), [&mirror, &original]);
-    assert!(
-        c.response(DISCOVER, &[])
-            .await
-            .headers()
-            .get(header::CACHE_CONTROL)
-            .is_none()
+    assert_eq!(
+        c.response(DISCOVER, &[]).await.headers()[header::CACHE_CONTROL],
+        "no-store"
     );
     let path = format!("{DISCOVER}&cursor={}", encode(before_restart));
     let response = c.response(&path, &[]).await;

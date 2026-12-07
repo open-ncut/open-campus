@@ -1,13 +1,15 @@
 mod health;
 pub use health::health;
 
+use crate::auth::has_active_blob_session;
+use crate::config::RequireLogin;
 use crate::state::AppState;
 use crate::xrpc::{XrpcError, XrpcResult};
 use axum::{
     Json,
     body::Body,
     extract::{Path, Query, Request, State},
-    http::{StatusCode, header},
+    http::{HeaderValue, StatusCode, header},
     response::Response,
 };
 use rusqlite::{OptionalExtension, params};
@@ -137,6 +139,24 @@ pub async fn serve_blob_xrpc(
 }
 
 async fn serve_blob_inner(state: &AppState, cid: String, request: Request) -> XrpcResult<Response> {
+    match state.config.require_login {
+        RequireLogin::Off => {}
+        RequireLogin::Shadow => {
+            if !has_active_blob_session(state, request.headers()).await? {
+                tracing::info!(
+                    event = "anonymous_allowed",
+                    method = %request.method(),
+                    path = %request.uri().path(),
+                    "blob auth shadow: allowing unauthenticated blob request"
+                );
+            }
+        }
+        RequireLogin::On => {
+            if !has_active_blob_session(state, request.headers()).await? {
+                return Err(XrpcError::unauthorized("Authentication required"));
+            }
+        }
+    }
     // Only canonical content-addressed blobs are addressable; this also prevents
     // any path traversal through the fallback filesystem join.
     if !crate::cid::is_valid_cid_v1_raw(&cid) {
@@ -182,11 +202,17 @@ async fn serve_blob_inner(state: &AppState, cid: String, request: Request) -> Xr
     if cache {
         headers.insert(
             header::CACHE_CONTROL,
-            "public, max-age=31536000, immutable".parse().unwrap(),
+            HeaderValue::from_static("private, no-store"),
         );
     }
-    headers.insert(header::X_CONTENT_TYPE_OPTIONS, "nosniff".parse().unwrap());
-    headers.insert(header::CONTENT_SECURITY_POLICY, "sandbox".parse().unwrap());
+    headers.insert(
+        header::X_CONTENT_TYPE_OPTIONS,
+        HeaderValue::from_static("nosniff"),
+    );
+    headers.insert(
+        header::CONTENT_SECURITY_POLICY,
+        HeaderValue::from_static("sandbox"),
+    );
     Ok(response)
 }
 

@@ -18,24 +18,39 @@ if [[ -f "$root/social-app/${1:-}" ]]; then
 fi
 
 suites=(
+  src/lib/media/__tests__/blobAuth.test.ts
   src/lib/media/__tests__/localAsset.test.ts
+  src/lib/media/__tests__/manip.auth.test.ts
   src/components/Lightbox/__tests__/localize.test.ts
+  src/components/NewPostsPill/__tests__/NewPostsPill.test.tsx
+  src/components/images/__tests__/AuthenticatedImage.test.tsx
   src/components/images/__tests__/AutoSizedImage.test.tsx
   src/lib/strings/__tests__/embed-player.closed.test.ts
   src/lib/strings/__tests__/headings.test.ts
   src/lib/routes/linking.test.ts
+  src/lib/routes/auth-gate.test.ts
+  src/view/com/auth/__tests__/LoggedOut.test.tsx
+  src/view/com/auth/__tests__/SplashScreen.web.test.tsx
+  src/lib/api/invite.test.ts
   src/lib/api/resolve.external.test.ts
+  src/lib/api/share-card.test.ts
+  src/screens/InviteLanding.test.tsx
+  src/screens/Signup/state.test.tsx
   __tests__/lib/link-meta.test.ts
   __tests__/lib/string.test.ts
   __tests__/lib/strings/url-helpers.test.ts
   src/components/hooks/useWelcomeModal.test.ts
   src/components/moderation/ReportDialog/action.test.tsx
   src/components/moderation/ReportDialog/state.test.ts
+  src/components/Post/Embed/VideoEmbed/VideoEmbedInner/__tests__/VideoEmbedInnerNative.test.tsx
   src/components/Post/Embed/VideoEmbed/VideoEmbedInner/VideoEmbedInnerWeb.test.tsx
   src/state/queries/__tests__/search-posts-params.test.ts
   src/features/followingV2/home/queries/postFeed.test.tsx
   src/components/images/Gallery/__tests__/Gallery.test.tsx
   src/state/session/__tests__/moderation-test.ts
+  src/state/session/__tests__/network-test.ts
+  src/state/session/__tests__/provider-logout-cache-test.tsx
+  src/state/session/__tests__/revoke-session-test.ts
 )
 
 exec "$root/scripts/web-env.sh" "${jest_args[@]}" --runTestsByPath "${suites[@]}" "$@"

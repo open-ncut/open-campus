@@ -59,6 +59,10 @@ const MIGRATIONS: &[Migration] = &[
         version: 13,
         apply: |conn| conn.execute_batch(include_str!("share_cards.sql")),
     },
+    Migration {
+        version: 14,
+        apply: install_invite_codes,
+    },
 ];
 
 pub(super) fn run(conn: &mut Connection) -> Result<()> {
@@ -144,6 +148,18 @@ fn install_bookmarks_and_search(conn: &Connection) -> Result<()> {
     conn.execute_batch(include_str!("posts_fts.sql"))
 }
 
+fn install_invite_codes(conn: &Connection) -> Result<()> {
+    add_missing_columns(
+        conn,
+        "users",
+        &[(
+            "invited_by_did",
+            "TEXT REFERENCES users(did) ON DELETE SET NULL",
+        )],
+    )?;
+    conn.execute_batch(include_str!("invite_codes.sql"))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -202,7 +218,7 @@ mod tests {
         apply_migrations(&mut conn, MIGRATIONS)?;
 
         let version: i32 = conn.pragma_query_value(None, "user_version", |row| row.get(0))?;
-        assert_eq!(version, 13);
+        assert_eq!(version, 14);
 
         let table_count: i64 = conn.query_row(
             "SELECT COUNT(*) FROM sqlite_schema
@@ -246,6 +262,48 @@ mod tests {
             )
             .is_err()
         );
+
+        Ok(())
+    }
+
+    #[test]
+    fn invite_codes_migration_creates_table_and_upgrades_users_without_column() -> Result<()> {
+        let mut conn = Connection::open_in_memory()?;
+        conn.execute_batch(
+            "CREATE TABLE users (
+                did TEXT PRIMARY KEY,
+                handle TEXT NOT NULL UNIQUE,
+                created_at TEXT NOT NULL
+            );
+            PRAGMA user_version = 13;",
+        )?;
+
+        apply_migrations(&mut conn, MIGRATIONS)?;
+        apply_migrations(&mut conn, MIGRATIONS)?;
+
+        let version: i32 = conn.pragma_query_value(None, "user_version", |row| row.get(0))?;
+        assert_eq!(version, 14);
+
+        let has_invited_by: bool = conn.query_row(
+            "SELECT EXISTS(SELECT 1 FROM pragma_table_info('users') WHERE name = 'invited_by_did')",
+            [],
+            |row| row.get(0),
+        )?;
+        assert!(has_invited_by);
+
+        let has_table: bool = conn.query_row(
+            "SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = 'invite_codes')",
+            [],
+            |row| row.get(0),
+        )?;
+        assert!(has_table);
+
+        let has_index: bool = conn.query_row(
+            "SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE type = 'index' AND name = 'idx_invite_codes_inviter_period')",
+            [],
+            |row| row.get(0),
+        )?;
+        assert!(has_index);
 
         Ok(())
     }

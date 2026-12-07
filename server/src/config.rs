@@ -79,6 +79,38 @@ pub enum DiscoverMode {
     Chronological,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum RequireLogin {
+    #[default]
+    Off,
+    Shadow,
+    On,
+}
+
+impl RequireLogin {
+    pub fn parse(raw: &str) -> Self {
+        let trimmed = raw.trim();
+        if trimmed.is_empty() || trimmed.eq_ignore_ascii_case("off") {
+            Self::Off
+        } else if trimmed.eq_ignore_ascii_case("shadow") {
+            Self::Shadow
+        } else if trimmed.eq_ignore_ascii_case("on") {
+            Self::On
+        } else {
+            tracing::warn!(
+                value = %trimmed,
+                "invalid OPEN_CAMPUS_REQUIRE_LOGIN value; falling back to off"
+            );
+            Self::Off
+        }
+    }
+}
+
+fn parse_enabled_flag(raw: &str) -> bool {
+    let trimmed = raw.trim();
+    trimmed.eq_ignore_ascii_case("on") || trimmed.eq_ignore_ascii_case("true") || trimmed == "1"
+}
+
 #[derive(Debug, Clone)]
 pub struct Config {
     pub host: String,
@@ -103,6 +135,8 @@ pub struct Config {
     pub dlxy_school_id: u64,
     pub xym_school_id: u64,
     pub discover_mode: DiscoverMode,
+    pub require_login: RequireLogin,
+    pub invite_required: bool,
     pub(crate) feed_rules: Arc<BTreeMap<String, FeedSpec>>,
 }
 
@@ -166,6 +200,25 @@ impl Config {
             resend_url,
             curl,
         });
+        let is_production = std::env::var("OPEN_CAMPUS_ENV").is_ok_and(|env| {
+            ["prod", "production"]
+                .iter()
+                .any(|s| s.eq_ignore_ascii_case(env.trim()))
+        });
+        // Production must fail closed if the deployment forgets the flag.
+        // Local development and tests stay permissive by default.
+        let require_login = std::env::var("OPEN_CAMPUS_REQUIRE_LOGIN")
+            .ok()
+            .map(|v| RequireLogin::parse(&v))
+            .unwrap_or(if is_production {
+                RequireLogin::On
+            } else {
+                RequireLogin::Off
+            });
+        let invite_required = std::env::var("OPEN_CAMPUS_INVITE_REQUIRED")
+            .ok()
+            .map(|v| parse_enabled_flag(&v))
+            .unwrap_or(is_production);
 
         Self {
             host,
@@ -189,11 +242,7 @@ impl Config {
                 .filter(|s| !s.is_empty())
                 .map(str::to_owned)
                 .collect(),
-            is_production: std::env::var("OPEN_CAMPUS_ENV").is_ok_and(|env| {
-                ["prod", "production"]
-                    .iter()
-                    .any(|s| s.eq_ignore_ascii_case(env.trim()))
-            }),
+            is_production,
             sync_stale_minutes: std::env::var("OPEN_CAMPUS_SYNC_STALE_MINUTES")
                 .ok()
                 .and_then(|s| s.trim().parse::<i64>().ok())
@@ -228,6 +277,8 @@ impl Config {
                 Ok("chronological") => DiscoverMode::Chronological,
                 _ => DiscoverMode::Ranked,
             },
+            require_login,
+            invite_required,
             feed_rules: Arc::default(),
         }
     }
@@ -398,6 +449,43 @@ mod tests {
         }
         if std::env::var_os("OPEN_CAMPUS_XYM_SCHOOL_ID").is_none() {
             assert_eq!(cfg.xym_school_id, DEFAULT_XYM_SCHOOL_ID);
+        }
+    }
+
+    #[test]
+    fn require_login_parsing_is_case_insensitive_and_safe() {
+        assert_eq!(RequireLogin::default(), RequireLogin::Off);
+        assert_eq!(RequireLogin::parse(""), RequireLogin::Off);
+        assert_eq!(RequireLogin::parse("off"), RequireLogin::Off);
+        assert_eq!(RequireLogin::parse("OFF"), RequireLogin::Off);
+        assert_eq!(RequireLogin::parse(" shadow "), RequireLogin::Shadow);
+        assert_eq!(RequireLogin::parse("Shadow"), RequireLogin::Shadow);
+        assert_eq!(RequireLogin::parse("on"), RequireLogin::On);
+        assert_eq!(RequireLogin::parse("ON"), RequireLogin::On);
+        assert_eq!(RequireLogin::parse("invalid-mode"), RequireLogin::Off);
+        let cfg = Config::from_env();
+        if std::env::var_os("OPEN_CAMPUS_REQUIRE_LOGIN").is_none() {
+            assert_eq!(cfg.require_login, RequireLogin::Off);
+        }
+    }
+
+    #[test]
+    fn invite_required_parsing_is_case_insensitive_and_defaults_false() {
+        for truthy in ["on", "ON", " On ", "true", "TRUE", "True", "1", " 1 "] {
+            assert!(
+                parse_enabled_flag(truthy),
+                "expected {truthy:?} to parse as enabled"
+            );
+        }
+        for falsy in ["", " ", "off", "false", "0", "yes", "2", "invalid"] {
+            assert!(
+                !parse_enabled_flag(falsy),
+                "expected {falsy:?} to parse as disabled"
+            );
+        }
+        let cfg = Config::from_env();
+        if std::env::var_os("OPEN_CAMPUS_INVITE_REQUIRED").is_none() {
+            assert!(!cfg.invite_required);
         }
     }
 }
