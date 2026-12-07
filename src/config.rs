@@ -333,6 +333,9 @@ pub struct SourceConfig {
     pub pinned: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub interval_secs: Option<u64>,
+    /// Extra random delay added after each cycle, in seconds.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub jitter_secs: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pages: Option<usize>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -355,6 +358,11 @@ impl SourceConfig {
         self.interval_secs
             .unwrap_or(defaults.default_interval_secs)
             .max(30)
+    }
+
+    #[must_use]
+    pub fn effective_jitter_secs(&self) -> u64 {
+        self.jitter_secs.unwrap_or(0).min(3600)
     }
 
     #[must_use]
@@ -400,6 +408,7 @@ impl Default for AppConfig {
                 enabled: true,
                 pinned: true,
                 interval_secs: Some(300),
+                jitter_secs: None,
                 pages: Some(2),
                 with_comments: Some(true),
                 all_comment_pages: Some(true),
@@ -435,10 +444,11 @@ impl Default for AppConfig {
                     feed_rkey,
                     enabled: is_ncut,
                     pinned: is_ncut,
-                    interval_secs: Some(if is_ncut { 300 } else { 600 }),
-                    pages: Some(2),
-                    with_comments: Some(true),
-                    all_comment_pages: Some(true),
+                    interval_secs: Some(if is_ncut { 900 } else { 600 }),
+                    jitter_secs: is_ncut.then_some(300),
+                    pages: Some(if is_ncut { 6 } else { 2 }),
+                    with_comments: Some(!is_ncut),
+                    all_comment_pages: Some(!is_ncut),
                     logo_url: (!school.logo_url.is_empty()).then(|| school.logo_url.to_owned()),
                     token: None,
                 },

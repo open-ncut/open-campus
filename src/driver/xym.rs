@@ -9,6 +9,21 @@ use xym_reader::{SyncConfig, XymClient};
 
 pub struct XymDriver;
 
+/// User-Agent reported by the official Campus Cat mini program
+/// (`wxf92dbebf6ee92e72`, version 36) inside `WeChat` 4.1 on Linux.
+const MINI_PROGRAM_USER_AGENT: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/144.0.7559.236 Safari/537.36 MicroMessenger/7.0.20.1781(0x6700143B) WindowsWechat(0x63090a13) UnifiedPCLinuxWechat(0xf2741d1d)";
+
+/// Referer sent by the mini program page frame.
+const MINI_PROGRAM_REFERER: &str =
+    "https://servicewechat.com/wxf92dbebf6ee92e72/36/page-frame.html";
+
+fn mini_program_headers() -> Vec<(String, String)> {
+    vec![
+        ("Accept".to_owned(), "*/*".to_owned()),
+        ("Accept-Language".to_owned(), "zh-CN,zh;q=0.9".to_owned()),
+    ]
+}
+
 fn map_comment(c: xym_reader::Comment) -> UnifiedComment {
     UnifiedComment {
         id: c.id,
@@ -35,6 +50,10 @@ impl SourceDriver for XymDriver {
         let sync_cfg = SyncConfig {
             school_id: source.school_id,
             pages: NonZeroUsize::new(opts.pages.max(1)).unwrap_or(NonZeroUsize::MIN),
+            send_page_size: false,
+            user_agent: Some(MINI_PROGRAM_USER_AGENT.to_owned()),
+            referer: Some(MINI_PROGRAM_REFERER.to_owned()),
+            extra_headers: mini_program_headers(),
             with_comments: opts.with_comments,
             all_comment_pages: opts.all_comment_pages,
             skip_invalid: true,
@@ -94,6 +113,10 @@ impl SourceDriver for XymDriver {
     ) -> Result<Vec<UnifiedComment>> {
         let sync_cfg = SyncConfig {
             school_id: source.school_id,
+            send_page_size: false,
+            user_agent: Some(MINI_PROGRAM_USER_AGENT.to_owned()),
+            referer: Some(MINI_PROGRAM_REFERER.to_owned()),
+            extra_headers: mini_program_headers(),
             with_comments: true,
             all_comment_pages: true,
             skip_invalid: true,

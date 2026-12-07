@@ -221,12 +221,12 @@ description = "来自校园喵「北方工业大学」（北方工大 / NCUT）�
 feed_rkey = "xym"
 enabled = true
 pinned = true
-interval_secs = 300
-pages = 2
-with_comments = true
-all_comment_pages = true
+interval_secs = 900
+jitter_secs = 300
+pages = 6
+with_comments = false
+all_comment_pages = false
 logo_url = "https://img.xiaoyuancat.com/image/dece4294-9712-4b36-a174-864fbf334c3c.jpg"
-
 [sources.ruc-xym]
 driver = "xym"
 school_id = 9

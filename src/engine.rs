@@ -14,6 +14,18 @@ use tokio::sync::{Semaphore, watch};
 use tracing::{info, warn};
 
 const CHALLENGE_POLL_INTERVAL_SECS: u64 = 10;
+const MAX_BACKOFF_SECS: u64 = 4 * 60 * 60;
+
+/// Returns a pseudo-random offset in `0..=max` seconds.
+fn jitter_offset(max: u64) -> u64 {
+    if max == 0 {
+        return 0;
+    }
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |elapsed| elapsed.subsec_nanos());
+    u64::from(nanos) % (max + 1)
+}
 
 #[derive(Debug, Clone)]
 pub struct SyncRunOptions {
@@ -671,18 +683,15 @@ impl SyncEngine {
             let mut rx = shutdown_rx.clone();
             let base_opts = opts.clone();
             let interval_secs = src.effective_interval_secs(&self.cfg.sync);
+            let jitter_secs = src.effective_jitter_secs();
 
             handles.push(tokio::spawn(async move {
-                let mut first = true;
+                let mut consecutive_failures = 0_u32;
                 loop {
                     if *rx.borrow() {
                         break;
                     }
-                    let mut cycle_opts = base_opts.clone();
-                    if !first && cycle_opts.pages_override.is_none() {
-                        cycle_opts.pages_override = Some(1);
-                    }
-                    first = false;
+                    let cycle_opts = base_opts.clone();
 
                     let maybe_report = tokio::select! {
                         report = engine.sync_source(&key, &src, &cycle_opts) => Some(report),
@@ -717,8 +726,23 @@ impl SyncEngine {
                         }
                     }
 
+                    if report.error.is_some() {
+                        consecutive_failures = consecutive_failures.saturating_add(1);
+                    } else {
+                        consecutive_failures = 0;
+                    }
+
+                    let backoff_secs = if consecutive_failures == 0 {
+                        interval_secs
+                    } else {
+                        interval_secs
+                            .saturating_mul(1_u64 << consecutive_failures.min(4))
+                            .min(MAX_BACKOFF_SECS)
+                    };
+                    let sleep_secs = backoff_secs.saturating_add(jitter_offset(jitter_secs));
+
                     tokio::select! {
-                        () = tokio::time::sleep(Duration::from_secs(interval_secs)) => {}
+                        () = tokio::time::sleep(Duration::from_secs(sleep_secs)) => {}
                         _ = rx.changed() => {
                             if *rx.borrow() {
                                 info!("[{key}] shutting down worker");
