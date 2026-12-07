@@ -19,6 +19,7 @@ for image in server edge push-relay; do
     )
   fi
   podman build --layers --skip-unused-stages --target "$image" \
+    --ulimit nofile=65536:65536 \
     --label "org.opencontainers.image.source=$source_url" \
     --label "org.opencontainers.image.revision=$revision" \
     --tag "localhost/open-campus-$image:$tag" "${args[@]}" .
