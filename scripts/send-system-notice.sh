@@ -9,7 +9,11 @@ Send a system notice notification via POST /admin/notifications/system.
 
 Environment variables:
   OPEN_CAMPUS_ADMIN_TOKEN  Required admin bearer token.
-  OPEN_CAMPUS_BASE_URL     Server base URL (default: http://127.0.0.1:18081).
+  OPEN_CAMPUS_BASE_URL     Server base URL (default: http://127.0.0.1:3000).
+                           The admin routes are private in production; run this
+                           where the API is directly reachable, or use
+                           `podman exec -i open-campus-api` as shown in the
+                           deployment notes.
 
 Options:
   --title TEXT             Notice title (required).
@@ -184,7 +188,7 @@ PY
   fi
 }
 
-BASE_URL="${OPEN_CAMPUS_BASE_URL:-http://127.0.0.1:18081}"
+BASE_URL="${OPEN_CAMPUS_BASE_URL:-http://127.0.0.1:3000}"
 BASE_URL="${BASE_URL%/}"
 ENDPOINT="${BASE_URL}/admin/notifications/system"
 PAYLOAD="$(build_payload)"
