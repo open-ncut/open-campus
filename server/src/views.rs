@@ -67,6 +67,16 @@ pub struct PostRow {
     pub created_at: String,
 }
 
+pub fn actor_is_external(conn: &Connection, did: &str) -> rusqlite::Result<bool> {
+    conn.query_row(
+        "SELECT is_external FROM users WHERE did = ?1",
+        [did],
+        |row| row.get(0),
+    )
+    .optional()
+    .map(|value: Option<bool>| value.unwrap_or(false))
+}
+
 pub fn get_user_by_actor(conn: &Connection, actor: &str) -> rusqlite::Result<Option<UserRow>> {
     // 1. Direct lookup on `users` by DID or handle.
     if let Some((user, merged_into)) = conn
@@ -701,6 +711,11 @@ pub(crate) fn try_build_feed_view_post(
                     json!({"$type": "app.bsky.feed.defs#notFoundPost", "uri": uri, "notFound": true}),
                 );
             };
+            if !visibility::visible_to_viewer(viewer, &post) {
+                return Ok(
+                    json!({"$type": "app.bsky.feed.defs#notFoundPost", "uri": uri, "notFound": true}),
+                );
+            }
             if let Some(blocked) = visibility::blocked_post(conn, cfg, viewer, &post)? {
                 return Ok(json!(blocked));
             }

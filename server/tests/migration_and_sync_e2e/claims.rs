@@ -426,6 +426,7 @@ async fn dual_platform_smooth_migration_all_paths_e2e() {
                 Request::get(format!(
                     "/xrpc/app.bsky.unspecced.getPostThreadV2?anchor={encoded_old_uri}"
                 ))
+                .header("authorization", format!("Bearer {lulu_tok}"))
                 .body(Body::empty())
                 .unwrap(),
             )

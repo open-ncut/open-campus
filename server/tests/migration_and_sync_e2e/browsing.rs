@@ -1,7 +1,7 @@
 use crate::support::{json_body, sync, test_config};
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
-use open_campus_server::{cid, config::Config, db::Db, state::AppState, xrpc};
+use open_campus_server::{auth::issue_tokens, cid, config::Config, db::Db, state::AppState, xrpc};
 use serde_json::json;
 use tower::ServiceExt;
 
@@ -219,6 +219,17 @@ async fn optional_school_feeds_isolated_and_searchable_with_localized_blobs() {
     let all_feed = cfg.feed_uri("all");
     let ncut_xym_feed = cfg.feed_uri("xym");
     let bupt_xym_feed = cfg.feed_uri("xym-15");
+    db.with_conn(|conn| {
+        conn.execute(
+            "INSERT INTO users (did, handle, created_at) VALUES ('did:web:viewer.test', 'viewer.test', ?1)",
+            [now.as_str()],
+        )
+        .unwrap();
+    });
+    let token = issue_tokens("did:web:viewer.test", &cfg.jwt_secret)
+        .unwrap()
+        .0;
+    let bearer = format!("Bearer {token}");
     let state = AppState::new(cfg.clone(), db.clone());
     let app = xrpc::build_router(state);
 
@@ -229,6 +240,7 @@ async fn optional_school_feeds_isolated_and_searchable_with_localized_blobs() {
             app.clone()
                 .oneshot(
                     Request::get(format!("/xrpc/app.bsky.feed.getFeed?feed={encoded}"))
+                        .header("authorization", bearer.as_str())
                         .body(Body::empty())
                         .unwrap(),
                 )
@@ -252,6 +264,7 @@ async fn optional_school_feeds_isolated_and_searchable_with_localized_blobs() {
         app.clone()
             .oneshot(
                 Request::get(format!("/xrpc/app.bsky.feed.getFeed?feed={encoded_bupt}"))
+                    .header("authorization", bearer.as_str())
                     .body(Body::empty())
                     .unwrap(),
             )
@@ -276,6 +289,7 @@ async fn optional_school_feeds_isolated_and_searchable_with_localized_blobs() {
                 Request::get(format!(
                     "/xrpc/app.bsky.unspecced.getPopularFeedGenerators?query={q}"
                 ))
+                .header("authorization", bearer.as_str())
                 .body(Body::empty())
                 .unwrap(),
             )

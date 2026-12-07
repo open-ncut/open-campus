@@ -3,8 +3,8 @@ use crate::auth::{optional_viewer_did, require_viewer_did};
 use crate::config::Config;
 use crate::state::AppState;
 use crate::views::{
-    build_profile_basic, build_profile_detailed, default_preferences, get_user_by_actor,
-    row_to_user,
+    actor_is_external, build_profile_basic, build_profile_detailed, default_preferences,
+    get_user_by_actor, row_to_user,
 };
 use crate::xrpc::{XrpcError, XrpcResult};
 use axum::{
@@ -36,6 +36,9 @@ pub async fn get_profile(
             let Some(user) = get_user_by_actor(conn, &q.actor).ok().flatten() else {
                 return Ok(None);
             };
+            if viewer.is_none() && actor_is_external(conn, &user.did).unwrap_or(false) {
+                return Ok(None);
+            }
             Ok(Some(build_profile_detailed(
                 conn,
                 &config,
@@ -66,6 +69,9 @@ pub async fn get_profiles(
                 .iter()
                 .filter_map(|a| {
                     let user = get_user_by_actor(conn, a).ok()??;
+                    if viewer.is_none() && actor_is_external(conn, &user.did).unwrap_or(false) {
+                        return None;
+                    }
                     Some(build_profile_detailed(
                         conn,
                         &config,
@@ -247,6 +253,7 @@ pub async fn search_actors(
                  FROM users
                  WHERE account_type != 'anonymous_mirror'
                    AND lifecycle_state IN ('active', 'shadow')
+                   AND (?3 IS NOT NULL OR is_external = 0)
                    AND (handle LIKE ?1 ESCAPE '\\' OR display_name LIKE ?1 ESCAPE '\\')
                  ORDER BY (lifecycle_state = 'active') DESC, created_at DESC
                  LIMIT ?2",
@@ -255,7 +262,7 @@ pub async fn search_actors(
                 Err(_) => return Ok(vec![]),
             };
             let rows = stmt
-                .query_map(params![pattern, limit], row_to_user)
+                .query_map(params![pattern, limit, viewer.as_deref()], row_to_user)
                 .ok()
                 .map(|it| it.filter_map(Result::ok).collect::<Vec<_>>())
                 .unwrap_or_default();
@@ -291,6 +298,7 @@ pub async fn get_suggestions(
                  FROM users
                  WHERE account_type != 'anonymous_mirror'
                    AND lifecycle_state IN ('active', 'shadow')
+                   AND (?1 IS NOT NULL OR is_external = 0)
                    AND (?1 IS NULL OR did != ?1)
                  ORDER BY (lifecycle_state = 'active') DESC, created_at DESC
                  LIMIT ?2",

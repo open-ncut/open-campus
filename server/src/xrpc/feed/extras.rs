@@ -3,8 +3,9 @@ use crate::{
     auth::optional_viewer_did,
     state::AppState,
     views::{
-        POST_SELECT_COLS, build_feed_generators_for_db, row_to_post, try_build_post_view,
-        try_resolve_at_uri, visibility::VISIBLE_AUTHOR,
+        POST_SELECT_COLS, build_feed_generators_for_db, get_post_by_uri, row_to_post,
+        try_build_post_view, try_resolve_at_uri,
+        visibility::{VISIBLE_AUTHOR, visible_to_viewer},
     },
     xrpc::{
         XrpcError, XrpcResult,
@@ -124,6 +125,13 @@ pub(in crate::xrpc) async fn quotes(
     let limit = Page::checked_limit(query.limit)?;
     state.db.read(move |conn| {
         let uri = try_resolve_at_uri(conn, &query.uri)?;
+        if get_post_by_uri(conn, &uri)?
+            .is_some_and(|post| !visible_to_viewer(viewer.as_deref(), &post))
+        {
+            return Err(XrpcError::unauthorized(
+                "Login required to view external content",
+            ));
+        }
         let rank = match query.sort {
             QuoteSort::Latest => "0",
             QuoteSort::Top => "(SELECT count(*) FROM likes WHERE post_uri = p.uri) + p.external_like_count",
@@ -262,6 +270,24 @@ pub(in crate::xrpc) fn generator_views(
     viewer: Option<&str>,
 ) -> rusqlite::Result<Vec<Value>> {
     let mut views = build_feed_generators_for_db(conn, cfg);
+    if viewer.is_none() {
+        // External source feeds are pointless without a session because their
+        // posts are hidden. Keep the mixed feeds, hide the source-only ones.
+        let external_rkeys: Vec<String> = conn
+            .prepare(
+                "SELECT feed_rkey FROM sync_sources
+                 WHERE enabled = 1 AND feed_rkey IS NOT NULL
+                 UNION SELECT 'campus-wall' UNION SELECT 'xym'",
+            )?
+            .query_map([], |row| row.get(0))?
+            .collect::<rusqlite::Result<_>>()?;
+        views.retain(|view| {
+            view.uri
+                .rsplit('/')
+                .next()
+                .is_none_or(|rkey| !external_rkeys.iter().any(|external| external == rkey))
+        });
+    }
     let mut stmt = conn.prepare_cached(
         "SELECT COUNT(*), MAX(uri) FILTER (WHERE user_did = ?2) FROM feed_likes WHERE feed_uri = ?1",
     )?;

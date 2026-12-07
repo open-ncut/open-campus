@@ -6,7 +6,7 @@ use crate::{
     views::{
         POST_SELECT_COLS, PostRow, build_profile_basic, get_post_by_uri, get_user_by_actor,
         row_to_post, try_build_post_view,
-        visibility::{VISIBLE_AUTHOR, blocked_post},
+        visibility::{VISIBLE_AUTHOR, blocked_post, visible_to_viewer},
     },
     xrpc::{
         XrpcError, XrpcResult,
@@ -249,7 +249,10 @@ impl ActivityFeed<'_> {
         let Some(post) = get_post_by_uri(conn, &uri)? else {
             return Ok(None);
         };
-        if post.author_did != self.actor || blocked_post(conn, cfg, self.viewer, &post)?.is_some() {
+        if post.author_did != self.actor
+            || !visible_to_viewer(self.viewer, &post)
+            || blocked_post(conn, cfg, self.viewer, &post)?.is_some()
+        {
             return Ok(None);
         }
         Ok(Some(json!({
