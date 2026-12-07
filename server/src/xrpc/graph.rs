@@ -180,7 +180,8 @@ async fn follow_page(
                  SELECT u.did, u.handle, u.email, u.display_name, u.description, u.avatar_url, u.banner_url,
                         u.created_at, f.created_at AS followed_at, f.uri AS follow_uri, {score} AS rank
                  FROM follows f JOIN users u ON u.did = f.{subject}
-                 WHERE f.{owner} = ?1 AND (NOT ?2 OR EXISTS (
+                 WHERE f.{owner} = ?1 AND (?3 IS NOT NULL OR u.is_external = 0)
+                   AND (NOT ?2 OR EXISTS (
                      SELECT 1 FROM follows AS known WHERE known.follower_did = ?3 AND known.followee_did = u.did
                  ))
              )
@@ -288,6 +289,7 @@ async fn get_suggested_follows(
              FROM users u
              WHERE u.did <> ?1 AND u.did <> COALESCE(?2, '') AND u.merged_into_did IS NULL
                AND u.lifecycle_state = 'active'
+               AND (?2 IS NOT NULL OR u.is_external = 0)
                AND u.did NOT IN (
                  SELECT followee_did FROM follows WHERE follower_did = ?2
                  UNION ALL SELECT subject_did FROM mutes WHERE user_did = ?2 AND only_reposts = 0 AND only_quoteposts = 0

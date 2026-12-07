@@ -1,7 +1,7 @@
 use crate::support::{json_body, sync, test_config};
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
-use open_campus_server::{config, db::Db, state::AppState, xrpc};
+use open_campus_server::{auth::issue_tokens, config, db::Db, state::AppState, xrpc};
 use tower::ServiceExt;
 
 #[tokio::test]
@@ -62,6 +62,19 @@ async fn dlxy_ingest_to_xrpc_pipeline_smoke() {
     let report = sync::ingest_dlxy_posts(&db, &cfg, &dlxy_posts, vec![]);
     assert_eq!(report.posts_upserted, 1);
     assert_eq!(report.comments_upserted, 2);
+    db.with_conn(|conn| {
+        conn.execute(
+            "INSERT INTO users (did, handle, created_at) VALUES ('did:web:viewer.test', 'viewer.test', ?1)",
+            [chrono::Utc::now().to_rfc3339()],
+        )
+        .unwrap();
+    });
+    let bearer = format!(
+        "Bearer {}",
+        issue_tokens("did:web:viewer.test", &cfg.jwt_secret)
+            .unwrap()
+            .0
+    );
 
     let state = AppState::new(cfg, db);
     let app = xrpc::build_router(state);
@@ -75,6 +88,7 @@ async fn dlxy_ingest_to_xrpc_pipeline_smoke() {
             Request::get(format!(
                 "/xrpc/app.bsky.feed.getFeed?feed={feed_uri}&limit=10"
             ))
+            .header("authorization", bearer.as_str())
             .body(Body::empty())
             .unwrap(),
         )
@@ -102,6 +116,7 @@ async fn dlxy_ingest_to_xrpc_pipeline_smoke() {
             Request::get(format!(
                 "/xrpc/app.bsky.unspecced.getPostThreadV2?anchor={handle_uri}"
             ))
+            .header("authorization", bearer.as_str())
             .body(Body::empty())
             .unwrap(),
         )
@@ -199,6 +214,19 @@ async fn xym_ingest_to_xrpc_pipeline_smoke() {
 
     let xym_feed = cfg.feed_uri("xym");
     let dlxy_feed = cfg.feed_uri("campus-wall");
+    db.with_conn(|conn| {
+        conn.execute(
+            "INSERT INTO users (did, handle, created_at) VALUES ('did:web:viewer2.test', 'viewer2.test', ?1)",
+            [chrono::Utc::now().to_rfc3339()],
+        )
+        .unwrap();
+    });
+    let bearer = format!(
+        "Bearer {}",
+        issue_tokens("did:web:viewer2.test", &cfg.jwt_secret)
+            .unwrap()
+            .0
+    );
     let state = AppState::new(cfg, db.clone());
     let app = xrpc::build_router(state);
 
@@ -209,6 +237,7 @@ async fn xym_ingest_to_xrpc_pipeline_smoke() {
             Request::get(format!(
                 "/xrpc/app.bsky.feed.getFeed?feed={encoded_xym}&limit=10"
             ))
+            .header("authorization", bearer.as_str())
             .body(Body::empty())
             .unwrap(),
         )
@@ -244,6 +273,7 @@ async fn xym_ingest_to_xrpc_pipeline_smoke() {
             Request::get(format!(
                 "/xrpc/app.bsky.feed.getFeed?feed={encoded_dlxy}&limit=10"
             ))
+            .header("authorization", bearer.as_str())
             .body(Body::empty())
             .unwrap(),
         )

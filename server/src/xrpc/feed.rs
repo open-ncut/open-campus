@@ -6,7 +6,7 @@ use super::pagination::{next_cursor, sql_limit, sql_usize, time_key};
 use crate::auth::optional_viewer_did;
 use crate::config::DiscoverMode;
 use crate::state::AppState;
-use crate::views::visibility::{BlockedPost, blocked_post};
+use crate::views::visibility::{BlockedPost, blocked_post, visible_to_viewer};
 use crate::views::{
     POST_SELECT_COLS, build_feed_view_post, build_post_view, build_profile_basic, get_post_by_uri,
     get_user_by_actor, resolve_at_uri, row_to_post, row_to_user,
@@ -285,6 +285,11 @@ pub async fn get_post_thread(
         .read(move |conn| {
             let root = get_post_by_uri(conn, &q.uri)?
                 .ok_or_else(|| XrpcError::not_found("Post not found"))?;
+            if !visible_to_viewer(viewer.as_deref(), &root) {
+                return Err(XrpcError::unauthorized(
+                    "Login required to view external content",
+                ));
+            }
             let mut visited = HashSet::from([root.uri.clone()]);
             let node = build_thread_node(
                 conn,
@@ -313,6 +318,11 @@ fn build_thread_node(
     parent_height: usize,
     visited: &mut HashSet<String>,
 ) -> rusqlite::Result<Value> {
+    if !visible_to_viewer(viewer, post) {
+        return Ok(
+            json!({"$type": "app.bsky.feed.defs#notFoundPost", "uri": post.uri, "notFound": true}),
+        );
+    }
     if let Some(blocked) = blocked_post(conn, cfg, viewer, post)? {
         return Ok(json!(blocked));
     }
@@ -389,6 +399,11 @@ pub async fn get_post_thread_v2(
             let mut threadgate = None;
             match get_post_by_uri(conn, &q.anchor)? {
                 Some(anchor) => {
+                    if !visible_to_viewer(thread.viewer, &anchor) {
+                        return Err(XrpcError::unauthorized(
+                            "Login required to view external content",
+                        ));
+                    }
                     let above = q.above.unwrap_or(true);
                     thread.visited.insert(anchor.uri.clone());
                     let blocked = blocked_post(conn, thread.cfg, thread.viewer, &anchor)?;
@@ -490,6 +505,10 @@ impl ThreadV2<'_> {
                 self.push_missing(&uri, -level);
                 break;
             };
+            if !visible_to_viewer(self.viewer, &post) {
+                self.push_missing(&uri, -level);
+                break;
+            }
             if let Some(blocked) = blocked_post(self.conn, self.cfg, self.viewer, &post)? {
                 self.push_blocked(-level, blocked);
                 break;
@@ -517,10 +536,15 @@ impl ThreadV2<'_> {
             }
             _ => "p.created_at ASC",
         };
-        self.conn.prepare(&format!("SELECT {POST_SELECT_COLS} FROM posts p WHERE p.reply_parent_uri = ?1
+        let children = self.conn.prepare(&format!("SELECT {POST_SELECT_COLS} FROM posts p WHERE p.reply_parent_uri = ?1
             AND NOT EXISTS (SELECT 1 FROM users WHERE did = p.author_did AND lifecycle_state = 'deactivated')
             ORDER BY {order}, p.uri LIMIT ?2"))?
-            .query_map(params![uri, sql_limit(limit)], row_to_post)?.collect()
+            .query_map(params![uri, sql_limit(limit)], row_to_post)?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        Ok(children
+            .into_iter()
+            .filter(|post| visible_to_viewer(self.viewer, post))
+            .collect())
     }
 
     fn subtree(
@@ -529,6 +553,10 @@ impl ThreadV2<'_> {
         depth: usize,
         more_parents: bool,
     ) -> rusqlite::Result<()> {
+        if !visible_to_viewer(self.viewer, post) {
+            self.push_missing(&post.uri, depth as i64);
+            return Ok(());
+        }
         if depth > 0
             && let Some(blocked) = blocked_post(self.conn, self.cfg, self.viewer, post)?
         {
@@ -579,6 +607,11 @@ pub async fn get_post_thread_other_v2(
             let anchor = get_post_by_uri(conn, &q.anchor)?
                 .ok_or_else(|| XrpcError::not_found("Post not found"))?;
             let viewer = viewer.as_deref();
+            if !visible_to_viewer(viewer, &anchor) {
+                return Err(XrpcError::unauthorized(
+                    "Login required to view external content",
+                ));
+            }
             if blocked_post(conn, &state.config, viewer, &anchor)?.is_some() {
                 return Ok(Json(json!({"thread": []})));
             }
@@ -588,6 +621,7 @@ pub async fn get_post_thread_other_v2(
             for uri in hidden {
                 if let Some(post) = get_post_by_uri(conn, &uri)?
                     && post.reply_parent_uri.as_deref() == Some(anchor.uri.as_str())
+                    && visible_to_viewer(viewer, &post)
                     && blocked_post(conn, &state.config, viewer, &post)?.is_none()
                 {
                     posts.push(post);
@@ -626,6 +660,9 @@ pub async fn get_posts(
                 .iter()
                 .filter_map(|u| {
                     let p = get_post_by_uri(conn, u).ok()??;
+                    if !visible_to_viewer(viewer.as_deref(), &p) {
+                        return None;
+                    }
                     if blocked_post(conn, &config, viewer.as_deref(), &p)
                         .ok()?
                         .is_some()
@@ -659,6 +696,11 @@ pub async fn get_likes(
         .db
         .read(move |conn| {
             let resolved_uri = resolve_at_uri(conn, &q.uri);
+            if get_post_by_uri(conn, &resolved_uri)?
+                .is_some_and(|post| !visible_to_viewer(viewer.as_deref(), &post))
+            {
+                return Ok((resolved_uri, Vec::new()));
+            }
             let mut stmt = match conn.prepare(
                 "SELECT u.did, u.handle, u.email, u.display_name, u.description, u.avatar_url, u.banner_url, u.created_at, l.created_at
                  FROM likes l JOIN users u ON u.did = l.user_did
@@ -706,6 +748,11 @@ pub async fn get_reposted_by(
         .db
         .read(move |conn| {
             let resolved_uri = resolve_at_uri(conn, &q.uri);
+            if get_post_by_uri(conn, &resolved_uri)?
+                .is_some_and(|post| !visible_to_viewer(viewer.as_deref(), &post))
+            {
+                return Ok((resolved_uri, Vec::new()));
+            }
             let mut stmt = match conn.prepare(
                 "SELECT u.did, u.handle, u.email, u.display_name, u.description, u.avatar_url, u.banner_url, u.created_at
                  FROM reposts r JOIN users u ON u.did = r.user_did
@@ -764,6 +811,7 @@ pub async fn get_actor_likes(
                  JOIN posts p ON p.uri = l.post_uri
                  WHERE l.user_did = ?1
                    AND (?2 IS NULL OR l.created_at < ?2 OR (?3 IS NOT NULL AND l.created_at = ?2 AND l.post_uri < ?3))
+                   AND (?5 IS NOT NULL OR p.source = 'local')
                  ORDER BY l.created_at DESC, l.post_uri DESC
                  LIMIT ?4"
             );
@@ -772,7 +820,7 @@ pub async fn get_actor_likes(
                 .ok()
                 .and_then(|mut stmt| {
                     stmt.query_map(
-                        params![user.did, cursor_ts, cursor_uri, fetch_limit],
+                        params![user.did, cursor_ts, cursor_uri, fetch_limit, viewer.as_deref()],
                         |row| {
                             let post = row_to_post(row)?;
                             let liked_at: String = row.get(15)?;

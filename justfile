@@ -38,7 +38,7 @@ server:
 [group('运行')]
 [positional-arguments]
 web *args: _ensure-deps
-    {{ web_env }} expo start --web --port "${OPEN_CAMPUS_WEB_PORT:-8081}" "$@"
+    ./scripts/expo-web.sh "$@"
 
 # 运行 Android 开发客户端（复用原生构建产物；无原生改动时直接装缓存 APK）
 [group('运行')]
@@ -283,6 +283,8 @@ _ensure-deps: _check-submodule
     else \
         just _ensure-locales; \
     fi
+    # worklets bundle mode 不会自己创建输出目录，缺失时 Metro 会报 ENOENT
+    @mkdir -p social-app/node_modules/react-native-worklets/.worklets
 
 # postinstall 可能已编译翻译；切换分支后也检查每个语言的输出。
 [private]

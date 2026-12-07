@@ -1,7 +1,10 @@
 use super::{XrpcError, XrpcResult, auxiliary, poll, record_uri};
 use crate::{
     config::Config,
-    views::{PostRow, get_post_by_uri, try_resolve_at_uri, visibility::blocked_post},
+    views::{
+        PostRow, get_post_by_uri, try_resolve_at_uri,
+        visibility::{blocked_post, visible_to_viewer},
+    },
 };
 use rusqlite::{Connection, OptionalExtension, params};
 use serde_json::{Value, json};
@@ -335,6 +338,11 @@ fn quote_view(
             json!({"$type": "app.bsky.embed.record#viewNotFound", "uri": uri, "notFound": true}),
         );
     };
+    if !visible_to_viewer(viewer, &post) {
+        return Ok(
+            json!({"$type": "app.bsky.embed.record#viewNotFound", "uri": uri, "notFound": true}),
+        );
+    }
     if let Some(blocked) = blocked_post(conn, cfg, viewer, &post)? {
         let mut view = json!(blocked);
         view["$type"] = json!("app.bsky.embed.record#viewBlocked");

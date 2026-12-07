@@ -123,6 +123,4 @@ if [ "$ready" -ne 1 ]; then
 fi
 
 echo "Starting Open Campus Web client (social-app) on http://localhost:$WEB_PORT ..."
-cd "$SOCIAL_APP_DIR"
-echo "Using Node $(node -v)"
-expo start --web --port "$WEB_PORT"
+"$ROOT_DIR/scripts/expo-web.sh"

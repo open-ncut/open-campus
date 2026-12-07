@@ -747,7 +747,8 @@ async fn configured_feed_shares_selection_with_atom_and_anchors_pagination() {
         "found",
         ("xym", 3),
     );
-    let third = post(MUTED, "third", &hours_ago(1), "#café", ("xym", 3));
+    let third_author = c.add_user("third");
+    let third = post(&third_author, "third", &hours_ago(1), "#café", ("xym", 3));
     let other_source = post(FRIEND, "dlxy", &hours_ago(3), "#café", ("dlxy", 12));
     post(FRIEND, "other-school", &hours_ago(3), "#café", ("xym", 12));
     post(FRIEND, "other-tag", &hours_ago(3), "#caféine", ("xym", 3));
@@ -766,7 +767,8 @@ async fn configured_feed_shares_selection_with_atom_and_anchors_pagination() {
         "/xrpc/app.bsky.feed.getFeedGenerators",
         "/xrpc/app.bsky.feed.getActorFeeds",
     ] {
-        let result = c.get(path, false).await;
+        // External-source feeds require a session.
+        let result = c.get(path, true).await;
         let matching: Vec<_> = result["feeds"]
             .as_array()
             .unwrap()
@@ -782,7 +784,7 @@ async fn configured_feed_shares_selection_with_atom_and_anchors_pagination() {
                 "/xrpc/app.bsky.feed.getFeedGenerator?feed={}",
                 encode(&feed_uri)
             ),
-            false,
+            true,
         )
         .await;
     assert_eq!(generator["view"]["displayName"], "校园失物招领");
@@ -806,22 +808,18 @@ async fn configured_feed_shares_selection_with_atom_and_anchors_pagination() {
             .map(|entry| entry["post"]["uri"].as_str().unwrap().to_owned())
             .collect::<Vec<_>>()
     };
-    let page = c.get(&format!("{feed_path}&limit=2"), false).await;
+    let page = c.get(&format!("{feed_path}&limit=2"), true).await;
     assert_eq!(feed_ids(&page), [first.clone(), second.clone()]);
+    // Atom is an anonymous channel, so an external-only feed has no entries.
     let atom = c.response("/feeds/lost-and-found.xml?limit=2", &[]).await;
     assert_eq!(atom.status(), StatusCode::OK);
     let xml =
         String::from_utf8(to_bytes(atom.into_body(), 100_000).await.unwrap().to_vec()).unwrap();
     assert!(xml.contains("Open Campus · 校园失物招领"));
-    let atom_ids: Vec<_> = xml
-        .split("<entry><id>")
-        .skip(1)
-        .map(|entry| entry.split_once("</id>").unwrap().0)
-        .collect();
-    assert_eq!(atom_ids, feed_ids(&page));
+    assert!(!xml.contains("<entry>"));
     assert_eq!(
         feed_ids(&c.get(&feed_path, true).await),
-        [first.clone(), second.clone()]
+        [first.clone(), second.clone(), third.clone()]
     );
 
     let cursor = page["cursor"].as_str().unwrap();
@@ -834,7 +832,7 @@ async fn configured_feed_shares_selection_with_atom_and_anchors_pagination() {
         ("xym", 3),
     );
     let next_path = format!("{feed_path}&limit=2&cursor={}", encode(cursor));
-    let last = c.get(&next_path, false).await;
+    let last = c.get(&next_path, true).await;
     assert_eq!(feed_ids(&last), [third]);
     assert!(last.get("cursor").is_none());
 
@@ -846,7 +844,7 @@ async fn configured_feed_shares_selection_with_atom_and_anchors_pagination() {
         StatusCode::BAD_REQUEST
     );
     assert_eq!(
-        feed_ids(&c.get(&format!("{feed_path}&limit=3"), false).await),
+        feed_ids(&c.get(&format!("{feed_path}&limit=3"), true).await),
         [first, second, other_source]
     );
 }

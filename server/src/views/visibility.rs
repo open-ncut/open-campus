@@ -4,7 +4,9 @@ use rusqlite::{Connection, params};
 use serde::Serialize;
 use serde_json::{Value, json};
 
-pub(crate) const VISIBLE_AUTHOR: &str = "p.author_did NOT IN (
+/// Viewer-scoped post visibility. Anonymous viewers only see local posts:
+/// synced external content (dlxy/xym) requires an authenticated session.
+pub(crate) const VISIBLE_AUTHOR: &str = "(p.author_did NOT IN (
     SELECT subject_did FROM mutes WHERE user_did = :viewer AND only_reposts = 0 AND only_quoteposts = 0
     UNION ALL SELECT blocked_did FROM blocks WHERE blocker_did = :viewer
     UNION ALL SELECT blocker_did FROM blocks WHERE blocked_did = :viewer
@@ -12,7 +14,13 @@ pub(crate) const VISIBLE_AUTHOR: &str = "p.author_did NOT IN (
     UNION ALL SELECT subject_did FROM list_blocked_actors WHERE user_did = :viewer
     UNION ALL SELECT user_did FROM list_blocked_actors WHERE subject_did = :viewer
     UNION ALL SELECT did FROM users WHERE lifecycle_state = 'deactivated'
-)";
+) AND (:viewer IS NOT NULL OR p.source = 'local'))";
+
+/// Whether `viewer` may see `post`. Anonymous viewers cannot read synced
+/// external content, even when they know the post URI.
+pub(crate) fn visible_to_viewer(viewer: Option<&str>, post: &PostRow) -> bool {
+    viewer.is_some() || post.source == "local"
+}
 
 #[derive(Default)]
 pub(super) struct Relationship {
