@@ -5,6 +5,7 @@ use std::time::Duration;
 
 use chrono::{DateTime, Utc};
 use reqwest::blocking::Client;
+use reqwest::header::{HeaderMap, HeaderName, HeaderValue, REFERER};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Deserializer, Serialize};
 
@@ -66,6 +67,15 @@ pub struct SyncConfig {
     pub pages: NonZeroUsize,
     /// Timeline page size.
     pub page_size: NonZeroUsize,
+    /// Send the `size` query parameter. When false, the server default is used,
+    /// matching the official mini program which omits it.
+    pub send_page_size: bool,
+    /// Override the HTTP `User-Agent`.
+    pub user_agent: Option<String>,
+    /// Optional HTTP `Referer`.
+    pub referer: Option<String>,
+    /// Extra default headers, for example `Accept` or `Accept-Language`.
+    pub extra_headers: Vec<(String, String)>,
     /// Request `with_top=1` on the first timeline page.
     pub with_top: bool,
     /// Attach comments while fetching the timeline.
@@ -95,6 +105,10 @@ impl Default for SyncConfig {
             tag_id: None,
             pages: NonZeroUsize::MIN,
             page_size: NonZeroUsize::new(20).unwrap_or(NonZeroUsize::MIN),
+            send_page_size: true,
+            user_agent: None,
+            referer: None,
+            extra_headers: Vec::new(),
             with_top: true,
             with_comments: false,
             all_comment_pages: true,
@@ -121,11 +135,31 @@ impl XymClient {
     /// # Errors
     /// Returns an error if the underlying HTTP client cannot be built.
     pub fn new(config: SyncConfig) -> Result<Self> {
-        let client = Client::builder()
-            .timeout(config.timeout)
-            .user_agent(concat!("xym-reader/", env!("CARGO_PKG_VERSION")))
-            .build()
-            .map_err(Error::HttpClientBuild)?;
+        let mut headers = HeaderMap::new();
+        if let Some(referer) = &config.referer {
+            let value = HeaderValue::from_str(referer)
+                .map_err(|_| Error::InvalidHeader("Referer".to_owned()))?;
+            headers.insert(REFERER, value);
+        }
+        for (name, value) in &config.extra_headers {
+            let header_name = HeaderName::from_bytes(name.as_bytes())
+                .map_err(|_| Error::InvalidHeader(name.clone()))?;
+            let header_value = HeaderValue::from_str(value)
+                .map_err(|_| Error::InvalidHeader(name.clone()))?;
+            headers.insert(header_name, header_value);
+        }
+
+        let mut builder = Client::builder().timeout(config.timeout);
+        builder = if let Some(user_agent) = &config.user_agent {
+            builder.user_agent(user_agent)
+        } else {
+            builder.user_agent(concat!("xym-reader/", env!("CARGO_PKG_VERSION")))
+        };
+        if !headers.is_empty() {
+            builder = builder.default_headers(headers);
+        }
+
+        let client = builder.build().map_err(Error::HttpClientBuild)?;
         Ok(Self { client, config })
     }
 
@@ -226,7 +260,7 @@ impl XymClient {
     fn fetch_question_page(&self, page: usize, with_top: bool) -> Result<QuestionListData> {
         let query = QuestionQuery {
             page,
-            size: self.config.page_size.get(),
+            size: self.config.send_page_size.then_some(self.config.page_size.get()),
             school_id: self.config.school_id,
             with_top: with_top.then_some(1),
             tag_id: self.config.tag_id,
@@ -238,7 +272,7 @@ impl XymClient {
     fn fetch_answer_page(&self, post_id: u64, page: usize) -> Result<AnswerListData> {
         let query = AnswerQuery {
             page,
-            size: self.config.page_size.get(),
+            size: self.config.send_page_size.then_some(self.config.page_size.get()),
             subject_id: post_id,
             subject_kind: SUBJECT_KIND_QUESTION,
         };
@@ -254,7 +288,7 @@ impl XymClient {
     ) -> Result<AnswerListData> {
         let query = ChildrenQuery {
             page,
-            size: self.config.page_size.get(),
+            size: self.config.send_page_size.then_some(self.config.page_size.get()),
             subject_id: post_id,
             subject_kind: SUBJECT_KIND_QUESTION,
             subject_answer_id: answer_id,
@@ -770,7 +804,8 @@ struct SchoolQuery {
 #[derive(Debug, Serialize)]
 struct QuestionQuery {
     page: usize,
-    size: usize,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    size: Option<usize>,
     school_id: u64,
     #[serde(skip_serializing_if = "Option::is_none")]
     with_top: Option<u8>,
@@ -781,7 +816,8 @@ struct QuestionQuery {
 #[derive(Debug, Serialize)]
 struct AnswerQuery {
     page: usize,
-    size: usize,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    size: Option<usize>,
     subject_id: u64,
     subject_kind: u8,
 }
@@ -789,7 +825,8 @@ struct AnswerQuery {
 #[derive(Debug, Serialize)]
 struct ChildrenQuery {
     page: usize,
-    size: usize,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    size: Option<usize>,
     subject_id: u64,
     subject_kind: u8,
     subject_answer_id: u64,
@@ -1576,6 +1613,53 @@ mod tests {
     fn default_config_targets_ncut() {
         assert_eq!(SyncConfig::default().school_id, 3);
         assert_eq!(DEFAULT_SCHOOL_ID, 3);
+    }
+
+    #[test]
+    fn timeline_omits_size_and_sends_configured_headers() {
+        let body = format!(
+            r#"{{"code":200,"msg":"ok","data":{{"list":[{}],"top_list":[]}}}}"#,
+            post_json(900_001, false, 0)
+        );
+        let (base, recorded, handle) = spawn_mock_server(vec![MockResponse::ok(body)]);
+        let referer = "https://servicewechat.com/wxf92dbebf6ee92e72/36/page-frame.html";
+        let config = SyncConfig {
+            school_id: 1,
+            pages: NonZeroUsize::new(1).unwrap(),
+            send_page_size: false,
+            user_agent: Some("mini-program-ua".to_owned()),
+            referer: Some(referer.to_owned()),
+            extra_headers: vec![("X-Test".to_owned(), "yes".to_owned())],
+            delay: Duration::ZERO,
+            timeout: Duration::from_secs(5),
+            endpoints: Endpoints { api_base: base },
+            ..SyncConfig::default()
+        };
+
+        XymClient::new(config)
+            .unwrap()
+            .fetch_timeline(None, None)
+            .unwrap();
+        handle.join().unwrap();
+
+        let recorded = recorded.lock().unwrap();
+        let request = &recorded[0];
+        assert!(request.target.starts_with("/question?"));
+        assert!(!request.target.contains("size="), "{}", request.target);
+        assert!(request.target.contains("page=1"), "{}", request.target);
+        assert!(request.target.contains("school_id=1"), "{}", request.target);
+        assert!(request.target.contains("with_top=1"), "{}", request.target);
+
+        let header = |name: &str| {
+            request
+                .headers
+                .iter()
+                .find(|(key, _)| key == name)
+                .map(|(_, value)| value.as_str())
+        };
+        assert_eq!(header("user-agent"), Some("mini-program-ua"));
+        assert_eq!(header("referer"), Some(referer));
+        assert_eq!(header("x-test"), Some("yes"));
     }
 }
 

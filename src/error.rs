@@ -7,6 +7,9 @@ pub enum Error {
     #[error("failed to build HTTP client: {0}")]
     HttpClientBuild(#[source] reqwest::Error),
 
+    #[error("invalid HTTP header `{0}`")]
+    InvalidHeader(String),
+
     #[error("request to {endpoint} failed: {source}")]
     Request {
         endpoint: String,
@@ -54,6 +57,7 @@ impl Error {
             Self::HttpStatus { status, .. } => is_transient_status(*status),
             Self::Api { status, .. } => status.is_some_and(is_transient_status),
             Self::HttpClientBuild(_)
+            | Self::InvalidHeader(_)
             | Self::DecodeJson { .. }
             | Self::MissingData { .. }
             | Self::InvalidTimestamp { .. } => false,
