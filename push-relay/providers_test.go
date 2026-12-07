@@ -205,3 +205,106 @@ func TestRelayOnlyAcknowledgesItsLease(t *testing.T) {
 		t.Fatal("the relay did not forward and acknowledge the owned lease")
 	}
 }
+
+func TestSystemNoticeDisplayInAPNsAndFCM(t *testing.T) {
+	notice := job{
+		ID:    9,
+		Token: "test-device",
+		Data: map[string]string{
+			"reason":       "system-notice",
+			"title":        "校园喵同步恢复通知",
+			"body":         "同步服务已恢复正常。",
+			"level":        "info",
+			"url":          "https://open.oak.md/notices/1",
+			"recipientDid": "did:plc:alice",
+		},
+	}
+
+	if got := title(notice); got != "校园喵同步恢复通知" {
+		t.Fatalf("unexpected notice title: %q", got)
+	}
+	if got := body(notice); got != "同步服务已恢复正常。" {
+		t.Fatalf("unexpected notice body: %q", got)
+	}
+	if got := title(job{Data: map[string]string{"reason": "follow"}}); got != "Open Campus" {
+		t.Fatalf("unexpected default title: %q", got)
+	}
+	if got := body(job{Data: map[string]string{"reason": "chat-message"}}); got != "你有一条新消息" {
+		t.Fatalf("unexpected chat body: %q", got)
+	}
+	if got := body(job{Data: map[string]string{"reason": "follow"}}); got != "你有一条新通知" {
+		t.Fatalf("unexpected default body: %q", got)
+	}
+
+	// Verify APNs uses aps.alert.title and aps.alert.body from notice fields.
+	apnsKey, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	apnsProvider := &apns{key: apnsKey, keyID: "key-id", teamID: "team-id", appID: "org.openncut.campus"}
+	apnsServer := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var payload map[string]json.RawMessage
+		if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
+			t.Fatalf("decode APNs payload: %v", err)
+		}
+		var aps struct {
+			Alert map[string]string `json:"alert"`
+			Sound string            `json:"sound"`
+		}
+		if err := json.Unmarshal(payload["aps"], &aps); err != nil {
+			t.Fatalf("decode aps: %v", err)
+		}
+		if aps.Alert["title"] != "校园喵同步恢复通知" || aps.Alert["body"] != "同步服务已恢复正常。" || aps.Sound != "default" {
+			t.Errorf("unexpected APNs aps: %+v", aps)
+		}
+		w.WriteHeader(http.StatusOK)
+	}))
+	apnsServer.EnableHTTP2 = true
+	apnsServer.StartTLS()
+	defer apnsServer.Close()
+	apnsProvider.origin = apnsServer.URL
+	if result := apnsProvider.send(context.Background(), apnsServer.Client(), notice); result.Result != "sent" {
+		t.Fatalf("unexpected APNs result: %+v", result)
+	}
+
+	// Verify FCM keeps data-only navigation payload while displaying notice title and body.
+	fcmKey, err := rsa.GenerateKey(rand.Reader, 2048)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fcmProvider := &fcm{key: fcmKey, keyID: "key-id", email: "test@example.org", project: "campus", appID: "org.openncut.campus"}
+	fcmClient := &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		if r.URL.String() == fcmOAuthURL {
+			return fakeResponse(200, `{"access_token":"fixture-token","expires_in":3600}`), nil
+		}
+		var payload struct {
+			Message struct {
+				Data         map[string]string `json:"data"`
+				Notification json.RawMessage   `json:"notification"`
+			} `json:"message"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
+			t.Fatalf("decode FCM payload: %v", err)
+		}
+		if payload.Message.Notification != nil {
+			t.Error("FCM should remain a data-only message")
+		}
+		if payload.Message.Data["title"] != "校园喵同步恢复通知" ||
+			payload.Message.Data["message"] != "同步服务已恢复正常。" ||
+			payload.Message.Data["reason"] != "system-notice" ||
+			payload.Message.Data["openCampus"] != "true" {
+			t.Errorf("unexpected FCM data: %+v", payload.Message.Data)
+		}
+		var nav map[string]string
+		if err := json.Unmarshal([]byte(payload.Message.Data["body"]), &nav); err != nil {
+			t.Fatalf("decode FCM navigation body: %v", err)
+		}
+		if nav["reason"] != "system-notice" || nav["title"] != "校园喵同步恢复通知" || nav["url"] != "https://open.oak.md/notices/1" {
+			t.Errorf("unexpected FCM navigation payload: %+v", nav)
+		}
+		return fakeResponse(200, `{"name":"projects/campus/messages/1"}`), nil
+	})}
+	if result := fcmProvider.send(context.Background(), fcmClient, notice); result.Result != "sent" {
+		t.Fatalf("unexpected FCM result: %+v", result)
+	}
+}

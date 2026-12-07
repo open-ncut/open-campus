@@ -167,7 +167,7 @@ func (p *apns) send(ctx context.Context, client *http.Client, j job) delivery {
 		payload[key] = value
 	}
 	aps := map[string]any{
-		"alert":           map[string]string{"title": "Open Campus", "body": body(j)},
+		"alert":           map[string]string{"title": title(j), "body": body(j)},
 		"mutable-content": 1,
 	}
 	if !strings.HasPrefix(j.Data["reason"], "chat-") {
@@ -251,7 +251,7 @@ func (p *fcm) send(ctx context.Context, client *http.Client, j job) delivery {
 		return delivery{Result: "retry"}
 	}
 	data := map[string]string{
-		"title": "Open Campus", "message": body(j), "body": string(navigation),
+		"title": title(j), "message": body(j), "body": string(navigation),
 		"reason": j.Data["reason"], "openCampus": "true",
 	}
 	response, err := sendJSON(ctx, client, "https://fcm.googleapis.com/v1/projects/"+p.project+"/messages:send", token,
@@ -289,7 +289,17 @@ func (p *fcm) send(ctx context.Context, client *http.Client, j job) delivery {
 	return retryDelivery(response)
 }
 
+func title(j job) string {
+	if value := strings.TrimSpace(j.Data["title"]); value != "" {
+		return value
+	}
+	return "Open Campus"
+}
+
 func body(j job) string {
+	if value := strings.TrimSpace(j.Data["body"]); value != "" {
+		return value
+	}
 	if reason := j.Data["reason"]; reason == "chat-message" || reason == "chat-reaction" {
 		return "你有一条新消息"
 	}

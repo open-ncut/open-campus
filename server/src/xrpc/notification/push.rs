@@ -1,6 +1,6 @@
 mod chat_events;
 
-use super::candidates_sql;
+use super::{candidates_sql, system_notice};
 use crate::{
     auth::{extract_bearer, require_primary_session_did},
     security::{limit_write, valid_token},
@@ -287,22 +287,54 @@ fn payload(
     if let Some(id) = job.notification {
         // Read the current preference and visibility state at delivery time.
         let candidates = candidates_sql();
-        let row = conn.prepare_cached(&format!(
-            "WITH candidates AS ({candidates})
-             SELECT reason, record_uri, COALESCE(reason_subject, record_uri) FROM candidates
+        let row = conn
+            .prepare_cached(&format!(
+                "WITH candidates AS ({candidates})
+             SELECT reason, record_uri, COALESCE(reason_subject, record_uri), record_json FROM candidates
              WHERE id = :id AND is_read = 0 AND COALESCE(json_extract(preferences, '$.' || channel || '.push'), 1)
                AND (COALESCE(json_extract(preferences, '$.' || channel || '.include'), 'all') = 'all' OR following)"
-        ))?.query_row(named_params!{":viewer": job.did, ":id": id}, |r| {
-            Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, String>(2)?))
-        }).optional()?;
-        return Ok(row.map(|(reason, uri, subject)| {
-            BTreeMap::from([
+            ))?
+            .query_row(named_params! {":viewer": job.did, ":id": id}, |r| {
+                Ok((
+                    r.get::<_, String>(0)?,
+                    r.get::<_, String>(1)?,
+                    r.get::<_, String>(2)?,
+                    r.get::<_, String>(3)?,
+                ))
+            })
+            .optional()?;
+        let Some((reason, uri, subject, record_json)) = row else {
+            return Ok(None);
+        };
+        if reason == system_notice::SYSTEM_NOTICE_REASON {
+            let Some(notice) = serde_json::from_str::<serde_json::Value>(&record_json)
+                .ok()
+                .and_then(|value| system_notice::parse_record(&value))
+            else {
+                tracing::warn!(
+                    notification_id = id,
+                    "skipping system-notice push with malformed record_json"
+                );
+                return Ok(None);
+            };
+            let mut data = BTreeMap::from([
                 ("reason", reason),
-                ("uri", uri),
-                ("subject", subject),
+                ("title", notice.title),
+                ("body", notice.body),
+                ("level", notice.level.as_str().to_owned()),
                 ("recipientDid", job.did.clone()),
-            ])
-        }));
+            ]);
+            if let Some(url) = notice.url {
+                data.insert("url", url);
+            }
+            return Ok(Some(data));
+        }
+        return Ok(Some(BTreeMap::from([
+            ("reason", reason),
+            ("uri", uri),
+            ("subject", subject),
+            ("recipientDid", job.did.clone()),
+        ])));
     }
 
     let Some(seq) = job.message.filter(|_| !job.age_restricted) else {

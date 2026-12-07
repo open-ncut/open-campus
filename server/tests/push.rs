@@ -537,6 +537,93 @@ async fn join_decision_pushes_follow_requester_state_and_channel_preferences() {
 }
 
 #[tokio::test]
+async fn system_notice_push_includes_notice_fields_and_skips_malformed_records() {
+    let app = TestApp::new(true);
+    app.register().await;
+
+    let with_url = json!({
+        "$type": "open.campus.notification.systemNotice",
+        "title": "Campus maintenance",
+        "body": "Scheduled maintenance tonight at 23:00.",
+        "level": "info",
+        "url": "https://open.oak.md/notices/maintenance",
+    });
+    app.db.with_conn(|conn| {
+        conn.execute(
+            "INSERT INTO notifications(recipient_did,author_did,reason,reason_subject,record_uri,record_cid,record_json,created_at)
+             VALUES (?1,'did:plc:official000000000000000','system-notice',NULL,?2,'cid-1',?3,datetime('now'))",
+            params![
+                ALICE,
+                "at://did:web:open.oak.md/open.campus.notification.systemNotice/1",
+                with_url.to_string(),
+            ],
+        )
+        .unwrap();
+    });
+
+    let job = app.lease().await;
+    assert_eq!(job["token"], DEVICE);
+    assert_eq!(
+        job["data"],
+        json!({
+            "reason": "system-notice",
+            "title": "Campus maintenance",
+            "body": "Scheduled maintenance tonight at 23:00.",
+            "level": "info",
+            "url": "https://open.oak.md/notices/maintenance",
+            "recipientDid": ALICE,
+        })
+    );
+    app.finish(&job, "sent").await;
+    assert!(app.lease().await.is_null());
+
+    // Malformed records are skipped without blocking subsequent valid notices.
+    let without_url = json!({
+        "$type": "open.campus.notification.systemNotice",
+        "title": "Security warning",
+        "body": "Please update your client.",
+        "level": "warning",
+    });
+    app.db.with_conn(|conn| {
+        for (suffix, raw_json) in [
+            ("bad-json", "{not valid json"),
+            (
+                "bad-shape",
+                r#"{"$type":"open.campus.notification.systemNotice","title":"","body":"x","level":"info"}"#,
+            ),
+            ("valid-warning", &without_url.to_string()),
+        ] {
+            conn.execute(
+                "INSERT INTO notifications(recipient_did,author_did,reason,reason_subject,record_uri,record_cid,record_json,created_at)
+                 VALUES (?1,'did:plc:official000000000000000','system-notice',NULL,?2,?3,?4,datetime('now'))",
+                params![
+                    ALICE,
+                    format!("at://did:web:open.oak.md/open.campus.notification.systemNotice/{suffix}"),
+                    suffix,
+                    raw_json,
+                ],
+            )
+            .unwrap();
+        }
+    });
+
+    let warning_job = app.lease().await;
+    assert_eq!(
+        warning_job["data"],
+        json!({
+            "reason": "system-notice",
+            "title": "Security warning",
+            "body": "Please update your client.",
+            "level": "warning",
+            "recipientDid": ALICE,
+        })
+    );
+    assert!(warning_job["data"].get("url").is_none());
+    app.finish(&warning_job, "sent").await;
+    assert!(app.lease().await.is_null());
+}
+
+#[tokio::test]
 async fn push_is_opt_in() {
     let app = TestApp::new(false);
     app.post(
