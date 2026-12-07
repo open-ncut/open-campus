@@ -4,6 +4,10 @@ RUN apt-get update \
     && apt-get install -y --no-install-recommends git \
     && rm -rf /var/lib/apt/lists/*
 ENV CARGO_NET_GIT_FETCH_WITH_CLI=true
+ARG ORG_READ_TOKEN
+RUN if [ -n "$ORG_READ_TOKEN" ]; then \
+        git config --global url."https://x-access-token:${ORG_READ_TOKEN}@github.com/open-ncut/".insteadOf "https://github.com/open-ncut/"; \
+    fi
 COPY server/Cargo.toml server/Cargo.lock ./
 RUN mkdir src && touch src/main.rs && cargo fetch --locked
 COPY server/src ./src

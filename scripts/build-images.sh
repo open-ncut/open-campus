@@ -8,6 +8,9 @@ revision="$(git rev-parse HEAD)"
 
 for image in server edge push-relay; do
   args=()
+  if [[ "$image" == server ]]; then
+    args+=(--build-arg "ORG_READ_TOKEN=${ORG_READ_TOKEN:-}")
+  fi
   if [[ "$image" == edge ]]; then
     args+=(
       --build-arg "OPEN_CAMPUS_PUBLIC_URL=${OPEN_CAMPUS_PUBLIC_URL:-http://localhost:8080}"
