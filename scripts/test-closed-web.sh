@@ -31,10 +31,23 @@ suites=(
   src/lib/routes/auth-gate.test.ts
   src/view/com/auth/__tests__/LoggedOut.test.tsx
   src/view/com/auth/__tests__/SplashScreen.web.test.tsx
-  src/lib/api/invite.test.ts
+  src/lib/__tests__/campus-xrpc.test.ts
+  src/features/shared/__tests__/externalMirror.test.ts
+  src/features/invites/__tests__/api.test.ts
+  src/features/invites/__tests__/InviteLanding.test.tsx
+  src/features/invites/__tests__/InviteCodes.test.tsx
+  src/features/contentFilters/__tests__/filters.test.ts
+  src/features/contentFilters/__tests__/queries.test.ts
+  src/features/contentFilters/__tests__/ContentFiltersSettingsScreen.test.tsx
+  src/features/legacyMigration/__tests__/api.test.ts
+  src/features/polls/__tests__/validation.test.ts
+  src/features/polls/__tests__/PollEmbed.test.tsx
+  src/features/polls/__tests__/PollComposer.test.tsx
+  src/features/shareCard/__tests__/api.test.ts
+  src/features/shareCard/helpers.test.ts
+  src/features/shareCard/attribution.test.ts
+  src/features/shareCard/config.test.ts
   src/lib/api/resolve.external.test.ts
-  src/lib/api/share-card.test.ts
-  src/screens/InviteLanding.test.tsx
   src/screens/Signup/state.test.tsx
   __tests__/lib/link-meta.test.ts
   __tests__/lib/string.test.ts

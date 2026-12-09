@@ -46,6 +46,26 @@ brand_hits="$(
     || true
 )"
 
+logotype_allow_re='^src/(view/icons/Logotype\.tsx|Splash\.tsx|components/StarterPack/QrCode\.tsx)$'
+logotype_hits="$(
+  grep -RInE '<Logotype\b|Bluesky - Home' "$app/src" \
+    --include='*.tsx' 2>/dev/null \
+    | grep -vE "$exclude_re" \
+    || true
+)"
+logotype_leaks=''
+while IFS=: read -r file line content; do
+  [[ -z "${file:-}" ]] && continue
+  rel="${file#"$app/"}"
+  if grep -q 'OPEN_CAMPUS_CLOSED' "$file" 2>/dev/null; then
+    continue
+  fi
+  if grep -qE "$logotype_allow_re" <<<"$rel"; then
+    continue
+  fi
+  logotype_leaks+="${rel}:${line}:${content}"$'\n'
+done <<<"$logotype_hits"
+
 native_brand_error="$(
   EXPO_PUBLIC_ENV=production \
     EXPO_PUBLIC_OPEN_CAMPUS_CLOSED=true \
@@ -80,7 +100,7 @@ EOF
   exit 1
 }
 
-if [[ -n "$leaks" || -n "$brand_hits" ]]; then
+if [[ -n "$leaks" || -n "$brand_hits" || -n "$logotype_leaks" ]]; then
   if [[ -n "$leaks" ]]; then
     echo "error: production UI still links to Bluesky-owned hosts:" >&2
     echo "$leaks" >&2
@@ -89,6 +109,11 @@ if [[ -n "$leaks" || -n "$brand_hits" ]]; then
   if [[ -n "$brand_hits" ]]; then
     echo "error: public/index.html still contains Bluesky branding:" >&2
     echo "$brand_hits" >&2
+    echo >&2
+  fi
+  if [[ -n "$logotype_leaks" ]]; then
+    echo "error: UI files render <Logotype> or Bluesky - Home without OPEN_CAMPUS_CLOSED guard:" >&2
+    echo "$logotype_leaks" >&2
     echo >&2
   fi
   echo "Replace these with Open Campus routes or configured service URLs." >&2
