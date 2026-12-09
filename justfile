@@ -130,6 +130,8 @@ backup output="server/data/backup.jsonl" *args: _ensure-sync
 check: _ensure-deps
     ./scripts/check-closed-web.sh
     ./scripts/check-brand-links.sh
+    ./scripts/check-frontend-conventions.sh
+    ./scripts/check-intl-catalog.sh
     just check-server
     ./deploy/closed/verify.sh
     just lint-web

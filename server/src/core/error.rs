@@ -32,6 +32,14 @@ impl AppError {
         }
     }
 
+    pub fn conflict_with_code(error: impl Into<Cow<'static, str>>, msg: impl Into<String>) -> Self {
+        Self {
+            status: StatusCode::CONFLICT,
+            error: error.into(),
+            message: msg.into(),
+        }
+    }
+
     pub fn unauthorized(msg: impl Into<String>) -> Self {
         Self {
             status: StatusCode::UNAUTHORIZED,

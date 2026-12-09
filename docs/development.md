@@ -137,5 +137,16 @@ Web、iOS 和 Android 通过站内视频服务上传和播放视频。API 调用
 | `OPEN_CAMPUS_FFMPEG` | `/usr/bin/ffmpeg` | 站内视频转码程序的绝对路径 |
 | `OPEN_CAMPUS_FFPROBE` | `/usr/bin/ffprobe` | 站内视频检测程序的绝对路径 |
 | `OPEN_CAMPUS_PUSH_WORKER_TOKEN` | 未设置 | 启用原生推送时供本机中继访问队列的独立凭据 |
+| `OPEN_CAMPUS_REQUIRE_LOGIN` | 本地 `off` / 生产 `on` | 全站登录墙开关：支持 `off` / `shadow` / `on`；未设置时生产默认 `on`，本地默认 `off` |
+| `OPEN_CAMPUS_INVITE_REQUIRED` | 本地 `off` / 生产 `on` | 邀请码注册开关：接受 `on`、`true` 或 `1`；未设置时生产默认开启，本地默认关闭 |
+
+本地开发默认关闭登录墙和邀请制（`OPEN_CAMPUS_REQUIRE_LOGIN=off`、`OPEN_CAMPUS_INVITE_REQUIRED=off`），方便调试与运行测试；生产部署见 [`deploy/closed/server.env.example`](../deploy/closed/server.env.example)，两项均应设为 `on`。开启邀请制后，可用管理员 token 签发首批邀请码（`authorize_admin` 使用 `Authorization: Bearer`；封闭部署中 `/admin/*` 不经 edge 暴露，需在服务器本机请求回环地址 `http://127.0.0.1:3000`）：
+
+```bash
+curl -sS -X POST "$OPEN_CAMPUS_PUBLIC_URL/admin/invites/issue" \
+  -H "Authorization: Bearer $OPEN_CAMPUS_ADMIN_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"count":1}'
+```
 
 生产密钥与公共地址见 [`deploy/closed/server.env.example`](../deploy/closed/server.env.example)。

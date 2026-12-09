@@ -97,6 +97,26 @@ systemd-analyze security open-campus.service
 
 API 访问非回环地址会失败，`campus-sync` 会成功；应用层没有代理或回源兜底。
 
+## 登录可见与邀请制
+
+生产环境在 `/etc/open-campus/server.env` 中开启两项开关：
+
+- `OPEN_CAMPUS_REQUIRE_LOGIN=on`：启用全站登录墙，除登录/注册/身份解析/迁移申诉等白名单路径外，匿名请求统一返回 `401 AuthRequired`，`/blobs/*` 走会话 Cookie 或 Bearer 鉴权。
+- `OPEN_CAMPUS_INVITE_REQUIRED=on`：新账号注册必须提供有效邀请码，单次使用、30 天过期、可撤销；已有账号全部保留（grandfather），登录不受影响。
+
+`OPEN_CAMPUS_REQUIRE_LOGIN=off` 与 `OPEN_CAMPUS_INVITE_REQUIRED=off` 仅用于本地开发和自动化测试，不要在生产环境关闭。
+
+- **签发首批邀请码**：`/admin/*` 不经 edge 对外暴露，在 API 所在主机通过回环地址和 `OPEN_CAMPUS_ADMIN_TOKEN` 调用管理员接口签发（管理员不受普通用户的每月 2 个配额限制，单次最多 100 个）：
+
+  ```bash
+  curl -sS -X POST "http://127.0.0.1:3000/admin/invites/issue" \
+    -H "Authorization: Bearer $OPEN_CAMPUS_ADMIN_TOKEN" \
+    -H "Content-Type: application/json" \
+    -d '{"count":1}'
+  ```
+
+- **普通用户邀请管理**：已登录用户可在 `/settings/invite-codes` 查看当月配额（每自然月 UTC+8 最多 2 个，不累积）、生成邀请码与撤销未使用的码。
+
 ## 站内视频
 
 安装带 H.264/AAC 编码支持的 FFmpeg 和 ffprobe。系统默认从 `/usr/bin` 找到两个程序，也可以在 API 环境中设置 `OPEN_CAMPUS_FFMPEG` 和 `OPEN_CAMPUS_FFPROBE` 的绝对路径。API 进程使用 Blob 目录中的 `.video-jobs` 保存分片和转码临时文件，容量规划需覆盖同时进行的上传和转码。两个程序继承 API 的回环限制。

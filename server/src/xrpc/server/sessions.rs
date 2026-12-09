@@ -1,14 +1,21 @@
 use super::{account::verify_login_factor, password_task};
 use crate::{
     auth::{
-        SCOPE_REFRESH, decode_any_token, extract_bearer, issue_versioned_tokens, normalize_handle,
-        require_viewer_did, revoke_session, try_revoke_jti, verify_password, verify_token,
+        SCOPE_REFRESH, blob_clear_cookie_header, blob_cookie_name, blob_set_cookie_header,
+        decode_any_token, extract_bearer, extract_cookie_values, issue_versioned_tokens,
+        normalize_handle, require_viewer_did, revoke_session, try_revoke_jti, verify_password,
+        verify_token,
     },
     plc::resolve_plc_did_doc,
     state::AppState,
     xrpc::{XrpcError, XrpcResult},
 };
-use axum::{Json, extract::State, http::HeaderMap};
+use axum::{
+    Json,
+    extract::State,
+    http::{HeaderMap, header},
+    response::{IntoResponse, Response},
+};
 use rusqlite::{Connection, OptionalExtension, Row, params};
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -118,7 +125,7 @@ enum AuthenticatedBy {
 pub async fn create_session(
     State(state): State<AppState>,
     Json(input): Json<CreateSessionInput>,
-) -> XrpcResult<Json<Value>> {
+) -> XrpcResult<Response> {
     let identifier = input
         .identifier
         .trim()
@@ -194,7 +201,12 @@ pub async fn create_session(
             account.tokens(&state, true, privileged, Some(&id))?
         }
     };
-    Ok(account.response(did_doc, Some(tokens)))
+    let cookie = blob_set_cookie_header(&state.config, &tokens.0).map_err(XrpcError::internal)?;
+    Ok((
+        [(header::SET_COOKIE, cookie)],
+        account.response(did_doc, Some(tokens)),
+    )
+        .into_response())
 }
 
 fn invalid_credentials() -> XrpcError {
@@ -219,7 +231,7 @@ pub async fn get_session(
 pub async fn refresh_session(
     State(state): State<AppState>,
     headers: HeaderMap,
-) -> XrpcResult<Json<Value>> {
+) -> XrpcResult<Response> {
     let token =
         extract_bearer(&headers).ok_or_else(|| XrpcError::unauthorized("Missing refresh token"))?;
     let claims = verify_token(token, &state.config.jwt_secret, SCOPE_REFRESH)
@@ -254,14 +266,28 @@ pub async fn refresh_session(
         claims.privileged,
         claims.app_password_id.as_deref(),
     )?;
-    Ok(account.response(did_doc, Some(tokens)))
+    let cookie = blob_set_cookie_header(&state.config, &tokens.0).map_err(XrpcError::internal)?;
+    Ok((
+        [(header::SET_COOKIE, cookie)],
+        account.response(did_doc, Some(tokens)),
+    )
+        .into_response())
 }
 
-pub async fn delete_session(State(state): State<AppState>, headers: HeaderMap) -> Json<Value> {
-    if let Some(token) = extract_bearer(&headers)
+pub async fn delete_session(State(state): State<AppState>, headers: HeaderMap) -> Response {
+    let token = extract_bearer(&headers).or_else(|| {
+        extract_cookie_values(&headers, blob_cookie_name(&state.config))
+            .into_iter()
+            .next()
+    });
+    if let Some(token) = token
         && let Some(claims) = decode_any_token(token, &state.config.jwt_secret)
     {
         revoke_session(&state.db, &claims);
     }
-    Json(json!({}))
+    (
+        [(header::SET_COOKIE, blob_clear_cookie_header(&state.config))],
+        Json(json!({})),
+    )
+        .into_response()
 }

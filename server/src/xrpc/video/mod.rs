@@ -3,7 +3,10 @@ mod transcode;
 
 use super::{XrpcError, XrpcResult};
 use crate::{
-    auth::{SCOPE_ACCESS, extract_bearer, require_viewer_did, verify_token},
+    auth::{
+        SCOPE_ACCESS, SCOPE_VIDEO_LIMITS, SCOPE_VIDEO_UPLOAD, extract_bearer, require_viewer_did,
+        verify_token,
+    },
     cid::cid_from_bytes,
     state::AppState,
 };
@@ -33,8 +36,6 @@ const UPLOAD_TTL_SECONDS: i64 = 24 * 60 * 60;
 const MAX_ACTOR_PENDING: u64 = 2;
 const DAILY_ACTOR_BYTES: u64 = 1_200_000_000;
 const MAX_GLOBAL_PENDING_BYTES: u64 = 2_400_000_000;
-const UPLOAD_SCOPE: &str = "open-campus.video.upload";
-const LIMITS_SCOPE: &str = "open-campus.video.limits";
 
 pub(super) fn sql_i64(value: u64) -> XrpcResult<i64> {
     i64::try_from(value).map_err(|_| XrpcError::internal("Video metadata exceeds storage limits"))
@@ -97,8 +98,8 @@ async fn service_auth(
         .and_then(|token| verify_token(token, secret, SCOPE_ACCESS))
         .ok_or_else(|| XrpcError::unauthorized("A valid access token is required"))?;
     let scope = match query.lxm.as_str() {
-        "app.bsky.video.getUploadLimits" => LIMITS_SCOPE,
-        "com.atproto.repo.uploadBlob" => UPLOAD_SCOPE,
+        "app.bsky.video.getUploadLimits" => SCOPE_VIDEO_LIMITS,
+        "com.atproto.repo.uploadBlob" => SCOPE_VIDEO_UPLOAD,
         _ => {
             return Err(XrpcError::bad_request(
                 "Unsupported service authentication method",
@@ -111,7 +112,11 @@ async fn service_auth(
         ));
     }
     let now = Utc::now().timestamp().max(0) as usize;
-    let max_ttl = if scope == UPLOAD_SCOPE { 30 * 60 } else { 60 };
+    let max_ttl = if scope == SCOPE_VIDEO_UPLOAD {
+        30 * 60
+    } else {
+        60
+    };
     claims.exp = claims
         .exp
         .min(now.saturating_add(max_ttl))
@@ -171,7 +176,7 @@ async fn upload_limits(
     Extension(service): Extension<Arc<Service>>,
     headers: HeaderMap,
 ) -> XrpcResult<Json<Value>> {
-    let owner = service_owner(&state, &headers, LIMITS_SCOPE)?;
+    let owner = service_owner(&state, &headers, SCOPE_VIDEO_LIMITS)?;
     if service.tools.is_none() {
         return Ok(Json(
             json!({"canUpload": false, "message": "Video processing is unavailable on this server."}),
@@ -204,7 +209,7 @@ async fn start_upload(
     headers: HeaderMap,
     Json(input): Json<StartUpload>,
 ) -> XrpcResult<Json<Value>> {
-    let owner = service_owner(&state, &headers, UPLOAD_SCOPE)?;
+    let owner = service_owner(&state, &headers, SCOPE_VIDEO_UPLOAD)?;
     if service.tools.is_none() {
         return Err(XrpcError::service_unavailable(
             "Video processing is unavailable on this server",
@@ -290,7 +295,7 @@ async fn upload_part(
     Query(part): Query<Part>,
     request: Request,
 ) -> XrpcResult<Json<Value>> {
-    let owner = service_owner(&state, request.headers(), UPLOAD_SCOPE)?;
+    let owner = service_owner(&state, request.headers(), SCOPE_VIDEO_UPLOAD)?;
     if request
         .headers()
         .get(header::CONTENT_TYPE)
@@ -386,7 +391,7 @@ async fn finish_upload(
     headers: HeaderMap,
     Json(input): Json<JobQuery>,
 ) -> XrpcResult<Json<Value>> {
-    let owner = service_owner(&state, &headers, UPLOAD_SCOPE)?;
+    let owner = service_owner(&state, &headers, SCOPE_VIDEO_UPLOAD)?;
     let response = state
         .db
         .write(move |conn| {
@@ -427,7 +432,7 @@ async fn upload_status(
     headers: HeaderMap,
     Query(query): Query<JobQuery>,
 ) -> XrpcResult<Json<Value>> {
-    let owner = service_owner(&state, &headers, UPLOAD_SCOPE)?;
+    let owner = service_owner(&state, &headers, SCOPE_VIDEO_UPLOAD)?;
     state
         .db
         .read(move |conn| {
@@ -443,7 +448,7 @@ async fn abort_upload(
     headers: HeaderMap,
     Json(input): Json<JobQuery>,
 ) -> XrpcResult<Json<Value>> {
-    let owner = service_owner(&state, &headers, UPLOAD_SCOPE)?;
+    let owner = service_owner(&state, &headers, SCOPE_VIDEO_UPLOAD)?;
     let response = state
         .db
         .write(move |conn| {

@@ -7,6 +7,7 @@ pub(crate) mod discover;
 mod draft;
 pub mod feed;
 pub mod graph;
+pub(crate) mod invite;
 pub mod migration;
 pub mod misc;
 mod moderation;
@@ -46,5 +47,10 @@ pub fn build_router(state: AppState) -> Router {
             state.clone(),
             crate::auth::validate_account_session,
         ))
+        .layer(axum::middleware::from_fn_with_state(
+            state.clone(),
+            crate::auth::require_login,
+        ))
+        .layer(axum::middleware::from_fn(crate::security::no_store_xrpc))
         .with_state(state)
 }

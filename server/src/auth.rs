@@ -1,4 +1,5 @@
 use crate::{
+    config::{Config, RequireLogin},
     state::AppState,
     xrpc::{XrpcError, XrpcResult},
 };
@@ -8,7 +9,7 @@ use argon2::{
 };
 use axum::{
     extract::{Request, State},
-    http::{HeaderMap, Method},
+    http::{HeaderMap, HeaderValue, Method, header},
     middleware::Next,
     response::Response,
 };
@@ -41,6 +42,11 @@ pub struct Claims {
 
 pub const SCOPE_ACCESS: &str = "com.atproto.access";
 pub const SCOPE_REFRESH: &str = "com.atproto.refresh";
+pub const SCOPE_VIDEO_UPLOAD: &str = "open-campus.video.upload";
+pub const SCOPE_VIDEO_LIMITS: &str = "open-campus.video.limits";
+pub const ACCESS_TOKEN_TTL_SECS: i64 = 24 * 60 * 60;
+pub const BLOB_COOKIE_NAME_PROD: &str = "__Host-oc_blob";
+pub const BLOB_COOKIE_NAME_DEV: &str = "oc_blob";
 
 static REVOKED_JTIS: OnceLock<RwLock<HashMap<String, usize>>> = OnceLock::new();
 
@@ -210,7 +216,7 @@ pub(crate) fn issue_versioned_tokens(
         sub: did.to_string(),
         scope: SCOPE_ACCESS.to_string(),
         iat: now.timestamp() as usize,
-        exp: (now + Duration::hours(24)).timestamp() as usize,
+        exp: (now + Duration::seconds(ACCESS_TOKEN_TTL_SECS)).timestamp() as usize,
         jti: Uuid::new_v4().to_string(),
         sid: sid.clone(),
         app_password,
@@ -236,6 +242,151 @@ pub(crate) fn issue_versioned_tokens(
     let refresh =
         encode(&Header::default(), &refresh_claims, &key).map_err(|e| format!("jwt error: {e}"))?;
     Ok((access, refresh))
+}
+
+fn is_safe_segment(seg: &str) -> bool {
+    !seg.is_empty() && seg != "." && seg != ".." && !seg.contains('\\')
+}
+
+fn is_safe_subpath(rest: &str) -> bool {
+    !rest.is_empty() && rest.split('/').all(is_safe_segment)
+}
+
+fn is_safe_single_segment(rest: &str) -> bool {
+    !rest.contains('/') && is_safe_segment(rest)
+}
+
+/// Returns `true` when `method` + `path` may bypass the site-wide viewer login gate.
+///
+/// Only explicit functional endpoints (auth, identity, health, migration claims)
+/// and self-authenticated surfaces (`/admin/*`, `/internal/*`) are allowlisted.
+/// All content XRPC methods, `/feeds/*`, and unknown paths are denied by default.
+pub fn anonymous_allowed(method: &Method, path: &str) -> bool {
+    if *method == Method::GET && path == "/health" {
+        return true;
+    }
+    if *method == Method::GET
+        && (path
+            .strip_prefix("/.well-known/")
+            .is_some_and(is_safe_subpath)
+            || path.strip_prefix("/plc/").is_some_and(is_safe_subpath))
+    {
+        return true;
+    }
+    // Admin and internal routes enforce their own bearer token middlewares.
+    if path.strip_prefix("/admin/").is_some_and(is_safe_subpath)
+        || path.strip_prefix("/internal/").is_some_and(is_safe_subpath)
+    {
+        return true;
+    }
+    // `/blobs/{cid}` is allowlisted here because `serve_blob_inner` enforces
+    // blob cookie and Bearer authentication directly (avoiding duplicate cookie
+    // parsing in the login-gate middleware).
+    if *method == Method::GET
+        && path
+            .strip_prefix("/blobs/")
+            .is_some_and(is_safe_single_segment)
+    {
+        return true;
+    }
+    if let Some(nsid) = path.strip_prefix("/xrpc/") {
+        return match *method {
+            Method::GET => matches!(
+                nsid,
+                "com.atproto.server.describeServer"
+                    | "com.atproto.temp.checkHandleAvailability"
+                    | "com.atproto.identity.resolveHandle"
+                    | "com.atproto.identity.resolveDid"
+                    | "com.atproto.identity.resolveIdentity"
+                    | "app.bsky.unspecced.getConfig"
+                    | "app.bsky.ageassurance.getConfig"
+                    | "org.openncut.migration.searchShadow"
+                    | "org.openncut.migration.listBindings"
+            ),
+            Method::POST => matches!(
+                nsid,
+                "com.atproto.server.createAccount"
+                    | "com.atproto.server.createSession"
+                    | "com.atproto.server.refreshSession"
+                    | "com.atproto.server.deleteSession"
+                    | "com.atproto.server.requestPasswordReset"
+                    | "com.atproto.server.resetPassword"
+                    | "com.atproto.server.requestEmailConfirmation"
+                    | "com.atproto.server.confirmEmail"
+                    | "com.atproto.server.requestAccountDelete"
+                    | "org.openncut.migration.createChallenge"
+                    | "org.openncut.migration.verifyAndApply"
+                    | "org.openncut.migration.updateSyncMode"
+                    | "app.openncut.invite.validate"
+            ),
+            _ => false,
+        };
+    }
+    false
+}
+
+/// Returns the video service-token scope accepted by the login gate for `method` + `path`,
+/// if any.
+///
+/// Only video endpoints that already verify a scoped video service token via
+/// `video::service_owner` are listed here. All other endpoints require an access token
+/// (or must be explicitly allowlisted in [`anonymous_allowed`]).
+pub fn video_service_token_scope(method: &Method, path: &str) -> Option<&'static str> {
+    let nsid = path.strip_prefix("/xrpc/")?;
+    match *method {
+        Method::GET => match nsid {
+            "app.bsky.video.getUploadLimits" => Some(SCOPE_VIDEO_LIMITS),
+            "app.bsky.video.getUploadStatus" => Some(SCOPE_VIDEO_UPLOAD),
+            _ => None,
+        },
+        Method::POST => match nsid {
+            "app.bsky.video.startUpload"
+            | "app.bsky.video.uploadPart"
+            | "app.bsky.video.finishUpload"
+            | "app.bsky.video.abortUpload" => Some(SCOPE_VIDEO_UPLOAD),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+pub(crate) async fn require_login(
+    State(state): State<AppState>,
+    req: Request,
+    next: Next,
+) -> XrpcResult<Response> {
+    if state.config.require_login == RequireLogin::Off {
+        return Ok(next.run(req).await);
+    }
+    if req.method() == Method::OPTIONS {
+        return Ok(next.run(req).await);
+    }
+    if anonymous_allowed(req.method(), req.uri().path()) {
+        return Ok(next.run(req).await);
+    }
+    if optional_viewer_did(req.headers(), &state.config.jwt_secret).is_some() {
+        return Ok(next.run(req).await);
+    }
+    if let Some(scope) = video_service_token_scope(req.method(), req.uri().path())
+        && extract_bearer(req.headers())
+            .and_then(|token| verify_token(token, &state.config.jwt_secret, scope))
+            .is_some()
+    {
+        return Ok(next.run(req).await);
+    }
+    match state.config.require_login {
+        RequireLogin::Off => Ok(next.run(req).await),
+        RequireLogin::Shadow => {
+            tracing::info!(
+                event = "anonymous_allowed",
+                method = %req.method(),
+                path = %req.uri().path(),
+                "login gate shadow: allowing anonymous request"
+            );
+            Ok(next.run(req).await)
+        }
+        RequireLogin::On => Err(XrpcError::unauthorized("Authentication required")),
+    }
 }
 
 pub(crate) async fn validate_account_session(
@@ -315,10 +466,114 @@ pub fn decode_any_token(token: &str, secret: &str) -> Option<Claims> {
 
 pub fn extract_bearer(headers: &HeaderMap) -> Option<&str> {
     headers
-        .get(axum::http::header::AUTHORIZATION)?
+        .get(header::AUTHORIZATION)?
         .to_str()
         .ok()?
         .strip_prefix("Bearer ")
+}
+
+pub fn blob_cookie_name(config: &Config) -> &'static str {
+    if config.is_production {
+        BLOB_COOKIE_NAME_PROD
+    } else {
+        BLOB_COOKIE_NAME_DEV
+    }
+}
+
+pub fn blob_set_cookie_header(config: &Config, access_jwt: &str) -> Result<HeaderValue, String> {
+    let name = blob_cookie_name(config);
+    let secure = if config.is_production { "; Secure" } else { "" };
+    let raw = format!(
+        "{name}={access_jwt}; Path=/; HttpOnly{secure}; SameSite=Lax; Max-Age={ACCESS_TOKEN_TTL_SECS}"
+    );
+    HeaderValue::from_str(&raw).map_err(|e| format!("invalid blob cookie header: {e}"))
+}
+
+pub fn blob_clear_cookie_header(config: &Config) -> HeaderValue {
+    let name = blob_cookie_name(config);
+    let secure = if config.is_production { "; Secure" } else { "" };
+    let raw = format!("{name}=; Path=/; HttpOnly{secure}; SameSite=Lax; Max-Age=0");
+    HeaderValue::from_str(&raw).expect("clear blob cookie header is valid ASCII")
+}
+
+/// Parse all `Cookie` headers and return non-empty values matching `cookie_name`.
+/// Malformed or non-UTF-8 cookie headers are ignored and treated as absent.
+pub fn extract_cookie_values<'a>(headers: &'a HeaderMap, cookie_name: &str) -> Vec<&'a str> {
+    let mut values = Vec::new();
+    for header_value in headers.get_all(header::COOKIE) {
+        let Ok(raw) = header_value.to_str() else {
+            continue;
+        };
+        for part in raw.split(';') {
+            let trimmed = part.trim();
+            let Some((name, value)) = trimmed.split_once('=') else {
+                continue;
+            };
+            let name = name.trim();
+            let value = value.trim();
+            if name == cookie_name && !value.is_empty() {
+                values.push(value);
+            }
+        }
+    }
+    values
+}
+
+/// Validate whether the request carries an active, non-revoked access JWT via
+/// either `Authorization: Bearer` or the configured blob cookie.
+pub(crate) async fn has_active_blob_session(
+    state: &AppState,
+    headers: &HeaderMap,
+) -> XrpcResult<bool> {
+    const MAX_VERIFIED_CANDIDATES: usize = 4;
+
+    let mut verified_claims = Vec::new();
+    let secret = &state.config.jwt_secret;
+
+    if let Some(token) = extract_bearer(headers)
+        && let Some(claims) = verify_token(token, secret, SCOPE_ACCESS)
+    {
+        verified_claims.push(claims);
+    }
+
+    let cookie_name = blob_cookie_name(&state.config);
+    for token in extract_cookie_values(headers, cookie_name) {
+        if verified_claims.len() >= MAX_VERIFIED_CANDIDATES {
+            break;
+        }
+        if let Some(claims) = verify_token(token, secret, SCOPE_ACCESS) {
+            verified_claims.push(claims);
+        }
+    }
+
+    if verified_claims.is_empty() {
+        return Ok(false);
+    }
+
+    state
+        .db
+        .read(move |conn| -> XrpcResult<bool> {
+            for claims in verified_claims {
+                let (user_active, version, password_active): (bool, i64, bool) = conn.query_row(
+                    "SELECT EXISTS(SELECT 1 FROM users WHERE did = ?1 AND lifecycle_state = 'active'),
+                            COALESCE((SELECT version FROM account_session_versions WHERE user_did = ?1), 0),
+                            ?2 IS NULL OR EXISTS(
+                                SELECT 1 FROM app_passwords
+                                WHERE id = ?2 AND user_did = ?1 AND revoked_at IS NULL
+                            )",
+                    rusqlite::params![claims.sub, claims.app_password_id],
+                    |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+                )?;
+                if user_active
+                    && i64::try_from(claims.session_version).ok() == Some(version)
+                    && password_active
+                {
+                    return Ok(true);
+                }
+            }
+            Ok(false)
+        })
+        .await
 }
 
 pub fn optional_viewer_did(headers: &HeaderMap, secret: &str) -> Option<String> {
