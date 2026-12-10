@@ -34,7 +34,22 @@ pub(super) fn account_routes(state: &AppState) -> Router<AppState> {
     account::routes(state).merge(identity::routes())
 }
 
-async fn password_task<T>(
+pub(in crate::xrpc) struct TempFile(pub(in crate::xrpc) std::path::PathBuf);
+
+impl Drop for TempFile {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.0);
+    }
+}
+
+pub(in crate::xrpc) fn is_constraint_violation(error: &rusqlite::Error) -> bool {
+    matches!(
+        error,
+        rusqlite::Error::SqliteFailure(f, _) if f.code == rusqlite::ErrorCode::ConstraintViolation
+    )
+}
+
+pub(in crate::xrpc) async fn password_task<T>(
     state: &AppState,
     task: impl FnOnce() -> Result<T, String> + Send + 'static,
 ) -> XrpcResult<T>
@@ -250,12 +265,7 @@ pub async fn create_account(
             );
 
             if let Err(err) = insert_res {
-                let is_constraint = matches!(
-                    err,
-                    rusqlite::Error::SqliteFailure(ref f, _)
-                        if f.code == rusqlite::ErrorCode::ConstraintViolation
-                );
-                if is_constraint {
+                if is_constraint_violation(&err) {
                     return Err(XrpcError::bad_request("Handle or email already exists"));
                 }
                 tracing::error!("create_account insert failed: {err}");

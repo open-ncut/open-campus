@@ -27,16 +27,16 @@ pub(super) fn routes() -> Router<AppState> {
         )
 }
 
-pub(super) fn handle_taken(
+pub(in crate::xrpc) fn handle_taken(
     conn: &Connection,
     handle: &str,
     except: Option<&str>,
 ) -> rusqlite::Result<bool> {
     conn.query_row(
         "SELECT EXISTS(
-            SELECT 1 FROM users WHERE lower(handle) = ?1 AND (?2 IS NULL OR did != ?2)
+            SELECT 1 FROM users WHERE lower(handle) = lower(?1) AND (?2 IS NULL OR did != ?2)
             UNION ALL
-            SELECT 1 FROM handle_aliases WHERE lower(old_handle) = ?1 AND (?2 IS NULL OR did != ?2)
+            SELECT 1 FROM handle_aliases WHERE lower(old_handle) = lower(?1) AND (?2 IS NULL OR did != ?2)
         )",
         params![handle, except],
         |row| row.get(0),
