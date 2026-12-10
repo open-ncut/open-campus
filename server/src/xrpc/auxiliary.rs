@@ -1,11 +1,8 @@
 use super::{
     XrpcError, XrpcResult,
-    pagination::{Page, next_cursor, sql_limit},
+    repo::{ListQuery, list_records_page, require_repo},
 };
-use crate::{
-    cid::cid_from_bytes,
-    views::{get_post_by_uri, get_user_by_actor},
-};
+use crate::{cid::cid_from_bytes, views::get_post_by_uri};
 use rusqlite::{Connection, OptionalExtension, params};
 use serde_json::{Value, json};
 
@@ -155,8 +152,7 @@ pub(super) fn get(
     collection: &str,
     rkey: &str,
 ) -> XrpcResult<Value> {
-    let owner =
-        get_user_by_actor(conn, actor)?.ok_or_else(|| XrpcError::not_found("Repo not found"))?;
+    let owner = require_repo(conn, actor)?;
     let (cid, value) = find(conn, &owner.did, collection, rkey)?
         .ok_or_else(|| XrpcError::not_found("Record not found"))?;
     Ok(
@@ -164,49 +160,37 @@ pub(super) fn get(
     )
 }
 
-pub(super) fn list(conn: &Connection, query: super::repo::ListQuery) -> XrpcResult<Value> {
-    let limit = Page::checked_limit(query.limit)?;
-    let owner = get_user_by_actor(conn, &query.repo)?
-        .ok_or_else(|| XrpcError::not_found("Repo not found"))?;
-    let (op, order) = if query.reverse {
-        (">", "ASC")
-    } else {
-        ("<", "DESC")
-    };
-    let mut stmt = conn.prepare(&format!(
-        "SELECT rkey, cid, record_json FROM aux_records WHERE author_did = ?1 AND collection = ?2
-          AND (?3 IS NULL OR rkey {op} ?3) ORDER BY rkey {order} LIMIT ?4"
-    ))?;
-    let mut rows = stmt
-        .query_map(
-            params![
-                owner.did,
-                query.collection,
-                query.cursor,
-                sql_limit(limit + 1)
-            ],
-            |r| {
-                Ok((
-                    r.get::<_, String>(0)?,
-                    r.get::<_, String>(1)?,
-                    parse_record(r.get_ref(2)?.as_str()?)?,
-                ))
-            },
-        )?
-        .collect::<rusqlite::Result<Vec<_>>>()?;
-    let cursor = next_cursor(&mut rows, limit, |row| row.0.clone());
-    let records: Vec<_> = rows
-        .into_iter()
-        .map(|(key, cid, value)| {
-            json!({
-                "uri": format!("at://{}/{}/{key}", owner.did, query.collection),
-                "cid": cid, "value": value,
-            })
-        })
-        .collect();
-    let mut response = json!({"records": records});
-    if let Some(cursor) = cursor {
-        response["cursor"] = json!(cursor);
-    }
-    Ok(response)
+pub(super) fn list(conn: &Connection, query: ListQuery) -> XrpcResult<Value> {
+    list_records_page(
+        conn,
+        query,
+        false,
+        |ctx| {
+            let mut stmt = conn.prepare(&format!(
+                "SELECT rkey, cid, record_json FROM aux_records WHERE author_did = ?1 AND collection = ?2
+                  AND (?3 IS NULL OR rkey {} ?3) ORDER BY rkey {} LIMIT ?4",
+                ctx.op, ctx.order
+            ))?;
+            Ok(stmt
+                .query_map(
+                    params![ctx.owner_did, ctx.collection, ctx.cursor, ctx.fetch_limit],
+                    |r| {
+                        Ok((
+                            r.get::<_, String>(0)?,
+                            r.get::<_, String>(1)?,
+                            parse_record(r.get_ref(2)?.as_str()?)?,
+                        ))
+                    },
+                )?
+                .collect::<rusqlite::Result<Vec<_>>>()?)
+        },
+        |row| row.0.clone(),
+        |ctx, (key, cid, value)| {
+            Ok(json!({
+                "uri": format!("at://{}/{}/{key}", ctx.owner_did, ctx.collection),
+                "cid": cid,
+                "value": value,
+            }))
+        },
+    )
 }

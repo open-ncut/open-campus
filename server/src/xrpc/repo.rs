@@ -3,7 +3,7 @@ mod car;
 mod records;
 pub(super) use car::routes;
 use records::Interaction;
-pub(super) use records::describe_repo;
+pub(super) use records::{ListQuery, describe_repo, list_records_page, require_repo};
 
 use super::{
     auxiliary,
@@ -26,7 +26,6 @@ use axum::{
     extract::{Query, State},
     http::{HeaderMap, header},
 };
-pub(super) use blocks::ListQuery;
 use chrono::Utc;
 use rusqlite::{OptionalExtension, params};
 use serde::Deserialize;

@@ -1,11 +1,9 @@
 use crate::{
     cid::cid_from_bytes,
-    views::{get_user_by_actor, try_resolve_at_uri},
+    views::try_resolve_at_uri,
     xrpc::{
-        XrpcError, XrpcResult,
-        pagination::{Page, next_cursor, sql_limit},
-        record_uri,
-        repo::{ListQuery, validate_rkey},
+        XrpcError, XrpcResult, record_uri,
+        repo::{ListQuery, list_records_page, require_repo, validate_rkey},
     },
 };
 use chrono::Utc;
@@ -299,8 +297,7 @@ impl Collection {
         rkey: &str,
     ) -> XrpcResult<Value> {
         validate_rkey(rkey).map_err(XrpcError::bad_request)?;
-        let owner =
-            get_user_by_actor(conn, repo)?.ok_or_else(|| XrpcError::not_found("Repo not found"))?;
+        let owner = require_repo(conn, repo)?;
         let uri = format!("at://{}/{}/{rkey}", owner.did, self.nsid());
         GraphRecord::find(conn, self, &uri)?
             .map(|record| record.view())
@@ -308,36 +305,30 @@ impl Collection {
     }
 
     pub(in crate::xrpc) fn list(self, conn: &Connection, query: ListQuery) -> XrpcResult<Value> {
-        let limit = Page::checked_limit(query.limit)?;
-        if let Some(cursor) = &query.cursor {
-            validate_rkey(cursor).map_err(XrpcError::bad_request)?;
-        }
-        let owner = get_user_by_actor(conn, &query.repo)?
-            .ok_or_else(|| XrpcError::not_found("Repo not found"))?;
-        let (operator, order) = if query.reverse {
-            (">", "ASC")
-        } else {
-            ("<", "DESC")
-        };
-        let sql = format!(
-            "SELECT {} FROM {} WHERE owner_did = ?1 AND (?2 IS NULL OR rkey {operator} ?2)
-             ORDER BY rkey {order} LIMIT ?3",
-            GraphRecord::COLUMNS,
-            self.table()
-        );
-        let mut rows = conn
-            .prepare_cached(&sql)?
-            .query_map(
-                params![owner.did, query.cursor, sql_limit(limit + 1)],
-                GraphRecord::read,
-            )?
-            .collect::<rusqlite::Result<Vec<_>>>()?;
-        let cursor = next_cursor(&mut rows, limit, |row| row.rkey.clone());
-        Ok(page_result(
-            "records",
-            rows.iter().map(GraphRecord::view).collect(),
-            cursor,
-        ))
+        list_records_page(
+            conn,
+            query,
+            true,
+            |ctx| {
+                let sql = format!(
+                    "SELECT {} FROM {} WHERE owner_did = ?1 AND (?2 IS NULL OR rkey {} ?2)
+                     ORDER BY rkey {} LIMIT ?3",
+                    GraphRecord::COLUMNS,
+                    self.table(),
+                    ctx.op,
+                    ctx.order
+                );
+                Ok(conn
+                    .prepare_cached(&sql)?
+                    .query_map(
+                        params![ctx.owner_did, ctx.cursor, ctx.fetch_limit],
+                        GraphRecord::read,
+                    )?
+                    .collect::<rusqlite::Result<Vec<_>>>()?)
+            },
+            |row| row.rkey.clone(),
+            |_, row| Ok(row.view()),
+        )
     }
 }
 
