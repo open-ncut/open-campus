@@ -154,11 +154,6 @@ pub fn revoke_session(db: &crate::db::Db, claims: &Claims) {
     }
 }
 
-#[allow(dead_code)]
-pub fn revoke_token(db: &crate::db::Db, claims: &Claims) {
-    let _ = try_revoke_jti(db, claims);
-}
-
 fn is_claims_revoked(claims: &Claims) -> bool {
     let Ok(map) = revoked_jtis().read() else {
         return false;

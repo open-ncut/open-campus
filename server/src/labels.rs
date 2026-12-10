@@ -34,14 +34,6 @@ pub fn migrated_label_for_platform(platform: &str) -> Option<&'static str> {
     }
 }
 
-pub fn synced_post_label_for_platform(platform: &str) -> Option<&'static str> {
-    match platform {
-        "dlxy" => Some(LABEL_SYNCED_DLXY),
-        "xym" => Some(LABEL_SYNCED_XYM),
-        _ => None,
-    }
-}
-
 /// Append a label transition only when it changes the latest state.
 fn set_label(
     conn: &Connection,
