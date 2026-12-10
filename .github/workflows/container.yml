@@ -1,10 +1,6 @@
 name: Podman image
 
 on:
-  push:
-    branches: [main, staging]
-    tags: ["v*"]
-  pull_request:
   workflow_dispatch:
     inputs:
       platforms:
@@ -57,11 +53,11 @@ jobs:
             repair-post-text --db /var/lib/open-campus/open-campus.db
 
       - name: Save tested image
-        if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/staging' || startsWith(github.ref, 'refs/tags/v'))
+        if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/staging' || startsWith(github.ref, 'refs/tags/v')
         run: podman save --output campus-sync.tar "localhost/campus-sync:$ARCH"
 
       - uses: actions/upload-artifact@v4
-        if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/staging' || startsWith(github.ref, 'refs/tags/v'))
+        if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/staging' || startsWith(github.ref, 'refs/tags/v')
         with:
           name: images-${{ matrix.arch }}
           path: campus-sync.tar
@@ -70,7 +66,7 @@ jobs:
 
   publish:
     needs: build
-    if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/staging' || startsWith(github.ref, 'refs/tags/v'))
+    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/staging' || startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:

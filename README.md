@@ -120,4 +120,4 @@ JSONL 首行声明 `version`、固定时钟 `now` 和 `sources`，后续每行�
 
 `just podman-build` 生成 `localhost/campus-sync:local`。运行 `podman run --rm localhost/campus-sync:local --help` 查看 CLI。镜像默认运行 `daemon`，从 `/etc/open-campus/sources.toml` 读取配置，将 SQLite 和 Blob 写入 `/var/lib/open-campus`。
 
-[Podman 流水线](.github/workflows/container.yml)在 PR 验证镜像，推送 `main`、`staging` 或 `v*` Git tag 时向 `ghcr.io/open-ncut/campus-sync` 发布。默认构建 `linux/amd64`，手动触发可选择同时构建 `linux/arm64`。与 API 共享数据卷的启动方式见 [Open Campus Podman 部署](https://github.com/open-ncut/open-campus/tree/main/deploy/podman)。
+[Podman 流水线](.github/workflows/container.yml)仅支持手动触发（`workflow_dispatch`）：在 `main`、`staging` 或 `v*` Git tag 上触发时向 `ghcr.io/open-ncut/campus-sync` 发布，其他分支仅构建与验证。默认构建 `linux/amd64`，触发时可选择同时构建 `linux/arm64`。与 API 共享数据卷的启动方式见 [Open Campus Podman 部署](https://github.com/open-ncut/open-campus/tree/main/deploy/podman)。
