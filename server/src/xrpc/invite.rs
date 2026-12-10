@@ -246,6 +246,37 @@ pub struct CreateInviteResponse {
     pub remaining: i64,
 }
 
+fn insert_invite_code(
+    tx: &Transaction<'_>,
+    config: &Config,
+    inviter_did: Option<&str>,
+    period: &str,
+    created_at: &str,
+    expires_at: &str,
+    admin_issued: bool,
+) -> rusqlite::Result<(String, String, String)> {
+    let id = Uuid::new_v4().to_string();
+    let (code, prefix) = generate_code();
+    let code_hash = hash_code(config, &code);
+    tx.execute(
+        "INSERT INTO invite_codes (
+            id, code_hash, code_prefix, inviter_did, period,
+            created_at, expires_at, admin_issued
+         ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+        params![
+            id,
+            code_hash,
+            prefix,
+            inviter_did,
+            period,
+            created_at,
+            expires_at,
+            i64::from(admin_issued),
+        ],
+    )?;
+    Ok((id, code, prefix))
+}
+
 pub async fn create_invite(
     State(state): State<AppState>,
     headers: HeaderMap,
@@ -286,18 +317,14 @@ pub async fn create_invite(
                 ));
             }
 
-            let id = Uuid::new_v4().to_string();
-            let (code, prefix) = generate_code();
-            let code_hash = hash_code(&config, &code);
-
-            tx.execute(
-                "INSERT INTO invite_codes (
-                    id, code_hash, code_prefix, inviter_did, period,
-                    created_at, expires_at, admin_issued
-                 ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, 0)",
-                params![
-                    id, code_hash, prefix, viewer_did, period, created_at, expires_at,
-                ],
+            let (id, code, prefix) = insert_invite_code(
+                &tx,
+                &config,
+                Some(&viewer_did),
+                &period,
+                &created_at,
+                &expires_at,
+                false,
             )?;
 
             tx.commit()?;
@@ -445,31 +472,17 @@ pub async fn validate_invite(
                 )
                 .optional()?;
 
-            let response = match row {
-                None => ValidateInviteResponse {
-                    valid: false,
-                    reason: Some("invalid"),
-                },
-                Some((_, Some(_), _)) => ValidateInviteResponse {
-                    valid: false,
-                    reason: Some("used"),
-                },
-                Some((_, None, Some(_))) => ValidateInviteResponse {
-                    valid: false,
-                    reason: Some("revoked"),
-                },
-                Some((expires_at, None, None)) if is_expired(&expires_at, now) => {
-                    ValidateInviteResponse {
-                        valid: false,
-                        reason: Some("expired"),
-                    }
-                }
-                Some((_, None, None)) => ValidateInviteResponse {
-                    valid: true,
-                    reason: None,
-                },
+            let reason = match row {
+                None => Some("invalid"),
+                Some((_, Some(_), _)) => Some("used"),
+                Some((_, None, Some(_))) => Some("revoked"),
+                Some((expires_at, None, None)) if is_expired(&expires_at, now) => Some("expired"),
+                Some((_, None, None)) => None,
             };
-            Ok(response)
+            Ok(ValidateInviteResponse {
+                valid: reason.is_none(),
+                reason,
+            })
         })
         .await?;
 
@@ -542,23 +555,14 @@ pub async fn admin_issue(
 
             let mut issued = Vec::with_capacity(count);
             for _ in 0..count {
-                let id = Uuid::new_v4().to_string();
-                let (code, prefix) = generate_code();
-                let code_hash = hash_code(&config, &code);
-                tx.execute(
-                    "INSERT INTO invite_codes (
-                        id, code_hash, code_prefix, inviter_did, period,
-                        created_at, expires_at, admin_issued
-                     ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, 1)",
-                    params![
-                        id,
-                        code_hash,
-                        prefix,
-                        inviter_did,
-                        period_for_db,
-                        created_at,
-                        expires_for_db,
-                    ],
+                let (id, code, prefix) = insert_invite_code(
+                    &tx,
+                    &config,
+                    inviter_did.as_deref(),
+                    &period_for_db,
+                    &created_at,
+                    &expires_for_db,
+                    true,
                 )?;
                 issued.push(AdminIssuedInvite {
                     id,
