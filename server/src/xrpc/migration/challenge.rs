@@ -5,6 +5,7 @@ use crate::auth::{
     hash_password, normalize_handle, optional_viewer_did, require_primary_session_did,
     validate_handle,
 };
+use crate::invite::{AdmissionGate, CheckedAdmission};
 use crate::security::hashed_client_ip;
 use crate::state::AppState;
 use crate::xrpc::{XrpcError, XrpcResult};
@@ -201,6 +202,8 @@ pub struct VerifyAndApplyInput {
     pub password: Option<String>,
     pub email: Option<String>,
     pub display_name: Option<String>,
+    #[serde(default)]
+    pub invite_code: Option<String>,
 }
 
 pub async fn verify_and_apply(
@@ -209,11 +212,16 @@ pub async fn verify_and_apply(
     Json(body): Json<VerifyAndApplyInput>,
 ) -> XrpcResult<Json<Value>> {
     let challenge = load_and_validate_challenge(&state, &headers, &body.challenge_id).await?;
+    let admission = if challenge.action == "claim_upgrade" || challenge.action == "claim_separate" {
+        AdmissionGate::preflight(&state.db, &state.config, body.invite_code.as_deref()).await?
+    } else {
+        CheckedAdmission::open()
+    };
     ensure_verification_post(&state, &challenge, &body.post_id).await?;
     ensure_challenge_verified(&state, &challenge.id).await?;
 
     // Pre-validate credentials before applying the migration.
-    let creds = prepare_credentials(&state, &challenge.action, &body).await?;
+    let creds = prepare_credentials(&state, &challenge.action, &body, admission).await?;
     let result = apply_verified_challenge(&state, &challenge, creds).await?;
     Ok(Json(result))
 }
@@ -344,6 +352,7 @@ async fn prepare_credentials(
     state: &AppState,
     action: &str,
     body: &VerifyAndApplyInput,
+    admission: CheckedAdmission,
 ) -> XrpcResult<ApplyCredentials> {
     if action != "claim_upgrade" && action != "claim_separate" {
         return Ok(ApplyCredentials {
@@ -351,6 +360,7 @@ async fn prepare_credentials(
             password_hash: None,
             email: None,
             display_name: None,
+            admission,
         });
     }
     let raw_handle = body
@@ -385,5 +395,6 @@ async fn prepare_credentials(
             .map(str::trim)
             .filter(|s| !s.is_empty())
             .map(ToOwned::to_owned),
+        admission,
     })
 }

@@ -63,6 +63,10 @@ const MIGRATIONS: &[Migration] = &[
         version: 14,
         apply: install_invite_codes,
     },
+    Migration {
+        version: 15,
+        apply: upgrade_invite_codes_v2,
+    },
 ];
 
 pub(super) fn run(conn: &mut Connection) -> Result<()> {
@@ -160,6 +164,19 @@ fn install_invite_codes(conn: &Connection) -> Result<()> {
     conn.execute_batch(include_str!("invite_codes.sql"))
 }
 
+fn upgrade_invite_codes_v2(conn: &Connection) -> Result<()> {
+    add_missing_columns(
+        conn,
+        "invite_codes",
+        &[
+            ("revoked_by", "TEXT"),
+            ("revoke_reason", "TEXT"),
+            ("note", "TEXT"),
+        ],
+    )?;
+    conn.execute_batch(include_str!("invite_codes_v2.sql"))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -218,7 +235,7 @@ mod tests {
         apply_migrations(&mut conn, MIGRATIONS)?;
 
         let version: i32 = conn.pragma_query_value(None, "user_version", |row| row.get(0))?;
-        assert_eq!(version, 14);
+        assert_eq!(version, 15);
 
         let table_count: i64 = conn.query_row(
             "SELECT COUNT(*) FROM sqlite_schema
@@ -282,7 +299,7 @@ mod tests {
         apply_migrations(&mut conn, MIGRATIONS)?;
 
         let version: i32 = conn.pragma_query_value(None, "user_version", |row| row.get(0))?;
-        assert_eq!(version, 14);
+        assert_eq!(version, 15);
 
         let has_invited_by: bool = conn.query_row(
             "SELECT EXISTS(SELECT 1 FROM pragma_table_info('users') WHERE name = 'invited_by_did')",
@@ -304,6 +321,52 @@ mod tests {
             |row| row.get(0),
         )?;
         assert!(has_index);
+
+        Ok(())
+    }
+
+    #[test]
+    fn invite_codes_v2_migration_upgrades_v14_idempotently() -> Result<()> {
+        let mut conn = Connection::open_in_memory()?;
+        conn.execute_batch(
+            "CREATE TABLE users (
+                did TEXT PRIMARY KEY,
+                handle TEXT NOT NULL UNIQUE,
+                created_at TEXT NOT NULL,
+                invited_by_did TEXT REFERENCES users(did) ON DELETE SET NULL
+            );",
+        )?;
+        conn.execute_batch(include_str!("invite_codes.sql"))?;
+        conn.pragma_update(None, "user_version", 14)?;
+
+        apply_migrations(&mut conn, MIGRATIONS)?;
+        apply_migrations(&mut conn, MIGRATIONS)?;
+
+        let version: i32 = conn.pragma_query_value(None, "user_version", |row| row.get(0))?;
+        assert_eq!(version, 15);
+
+        for col in ["revoked_by", "revoke_reason", "note"] {
+            let exists: bool = conn.query_row(
+                "SELECT EXISTS(SELECT 1 FROM pragma_table_info('invite_codes') WHERE name = ?1)",
+                [col],
+                |row| row.get(0),
+            )?;
+            assert!(exists, "missing column {col}");
+        }
+
+        let has_audit_table: bool = conn.query_row(
+            "SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = 'invite_audit_log')",
+            [],
+            |row| row.get(0),
+        )?;
+        assert!(has_audit_table);
+
+        let has_v2_index: bool = conn.query_row(
+            "SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE type = 'index' AND name = 'idx_invite_codes_inviter_created')",
+            [],
+            |row| row.get(0),
+        )?;
+        assert!(has_v2_index);
 
         Ok(())
     }

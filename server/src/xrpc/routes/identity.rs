@@ -74,10 +74,6 @@ pub(super) fn routes() -> Router<AppState> {
             post(migration::create_challenge),
         )
         .route(
-            "/xrpc/org.openncut.migration.verifyAndApply",
-            post(migration::verify_and_apply),
-        )
-        .route(
             "/xrpc/org.openncut.migration.listBindings",
             get(migration::list_bindings),
         )

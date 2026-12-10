@@ -304,6 +304,7 @@ async fn dual_platform_smooth_migration_all_paths_e2e() {
             password_hash: Some(auth::hash_password("newpass123").unwrap()),
             email: Some("lulu@campus.local".into()),
             display_name: Some("全新昵称Lulu".into()),
+            admission: open_campus_server::invite::CheckedAdmission::open(),
         },
     )
     .await
@@ -411,6 +412,7 @@ async fn dual_platform_smooth_migration_all_paths_e2e() {
             password_hash: None,
             email: None,
             display_name: None,
+            admission: open_campus_server::invite::CheckedAdmission::open(),
         },
     )
     .await
@@ -527,6 +529,7 @@ async fn dual_platform_smooth_migration_all_paths_e2e() {
             password_hash: Some(auth::hash_password("altpass123").unwrap()),
             email: None,
             display_name: None,
+            admission: open_campus_server::invite::CheckedAdmission::open(),
         },
     )
     .await
@@ -571,6 +574,7 @@ async fn dual_platform_smooth_migration_all_paths_e2e() {
             password_hash: None,
             email: None,
             display_name: None,
+            admission: open_campus_server::invite::CheckedAdmission::open(),
         },
     )
     .await

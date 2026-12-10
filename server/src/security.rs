@@ -8,14 +8,14 @@ use axum::{
     extract::{ConnectInfo, Request, State},
     http::{HeaderMap, HeaderValue, Uri, header, header::AUTHORIZATION},
     middleware::Next,
-    response::Response,
+    response::{IntoResponse, Response},
 };
 use chrono::Utc;
 use ring::digest::{SHA256, digest};
 use sha2::{Digest, Sha256};
 use std::{
     collections::HashMap,
-    net::{IpAddr, SocketAddr},
+    net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr},
     sync::Mutex,
     time::{Duration, Instant},
 };
@@ -216,27 +216,142 @@ impl DailyLimiter {
     }
 }
 
-fn client_ip(req: &Request) -> Option<IpAddr> {
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum IpCidr {
+    V4 { net: u32, prefix: u8 },
+    V6 { net: u128, prefix: u8 },
+}
+
+impl IpCidr {
+    pub fn parse(raw: &str) -> Option<Self> {
+        let trimmed = raw.trim();
+        if trimmed.is_empty() {
+            return None;
+        }
+        match trimmed.split_once('/') {
+            Some((addr_str, prefix_str)) => {
+                let ip: IpAddr = addr_str.trim().parse().ok()?;
+                let prefix: u8 = prefix_str.trim().parse().ok()?;
+                match ip {
+                    IpAddr::V4(v4) if prefix <= 32 => {
+                        let mask = v4_mask(prefix);
+                        Some(Self::V4 {
+                            net: u32::from(v4) & mask,
+                            prefix,
+                        })
+                    }
+                    IpAddr::V6(v6) if prefix <= 128 => {
+                        let mask = v6_mask(prefix);
+                        Some(Self::V6 {
+                            net: u128::from(v6) & mask,
+                            prefix,
+                        })
+                    }
+                    _ => None,
+                }
+            }
+            None => match trimmed.parse::<IpAddr>().ok()? {
+                IpAddr::V4(v4) => Some(Self::V4 {
+                    net: u32::from(v4),
+                    prefix: 32,
+                }),
+                IpAddr::V6(v6) => Some(Self::V6 {
+                    net: u128::from(v6),
+                    prefix: 128,
+                }),
+            },
+        }
+    }
+
+    pub fn contains(&self, ip: IpAddr) -> bool {
+        match (*self, ip) {
+            (Self::V4 { net, prefix }, IpAddr::V4(v4)) => (u32::from(v4) & v4_mask(prefix)) == net,
+            (Self::V6 { net, prefix }, IpAddr::V6(v6)) => (u128::from(v6) & v6_mask(prefix)) == net,
+            _ => false,
+        }
+    }
+}
+
+fn v4_mask(prefix: u8) -> u32 {
+    if prefix == 0 {
+        0
+    } else {
+        !0u32 << (32 - prefix)
+    }
+}
+
+fn v6_mask(prefix: u8) -> u128 {
+    if prefix == 0 {
+        0
+    } else {
+        !0u128 << (128 - prefix)
+    }
+}
+
+pub(crate) fn default_trusted_proxies() -> Vec<IpCidr> {
+    vec![
+        IpCidr::V4 {
+            net: u32::from(Ipv4Addr::LOCALHOST),
+            prefix: 32,
+        },
+        IpCidr::V6 {
+            net: u128::from(Ipv6Addr::LOCALHOST),
+            prefix: 128,
+        },
+    ]
+}
+
+fn client_ip(req: &Request, trusted: &[IpCidr]) -> Option<IpAddr> {
     let peer = req
         .extensions()
         .get::<ConnectInfo<SocketAddr>>()
         .map(|info| info.0.ip());
-    client_ip_from_headers(req.headers(), peer)
+    client_ip_with_trusted(req.headers(), peer, trusted)
 }
 
-/// Resolve the caller IP with the same proxy assumptions as the rate limiter.
-/// The closed deployment's loopback nginx appends the actual client on the right.
-pub(crate) fn client_ip_from_headers(headers: &HeaderMap, peer: Option<IpAddr>) -> Option<IpAddr> {
-    let forwarded = headers
-        .get_all("x-forwarded-for")
-        .iter()
-        .next_back()
-        .and_then(|v| v.to_str().ok())
-        .and_then(|v| v.rsplit(',').next()?.trim().parse().ok());
-    if peer.is_none_or(|ip| ip.is_loopback()) && forwarded.is_some() {
-        return forwarded;
+/// Resolve the caller IP by peeling trusted reverse-proxy hops from right to left
+/// in `X-Forwarded-For`, returning the first untrusted client IP.
+pub(crate) fn client_ip_with_trusted(
+    headers: &HeaderMap,
+    peer: Option<IpAddr>,
+    trusted: &[IpCidr],
+) -> Option<IpAddr> {
+    if let Some(peer_ip) = peer
+        && !trusted.iter().any(|cidr| cidr.contains(peer_ip))
+    {
+        return Some(peer_ip);
     }
-    peer
+
+    let mut entries = Vec::new();
+    for header_val in headers.get_all("x-forwarded-for") {
+        let Ok(raw) = header_val.to_str() else {
+            return peer;
+        };
+        for part in raw.split(',') {
+            entries.push(part.trim());
+        }
+    }
+    if entries.is_empty() {
+        return peer;
+    }
+
+    let mut leftmost_trusted: Option<IpAddr> = None;
+    for entry in entries.into_iter().rev() {
+        let Ok(ip) = entry.parse::<IpAddr>() else {
+            return peer;
+        };
+        if trusted.iter().any(|cidr| cidr.contains(ip)) {
+            leftmost_trusted = Some(ip);
+        } else {
+            return Some(ip);
+        }
+    }
+    leftmost_trusted.or(peer)
+}
+
+/// Resolve the caller IP assuming loopback proxies (`127.0.0.1/32`, `::1/128`).
+pub(crate) fn client_ip_from_headers(headers: &HeaderMap, peer: Option<IpAddr>) -> Option<IpAddr> {
+    client_ip_with_trusted(headers, peer, &default_trusted_proxies())
 }
 
 /// Stable, salted client IP hash used by share scans and legacy challenge limits.
@@ -297,13 +412,60 @@ pub(crate) async fn limit_write(
     next: Next,
 ) -> XrpcResult<Response> {
     if state.rate_limiter.limit > 0 {
-        let key = optional_viewer_did(req.headers(), &state.config.jwt_secret)
-            .unwrap_or_else(|| client_ip(&req).map_or_else(|| "local".into(), |ip| ip.to_string()));
+        let key =
+            optional_viewer_did(req.headers(), &state.config.jwt_secret).unwrap_or_else(|| {
+                client_ip(&req, &state.config.trusted_proxies)
+                    .map_or_else(|| "local".into(), |ip| ip.to_string())
+            });
         if !state.rate_limiter.admit(key) {
             return Err(XrpcError::too_many_requests());
         }
     }
     Ok(next.run(req).await)
+}
+
+fn check_ip_limiter(limiter: &RateLimiter, req: &Request, trusted: &[IpCidr]) -> Option<Response> {
+    if limiter.limit > 0 {
+        let key = client_ip(req, trusted).map_or_else(|| "local".into(), |ip| ip.to_string());
+        if !limiter.admit(key) {
+            let mut response = XrpcError::too_many_requests().into_response();
+            response
+                .headers_mut()
+                .insert(header::RETRY_AFTER, HeaderValue::from_static("60"));
+            return Some(response);
+        }
+    }
+    None
+}
+
+pub(crate) async fn limit_auth_session(
+    State(state): State<AppState>,
+    req: Request,
+    next: Next,
+) -> Response {
+    if let Some(resp) = check_ip_limiter(
+        &state.auth_session_limiter,
+        &req,
+        &state.config.trusted_proxies,
+    ) {
+        return resp;
+    }
+    next.run(req).await
+}
+
+pub(crate) async fn limit_invite_probe(
+    State(state): State<AppState>,
+    req: Request,
+    next: Next,
+) -> Response {
+    if let Some(resp) = check_ip_limiter(
+        &state.invite_probe_limiter,
+        &req,
+        &state.config.trusted_proxies,
+    ) {
+        return resp;
+    }
+    next.run(req).await
 }
 
 /// Outcome of the password-reset pre-checks.
@@ -326,7 +488,7 @@ pub(crate) fn check_password_reset_limit(
     headers: &HeaderMap,
     email: &str,
 ) -> PasswordResetLimit {
-    let key = client_ip_from_headers(headers, None)
+    let key = client_ip_with_trusted(headers, None, &state.config.trusted_proxies)
         .map_or_else(|| "local".to_string(), |ip| ip.to_string());
     if state.password_reset_limiter.limit > 0 && !state.password_reset_limiter.admit(key) {
         return PasswordResetLimit::IpLimited;
@@ -599,6 +761,79 @@ mod tests {
                 .headers()
                 .get(header::ACCESS_CONTROL_ALLOW_ORIGIN),
             None
+        );
+    }
+
+    #[test]
+    fn ip_cidr_parses_ipv4_ipv6_and_matches_bounds() {
+        let v4 = IpCidr::parse("10.89.0.0/24").unwrap();
+        assert!(v4.contains("10.89.0.50".parse().unwrap()));
+        assert!(!v4.contains("10.89.1.50".parse().unwrap()));
+        assert!(!v4.contains("::1".parse().unwrap()));
+
+        let v4_zero = IpCidr::parse("0.0.0.0/0").unwrap();
+        assert!(v4_zero.contains("203.0.113.9".parse().unwrap()));
+
+        let v6 = IpCidr::parse("fd00:1234::/32").unwrap();
+        assert!(v6.contains("fd00:1234::5".parse().unwrap()));
+        assert!(!v6.contains("fd00:5678::5".parse().unwrap()));
+
+        let host_v6 = IpCidr::parse("::1").unwrap();
+        assert!(host_v6.contains("::1".parse().unwrap()));
+        assert!(!host_v6.contains("::2".parse().unwrap()));
+
+        assert!(IpCidr::parse("10.0.0.1/33").is_none());
+        assert!(IpCidr::parse("::1/129").is_none());
+        assert!(IpCidr::parse("").is_none());
+    }
+
+    #[test]
+    fn client_ip_peels_trusted_proxies_from_right_to_left() {
+        let trusted = vec![
+            IpCidr::parse("127.0.0.1/32").unwrap(),
+            IpCidr::parse("::1/128").unwrap(),
+            IpCidr::parse("10.89.0.0/24").unwrap(),
+        ];
+
+        // Multi-hop Podman edge (10.89.0.50) behind Caddy (127.0.0.1) with spoofed leftmost IP.
+        let edge_peer: IpAddr = "10.89.0.50".parse().unwrap();
+        let h = headers(Some("198.51.100.77, 203.0.113.9, 127.0.0.1"));
+        assert_eq!(
+            client_ip_with_trusted(&h, Some(edge_peer), &trusted),
+            Some("203.0.113.9".parse().unwrap())
+        );
+
+        // Multiple XFF headers preserve left-to-right hop order.
+        let mut multi_xff = HeaderMap::new();
+        multi_xff.append("x-forwarded-for", HeaderValue::from_static("198.51.100.1"));
+        multi_xff.append(
+            "x-forwarded-for",
+            HeaderValue::from_static("203.0.113.10, 10.89.0.2"),
+        );
+        assert_eq!(
+            client_ip_with_trusted(&multi_xff, Some(edge_peer), &trusted),
+            Some("203.0.113.10".parse().unwrap())
+        );
+
+        // Untrusted peer cannot spoof XFF.
+        let direct_peer: IpAddr = "198.51.100.4".parse().unwrap();
+        assert_eq!(
+            client_ip_with_trusted(&h, Some(direct_peer), &trusted),
+            Some(direct_peer)
+        );
+
+        // Malformed XFF token stops peeling and falls back to peer.
+        let malformed = headers(Some("bad-token, 127.0.0.1"));
+        assert_eq!(
+            client_ip_with_trusted(&malformed, Some(edge_peer), &trusted),
+            Some(edge_peer)
+        );
+
+        // All entries trusted -> returns leftmost trusted IP.
+        let all_trusted = headers(Some("10.89.0.10, 127.0.0.1"));
+        assert_eq!(
+            client_ip_with_trusted(&all_trusted, Some(edge_peer), &trusted),
+            Some("10.89.0.10".parse().unwrap())
         );
     }
 }

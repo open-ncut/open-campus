@@ -91,14 +91,15 @@
 
 ### 邀请制
 
-- 新表：
-  - `invite_codes(code_hash, code_prefix, inviter_did, period, created_at, expires_at, used_at, used_by_did, revoked_at)`
+- 新表与审计：
+  - `invite_codes(id, code_hash, code_prefix, inviter_did, period, created_at, expires_at, used_at, used_by_did, revoked_at, revoked_by, revoke_reason, admin_issued, note)`
+  - `invite_audit_log(id, action, invite_id, actor_type, actor_id, target_did, reason, created_at)`
   - `users.invited_by_did`（仅审计，不做连坐）
-- 配额按 `inviter_did + period` 统计自然月已签发数量；UTC+8 每月 1 日重置，不累积。
-- 码单次使用、30 天过期、可撤销；撤销不返还当月配额，防止反复签发。
-- 注册请求 `createAccount` 增加 `inviteCode`；在创建用户的同一事务内校验并标记已用。
-- 管理端提供手动发码与撤销；官方账号/管理员不受 2 个限制。
-- 邀请落地页只显示「有效/无效/已使用/已过期」，不显示邀请人 handle、头像或资料。
+- 配额按 `inviter_did + period` 统计自然月已签发数量（仅普通用户自发码）；UTC+8 每月 1 日重置，不累积；每月固定 `2` 个，不做自定义个人配额。
+- 码单次使用、30 天过期、可撤销；撤销不返还当月配额，且用户不可撤销已过期或管理员签发的码；账号注销自动撤销名下有效未使用邀请码。
+- 严格准入：当 `OPEN_CAMPUS_INVITE_REQUIRED` 开启时，所有新活跃本地账号激活均要求有效邀请码——涵盖注册 `createAccount` 及站外迁移 `claim_upgrade` / `claim_separate`；仅 `claim_merge`（合并至已有已激活账号）与 `opt_out` 免除邀请码。
+- 管理端统一通过服务端 CLI（`open-campus-server invites issue|list|revoke` / `scripts/invites.sh`）发码、列码与撤销，不暴露 HTTP 管理发码接口；官方管理员签发不受每户每月 2 个配额限制。
+- 邀请落地页只显示「有效/无效/已使用/已过期/已撤销」，不显示邀请人 handle、头像或资料；已登录用户访问 `/invite/:code` 自动重定向离开。
 - 上线时先关闭公开注册，再开邀请码；避免「开放注册 + 登录墙」的窗口。
 
 ## 明确例外与接受风险

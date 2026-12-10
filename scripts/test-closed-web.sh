@@ -34,6 +34,7 @@ suites=(
   src/lib/__tests__/campus-xrpc.test.ts
   src/features/shared/__tests__/externalMirror.test.ts
   src/features/invites/__tests__/api.test.ts
+  src/features/invites/__tests__/errors.test.ts
   src/features/invites/__tests__/InviteLanding.test.tsx
   src/features/invites/__tests__/InviteCodes.test.tsx
   src/features/contentFilters/__tests__/filters.test.ts

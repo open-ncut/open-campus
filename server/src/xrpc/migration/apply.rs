@@ -1,14 +1,15 @@
 use super::load_unclaimed_shadow_did;
 use crate::auth::issue_tokens;
 use crate::db::rehome_user_data_tx;
+use crate::invite::CheckedAdmission;
 use crate::labels::{
     emit_label, migrated_label_for_platform, mirror_label_for_platform, negate_label,
 };
 use crate::plc::{append_plc_handle_update, resolve_plc_did_doc};
 use crate::state::AppState;
 use crate::xrpc::{XrpcError, XrpcResult};
-use chrono::Utc;
-use rusqlite::{OptionalExtension, params};
+use chrono::{DateTime, Utc};
+use rusqlite::{OptionalExtension, TransactionBehavior, params};
 use serde_json::{Value, json};
 
 #[derive(Debug, Clone)]
@@ -28,6 +29,7 @@ pub struct ApplyCredentials {
     pub password_hash: Option<String>,
     pub email: Option<String>,
     pub display_name: Option<String>,
+    pub admission: CheckedAdmission,
 }
 
 /// Executes the state transition for a verified migration challenge inside one SQLite transaction.
@@ -37,7 +39,8 @@ pub async fn apply_verified_challenge(
     challenge: &ChallengeRow,
     creds: ApplyCredentials,
 ) -> XrpcResult<Value> {
-    let now = Utc::now().to_rfc3339();
+    let now_dt = Utc::now();
+    let now = now_dt.to_rfc3339();
     let cfg = state.config.clone();
     let challenge = challenge.clone();
 
@@ -45,7 +48,7 @@ pub async fn apply_verified_challenge(
         .db
         .write(move |conn| {
             let cfg = &cfg;
-            let tx = conn.transaction()?;
+            let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
             let (shadow_did, old_shadow_handle) = load_claim_target(&tx, &challenge)?;
 
             tx.execute(
@@ -61,6 +64,7 @@ pub async fn apply_verified_challenge(
                     creds,
                     &shadow_did,
                     &old_shadow_handle,
+                    now_dt,
                     &now,
                 ),
                 "claim_merge" => {
@@ -103,6 +107,7 @@ fn ensure_handle_available(
     Ok(())
 }
 
+#[allow(clippy::too_many_arguments)]
 fn apply_claim_upgrade(
     tx: rusqlite::Transaction<'_>,
     cfg: &crate::config::Config,
@@ -110,15 +115,36 @@ fn apply_claim_upgrade(
     creds: ApplyCredentials,
     shadow_did: &str,
     old_shadow_handle: &str,
+    now_dt: DateTime<Utc>,
     now: &str,
 ) -> XrpcResult<Value> {
-    let new_handle = creds
-        .handle
+    let ApplyCredentials {
+        handle,
+        password_hash,
+        email,
+        display_name,
+        admission,
+    } = creds;
+    let verified_admission = admission.verify_in_tx(&tx, cfg, now_dt)?;
+    let new_handle = handle
         .as_deref()
         .ok_or_else(|| XrpcError::bad_request("Missing new handle"))?;
+    let password_hash = password_hash
+        .as_deref()
+        .ok_or_else(|| XrpcError::bad_request("Missing password hash"))?;
     ensure_handle_available(&tx, new_handle, shadow_did)?;
 
-    upgrade_shadow_profile(&tx, &creds, new_handle, shadow_did, now)?;
+    upgrade_shadow_profile(
+        &tx,
+        new_handle,
+        email.as_deref(),
+        password_hash,
+        display_name.as_deref(),
+        verified_admission.invited_by_did(),
+        shadow_did,
+        now,
+    )?;
+    verified_admission.finalize_redemption(&tx, shadow_did, now_dt)?;
     reserve_handle_alias(&tx, old_shadow_handle, shadow_did, now)?;
     append_plc_handle_update(&tx, cfg, shadow_did, new_handle)
         .map_err(|e| XrpcError::internal(e.to_string()))?;
@@ -133,17 +159,17 @@ fn apply_claim_upgrade(
     upgrade_response(cfg, challenge, shadow_did, new_handle, stats, did_doc)
 }
 
+#[allow(clippy::too_many_arguments)]
 fn upgrade_shadow_profile(
     tx: &rusqlite::Transaction<'_>,
-    creds: &ApplyCredentials,
     new_handle: &str,
+    email: Option<&str>,
+    password_hash: &str,
+    display_name: Option<&str>,
+    invited_by_did: Option<&str>,
     shadow_did: &str,
     now: &str,
 ) -> XrpcResult<()> {
-    let password_hash = creds
-        .password_hash
-        .as_deref()
-        .ok_or_else(|| XrpcError::bad_request("Missing password hash"))?;
     let updated = tx.execute(
         "UPDATE users SET
             handle = ?1,
@@ -153,14 +179,16 @@ fn upgrade_shadow_profile(
             is_external = 0,
             account_type = 'active',
             lifecycle_state = 'active',
-            claimed_at = ?5
-         WHERE did = ?6",
+            claimed_at = ?5,
+            invited_by_did = COALESCE(?6, invited_by_did)
+         WHERE did = ?7",
         params![
             new_handle,
-            creds.email,
+            email,
             password_hash,
-            creds.display_name,
+            display_name,
             now,
+            invited_by_did,
             shadow_did,
         ],
     );

@@ -1,5 +1,7 @@
 use crate::state::AppState;
-use crate::xrpc::{bookmark, graph, invite, misc, moderation, poll, repo, server, share};
+use crate::xrpc::{
+    bookmark, graph, invite, migration, misc, moderation, poll, repo, server, share,
+};
 use axum::{
     Router,
     routing::{get, post},
@@ -13,7 +15,6 @@ pub(super) fn routes(state: &AppState) -> Router<AppState> {
         .route("/admin/moderation/actions", post(moderation::take_action))
         .route("/admin/moderation/audit", get(moderation::audit))
         .route("/admin/share/stats", get(share::share_stats))
-        .route("/admin/invites/issue", post(invite::admin_issue))
         .route_layer(axum::middleware::from_fn_with_state(
             state.clone(),
             crate::security::authorize_admin,
@@ -22,14 +23,6 @@ pub(super) fn routes(state: &AppState) -> Router<AppState> {
 
 pub(super) fn write_routes(state: &AppState) -> Router<AppState> {
     Router::new()
-        .route(
-            "/xrpc/com.atproto.server.createAccount",
-            post(server::create_account),
-        )
-        .route(
-            "/xrpc/com.atproto.server.createSession",
-            post(server::create_session),
-        )
         .route(
             "/xrpc/com.atproto.repo.createRecord",
             post(repo::create_record),
@@ -49,9 +42,40 @@ pub(super) fn write_routes(state: &AppState) -> Router<AppState> {
         )
         .merge(poll::write_routes())
         .merge(share::write_routes())
-        .merge(invite::write_routes())
+        .merge(invite::authenticated_write_routes())
         .route_layer(axum::middleware::from_fn_with_state(
             state.clone(),
             crate::security::limit_write,
+        ))
+}
+
+pub(super) fn auth_session_routes(state: &AppState) -> Router<AppState> {
+    Router::new()
+        .route(
+            "/xrpc/com.atproto.server.createSession",
+            post(server::create_session),
+        )
+        .route_layer(axum::middleware::from_fn_with_state(
+            state.clone(),
+            crate::security::limit_auth_session,
+        ))
+}
+
+/// Endpoints that accept an invite code share one per-IP budget so codes
+/// cannot be probed through a less-limited route.
+pub(super) fn invite_probe_routes(state: &AppState) -> Router<AppState> {
+    Router::new()
+        .route(
+            "/xrpc/com.atproto.server.createAccount",
+            post(server::create_account),
+        )
+        .route(
+            "/xrpc/org.openncut.migration.verifyAndApply",
+            post(migration::verify_and_apply),
+        )
+        .merge(invite::probe_routes())
+        .route_layer(axum::middleware::from_fn_with_state(
+            state.clone(),
+            crate::security::limit_invite_probe,
         ))
 }

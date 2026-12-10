@@ -15,6 +15,8 @@ pub(super) fn admin_routes(state: &AppState) -> Router<AppState> {
 
 pub(super) fn rate_limited_writes(state: &AppState) -> Router<AppState> {
     admin::write_routes(state)
+        .merge(admin::auth_session_routes(state))
+        .merge(admin::invite_probe_routes(state))
 }
 
 pub(super) fn public_routes() -> Router<AppState> {

@@ -3,6 +3,7 @@ pub mod config;
 pub mod core;
 pub use core::{cid, error};
 pub mod db;
+pub mod invite;
 pub mod labels;
 pub mod plc;
 pub mod security;

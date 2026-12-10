@@ -470,6 +470,7 @@ fn delete_user(conn: &Connection, did: &str) -> XrpcResult<()> {
         "UPDATE claim_challenges SET requester_did = NULL WHERE requester_did = ?1",
         [did],
     )?;
+    crate::invite::on_user_deleted(conn, did, chrono::Utc::now())?;
     conn.execute("DELETE FROM notifications WHERE author_did = ?1", [did])?;
     conn.execute("DELETE FROM users WHERE did = ?1", [did])?;
     Ok(())

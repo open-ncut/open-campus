@@ -201,7 +201,7 @@ fn v2_database_upgrades_without_reinstalling_search_or_losing_bookmarks() {
     drop(conn);
     for _ in 0..2 {
         Db::open(&path).unwrap().with_conn(|conn| {
-            assert_eq!(conn.pragma_query_value(None, "user_version", |r| r.get::<_, u32>(0)).unwrap(), 14);
+            assert_eq!(conn.pragma_query_value(None, "user_version", |r| r.get::<_, u32>(0)).unwrap(), 15);
             for (sql, expected) in [
                 ("SELECT COUNT(*) FROM sqlite_schema WHERE type='table' AND name IN ('mutes','blocks','moderation_reports','moderation_audit_log')", 4),
                 ("SELECT COUNT(*) FROM bookmarks", 1),
@@ -853,16 +853,26 @@ fn public_or_production_startup_requires_a_non_default_strong_secret() {
         cfg.public_url = url.into();
         for production in [true, false] {
             cfg.is_production = production;
+            cfg.key_secret = "b".repeat(32);
             for secret in ["short", DEFAULT_JWT_SECRET] {
                 cfg.jwt_secret = secret.into();
                 assert_eq!(
                     cfg.validate_security().is_ok(),
                     local && !production,
-                    "{url}"
+                    "jwt_secret {url}"
                 );
             }
             cfg.jwt_secret = "a".repeat(32);
             assert!(cfg.validate_security().is_ok());
+
+            for key_secret in ["short", DEFAULT_JWT_SECRET, &cfg.jwt_secret.clone()] {
+                cfg.key_secret = key_secret.into();
+                assert_eq!(
+                    cfg.validate_security().is_ok(),
+                    local && !production,
+                    "key_secret {url}"
+                );
+            }
         }
     }
 }
@@ -913,12 +923,29 @@ async fn limiter_shares_write_budget_per_viewer_and_keeps_read_access() {
         CREATE,
         APPLY,
         "/xrpc/app.bsky.bookmark.createBookmark",
-        "/xrpc/com.atproto.server.createSession",
-        "/xrpc/com.atproto.server.createAccount",
+        "/xrpc/app.openncut.invite.create",
     ] {
         let err = c.call(path, &c.alice, Some(json!({})), 429).await;
         assert_eq!(err["error"], "RateLimitExceeded");
         assert!(err["message"].is_string());
+    }
+    // Auth session & invite/signup probe endpoints use dedicated limiters so
+    // exhausting general writes does not cross-block logins/signups.
+    for (path, expected) in [
+        (
+            "/xrpc/com.atproto.server.createSession",
+            StatusCode::UNPROCESSABLE_ENTITY,
+        ),
+        (
+            "/xrpc/com.atproto.server.createAccount",
+            StatusCode::UNPROCESSABLE_ENTITY,
+        ),
+    ] {
+        let req = Request::post(path)
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from(json!({}).to_string()))
+            .unwrap();
+        assert_eq!(c.app.clone().oneshot(req).await.unwrap().status(), expected);
     }
     c.get(MUTES, &c.alice).await;
     c.write(MUTE, &c.bob, json!({"actor":ALICE})).await;
