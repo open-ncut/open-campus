@@ -738,14 +738,9 @@ pub async fn get_actor_likes(
     let limit = q.limit.unwrap_or(30).min(100);
     let fetch_limit = (limit + 1) as i64;
     let actor = q.actor;
-    let (cursor_ts, cursor_uri) = q
-        .cursor
-        .as_deref()
-        .filter(|c| !c.is_empty())
-        .map_or((None, None), |c| match c.split_once('|') {
-            Some((ts, uri)) => (Some(ts.to_owned()), Some(uri.to_owned())),
-            None => (Some(c.to_owned()), None),
-        });
+    let (cursor_ts, cursor_uri) = parse_cursor(q.cursor.as_deref());
+    let cursor_ts = cursor_ts.map(str::to_owned);
+    let cursor_uri = cursor_uri.map(str::to_owned);
     let config = state.config.clone();
     let (feed, next_cursor) = state
         .db
@@ -793,6 +788,15 @@ pub async fn get_actor_likes(
         resp["cursor"] = json!(c);
     }
     Ok(Json(resp))
+}
+
+fn parse_cursor(cursor: Option<&str>) -> (Option<&str>, Option<&str>) {
+    cursor
+        .filter(|c| !c.is_empty())
+        .map_or((None, None), |c| match c.split_once('|') {
+            Some((ts, uri)) => (Some(ts), Some(uri)),
+            None => (Some(c), None),
+        })
 }
 
 fn paginate_posts(

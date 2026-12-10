@@ -1,6 +1,6 @@
 use crate::{
     cid::cid_from_bytes,
-    views::try_resolve_at_uri,
+    views::{get_user_by_actor, try_resolve_at_uri},
     xrpc::{
         XrpcError, XrpcResult, record_uri,
         repo::{ListQuery, list_records_page, require_repo, validate_rkey},

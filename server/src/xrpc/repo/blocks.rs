@@ -2,7 +2,7 @@ use super::{
     ListQuery, XrpcError, XrpcResult, cid_from_bytes,
     records::{list_records_page, require_repo},
 };
-use crate::xrpc::record_uri::valid_did;
+use crate::{views::get_user_by_actor, xrpc::record_uri::valid_did};
 use rusqlite::{Connection, OptionalExtension, Row, params};
 use serde_json::{Value, json};
 

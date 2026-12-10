@@ -926,8 +926,9 @@ fn write_result(kind: &str, uri: String, cid: String) -> Value {
 pub async fn apply_writes(
     State(state): State<AppState>,
     headers: HeaderMap,
-    Json(body): Json<ApplyWritesInput>,
+    body: Result<Json<ApplyWritesInput>, axum::extract::rejection::JsonRejection>,
 ) -> XrpcResult<Json<Value>> {
+    let Json(body) = body.map_err(|e| XrpcError::bad_request(e.body_text()))?;
     let results = repo_write_tx(&state, &headers, &body.repo, move |tx, config, claims| {
         let viewer_did = &claims.sub;
         let audit_app_password_id = claims.app_password_id.as_deref();
