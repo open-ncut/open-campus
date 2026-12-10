@@ -146,6 +146,17 @@ pub(super) struct SubscriptionInput {
     activity_subscription: Activity,
 }
 
+pub(crate) fn subscription_allowed_sql(subscriber: &str, subject: &str) -> String {
+    format!(
+        "EXISTS (SELECT 1 FROM follows WHERE follower_did = {subscriber} AND followee_did = {subject})
+         AND CASE (SELECT json_extract(record_json, '$.allowSubscriptions') FROM aux_records
+                   WHERE author_did = {subject} AND collection = 'app.bsky.notification.declaration' AND rkey = 'self')
+                WHEN 'none' THEN 0
+                WHEN 'mutuals' THEN EXISTS (SELECT 1 FROM follows WHERE follower_did = {subject} AND followee_did = {subscriber})
+                ELSE 1 END"
+    )
+}
+
 pub(super) async fn put_subscription(
     State(state): State<AppState>,
     headers: HeaderMap,
@@ -163,18 +174,17 @@ pub(super) async fn put_subscription(
             )?;
             return Ok(Json(json!({"subject": did})));
         }
+        let allow = subscription_allowed_sql("?1", "?2");
         let can_subscribe: bool = conn.query_row(
-            "SELECT EXISTS (SELECT 1 FROM follows WHERE follower_did = ?1 AND followee_did = ?2)
-                AND CASE (SELECT json_extract(record_json, '$.allowSubscriptions') FROM aux_records
-                          WHERE author_did = ?2 AND collection = 'app.bsky.notification.declaration' AND rkey = 'self')
-                   WHEN 'none' THEN 0
-                   WHEN 'mutuals' THEN EXISTS (SELECT 1 FROM follows WHERE follower_did = ?2 AND followee_did = ?1)
-                   ELSE 1 END
-                AND NOT EXISTS (SELECT 1 FROM blocks WHERE
-                    (blocker_did = ?2 AND blocked_did = ?1) OR (blocker_did = ?1 AND blocked_did = ?2))
-                AND NOT EXISTS (SELECT 1 FROM list_blocked_actors WHERE
-                    (user_did = ?2 AND subject_did = ?1) OR (user_did = ?1 AND subject_did = ?2))",
-            params![viewer, did], |r| r.get(0),
+            &format!(
+                "SELECT {allow}
+                 AND NOT EXISTS (SELECT 1 FROM blocks WHERE
+                     (blocker_did = ?2 AND blocked_did = ?1) OR (blocker_did = ?1 AND blocked_did = ?2))
+                 AND NOT EXISTS (SELECT 1 FROM list_blocked_actors WHERE
+                     (user_did = ?2 AND subject_did = ?1) OR (user_did = ?1 AND subject_did = ?2))"
+            ),
+            params![viewer, did],
+            |r| r.get(0),
         )?;
         if !can_subscribe || viewer == did {
             return Err(XrpcError::bad_request("Actor does not allow this subscription"));

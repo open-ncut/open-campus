@@ -336,16 +336,7 @@ async fn previews(
     RawQuery(raw): RawQuery,
 ) -> XrpcResult<Json<Value>> {
     let viewer = require_primary_session_did(&headers, &state.config.jwt_secret).ok();
-    let codes: Vec<_> = raw
-        .as_deref()
-        .unwrap_or_default()
-        .split('&')
-        .filter_map(|pair| match pair.split_once('=') {
-            Some(("codes", code)) => Some(urlencoding::decode(code).map(|s| s.into_owned())),
-            _ => None,
-        })
-        .collect::<Result<_, _>>()
-        .map_err(|_| XrpcError::bad_request("Invalid join link code"))?;
+    let codes = crate::xrpc::actor::parse_multi_param(raw.as_deref(), "codes");
     if !(1..=50).contains(&codes.len()) {
         return Err(XrpcError::bad_request("Provide 1–50 join link codes"));
     }

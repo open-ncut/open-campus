@@ -14,7 +14,7 @@ use crate::{
     auth::require_primary_session_did,
     config::Config,
     state::AppState,
-    views::{build_profile_basic, get_user_by_actor},
+    views::{build_profile_basic, get_user_by_actor, visibility::follows},
 };
 use axum::{
     Json, Router,
@@ -192,16 +192,9 @@ enum Allow {
 }
 
 fn subjects(raw: Option<&str>, viewer: &str) -> XrpcResult<String> {
-    let mut members = Vec::new();
-    for pair in raw.unwrap_or_default().split('&') {
-        if let Some(("members", value)) = pair.split_once('=') {
-            let did = urlencoding::decode(value)
-                .map_err(|_| XrpcError::bad_request("Invalid member DID"))?;
-            if !super::record_uri::valid_did(&did) {
-                return Err(XrpcError::bad_request("Invalid member DID"));
-            }
-            members.push(did.into_owned());
-        }
+    let mut members = super::actor::parse_multi_param(raw, "members");
+    if members.iter().any(|did| !super::record_uri::valid_did(did)) {
+        return Err(XrpcError::bad_request("Invalid member DID"));
     }
     if !(1..=2).contains(&members.len()) {
         return Err(XrpcError::bad_request("Expected one other member"));
@@ -229,14 +222,6 @@ fn direct_key(viewer: &str, subject: &str) -> String {
         [subject, viewer]
     };
     format!("{first}\n{second}")
-}
-
-fn follows(conn: &Connection, follower: &str, followee: &str) -> rusqlite::Result<bool> {
-    conn.query_row(
-        "SELECT EXISTS(SELECT 1 FROM follows WHERE follower_did = ?1 AND followee_did = ?2)",
-        params![follower, followee],
-        |row| row.get(0),
-    )
 }
 
 fn eligible(

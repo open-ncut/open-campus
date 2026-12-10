@@ -1,9 +1,9 @@
-use super::{XrpcError, XrpcResult, auxiliary, poll, record_uri};
+use super::{XrpcError, XrpcResult, auxiliary, notification, poll, record_uri};
 use crate::{
     config::Config,
     views::{
         PostRow, get_post_by_uri, try_resolve_at_uri,
-        visibility::{blocked_post, visible_to_viewer},
+        visibility::{blocked_post, follows, visible_to_viewer},
     },
 };
 use rusqlite::{Connection, OptionalExtension, params};
@@ -92,24 +92,21 @@ impl PostWrite<'_> {
         )?;
         if new {
             let mentions = json!(mentioned_actors(&record).collect::<Vec<_>>()).to_string();
+            let allow_sub = notification::subscription_allowed_sql("s.user_did", "?1");
             conn.execute(
-                "INSERT INTO notifications(recipient_did, author_did, reason, reason_subject,
-                                           record_uri, record_cid, record_json, created_at)
-                 SELECT recipient, ?1, reason, subject, ?2, ?3, ?4, ?5 FROM (
-                     SELECT author_did AS recipient, 'reply' AS reason, uri AS subject FROM posts WHERE uri = ?6
-                     UNION ALL SELECT author_did, 'quote', uri FROM posts WHERE uri = ?7
-                     UNION ALL SELECT did, 'mention', ?6 FROM users WHERE did IN (SELECT value FROM json_each(?8))
-                     UNION ALL
-                     SELECT s.user_did, 'subscribed-post', ?6 FROM activity_subscriptions s
-                     WHERE s.subject_did = ?1 AND CASE WHEN ?6 IS NULL THEN s.post ELSE s.reply END
-                       AND EXISTS (SELECT 1 FROM follows WHERE follower_did = s.user_did AND followee_did = ?1)
-                       AND CASE (SELECT json_extract(record_json, '$.allowSubscriptions') FROM aux_records
-                                 WHERE author_did = ?1 AND collection = 'app.bsky.notification.declaration' AND rkey = 'self')
-                           WHEN 'none' THEN 0
-                           WHEN 'mutuals' THEN EXISTS (SELECT 1 FROM follows
-                                                       WHERE follower_did = ?1 AND followee_did = s.user_did)
-                           ELSE 1 END
-                 ) WHERE recipient <> ?1",
+                &format!(
+                    "INSERT INTO notifications(recipient_did, author_did, reason, reason_subject,
+                                               record_uri, record_cid, record_json, created_at)
+                     SELECT recipient, ?1, reason, subject, ?2, ?3, ?4, ?5 FROM (
+                         SELECT author_did AS recipient, 'reply' AS reason, uri AS subject FROM posts WHERE uri = ?6
+                         UNION ALL SELECT author_did, 'quote', uri FROM posts WHERE uri = ?7
+                         UNION ALL SELECT did, 'mention', ?6 FROM users WHERE did IN (SELECT value FROM json_each(?8))
+                         UNION ALL
+                         SELECT s.user_did, 'subscribed-post', ?6 FROM activity_subscriptions s
+                         WHERE s.subject_did = ?1 AND CASE WHEN ?6 IS NULL THEN s.post ELSE s.reply END
+                           AND {allow_sub}
+                     ) WHERE recipient <> ?1"
+                ),
                 params![self.author, self.uri, self.cid, stored, self.created_at, parent, quote_uri, mentions],
             )?;
         }
@@ -218,14 +215,6 @@ pub(crate) fn reply_disabled(
         }
     }
     Ok(true)
-}
-
-fn follows(conn: &Connection, follower: &str, followee: &str) -> rusqlite::Result<bool> {
-    conn.query_row(
-        "SELECT EXISTS (SELECT 1 FROM follows WHERE follower_did = ?1 AND followee_did = ?2)",
-        params![follower, followee],
-        |r| r.get(0),
-    )
 }
 
 pub(crate) fn embedding_disabled(conn: &Connection, post: &PostRow) -> rusqlite::Result<bool> {

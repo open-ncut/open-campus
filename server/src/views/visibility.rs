@@ -114,6 +114,13 @@ pub(crate) fn actor_blocking(
     )?.query_row(params![blocker, blocked], |row| row.get(0))
 }
 
+pub(crate) fn follows(conn: &Connection, follower: &str, followee: &str) -> rusqlite::Result<bool> {
+    conn.prepare_cached(
+        "SELECT EXISTS(SELECT 1 FROM follows WHERE follower_did = ?1 AND followee_did = ?2)",
+    )?
+    .query_row(params![follower, followee], |row| row.get(0))
+}
+
 #[derive(Serialize)]
 pub(crate) struct BlockedAuthor<'a> {
     did: &'a str,
