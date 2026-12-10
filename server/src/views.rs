@@ -32,11 +32,9 @@ pub struct StoredImage {
 }
 
 #[derive(Debug, Clone)]
-#[allow(dead_code)]
 pub struct UserRow {
     pub did: String,
     pub handle: String,
-    pub email: Option<String>,
     pub display_name: Option<String>,
     pub description: Option<String>,
     pub avatar_url: Option<String>,
@@ -45,7 +43,6 @@ pub struct UserRow {
 }
 
 #[derive(Debug, Clone)]
-#[allow(dead_code)]
 pub struct PostRow {
     pub uri: String,
     pub rkey: String,
@@ -77,6 +74,27 @@ pub fn actor_is_external(conn: &Connection, did: &str) -> rusqlite::Result<bool>
     .map(|value: Option<bool>| value.unwrap_or(false))
 }
 
+fn resolve_merged(
+    conn: &Connection,
+    user: UserRow,
+    merged_into: Option<String>,
+) -> rusqlite::Result<UserRow> {
+    if let Some(target_did) = merged_into
+        && target_did != user.did
+        && let Some(canonical) = conn
+            .query_row(
+                "SELECT did, handle, email, display_name, description, avatar_url, banner_url, created_at
+                 FROM users WHERE did = ?1 AND lifecycle_state <> 'deactivated'",
+                params![target_did],
+                row_to_user,
+            )
+            .optional()?
+    {
+        return Ok(canonical);
+    }
+    Ok(user)
+}
+
 pub fn get_user_by_actor(conn: &Connection, actor: &str) -> rusqlite::Result<Option<UserRow>> {
     // 1. Direct lookup on `users` by DID or handle.
     if let Some((user, merged_into)) = conn
@@ -88,20 +106,7 @@ pub fn get_user_by_actor(conn: &Connection, actor: &str) -> rusqlite::Result<Opt
         )
         .optional()?
     {
-        if let Some(target_did) = merged_into
-            && target_did != user.did
-            && let Some(canonical) = conn
-                .query_row(
-                    "SELECT did, handle, email, display_name, description, avatar_url, banner_url, created_at
-                     FROM users WHERE did = ?1 AND lifecycle_state <> 'deactivated'",
-                    params![target_did],
-                    row_to_user,
-                )
-                .optional()?
-        {
-            return Ok(Some(canonical));
-        }
-        return Ok(Some(user));
+        return resolve_merged(conn, user, merged_into).map(Some);
     }
 
     // 2. Fallback: historical handle alias.
@@ -143,27 +148,14 @@ fn get_user_by_actor_direct(conn: &Connection, did: &str) -> rusqlite::Result<Op
     else {
         return Ok(None);
     };
-    if let Some(target_did) = merged_into
-        && target_did != user.did
-        && let Some(canonical) = conn
-            .query_row(
-                "SELECT did, handle, email, display_name, description, avatar_url, banner_url, created_at
-                 FROM users WHERE did = ?1 AND lifecycle_state <> 'deactivated'",
-                params![target_did],
-                row_to_user,
-            )
-            .optional()?
-    {
-        return Ok(Some(canonical));
-    }
-    Ok(Some(user))
+    resolve_merged(conn, user, merged_into).map(Some)
 }
 
 pub fn row_to_user(row: &rusqlite::Row<'_>) -> rusqlite::Result<UserRow> {
+    // Column 2 (email) is projected by callers' SELECT lists and intentionally skipped.
     Ok(UserRow {
         did: row.get(0)?,
         handle: row.get(1)?,
-        email: row.get(2)?,
         display_name: row.get(3)?,
         description: row.get(4)?,
         avatar_url: row.get(5)?,
@@ -277,26 +269,18 @@ pub fn build_profile_basic(
     user: &UserRow,
     viewer_did: Option<&str>,
 ) -> ProfileView {
-    let following_uri: Option<String> = viewer_did.and_then(|v| {
-        conn.query_row(
-            "SELECT uri FROM follows WHERE follower_did = ?1 AND followee_did = ?2",
-            params![v, user.did],
-            |r| r.get(0),
-        )
-        .optional()
-        .ok()
-        .flatten()
-    });
-    let followed_by_uri: Option<String> = viewer_did.and_then(|v| {
-        conn.query_row(
-            "SELECT uri FROM follows WHERE follower_did = ?1 AND followee_did = ?2",
-            params![user.did, v],
-            |r| r.get(0),
-        )
-        .optional()
-        .ok()
-        .flatten()
-    });
+    let (following_uri, followed_by_uri): (Option<String>, Option<String>) = viewer_did
+        .and_then(|v| {
+            conn.query_row(
+                "SELECT
+                    (SELECT uri FROM follows WHERE follower_did = ?1 AND followee_did = ?2),
+                    (SELECT uri FROM follows WHERE follower_did = ?2 AND followee_did = ?1)",
+                params![v, user.did],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .ok()
+        })
+        .unwrap_or((None, None));
 
     let mut viewer = match visibility::Relationship::load(conn, viewer_did, &user.did)
         .and_then(|relationship| relationship.view(conn, cfg))
@@ -421,27 +405,16 @@ pub fn build_profile_detailed(
     viewer_did: Option<&str>,
 ) -> ProfileView {
     let mut obj = build_profile_basic(conn, cfg, user, viewer_did);
-    let followers_count: i64 = conn
+    let (followers_count, follows_count, posts_count): (i64, i64, i64) = conn
         .query_row(
-            "SELECT COUNT(*) FROM follows WHERE followee_did = ?1",
+            "SELECT
+                (SELECT COUNT(*) FROM follows WHERE followee_did = ?1),
+                (SELECT COUNT(*) FROM follows WHERE follower_did = ?1),
+                (SELECT COUNT(*) FROM posts WHERE author_did = ?1)",
             params![user.did],
-            |r| r.get(0),
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
         )
-        .unwrap_or(0);
-    let follows_count: i64 = conn
-        .query_row(
-            "SELECT COUNT(*) FROM follows WHERE follower_did = ?1",
-            params![user.did],
-            |r| r.get(0),
-        )
-        .unwrap_or(0);
-    let posts_count: i64 = conn
-        .query_row(
-            "SELECT COUNT(*) FROM posts WHERE author_did = ?1",
-            params![user.did],
-            |r| r.get(0),
-        )
-        .unwrap_or(0);
+        .unwrap_or((0, 0, 0));
 
     obj.followers_count = Some(followers_count);
     obj.follows_count = Some(follows_count);
@@ -630,59 +603,43 @@ fn add_image_embed(
     if images.is_empty() {
         return;
     }
-    if is_gallery_embed(post.embed_json.as_deref()) {
-        let items: Vec<Value> = images
-            .iter()
-            .take(MAX_GALLERY_IMAGES)
-            .filter_map(|img| {
-                let resolved_url = img
-                    .cid
-                    .as_deref()
-                    .and_then(|cid| cfg.local_asset_url(cid))
-                    .or_else(|| cfg.local_asset_url(&img.url))?;
-                let (w, h) = image_dimensions(conn, img).unwrap_or((1, 1));
-                Some(json!({
-                    "$type": "app.bsky.embed.gallery#viewImage",
-                    "alt": img.alt,
-                    "thumbnail": resolved_url,
-                    "fullsize": resolved_url,
-                    "aspectRatio": { "width": w, "height": h },
-                }))
-            })
-            .collect();
-        if !items.is_empty() {
-            post_view["embed"] = json!({
-                "$type": "app.bsky.embed.gallery#view",
-                "items": items,
-            });
-        }
+    let gallery = is_gallery_embed(post.embed_json.as_deref());
+    let max = if gallery {
+        MAX_GALLERY_IMAGES
     } else {
-        let embed_images: Vec<Value> = images
-            .iter()
-            .take(MAX_EMBED_IMAGES)
-            .filter_map(|img| {
-                let resolved_url = img
-                    .cid
-                    .as_deref()
-                    .and_then(|cid| cfg.local_asset_url(cid))
-                    .or_else(|| cfg.local_asset_url(&img.url))?;
-                let mut item = json!({
-                    "thumb": resolved_url,
-                    "fullsize": resolved_url,
-                    "alt": img.alt,
-                });
-                if let Some((w, h)) = image_dimensions(conn, img) {
-                    item["aspectRatio"] = json!({ "width": w, "height": h });
-                }
-                Some(item)
-            })
-            .collect();
-        if !embed_images.is_empty() {
-            post_view["embed"] = json!({
-                "$type": "app.bsky.embed.images#view",
-                "images": embed_images,
+        MAX_EMBED_IMAGES
+    };
+    let items: Vec<Value> = images
+        .iter()
+        .take(max)
+        .filter_map(|img| {
+            let resolved_url = img
+                .cid
+                .as_deref()
+                .and_then(|cid| cfg.local_asset_url(cid))
+                .or_else(|| cfg.local_asset_url(&img.url))?;
+            let thumb_key = if gallery { "thumbnail" } else { "thumb" };
+            let mut item = json!({
+                (thumb_key): resolved_url,
+                "fullsize": resolved_url,
+                "alt": img.alt,
             });
-        }
+            if gallery {
+                item["$type"] = json!("app.bsky.embed.gallery#viewImage");
+            }
+            if let Some((w, h)) = image_dimensions(conn, img).or(gallery.then_some((1, 1))) {
+                item["aspectRatio"] = json!({ "width": w, "height": h });
+            }
+            Some(item)
+        })
+        .collect();
+    if !items.is_empty() {
+        let (embed_type, key) = if gallery {
+            ("app.bsky.embed.gallery#view", "items")
+        } else {
+            ("app.bsky.embed.images#view", "images")
+        };
+        post_view["embed"] = json!({ "$type": embed_type, (key): items });
     }
 }
 
@@ -830,31 +787,6 @@ pub struct FeedGeneratorView {
     pub kind: Option<&'static str>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub viewer: Option<Value>,
-}
-
-#[cfg(test)]
-pub fn build_feed_generators(cfg: &Config) -> Vec<FeedGeneratorView> {
-    let now = "2026-01-01T00:00:00Z";
-    let creator = json!({
-        "did": cfg.service_did,
-        "handle": cfg.service_handle(),
-        "displayName": "Open Campus",
-        "labels": []
-    });
-    FEED_GENERATOR_SPECS
-        .iter()
-        .map(|spec| {
-            build_generator_view(
-                cfg,
-                &creator,
-                now,
-                spec.rkey,
-                spec.display_name,
-                spec.description,
-                None,
-            )
-        })
-        .collect()
 }
 
 pub fn build_feed_generators_for_db(conn: &Connection, cfg: &Config) -> Vec<FeedGeneratorView> {
@@ -1167,8 +1099,9 @@ mod tests {
 
     #[test]
     fn feed_generators_have_unique_canonical_cids() {
+        let db = Db::open_in_memory().unwrap();
         let cfg = Config::from_env();
-        let gens = build_feed_generators(&cfg);
+        let gens = db.with_conn(|conn| build_feed_generators_for_db(conn, &cfg));
         assert!(gens.len() >= 4);
         let mut seen = std::collections::HashSet::new();
         for feed in &gens {
