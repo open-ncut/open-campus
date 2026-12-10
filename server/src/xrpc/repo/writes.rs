@@ -739,22 +739,12 @@ pub struct ApplyWritesInput {
 }
 
 #[derive(Debug, Deserialize)]
-#[serde(tag = "$type")]
-pub enum ApplyWriteOp {
-    #[serde(rename = "com.atproto.repo.applyWrites#create")]
-    Create {
-        collection: String,
-        rkey: Option<String>,
-        value: Value,
-    },
-    #[serde(rename = "com.atproto.repo.applyWrites#update")]
-    Update {
-        collection: String,
-        rkey: String,
-        value: Value,
-    },
-    #[serde(rename = "com.atproto.repo.applyWrites#delete")]
-    Delete { collection: String, rkey: String },
+pub struct ApplyWriteOp {
+    #[serde(rename = "$type")]
+    pub kind: String,
+    pub collection: String,
+    pub rkey: Option<String>,
+    pub value: Option<Value>,
 }
 
 fn write_result(kind: &str, uri: String, cid: String) -> Value {
@@ -769,27 +759,25 @@ fn write_result(kind: &str, uri: String, cid: String) -> Value {
 pub async fn apply_writes(
     State(state): State<AppState>,
     headers: HeaderMap,
-    body: Result<Json<ApplyWritesInput>, axum::extract::rejection::JsonRejection>,
+    Json(body): Json<ApplyWritesInput>,
 ) -> XrpcResult<Json<Value>> {
-    let Json(body) = body.map_err(|e| XrpcError::bad_request(e.body_text()))?;
     let results = repo_write_tx(&state, &headers, &body.repo, move |tx, config, claims| {
         let viewer_did = &claims.sub;
         let audit_app_password_id = claims.app_password_id.as_deref();
         body.writes
             .into_iter()
-            .map(|op| match op {
-                ApplyWriteOp::Create {
-                    collection,
-                    rkey,
-                    value,
-                } => {
+            .map(|op| match op.kind.as_str() {
+                "com.atproto.repo.applyWrites#create" => {
+                    let record = op
+                        .value
+                        .ok_or_else(|| XrpcError::bad_request("Missing value for create write"))?;
                     let (uri, cid) = perform_create_record(
                         tx,
                         config,
                         viewer_did,
-                        &collection,
-                        rkey,
-                        &value,
+                        &op.collection,
+                        op.rkey,
+                        &record,
                         WriteMode::Create,
                         audit_app_password_id,
                     )?;
@@ -799,29 +787,37 @@ pub async fn apply_writes(
                         cid,
                     ))
                 }
-                ApplyWriteOp::Update {
-                    collection,
-                    rkey,
-                    value,
-                } => {
+                "com.atproto.repo.applyWrites#update" => {
+                    let rkey = op
+                        .rkey
+                        .ok_or_else(|| XrpcError::bad_request("Missing rkey for update write"))?;
+                    let record = op
+                        .value
+                        .ok_or_else(|| XrpcError::bad_request("Missing value for update write"))?;
                     let (uri, cid) =
-                        perform_put_record(tx, config, viewer_did, &collection, &rkey, &value)?;
+                        perform_put_record(tx, config, viewer_did, &op.collection, &rkey, &record)?;
                     Ok(write_result(
                         "com.atproto.repo.applyWrites#updateResult",
                         uri,
                         cid,
                     ))
                 }
-                ApplyWriteOp::Delete { collection, rkey } => {
+                "com.atproto.repo.applyWrites#delete" => {
+                    let rkey = op
+                        .rkey
+                        .ok_or_else(|| XrpcError::bad_request("Missing rkey for delete write"))?;
                     perform_delete_record(
                         tx,
                         viewer_did,
-                        &collection,
+                        &op.collection,
                         &rkey,
                         audit_app_password_id,
                     )?;
                     Ok(json!({ "$type": "com.atproto.repo.applyWrites#deleteResult" }))
                 }
+                other => Err(XrpcError::bad_request(format!(
+                    "Unsupported applyWrites operation: {other}"
+                ))),
             })
             .collect::<XrpcResult<Vec<_>>>()
     })
