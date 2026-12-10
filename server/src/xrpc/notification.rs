@@ -10,14 +10,14 @@ use super::{
     pagination::{Page, sql_limit},
 };
 use crate::{
-    auth::require_viewer_did,
+    auth::AuthViewer,
     state::AppState,
     views::{build_profile_basic, get_post_by_uri, get_user_by_actor, try_build_post_view},
 };
 use axum::{
     Json, Router,
     extract::{Query, RawQuery, State},
-    http::{HeaderMap, StatusCode},
+    http::StatusCode,
     routing::{get, post},
 };
 use chrono::{DateTime, Utc};
@@ -58,12 +58,11 @@ pub(super) fn routes(state: &AppState) -> Router<AppState> {
         .merge(push::routes(state))
 }
 
-fn viewer(state: &AppState, headers: &HeaderMap) -> XrpcResult<String> {
-    require_viewer_did(headers, &state.config.jwt_secret).map_err(XrpcError::unauthorized)
-}
-
 // Match SQL preference keys to reasons from local and historical notifications.
-const CANDIDATES: &str = "
+fn candidates_sql() -> String {
+    let excluded = crate::views::visibility::muted_or_blocked_actors_sql(":viewer");
+    format!(
+        "
     SELECT n.*, k.preferences,
         EXISTS(SELECT 1 FROM follows WHERE follower_did = :viewer
                                      AND followee_did = n.author_did) AS following,
@@ -79,18 +78,13 @@ const CANDIDATES: &str = "
     LEFT JOIN posts related ON related.uri = n.reason_subject
     LEFT JOIN posts origin ON origin.uri = n.record_uri
     WHERE n.recipient_did = :viewer
-      AND n.author_did NOT IN (
-        SELECT subject_did FROM mutes WHERE user_did = :viewer AND only_reposts = 0 AND only_quoteposts = 0
-        UNION ALL SELECT blocked_did FROM blocks WHERE blocker_did = :viewer
-        UNION ALL SELECT blocker_did FROM blocks WHERE blocked_did = :viewer
-        UNION ALL SELECT subject_did FROM list_muted_actors WHERE user_did = :viewer
-        UNION ALL SELECT subject_did FROM list_blocked_actors WHERE user_did = :viewer
-        UNION ALL SELECT user_did FROM list_blocked_actors WHERE subject_did = :viewer
-      )
+      AND n.author_did NOT IN ({excluded})
       AND NOT EXISTS (
         SELECT 1 FROM thread_mutes t WHERE t.user_did = :viewer
          AND t.root_uri = COALESCE(related.reply_root_uri, related.uri, origin.reply_root_uri, origin.uri)
-      )";
+      )"
+    )
+}
 
 const VISIBLE: &str = "
     COALESCE(json_extract(preferences, '$.' || channel || '.list'), 1)
@@ -114,17 +108,17 @@ struct SeenAt {
 
 async fn unread(
     State(state): State<AppState>,
-    headers: HeaderMap,
+    AuthViewer(viewer): AuthViewer,
     Query(query): Query<SeenAt>,
 ) -> XrpcResult<Json<Value>> {
-    let viewer = viewer(&state, &headers)?;
     state
         .db
         .read(move |conn| {
             let since = query.seen_at.map(|d| d.to_rfc3339());
+            let candidates = candidates_sql();
             let count: i64 = conn.query_row(
                 &format!(
-                    "WITH candidates AS ({CANDIDATES})
+                    "WITH candidates AS ({candidates})
                 SELECT count(*) FROM candidates WHERE {VISIBLE} AND is_read = 0
                 AND (:since IS NULL OR julianday(created_at) > julianday(:since))"
                 ),
@@ -138,10 +132,9 @@ async fn unread(
 
 async fn update_seen(
     State(state): State<AppState>,
-    headers: HeaderMap,
+    AuthViewer(viewer): AuthViewer,
     Json(input): Json<SeenAt>,
 ) -> XrpcResult<StatusCode> {
-    let viewer = viewer(&state, &headers)?;
     let seen = input
         .seen_at
         .unwrap_or_else(Utc::now)
@@ -221,19 +214,19 @@ fn cursor(cursor: Option<&str>) -> XrpcResult<Option<(String, i64)>> {
 
 async fn list(
     State(state): State<AppState>,
-    headers: HeaderMap,
+    AuthViewer(viewer): AuthViewer,
     Query(page): Query<Page>,
     RawQuery(raw): RawQuery,
 ) -> XrpcResult<Json<Value>> {
-    let viewer = viewer(&state, &headers)?;
     let limit = Page::checked_limit(page.limit)?;
     let after = cursor(page.cursor.as_deref())?;
     let reasons = parse_multi_param(raw.as_deref(), "reasons");
     state
         .db
         .read(move |conn| {
+            let candidates = candidates_sql();
             let mut stmt = conn.prepare(&format!(
-                "WITH candidates AS ({CANDIDATES})
+                "WITH candidates AS ({candidates})
              SELECT {COLUMNS} FROM candidates WHERE {VISIBLE}
                AND (:at IS NULL OR (julianday(created_at), id) < (julianday(:at), :id))
                AND (:reasons = '[]' OR reason IN (SELECT value FROM json_each(:reasons)))
@@ -305,10 +298,9 @@ struct GroupQuery {
 
 async fn grouped(
     State(state): State<AppState>,
-    headers: HeaderMap,
+    AuthViewer(viewer): AuthViewer,
     Query(query): Query<GroupQuery>,
 ) -> XrpcResult<Json<Value>> {
-    let viewer = viewer(&state, &headers)?;
     let limit = query.limit.unwrap_or(30);
     if !(1..=50).contains(&limit) {
         return Err(XrpcError::bad_request("Limit must be between 1 and 50"));
@@ -317,8 +309,9 @@ async fn grouped(
     let group_follows = !matches!(query.feed, Feed::Followers);
     state.db.read(move |conn| {
         // Partition by day and subject, so a group does not grow forever or span pages.
+        let candidates = candidates_sql();
         let mut stmt = conn.prepare(&format!(
-            "WITH candidates AS ({CANDIDATES}),
+            "WITH candidates AS ({candidates}),
              visible AS (
                  SELECT *, CASE
                     WHEN reason IN ('like','repost') THEN reason || '|' || date(created_at) || '|' || reason_subject

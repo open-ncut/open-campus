@@ -5,7 +5,7 @@ use self::facets::FacetMatcher;
 use self::query::{SearchQuery, SearchSort, SearchVersion, TagFilter};
 use super::XrpcResult;
 use super::pagination::{DATE_COLUMNS, next_cursor, timestamp_parts};
-use crate::auth::optional_viewer_did;
+use crate::auth::OptionalViewer;
 use crate::state::AppState;
 use crate::views::{
     POST_SELECT_COLS, PostRow, engagement::score_sql, get_user_by_actor, row_to_post,
@@ -14,7 +14,6 @@ use crate::views::{
 use axum::{
     Json,
     extract::{RawQuery, State},
-    http::HeaderMap,
 };
 use chrono::{DateTime, Utc};
 use rusqlite::{Connection, params_from_iter, types::Value as Param};
@@ -22,23 +21,23 @@ use serde_json::{Value, json};
 
 pub(super) async fn search_posts(
     State(state): State<AppState>,
-    headers: HeaderMap,
+    OptionalViewer(viewer): OptionalViewer,
     RawQuery(raw): RawQuery,
 ) -> XrpcResult<Json<Value>> {
-    search(state, headers, raw, SearchVersion::V1).await
+    search(state, viewer, raw, SearchVersion::V1).await
 }
 
 pub(super) async fn search_posts_v2(
     State(state): State<AppState>,
-    headers: HeaderMap,
+    OptionalViewer(viewer): OptionalViewer,
     RawQuery(raw): RawQuery,
 ) -> XrpcResult<Json<Value>> {
-    search(state, headers, raw, SearchVersion::V2).await
+    search(state, viewer, raw, SearchVersion::V2).await
 }
 
 async fn search(
     state: AppState,
-    headers: HeaderMap,
+    viewer: Option<String>,
     raw: Option<String>,
     version: SearchVersion,
 ) -> XrpcResult<Json<Value>> {
@@ -46,7 +45,6 @@ async fn search(
     if query.terms.is_empty() && (matches!(version, SearchVersion::V1) || !query.has_filters()) {
         return Ok(Json(json!({"posts": []})));
     }
-    let viewer = optional_viewer_did(&headers, &state.config.jwt_secret);
     state
         .db
         .read(move |conn| {
@@ -60,11 +58,7 @@ async fn search(
                 .into_iter()
                 .map(|(post, _)| try_build_post_view(conn, &state.config, &post, viewer.as_deref()))
                 .collect::<rusqlite::Result<Vec<_>>>()?;
-            let mut response = json!({"posts": posts});
-            if let Some(cursor) = cursor {
-                response["cursor"] = json!(cursor);
-            }
-            Ok(Json(response))
+            Ok(Json(super::pagination::page_result("posts", posts, cursor)))
         })
         .await
 }
@@ -89,16 +83,12 @@ impl Predicates {
             if term.chars().count() >= 3 {
                 phrases.push(format!("\"{}\"", term.replace('"', "\"\"")));
             } else {
-                let escaped = term
-                    .replace('\\', "\\\\")
-                    .replace('%', "\\%")
-                    .replace('_', "\\_");
                 let clause = if exclude {
                     r"p.text NOT LIKE ? ESCAPE '\'"
                 } else {
                     r"p.text LIKE ? ESCAPE '\'"
                 };
-                self.add(clause, [format!("%{escaped}%").into()]);
+                self.add(clause, [crate::db::escape_like_contains(term).into()]);
             }
         }
         if !phrases.is_empty() {

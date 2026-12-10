@@ -2,11 +2,11 @@ use super::{
     XrpcError, XrpcResult,
     pagination::{Page, next_cursor, sql_limit, time_key},
 };
-use crate::{auth::require_viewer_did, cid::next_tid, state::AppState};
+use crate::{auth::AuthViewer, cid::next_tid, state::AppState};
 use axum::{
     Json, Router,
     extract::{Query, State},
-    http::{HeaderMap, StatusCode},
+    http::StatusCode,
     middleware,
     routing::{get, post},
 };
@@ -109,11 +109,9 @@ fn now() -> String {
 
 async fn create_draft(
     State(state): State<AppState>,
-    headers: HeaderMap,
+    AuthViewer(user): AuthViewer,
     Json(input): Json<DraftInput<Value>>,
 ) -> XrpcResult<Json<CreatedDraft>> {
-    let user =
-        require_viewer_did(&headers, &state.config.jwt_secret).map_err(XrpcError::unauthorized)?;
     let draft = serialize_draft(&input.draft)?;
     let id = next_tid();
     let timestamp = now();
@@ -139,11 +137,9 @@ async fn create_draft(
 
 async fn get_drafts(
     State(state): State<AppState>,
-    headers: HeaderMap,
+    AuthViewer(user): AuthViewer,
     Query(page): Query<Page>,
 ) -> XrpcResult<Json<DraftPage>> {
-    let user =
-        require_viewer_did(&headers, &state.config.jwt_secret).map_err(XrpcError::unauthorized)?;
     let limit = Page::checked_limit(page.limit)?;
     state
         .db
@@ -206,13 +202,11 @@ async fn get_drafts(
 
 async fn update_draft(
     State(state): State<AppState>,
-    headers: HeaderMap,
+    AuthViewer(user): AuthViewer,
     Json(DraftInput {
         draft: DraftWithId { id, draft },
     }): Json<DraftInput<DraftWithId>>,
 ) -> XrpcResult<StatusCode> {
-    let user =
-        require_viewer_did(&headers, &state.config.jwt_secret).map_err(XrpcError::unauthorized)?;
     validate_id(&id)?;
     let draft = serialize_draft(&draft)?;
     state
@@ -229,11 +223,9 @@ async fn update_draft(
 
 async fn delete_draft(
     State(state): State<AppState>,
-    headers: HeaderMap,
+    AuthViewer(user): AuthViewer,
     Json(input): Json<DraftId>,
 ) -> XrpcResult<StatusCode> {
-    let user =
-        require_viewer_did(&headers, &state.config.jwt_secret).map_err(XrpcError::unauthorized)?;
     validate_id(&input.id)?;
     state
         .db

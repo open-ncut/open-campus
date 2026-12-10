@@ -10,14 +10,14 @@ pub(super) use starter_packs::record_join as record_starter_pack_join;
 pub(crate) use starter_packs::starter_pack_view_basic;
 
 use super::pagination::{Page, next_cursor, parse_time_key, sql_limit, time_key};
-use crate::auth::{optional_viewer_did, require_viewer_did};
+use crate::auth::{AuthViewer, OptionalViewer};
 use crate::state::AppState;
 use crate::views::{UserRow, build_profile_basic, get_post_by_uri, get_user_by_actor, row_to_user};
 use crate::xrpc::{XrpcError, XrpcResult};
 use axum::{
     Json, Router,
     extract::{Query, RawQuery, State},
-    http::{HeaderMap, StatusCode},
+    http::StatusCode,
     routing::{get, post},
 };
 use chrono::Utc;
@@ -140,17 +140,10 @@ enum FollowScope {
 
 async fn follow_page(
     state: AppState,
-    headers: HeaderMap,
+    viewer: Option<String>,
     query: FollowQuery,
     scope: FollowScope,
 ) -> XrpcResult<Json<Value>> {
-    let viewer = match scope {
-        FollowScope::KnownFollowers => Some(
-            require_viewer_did(&headers, &state.config.jwt_secret)
-                .map_err(XrpcError::unauthorized)?,
-        ),
-        _ => optional_viewer_did(&headers, &state.config.jwt_secret),
-    };
     let limit = Page::checked_limit(query.limit)?;
     let parse = |cursor: &str| {
         let (score, cursor) = cursor.split_once('|')?;
@@ -204,26 +197,26 @@ async fn follow_page(
 
 async fn get_follows(
     State(state): State<AppState>,
-    headers: HeaderMap,
+    OptionalViewer(viewer): OptionalViewer,
     Query(query): Query<FollowQuery>,
 ) -> XrpcResult<Json<Value>> {
-    follow_page(state, headers, query, FollowScope::Follows).await
+    follow_page(state, viewer, query, FollowScope::Follows).await
 }
 
 async fn get_followers(
     State(state): State<AppState>,
-    headers: HeaderMap,
+    OptionalViewer(viewer): OptionalViewer,
     Query(query): Query<FollowQuery>,
 ) -> XrpcResult<Json<Value>> {
-    follow_page(state, headers, query, FollowScope::Followers).await
+    follow_page(state, viewer, query, FollowScope::Followers).await
 }
 
 async fn get_known_followers(
     State(state): State<AppState>,
-    headers: HeaderMap,
+    AuthViewer(viewer): AuthViewer,
     Query(query): Query<FollowQuery>,
 ) -> XrpcResult<Json<Value>> {
-    follow_page(state, headers, query, FollowScope::KnownFollowers).await
+    follow_page(state, Some(viewer), query, FollowScope::KnownFollowers).await
 }
 
 #[derive(Deserialize)]
@@ -275,13 +268,13 @@ async fn get_relationships(
 
 async fn get_suggested_follows(
     State(state): State<AppState>,
-    headers: HeaderMap,
+    OptionalViewer(viewer): OptionalViewer,
     Query(input): Query<ActorInput>,
 ) -> XrpcResult<Json<Value>> {
-    let viewer = optional_viewer_did(&headers, &state.config.jwt_secret);
     state.db.read(move |conn| {
         let actor = require_actor(conn, &input.actor)?;
-        let mut stmt = conn.prepare_cached(
+        let excluded = crate::views::visibility::muted_or_blocked_actors_sql("?2");
+        let sql = format!(
             "SELECT u.did, u.handle, u.email, u.display_name, u.description, u.avatar_url,
                     u.banner_url, u.created_at,
                     EXISTS(SELECT 1 FROM follows WHERE follower_did = ?1 AND followee_did = u.did)
@@ -292,17 +285,13 @@ async fn get_suggested_follows(
                AND (?2 IS NOT NULL OR u.is_external = 0)
                AND u.did NOT IN (
                  SELECT followee_did FROM follows WHERE follower_did = ?2
-                 UNION ALL SELECT subject_did FROM mutes WHERE user_did = ?2 AND only_reposts = 0 AND only_quoteposts = 0
-                 UNION ALL SELECT blocked_did FROM blocks WHERE blocker_did = ?2
-                 UNION ALL SELECT blocker_did FROM blocks WHERE blocked_did = ?2
-                 UNION ALL SELECT subject_did FROM list_muted_actors WHERE user_did = ?2
-                 UNION ALL SELECT subject_did FROM list_blocked_actors WHERE user_did = ?2
-                 UNION ALL SELECT user_did FROM list_blocked_actors WHERE subject_did = ?2
+                 UNION ALL {excluded}
                )
              ORDER BY adjacent DESC,
                      (SELECT count(*) FROM follows WHERE followee_did = u.did) DESC, u.did
-             LIMIT 10",
-        )?;
+             LIMIT 10"
+        );
+        let mut stmt = conn.prepare_cached(&sql)?;
         let matches = stmt.query_map(params![actor.did, viewer], |row| {
             Ok((row_to_user(row)?, row.get::<_, bool>(8)?))
         })?.collect::<rusqlite::Result<Vec<_>>>()?;
@@ -324,11 +313,9 @@ struct MuteInput {
 
 async fn mute_actor(
     State(state): State<AppState>,
-    headers: HeaderMap,
+    AuthViewer(viewer): AuthViewer,
     Json(input): Json<MuteInput>,
 ) -> XrpcResult<Json<Value>> {
-    let viewer =
-        require_viewer_did(&headers, &state.config.jwt_secret).map_err(XrpcError::unauthorized)?;
     state.db.write(move |conn| {
         let subject = require_actor(conn, &input.actor)?;
         if subject.did == viewer {
@@ -346,11 +333,9 @@ async fn mute_actor(
 
 async fn unmute_actor(
     State(state): State<AppState>,
-    headers: HeaderMap,
+    AuthViewer(viewer): AuthViewer,
     Json(input): Json<ActorInput>,
 ) -> XrpcResult<Json<Value>> {
-    let viewer =
-        require_viewer_did(&headers, &state.config.jwt_secret).map_err(XrpcError::unauthorized)?;
     state
         .db
         .write(move |conn| {
@@ -372,12 +357,10 @@ enum RelationList {
 
 async fn relation_page(
     state: AppState,
-    headers: HeaderMap,
+    viewer: String,
     page: Page,
     list: RelationList,
 ) -> XrpcResult<Json<Value>> {
-    let viewer =
-        require_viewer_did(&headers, &state.config.jwt_secret).map_err(XrpcError::unauthorized)?;
     let limit = Page::checked_limit(page.limit)?;
     state
         .db
@@ -434,18 +417,18 @@ async fn relation_page(
 
 async fn get_mutes(
     State(state): State<AppState>,
-    headers: HeaderMap,
+    AuthViewer(viewer): AuthViewer,
     Query(page): Query<Page>,
 ) -> XrpcResult<Json<Value>> {
-    relation_page(state, headers, page, RelationList::Mutes).await
+    relation_page(state, viewer, page, RelationList::Mutes).await
 }
 
 async fn get_blocks(
     State(state): State<AppState>,
-    headers: HeaderMap,
+    AuthViewer(viewer): AuthViewer,
     Query(page): Query<Page>,
 ) -> XrpcResult<Json<Value>> {
-    relation_page(state, headers, page, RelationList::Blocks).await
+    relation_page(state, viewer, page, RelationList::Blocks).await
 }
 
 #[derive(Deserialize)]
@@ -455,12 +438,10 @@ struct ThreadInput {
 
 async fn set_thread_mute(
     state: AppState,
-    headers: HeaderMap,
+    viewer: String,
     input: ThreadInput,
     muted: bool,
 ) -> XrpcResult<StatusCode> {
-    let viewer =
-        require_viewer_did(&headers, &state.config.jwt_secret).map_err(XrpcError::unauthorized)?;
     if super::record_uri::collection(&input.root)? != "app.bsky.feed.post" {
         return Err(XrpcError::bad_request("Expected a post URI"));
     }
@@ -487,16 +468,16 @@ async fn set_thread_mute(
 
 async fn mute_thread(
     State(state): State<AppState>,
-    headers: HeaderMap,
+    AuthViewer(viewer): AuthViewer,
     Json(input): Json<ThreadInput>,
 ) -> XrpcResult<StatusCode> {
-    set_thread_mute(state, headers, input, true).await
+    set_thread_mute(state, viewer, input, true).await
 }
 
 async fn unmute_thread(
     State(state): State<AppState>,
-    headers: HeaderMap,
+    AuthViewer(viewer): AuthViewer,
     Json(input): Json<ThreadInput>,
 ) -> XrpcResult<StatusCode> {
-    set_thread_mute(state, headers, input, false).await
+    set_thread_mute(state, viewer, input, false).await
 }

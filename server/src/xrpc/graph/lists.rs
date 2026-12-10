@@ -1,23 +1,23 @@
 use super::{
     ActorPage,
-    records::{Collection, GraphRecord, ListPurpose, collection_uri, page_result, require_list},
+    records::{Collection, GraphRecord, ListPurpose, collection_uri, require_list},
     require_actor,
 };
 use crate::{
-    auth::{optional_viewer_did, require_viewer_did},
+    auth::{AuthViewer, OptionalViewer},
     config::Config,
     state::AppState,
     views::{build_profile_basic, get_user_by_actor},
     xrpc::{
         XrpcError, XrpcResult,
         actor::parse_multi_param,
-        pagination::{Page, next_cursor, sql_limit},
+        pagination::{Page, next_cursor, page_result, sql_limit},
     },
 };
 use axum::{
     Json,
     extract::{Query, RawQuery, State},
-    http::{HeaderMap, StatusCode},
+    http::StatusCode,
 };
 use rusqlite::{Connection, params};
 use serde::{Deserialize, Serialize};
@@ -212,10 +212,9 @@ pub(super) struct ListQuery {
 
 pub(super) async fn get_list(
     State(state): State<AppState>,
-    headers: HeaderMap,
+    OptionalViewer(viewer): OptionalViewer,
     Query(query): Query<ListQuery>,
 ) -> XrpcResult<Json<Value>> {
-    let viewer = optional_viewer_did(&headers, &state.config.jwt_secret);
     let limit = Page::checked_limit(query.limit)?;
     state
         .db
@@ -321,11 +320,10 @@ fn list_page(
 
 pub(super) async fn get_lists(
     State(state): State<AppState>,
-    headers: HeaderMap,
+    OptionalViewer(viewer): OptionalViewer,
     Query(query): Query<ActorPage>,
     RawQuery(raw): RawQuery,
 ) -> XrpcResult<Json<Value>> {
-    let viewer = optional_viewer_did(&headers, &state.config.jwt_secret);
     let purposes = list_purposes(raw.as_deref());
     let limit = Page::checked_limit(query.limit)?;
     state
@@ -357,12 +355,10 @@ pub(super) async fn get_lists(
 
 pub(super) async fn get_lists_with_membership(
     State(state): State<AppState>,
-    headers: HeaderMap,
+    AuthViewer(viewer): AuthViewer,
     Query(query): Query<ActorPage>,
     RawQuery(raw): RawQuery,
 ) -> XrpcResult<Json<Value>> {
-    let viewer =
-        require_viewer_did(&headers, &state.config.jwt_secret).map_err(XrpcError::unauthorized)?;
     let purposes = list_purposes(raw.as_deref());
     let limit = Page::checked_limit(query.limit)?;
     state
@@ -400,12 +396,10 @@ pub(super) async fn get_lists_with_membership(
 
 async fn moderated_lists(
     state: AppState,
-    headers: HeaderMap,
+    viewer: String,
     page: Page,
     muted: bool,
 ) -> XrpcResult<Json<Value>> {
-    let viewer =
-        require_viewer_did(&headers, &state.config.jwt_secret).map_err(XrpcError::unauthorized)?;
     let limit = Page::checked_limit(page.limit)?;
     state
         .db
@@ -435,18 +429,18 @@ async fn moderated_lists(
 
 pub(super) async fn get_list_mutes(
     State(state): State<AppState>,
-    headers: HeaderMap,
+    AuthViewer(viewer): AuthViewer,
     Query(page): Query<Page>,
 ) -> XrpcResult<Json<Value>> {
-    moderated_lists(state, headers, page, true).await
+    moderated_lists(state, viewer, page, true).await
 }
 
 pub(super) async fn get_list_blocks(
     State(state): State<AppState>,
-    headers: HeaderMap,
+    AuthViewer(viewer): AuthViewer,
     Query(page): Query<Page>,
 ) -> XrpcResult<Json<Value>> {
-    moderated_lists(state, headers, page, false).await
+    moderated_lists(state, viewer, page, false).await
 }
 
 #[derive(Deserialize)]
@@ -456,11 +450,9 @@ pub(super) struct ListInput {
 
 pub(super) async fn mute_list(
     State(state): State<AppState>,
-    headers: HeaderMap,
+    AuthViewer(viewer): AuthViewer,
     Json(input): Json<ListInput>,
 ) -> XrpcResult<StatusCode> {
-    let viewer =
-        require_viewer_did(&headers, &state.config.jwt_secret).map_err(XrpcError::unauthorized)?;
     state
         .db
         .write(move |conn| {
@@ -476,11 +468,9 @@ pub(super) async fn mute_list(
 
 pub(super) async fn unmute_list(
     State(state): State<AppState>,
-    headers: HeaderMap,
+    AuthViewer(viewer): AuthViewer,
     Json(input): Json<ListInput>,
 ) -> XrpcResult<StatusCode> {
-    let viewer =
-        require_viewer_did(&headers, &state.config.jwt_secret).map_err(XrpcError::unauthorized)?;
     state
         .db
         .write(move |conn| {

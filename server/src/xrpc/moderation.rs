@@ -9,7 +9,7 @@ use super::{
     record_uri,
 };
 use crate::{
-    auth::{require_primary_session_did, require_viewer_did},
+    auth::{AuthViewer, require_primary_session_did},
     state::AppState,
     views::try_resolve_at_uri,
 };
@@ -148,11 +148,10 @@ pub(super) struct Report {
 
 pub(super) async fn create_report(
     State(state): State<AppState>,
+    AuthViewer(reported_by): AuthViewer,
     headers: HeaderMap,
     body: Result<Json<ReportInput>, JsonRejection>,
 ) -> XrpcResult<Json<Report>> {
-    let reported_by =
-        require_viewer_did(&headers, &state.config.jwt_secret).map_err(XrpcError::unauthorized)?;
     let Json(mut input) = body.map_err(|e| XrpcError::bad_request(e.body_text()))?;
     if matches!(
         input.content.subject,

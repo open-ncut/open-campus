@@ -1,5 +1,5 @@
 use super::auxiliary;
-use crate::auth::{optional_viewer_did, require_viewer_did};
+use crate::auth::{AuthViewer, OptionalViewer};
 use crate::config::Config;
 use crate::state::AppState;
 use crate::views::{
@@ -10,7 +10,6 @@ use crate::xrpc::{XrpcError, XrpcResult};
 use axum::{
     Json,
     extract::{Query, RawQuery, State},
-    http::HeaderMap,
 };
 use chrono::Utc;
 use rusqlite::Connection;
@@ -25,10 +24,9 @@ pub struct ActorQuery {
 
 pub async fn get_profile(
     State(state): State<AppState>,
-    headers: HeaderMap,
+    OptionalViewer(viewer): OptionalViewer,
     Query(q): Query<ActorQuery>,
 ) -> XrpcResult<Json<Value>> {
-    let viewer = optional_viewer_did(&headers, &state.config.jwt_secret);
     let config = state.config.clone();
     let profile = state
         .db
@@ -55,10 +53,9 @@ pub async fn get_profile(
 
 pub async fn get_profiles(
     State(state): State<AppState>,
-    headers: HeaderMap,
+    OptionalViewer(viewer): OptionalViewer,
     RawQuery(raw): RawQuery,
 ) -> XrpcResult<Json<Value>> {
-    let viewer = optional_viewer_did(&headers, &state.config.jwt_secret);
     let actors = parse_multi_param(raw.as_deref(), "actors");
     let config = state.config.clone();
 
@@ -89,9 +86,8 @@ pub async fn get_profiles(
 
 pub async fn get_preferences(
     State(state): State<AppState>,
-    headers: HeaderMap,
+    OptionalViewer(viewer): OptionalViewer,
 ) -> XrpcResult<Json<Value>> {
-    let viewer = optional_viewer_did(&headers, &state.config.jwt_secret);
     if let Some(did) = viewer {
         let stored: Option<String> = state
             .db
@@ -153,11 +149,9 @@ pub struct PutPreferencesInput {
 
 pub async fn put_preferences(
     State(state): State<AppState>,
-    headers: HeaderMap,
+    AuthViewer(viewer): AuthViewer,
     Json(body): Json<PutPreferencesInput>,
 ) -> XrpcResult<Json<Value>> {
-    let viewer =
-        require_viewer_did(&headers, &state.config.jwt_secret).map_err(XrpcError::unauthorized)?;
     let json_str = json!(body.preferences).to_string();
     let now = Utc::now().to_rfc3339();
 
@@ -186,20 +180,15 @@ pub struct SearchActorsQuery {
 
 pub async fn search_actors(
     State(state): State<AppState>,
-    headers: HeaderMap,
+    OptionalViewer(viewer): OptionalViewer,
     Query(q): Query<SearchActorsQuery>,
 ) -> XrpcResult<Json<Value>> {
-    let viewer = optional_viewer_did(&headers, &state.config.jwt_secret);
     let term = q.q.or(q.term).unwrap_or_default();
     let trimmed = term.trim();
     if trimmed.is_empty() {
         return Ok(Json(json!({ "actors": [] })));
     }
-    let escaped = trimmed
-        .replace('\\', "\\\\")
-        .replace('%', "\\%")
-        .replace('_', "\\_");
-    let pattern = format!("%{escaped}%");
+    let pattern = crate::db::escape_like_contains(trimmed);
     let limit = q.limit.unwrap_or(20).min(50) as i64;
     let config = state.config.clone();
 
@@ -241,10 +230,9 @@ pub struct LimitQuery {
 
 pub async fn get_suggestions(
     State(state): State<AppState>,
-    headers: HeaderMap,
+    OptionalViewer(viewer): OptionalViewer,
     Query(q): Query<LimitQuery>,
 ) -> XrpcResult<Json<Value>> {
-    let viewer = optional_viewer_did(&headers, &state.config.jwt_secret);
     let limit = q.limit.unwrap_or(10).min(30) as i64;
     let config = state.config.clone();
 

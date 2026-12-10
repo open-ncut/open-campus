@@ -1,6 +1,6 @@
 use super::pagination::{MAX_LIMIT, next_cursor, parse_time_key, sql_limit, time_key};
 use super::{XrpcError, XrpcResult, record_uri};
-use crate::auth::require_viewer_did;
+use crate::auth::AuthViewer;
 use crate::state::AppState;
 use crate::views::{get_post_by_uri, try_build_post_view, try_resolve_at_uri};
 use axum::{
@@ -9,7 +9,6 @@ use axum::{
         Query, State,
         rejection::{JsonRejection, QueryRejection},
     },
-    http::HeaderMap,
 };
 use chrono::Utc;
 use rusqlite::{Connection, TransactionBehavior, params};
@@ -58,11 +57,9 @@ async fn write_bookmark(
 
 pub(super) async fn create_bookmark(
     State(state): State<AppState>,
-    headers: HeaderMap,
+    AuthViewer(viewer): AuthViewer,
     input: Result<Json<CreateBookmark>, JsonRejection>,
 ) -> XrpcResult<Json<Value>> {
-    let viewer =
-        require_viewer_did(&headers, &state.config.jwt_secret).map_err(XrpcError::unauthorized)?;
     let Json(input) = input.map_err(|e| XrpcError::bad_request(e.body_text()))?;
     validate_post_uri(&input.uri)?;
     if input.cid.trim().is_empty() {
@@ -80,11 +77,9 @@ pub(super) async fn create_bookmark(
 
 pub(super) async fn delete_bookmark(
     State(state): State<AppState>,
-    headers: HeaderMap,
+    AuthViewer(viewer): AuthViewer,
     input: Result<Json<DeleteBookmark>, JsonRejection>,
 ) -> XrpcResult<Json<Value>> {
-    let viewer =
-        require_viewer_did(&headers, &state.config.jwt_secret).map_err(XrpcError::unauthorized)?;
     let Json(input) = input.map_err(|e| XrpcError::bad_request(e.body_text()))?;
     validate_post_uri(&input.uri)?;
     write_bookmark(&state, input.uri, move |conn, uri| {
@@ -171,11 +166,9 @@ impl Bookmark {
 
 pub(super) async fn get_bookmarks(
     State(state): State<AppState>,
-    headers: HeaderMap,
+    AuthViewer(viewer): AuthViewer,
     query: Result<Query<BookmarkQuery>, QueryRejection>,
 ) -> XrpcResult<Json<Value>> {
-    let viewer =
-        require_viewer_did(&headers, &state.config.jwt_secret).map_err(XrpcError::unauthorized)?;
     let Query(query) = query.map_err(|e| XrpcError::bad_request(e.body_text()))?;
     let limit = query.limit.unwrap_or(50);
     if !(1..=MAX_LIMIT).contains(&limit) {
@@ -200,11 +193,11 @@ pub(super) async fn get_bookmarks(
                 .into_iter()
                 .map(|row| row.view(conn, &state.config, &viewer))
                 .collect::<rusqlite::Result<Vec<_>>>()?;
-            let mut response = json!({ "bookmarks": bookmarks });
-            if let Some(cursor) = cursor {
-                response["cursor"] = json!(cursor);
-            }
-            Ok(Json(response))
+            Ok(Json(super::pagination::page_result(
+                "bookmarks",
+                bookmarks,
+                cursor,
+            )))
         })
         .await
 }

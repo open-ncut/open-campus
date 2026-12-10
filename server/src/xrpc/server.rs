@@ -9,8 +9,8 @@ pub use sessions::{
 };
 
 use crate::auth::{
-    blob_set_cookie_header, hash_password, issue_tokens, normalize_handle,
-    require_primary_session_did, require_viewer_did, validate_handle,
+    AuthViewer, blob_set_cookie_header, hash_password, issue_tokens, normalize_handle,
+    require_primary_session_did, validate_handle,
 };
 use crate::plc::{
     append_plc_handle_update, build_service_did_doc, create_plc_identity, resolve_plc_audit_log,
@@ -47,28 +47,6 @@ pub(in crate::xrpc) fn is_constraint_violation(error: &rusqlite::Error) -> bool 
         error,
         rusqlite::Error::SqliteFailure(f, _) if f.code == rusqlite::ErrorCode::ConstraintViolation
     )
-}
-
-pub(in crate::xrpc) async fn password_task<T>(
-    state: &AppState,
-    task: impl FnOnce() -> Result<T, String> + Send + 'static,
-) -> XrpcResult<T>
-where
-    T: Send + 'static,
-{
-    let permit = state
-        .password_semaphore
-        .clone()
-        .acquire_owned()
-        .await
-        .map_err(|_| XrpcError::internal("Password processing unavailable"))?;
-    tokio::task::spawn_blocking(move || {
-        let _permit = permit;
-        task()
-    })
-    .await
-    .map_err(|e| XrpcError::internal(format!("Password worker failed: {e}")))?
-    .map_err(XrpcError::internal)
 }
 
 pub async fn describe_server(State(state): State<AppState>) -> Json<Value> {
@@ -208,7 +186,9 @@ pub async fn create_account(
     };
 
     let password_owned = password.to_string();
-    let password_hash = password_task(&state, move || hash_password(&password_owned)).await?;
+    let password_hash = state
+        .password_task(move || hash_password(&password_owned))
+        .await?;
     let display_name = handle.split('.').next().unwrap_or(&handle).to_string();
     let now_dt = Utc::now();
     let now = now_dt.to_rfc3339();
@@ -384,11 +364,8 @@ pub async fn update_handle(
 
 pub async fn check_account_status(
     State(state): State<AppState>,
-    headers: HeaderMap,
+    AuthViewer(viewer_did): AuthViewer,
 ) -> XrpcResult<Json<Value>> {
-    let viewer_did =
-        require_viewer_did(&headers, &state.config.jwt_secret).map_err(XrpcError::unauthorized)?;
-
     let viewer = viewer_did.clone();
     let (activated, repo_records, expected_blobs) = state
         .db
@@ -515,7 +492,9 @@ pub async fn create_app_password(
 
     let raw_password = generate_app_password();
     let pwd_clone = raw_password.clone();
-    let password_hash = password_task(&state, move || hash_password(&pwd_clone)).await?;
+    let password_hash = state
+        .password_task(move || hash_password(&pwd_clone))
+        .await?;
     let id = Uuid::new_v4().to_string();
     let now = Utc::now().to_rfc3339();
     let privileged = body.privileged;

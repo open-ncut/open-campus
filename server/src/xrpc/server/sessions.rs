@@ -1,9 +1,9 @@
-use super::{account::verify_login_factor, password_task};
+use super::account::verify_login_factor;
 use crate::{
     auth::{
-        SCOPE_REFRESH, blob_clear_cookie_header, blob_cookie_name, blob_set_cookie_header,
-        decode_any_token, extract_bearer, extract_cookie_values, issue_versioned_tokens,
-        normalize_handle, require_viewer_did, revoke_session, try_revoke_jti, verify_password,
+        AuthViewer, SCOPE_REFRESH, blob_clear_cookie_header, blob_cookie_name,
+        blob_set_cookie_header, decode_any_token, extract_bearer, extract_cookie_values,
+        issue_versioned_tokens, normalize_handle, revoke_session, try_revoke_jti, verify_password,
         verify_token,
     },
     plc::resolve_plc_did_doc,
@@ -168,20 +168,21 @@ pub async fn create_session(
             Ok((account, did_doc, hash, app_passwords))
         })
         .await?;
-    let auth = password_task(&state, move || {
-        Ok(if verify_password(&input.password, &hash) {
-            Some(AuthenticatedBy::PrimaryPassword)
-        } else {
-            app_passwords
-                .into_iter()
-                .find(|credential| verify_password(&input.password, &credential.hash))
-                .map(|credential| AuthenticatedBy::AppPassword {
-                    id: credential.id,
-                    privileged: credential.privileged,
-                })
+    let auth = state
+        .password_task(move || {
+            Ok(if verify_password(&input.password, &hash) {
+                Some(AuthenticatedBy::PrimaryPassword)
+            } else {
+                app_passwords
+                    .into_iter()
+                    .find(|credential| verify_password(&input.password, &credential.hash))
+                    .map(|credential| AuthenticatedBy::AppPassword {
+                        id: credential.id,
+                        privileged: credential.privileged,
+                    })
+            })
         })
-    })
-    .await?;
+        .await?;
     let authentication = auth.ok_or_else(invalid_credentials)?;
     if account.email_auth_factor && matches!(authentication, AuthenticatedBy::PrimaryPassword) {
         let email = account.email.as_deref().ok_or_else(|| {
@@ -215,10 +216,8 @@ fn invalid_credentials() -> XrpcError {
 
 pub async fn get_session(
     State(state): State<AppState>,
-    headers: HeaderMap,
+    AuthViewer(did): AuthViewer,
 ) -> XrpcResult<Json<Value>> {
-    let did =
-        require_viewer_did(&headers, &state.config.jwt_secret).map_err(XrpcError::unauthorized)?;
     state
         .db
         .read(move |conn| {

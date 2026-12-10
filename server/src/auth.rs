@@ -8,8 +8,8 @@ use argon2::{
     password_hash::{PasswordHash, PasswordHasher, PasswordVerifier, SaltString, rand_core::OsRng},
 };
 use axum::{
-    extract::{Request, State},
-    http::{HeaderMap, HeaderValue, Method, header},
+    extract::{FromRequestParts, Request, State},
+    http::{HeaderMap, HeaderValue, Method, header, request::Parts},
     middleware::Next,
     response::Response,
 };
@@ -565,6 +565,37 @@ pub fn require_viewer_claims(headers: &HeaderMap, secret: &str) -> Result<Claims
 
 pub fn require_viewer_did(headers: &HeaderMap, secret: &str) -> Result<String, &'static str> {
     require_viewer_claims(headers, secret).map(|c| c.sub)
+}
+
+pub struct AuthViewer(pub String);
+
+impl FromRequestParts<AppState> for AuthViewer {
+    type Rejection = XrpcError;
+
+    async fn from_request_parts(
+        parts: &mut Parts,
+        state: &AppState,
+    ) -> Result<Self, Self::Rejection> {
+        require_viewer_did(&parts.headers, &state.config.jwt_secret)
+            .map(Self)
+            .map_err(XrpcError::unauthorized)
+    }
+}
+
+pub struct OptionalViewer(pub Option<String>);
+
+impl FromRequestParts<AppState> for OptionalViewer {
+    type Rejection = std::convert::Infallible;
+
+    async fn from_request_parts(
+        parts: &mut Parts,
+        state: &AppState,
+    ) -> Result<Self, Self::Rejection> {
+        Ok(Self(optional_viewer_did(
+            &parts.headers,
+            &state.config.jwt_secret,
+        )))
+    }
 }
 
 /// Requires an access token that is NOT a non-privileged App Password.

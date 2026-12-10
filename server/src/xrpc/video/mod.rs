@@ -4,7 +4,7 @@ mod transcode;
 use super::{XrpcError, XrpcResult};
 use crate::{
     auth::{
-        SCOPE_ACCESS, SCOPE_VIDEO_LIMITS, SCOPE_VIDEO_UPLOAD, extract_bearer, require_viewer_did,
+        AuthViewer, SCOPE_ACCESS, SCOPE_VIDEO_LIMITS, SCOPE_VIDEO_UPLOAD, extract_bearer,
         verify_token,
     },
     cid::cid_from_bytes,
@@ -469,11 +469,9 @@ async fn abort_upload(
 
 async fn job_status(
     State(state): State<AppState>,
-    headers: HeaderMap,
+    AuthViewer(owner): AuthViewer,
     Query(query): Query<JobQuery>,
 ) -> XrpcResult<Json<Value>> {
-    let owner =
-        require_viewer_did(&headers, &state.config.jwt_secret).map_err(XrpcError::unauthorized)?;
     state
         .db
         .read(move |conn| {

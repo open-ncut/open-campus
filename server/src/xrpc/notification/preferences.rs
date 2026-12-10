@@ -1,5 +1,5 @@
-use super::viewer;
 use crate::{
+    auth::AuthViewer,
     state::AppState,
     views::{build_profile_basic, get_user_by_actor, row_to_user},
     xrpc::{
@@ -10,7 +10,6 @@ use crate::{
 use axum::{
     Json,
     extract::{Query, State},
-    http::HeaderMap,
 };
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
@@ -86,9 +85,8 @@ fn apply_preferences(conn: &Connection, viewer: &str) -> XrpcResult<Value> {
 
 pub(super) async fn get(
     State(state): State<AppState>,
-    headers: HeaderMap,
+    AuthViewer(viewer): AuthViewer,
 ) -> XrpcResult<Json<Value>> {
-    let viewer = viewer(&state, &headers)?;
     state
         .db
         .read(move |conn| apply_preferences(conn, &viewer).map(Json))
@@ -114,10 +112,9 @@ pub(super) struct PreferencesPatch {
 
 pub(super) async fn put(
     State(state): State<AppState>,
-    headers: HeaderMap,
+    AuthViewer(viewer): AuthViewer,
     Json(patch): Json<PreferencesPatch>,
 ) -> XrpcResult<Json<Value>> {
-    let viewer = viewer(&state, &headers)?;
     let mut patch = serde_json::to_value(patch).expect("preferences are serializable");
     patch
         .as_object_mut()
@@ -159,10 +156,9 @@ pub(crate) fn subscription_allowed_sql(subscriber: &str, subject: &str) -> Strin
 
 pub(super) async fn put_subscription(
     State(state): State<AppState>,
-    headers: HeaderMap,
+    AuthViewer(viewer): AuthViewer,
     Json(input): Json<SubscriptionInput>,
 ) -> XrpcResult<Json<Value>> {
-    let viewer = viewer(&state, &headers)?;
     state.db.write(move |conn| {
         let did = get_user_by_actor(conn, &input.subject)?
             .ok_or_else(|| XrpcError::not_found("Actor not found"))?.did;
@@ -200,10 +196,9 @@ pub(super) async fn put_subscription(
 
 pub(super) async fn list_subscriptions(
     State(state): State<AppState>,
-    headers: HeaderMap,
+    AuthViewer(viewer): AuthViewer,
     Query(page): Query<Page>,
 ) -> XrpcResult<Json<Value>> {
-    let viewer = viewer(&state, &headers)?;
     let limit = Page::checked_limit(page.limit)?;
     state.db.read(move |conn| {
         let mut stmt = conn.prepare(
@@ -215,12 +210,14 @@ pub(super) async fn list_subscriptions(
         let mut users = stmt.query_map(params![viewer, page.cursor, sql_limit(limit + 1)], row_to_user)?
             .collect::<rusqlite::Result<Vec<_>>>()?;
         let cursor = next_cursor(&mut users, limit, |u| u.did.clone());
-        let mut response = json!({
-            "subscriptions": users.iter().map(|u| build_profile_basic(conn, &state.config, u, Some(&viewer))).collect::<Vec<_>>()
-        });
-        if let Some(cursor) = cursor {
-            response["cursor"] = json!(cursor);
-        }
-        Ok(Json(response))
+        let subscriptions = users
+            .iter()
+            .map(|u| build_profile_basic(conn, &state.config, u, Some(&viewer)))
+            .collect();
+        Ok(Json(crate::xrpc::pagination::page_result(
+            "subscriptions",
+            subscriptions,
+            cursor,
+        )))
     }).await
 }

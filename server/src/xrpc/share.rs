@@ -4,7 +4,7 @@
 //! card/post, day, and salted client IP hash; signup conversions are written by
 //! `create_account`.
 
-use crate::auth::require_viewer_did;
+use crate::auth::AuthViewer;
 use crate::security::hashed_client_ip;
 use crate::state::AppState;
 use crate::views::{get_post_by_uri, visibility::blocked_post};
@@ -66,11 +66,9 @@ pub struct CreateCardInput {
 
 pub async fn create_card(
     State(state): State<AppState>,
-    headers: HeaderMap,
+    AuthViewer(viewer_did): AuthViewer,
     Json(body): Json<CreateCardInput>,
 ) -> XrpcResult<Json<Value>> {
-    let viewer_did =
-        require_viewer_did(&headers, &state.config.jwt_secret).map_err(XrpcError::unauthorized)?;
     if !state.share_daily_limiter.admit(&viewer_did) {
         return Err(XrpcError::too_many_requests_with_message(
             "Daily share-card limit reached. Try again tomorrow.",

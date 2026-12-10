@@ -1,5 +1,5 @@
 use super::{XrpcError, XrpcResult, record_uri, tags::post_tags};
-use crate::auth::optional_viewer_did;
+use crate::auth::OptionalViewer;
 use crate::config::Config;
 use crate::state::AppState;
 use crate::views::{
@@ -8,7 +8,6 @@ use crate::views::{
 use axum::{
     Json,
     extract::{Query, State},
-    http::HeaderMap,
 };
 use chrono::{DateTime, FixedOffset};
 use rusqlite::{Connection, Row};
@@ -198,11 +197,10 @@ fn ranked(conn: &Connection, viewer: Option<&str>, limit: usize) -> XrpcResult<V
 
 pub(super) async fn get_trends(
     State(state): State<AppState>,
-    headers: HeaderMap,
+    OptionalViewer(viewer): OptionalViewer,
     Query(q): Query<TrendsQuery>,
 ) -> XrpcResult<Json<Trends>> {
     let limit = checked_limit(q.limit)?;
-    let viewer = optional_viewer_did(&headers, &state.config.jwt_secret);
     state
         .db
         .read(move |conn| {
@@ -217,7 +215,7 @@ pub(super) async fn get_trends(
 
 pub(super) async fn get_topics(
     State(state): State<AppState>,
-    headers: HeaderMap,
+    OptionalViewer(auth_viewer): OptionalViewer,
     Query(q): Query<TopicsQuery>,
 ) -> XrpcResult<Json<TrendingTopics>> {
     let limit = checked_limit(q.limit)?;
@@ -227,7 +225,7 @@ pub(super) async fn get_topics(
     {
         return Err(XrpcError::bad_request("Invalid viewer DID"));
     }
-    let viewer = optional_viewer_did(&headers, &state.config.jwt_secret).or(q.viewer);
+    let viewer = auth_viewer.or(q.viewer);
     state
         .db
         .read(move |conn| {

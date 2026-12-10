@@ -7,7 +7,7 @@
 //! persisted.
 
 use crate::{
-    auth::require_viewer_did,
+    auth::AuthViewer,
     config::Config,
     state::AppState,
     xrpc::{XrpcError, XrpcResult},
@@ -15,7 +15,6 @@ use crate::{
 use axum::{
     Json, Router,
     extract::State,
-    http::HeaderMap,
     routing::{get, post},
 };
 use chrono::{DateTime, Duration, FixedOffset, Utc};
@@ -186,10 +185,8 @@ pub struct InviteStatusResponse {
 
 pub async fn get_status(
     State(state): State<AppState>,
-    headers: HeaderMap,
+    AuthViewer(viewer_did): AuthViewer,
 ) -> XrpcResult<Json<InviteStatusResponse>> {
-    let viewer_did =
-        require_viewer_did(&headers, &state.config.jwt_secret).map_err(XrpcError::unauthorized)?;
     let period = period_for(Utc::now());
     let period_for_db = period.clone();
 
@@ -279,10 +276,8 @@ fn insert_invite_code(
 
 pub async fn create_invite(
     State(state): State<AppState>,
-    headers: HeaderMap,
+    AuthViewer(viewer_did): AuthViewer,
 ) -> XrpcResult<Json<CreateInviteResponse>> {
-    let viewer_did =
-        require_viewer_did(&headers, &state.config.jwt_secret).map_err(XrpcError::unauthorized)?;
     let now = Utc::now();
     let period = period_for(now);
     let created_at = now.to_rfc3339();
@@ -349,11 +344,9 @@ pub struct RevokeInviteInput {
 
 pub async fn revoke_invite(
     State(state): State<AppState>,
-    headers: HeaderMap,
+    AuthViewer(viewer_did): AuthViewer,
     Json(body): Json<RevokeInviteInput>,
 ) -> XrpcResult<Json<Value>> {
-    let viewer_did =
-        require_viewer_did(&headers, &state.config.jwt_secret).map_err(XrpcError::unauthorized)?;
     let id = body.id.trim().to_owned();
     if id.is_empty() {
         return Err(XrpcError::bad_request("Invite code id is required"));

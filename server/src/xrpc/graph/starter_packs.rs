@@ -1,24 +1,23 @@
 use super::{
     ActorPage,
     lists::ListView,
-    records::{Collection, GraphRecord, collection_uri, page_result},
+    records::{Collection, GraphRecord, collection_uri},
     require_actor,
 };
 use crate::{
-    auth::{optional_viewer_did, require_viewer_did},
+    auth::{AuthViewer, OptionalViewer},
     config::Config,
     state::AppState,
     views::{build_feed_generators_for_db, build_profile_basic, get_user_by_actor},
     xrpc::{
         XrpcError, XrpcResult,
         actor::parse_multi_param,
-        pagination::{Page, next_cursor, sql_limit},
+        pagination::{Page, next_cursor, page_result, sql_limit},
     },
 };
 use axum::{
     Json,
     extract::{Query, RawQuery, State},
-    http::HeaderMap,
 };
 use chrono::Utc;
 use rusqlite::{Connection, params};
@@ -148,10 +147,9 @@ pub(super) struct PackQuery {
 
 pub(super) async fn get_pack(
     State(state): State<AppState>,
-    headers: HeaderMap,
+    OptionalViewer(viewer): OptionalViewer,
     Query(query): Query<PackQuery>,
 ) -> XrpcResult<Json<Value>> {
-    let viewer = optional_viewer_did(&headers, &state.config.jwt_secret);
     state
         .db
         .read(move |conn| {
@@ -165,10 +163,9 @@ pub(super) async fn get_pack(
 
 pub(super) async fn get_packs(
     State(state): State<AppState>,
-    headers: HeaderMap,
+    OptionalViewer(viewer): OptionalViewer,
     RawQuery(raw): RawQuery,
 ) -> XrpcResult<Json<Value>> {
-    let viewer = optional_viewer_did(&headers, &state.config.jwt_secret);
     let uris = parse_multi_param(raw.as_deref(), "uris");
     if uris.len() > 25 {
         return Err(XrpcError::bad_request(
@@ -222,10 +219,9 @@ fn pack_page(
 
 pub(super) async fn get_actor_packs(
     State(state): State<AppState>,
-    headers: HeaderMap,
+    OptionalViewer(viewer): OptionalViewer,
     Query(query): Query<ActorPage>,
 ) -> XrpcResult<Json<Value>> {
-    let viewer = optional_viewer_did(&headers, &state.config.jwt_secret);
     let limit = Page::checked_limit(query.limit)?;
     state
         .db
@@ -252,11 +248,9 @@ pub(super) async fn get_actor_packs(
 
 pub(super) async fn get_packs_with_membership(
     State(state): State<AppState>,
-    headers: HeaderMap,
+    AuthViewer(viewer): AuthViewer,
     Query(query): Query<ActorPage>,
 ) -> XrpcResult<Json<Value>> {
-    let viewer =
-        require_viewer_did(&headers, &state.config.jwt_secret).map_err(XrpcError::unauthorized)?;
     let limit = Page::checked_limit(query.limit)?;
     state
         .db
@@ -309,11 +303,10 @@ pub(super) struct SearchQuery {
 
 async fn search(
     state: AppState,
-    headers: HeaderMap,
+    viewer: Option<String>,
     query: SearchQuery,
     full: bool,
 ) -> XrpcResult<Json<Value>> {
-    let viewer = optional_viewer_did(&headers, &state.config.jwt_secret);
     let limit = Page::checked_limit(Some(query.limit.unwrap_or(25)))?;
     state
         .db
@@ -345,18 +338,18 @@ async fn search(
 
 pub(super) async fn search_packs(
     State(state): State<AppState>,
-    headers: HeaderMap,
+    OptionalViewer(viewer): OptionalViewer,
     Query(query): Query<SearchQuery>,
 ) -> XrpcResult<Json<Value>> {
-    search(state, headers, query, false).await
+    search(state, viewer, query, false).await
 }
 
 pub(super) async fn search_packs_v2(
     State(state): State<AppState>,
-    headers: HeaderMap,
+    OptionalViewer(viewer): OptionalViewer,
     Query(query): Query<SearchQuery>,
 ) -> XrpcResult<Json<Value>> {
-    search(state, headers, query, true).await
+    search(state, viewer, query, true).await
 }
 
 #[derive(Deserialize)]
@@ -366,26 +359,21 @@ pub(super) struct SuggestedQuery {
 
 pub(super) async fn suggested_packs(
     State(state): State<AppState>,
-    headers: HeaderMap,
+    OptionalViewer(viewer): OptionalViewer,
     Query(query): Query<SuggestedQuery>,
 ) -> XrpcResult<Json<Value>> {
     let limit = query.limit.unwrap_or(10);
     if !(1..=25).contains(&limit) {
         return Err(XrpcError::bad_request("Limit must be between 1 and 25"));
     }
-    let viewer = optional_viewer_did(&headers, &state.config.jwt_secret);
     state
         .db
         .read(move |conn| {
+            let blocked = crate::views::visibility::blocked_actors_sql("?1");
             let sql = format!(
                 "SELECT {} FROM starter_packs p
              WHERE EXISTS(SELECT 1 FROM actor_lists WHERE uri = p.list_uri)
-               AND p.owner_did NOT IN (
-                   SELECT blocked_did FROM blocks WHERE blocker_did = ?1
-                   UNION ALL SELECT blocker_did FROM blocks WHERE blocked_did = ?1
-                   UNION ALL SELECT subject_did FROM list_blocked_actors WHERE user_did = ?1
-                   UNION ALL SELECT user_did FROM list_blocked_actors WHERE subject_did = ?1
-               )
+               AND p.owner_did NOT IN ({blocked})
              ORDER BY (SELECT count(*) FROM starter_pack_joins WHERE starter_pack_uri = p.uri) DESC,
                       p.indexed_at DESC, p.uri DESC LIMIT ?2",
                 GraphRecord::COLUMNS,
