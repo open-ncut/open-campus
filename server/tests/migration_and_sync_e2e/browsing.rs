@@ -47,7 +47,7 @@ async fn migration_browsing_suggested_posts_and_no_custom_post_id() {
             created_at: chrono::Utc::now(),
         }],
     };
-    sync::ingest_dlxy_posts(&db, &cfg, &[post], vec![]);
+    sync::ingest_dlxy_posts(&db, &cfg, &[post]);
 
     let state = AppState::new(cfg, db);
     let app = xrpc::build_router(state);
@@ -214,7 +214,7 @@ async fn optional_school_feeds_isolated_and_searchable_with_localized_blobs() {
             comments: vec![],
         },
     ];
-    sync::ingest_xym_posts(&db, &cfg, &posts, vec![]);
+    sync::ingest_xym_posts(&db, &cfg, &posts);
 
     let all_feed = cfg.feed_uri("all");
     let ncut_xym_feed = cfg.feed_uri("xym");

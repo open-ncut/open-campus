@@ -154,11 +154,6 @@ pub fn revoke_session(db: &crate::db::Db, claims: &Claims) {
     }
 }
 
-#[allow(dead_code)]
-pub fn revoke_token(db: &crate::db::Db, claims: &Claims) {
-    let _ = try_revoke_jti(db, claims);
-}
-
 fn is_claims_revoked(claims: &Claims) -> bool {
     let Ok(map) = revoked_jtis().read() else {
         return false;
@@ -218,23 +213,17 @@ pub(crate) fn issue_versioned_tokens(
         iat: now.timestamp() as usize,
         exp: (now + Duration::seconds(ACCESS_TOKEN_TTL_SECS)).timestamp() as usize,
         jti: Uuid::new_v4().to_string(),
-        sid: sid.clone(),
+        sid,
         app_password,
         privileged,
         session_version,
         app_password_id: app_password_id.map(str::to_owned),
     };
     let refresh_claims = Claims {
-        sub: did.to_string(),
         scope: SCOPE_REFRESH.to_string(),
-        iat: now.timestamp() as usize,
         exp: (now + Duration::days(30)).timestamp() as usize,
         jti: Uuid::new_v4().to_string(),
-        sid,
-        app_password,
-        privileged,
-        session_version,
-        app_password_id: app_password_id.map(str::to_owned),
+        ..access_claims.clone()
     };
     let key = EncodingKey::from_secret(secret.as_bytes());
     let access =
@@ -260,7 +249,7 @@ fn is_safe_single_segment(rest: &str) -> bool {
 ///
 /// Only explicit functional endpoints (auth, identity, health, migration claims)
 /// and self-authenticated surfaces (`/admin/*`, `/internal/*`) are allowlisted.
-/// All content XRPC methods, `/feeds/*`, and unknown paths are denied by default.
+/// All content XRPC methods and unknown paths are denied by default.
 pub fn anonymous_allowed(method: &Method, path: &str) -> bool {
     if *method == Method::GET && path == "/health" {
         return true;
@@ -376,17 +365,24 @@ pub(crate) async fn require_login(
     }
     match state.config.require_login {
         RequireLogin::Off => Ok(next.run(req).await),
-        RequireLogin::Shadow => {
-            tracing::info!(
-                event = "anonymous_allowed",
-                method = %req.method(),
-                path = %req.uri().path(),
-                "login gate shadow: allowing anonymous request"
-            );
-            Ok(next.run(req).await)
-        }
         RequireLogin::On => Err(XrpcError::unauthorized("Authentication required")),
     }
+}
+
+fn load_session_state(
+    conn: &rusqlite::Connection,
+    claims: &Claims,
+) -> rusqlite::Result<(Option<String>, bool)> {
+    let (lifecycle_state, version, password_active): (Option<String>, i64, bool) = conn.query_row(
+        "SELECT (SELECT lifecycle_state FROM users WHERE did = ?1),
+                COALESCE((SELECT version FROM account_session_versions WHERE user_did = ?1), 0),
+                ?2 IS NULL OR EXISTS(SELECT 1 FROM app_passwords
+                    WHERE id = ?2 AND user_did = ?1 AND revoked_at IS NULL)",
+        rusqlite::params![claims.sub, claims.app_password_id],
+        |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+    )?;
+    let valid = i64::try_from(claims.session_version).ok() == Some(version) && password_active;
+    Ok((lifecycle_state, valid))
 }
 
 pub(crate) async fn validate_account_session(
@@ -414,18 +410,11 @@ pub(crate) async fn validate_account_session(
         state
             .db
             .read(move |conn| {
-                let (version, deactivated, password_active): (i64, bool, bool) = conn.query_row(
-                    "SELECT COALESCE((SELECT version FROM account_session_versions WHERE user_did = ?1), 0),
-                            EXISTS(SELECT 1 FROM users WHERE did = ?1 AND lifecycle_state = 'deactivated'),
-                            ?2 IS NULL OR EXISTS(SELECT 1 FROM app_passwords
-                                WHERE id = ?2 AND user_did = ?1 AND revoked_at IS NULL)",
-                    rusqlite::params![claims.sub, claims.app_password_id],
-                    |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
-                )?;
-                if i64::try_from(claims.session_version).ok() != Some(version) || !password_active {
+                let (lifecycle_state, valid) = load_session_state(conn, &claims)?;
+                if !valid {
                     return Err(XrpcError::unauthorized("Session has expired"));
                 }
-                if writes_as_active && deactivated {
+                if writes_as_active && lifecycle_state.as_deref() == Some("deactivated") {
                     return Err(XrpcError::bad_request_with_code(
                         "AccountDeactivated",
                         "Reactivate the account before making changes",
@@ -480,19 +469,19 @@ pub fn blob_cookie_name(config: &Config) -> &'static str {
     }
 }
 
-pub fn blob_set_cookie_header(config: &Config, access_jwt: &str) -> Result<HeaderValue, String> {
+fn format_blob_cookie(config: &Config, value: &str, max_age: i64) -> String {
     let name = blob_cookie_name(config);
     let secure = if config.is_production { "; Secure" } else { "" };
-    let raw = format!(
-        "{name}={access_jwt}; Path=/; HttpOnly{secure}; SameSite=Lax; Max-Age={ACCESS_TOKEN_TTL_SECS}"
-    );
+    format!("{name}={value}; Path=/; HttpOnly{secure}; SameSite=Lax; Max-Age={max_age}")
+}
+
+pub fn blob_set_cookie_header(config: &Config, access_jwt: &str) -> Result<HeaderValue, String> {
+    let raw = format_blob_cookie(config, access_jwt, ACCESS_TOKEN_TTL_SECS);
     HeaderValue::from_str(&raw).map_err(|e| format!("invalid blob cookie header: {e}"))
 }
 
 pub fn blob_clear_cookie_header(config: &Config) -> HeaderValue {
-    let name = blob_cookie_name(config);
-    let secure = if config.is_production { "; Secure" } else { "" };
-    let raw = format!("{name}=; Path=/; HttpOnly{secure}; SameSite=Lax; Max-Age=0");
+    let raw = format_blob_cookie(config, "", 0);
     HeaderValue::from_str(&raw).expect("clear blob cookie header is valid ASCII")
 }
 
@@ -554,20 +543,8 @@ pub(crate) async fn has_active_blob_session(
         .db
         .read(move |conn| -> XrpcResult<bool> {
             for claims in verified_claims {
-                let (user_active, version, password_active): (bool, i64, bool) = conn.query_row(
-                    "SELECT EXISTS(SELECT 1 FROM users WHERE did = ?1 AND lifecycle_state = 'active'),
-                            COALESCE((SELECT version FROM account_session_versions WHERE user_did = ?1), 0),
-                            ?2 IS NULL OR EXISTS(
-                                SELECT 1 FROM app_passwords
-                                WHERE id = ?2 AND user_did = ?1 AND revoked_at IS NULL
-                            )",
-                    rusqlite::params![claims.sub, claims.app_password_id],
-                    |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
-                )?;
-                if user_active
-                    && i64::try_from(claims.session_version).ok() == Some(version)
-                    && password_active
-                {
+                let (lifecycle_state, valid) = load_session_state(conn, &claims)?;
+                if valid && lifecycle_state.as_deref() == Some("active") {
                     return Ok(true);
                 }
             }
@@ -595,9 +572,7 @@ pub fn require_primary_session_did(
     headers: &HeaderMap,
     secret: &str,
 ) -> Result<String, &'static str> {
-    let token = extract_bearer(headers).ok_or("Missing Authorization Bearer token")?;
-    let claims =
-        verify_token(token, secret, SCOPE_ACCESS).ok_or("Invalid or expired access token")?;
+    let claims = require_viewer_claims(headers, secret)?;
     if claims.app_password && !claims.privileged {
         return Err("App password does not have permission for this operation");
     }

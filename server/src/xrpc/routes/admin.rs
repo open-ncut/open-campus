@@ -7,8 +7,6 @@ use axum::{
 
 pub(super) fn routes(state: &AppState) -> Router<AppState> {
     Router::new()
-        .route("/admin/sync/status", get(misc::dlxy_sync_status))
-        .route("/admin/sync/xym/status", get(misc::xym_sync_status))
         .route("/admin/sync/status/all", get(misc::all_sync_status))
         .route("/admin/moderation/reports", get(moderation::list_reports))
         .route("/admin/moderation/appeals", get(moderation::list_appeals))

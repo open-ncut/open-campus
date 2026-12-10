@@ -1,46 +1,14 @@
 mod feeds;
 
 pub(crate) use feeds::{FeedSort, FeedSpec};
-use sha2::{Digest, Sha256};
-use std::{collections::BTreeMap, path::PathBuf, sync::Arc};
+use ring::hmac;
+use std::{collections::BTreeMap, path::PathBuf, str::FromStr, sync::Arc};
 
 pub const DEFAULT_JWT_SECRET: &str = "open-campus-dev-secret-change-in-production";
 /// Default Dora Campus Circle (哆啦校圈) school id: North China University of Technology (北方工业大学).
 pub const DEFAULT_DLXY_SCHOOL_ID: u64 = 12;
 /// Default Campus Cat (校园喵) school id: North China University of Technology (北方工业大学).
 pub const DEFAULT_XYM_SCHOOL_ID: u64 = 3;
-
-fn hmac_sha256(key: &[u8], data: &[u8]) -> [u8; 32] {
-    const BLOCK_SIZE: usize = 64;
-    let mut key_block = [0u8; BLOCK_SIZE];
-    if key.len() > BLOCK_SIZE {
-        let hashed = Sha256::digest(key);
-        key_block[..32].copy_from_slice(&hashed);
-    } else {
-        key_block[..key.len()].copy_from_slice(key);
-    }
-
-    let mut ipad = [0x36u8; BLOCK_SIZE];
-    let mut opad = [0x5cu8; BLOCK_SIZE];
-    for i in 0..BLOCK_SIZE {
-        ipad[i] ^= key_block[i];
-        opad[i] ^= key_block[i];
-    }
-
-    let mut inner = Sha256::new();
-    inner.update(ipad);
-    inner.update(data);
-    let inner_digest = inner.finalize();
-
-    let mut outer = Sha256::new();
-    outer.update(opad);
-    outer.update(inner_digest);
-    let outer_digest = outer.finalize();
-
-    let mut out = [0u8; 32];
-    out.copy_from_slice(&outer_digest);
-    out
-}
 
 #[derive(Clone)]
 pub struct MailConfig {
@@ -75,7 +43,6 @@ impl std::fmt::Debug for MailConfig {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DiscoverMode {
     Ranked,
-    Shadow,
     Chronological,
 }
 
@@ -83,7 +50,6 @@ pub enum DiscoverMode {
 pub enum RequireLogin {
     #[default]
     Off,
-    Shadow,
     On,
 }
 
@@ -92,9 +58,10 @@ impl RequireLogin {
         let trimmed = raw.trim();
         if trimmed.is_empty() || trimmed.eq_ignore_ascii_case("off") {
             Self::Off
-        } else if trimmed.eq_ignore_ascii_case("shadow") {
-            Self::Shadow
         } else if trimmed.eq_ignore_ascii_case("on") {
+            Self::On
+        } else if trimmed.eq_ignore_ascii_case("shadow") {
+            tracing::warn!("OPEN_CAMPUS_REQUIRE_LOGIN=shadow has been removed; falling back to on");
             Self::On
         } else {
             tracing::warn!(
@@ -140,13 +107,21 @@ pub struct Config {
     pub(crate) feed_rules: Arc<BTreeMap<String, FeedSpec>>,
 }
 
+fn env_str(key: &str) -> Option<String> {
+    std::env::var(key)
+        .ok()
+        .map(|v| v.trim().to_owned())
+        .filter(|v| !v.is_empty())
+}
+
+fn env_parse<T: FromStr>(key: &str, default: T) -> T {
+    env_str(key).and_then(|v| v.parse().ok()).unwrap_or(default)
+}
+
 impl Config {
     pub fn from_env() -> Self {
         let host = std::env::var("OPEN_CAMPUS_HOST").unwrap_or_else(|_| "0.0.0.0".into());
-        let port: u16 = std::env::var("OPEN_CAMPUS_PORT")
-            .ok()
-            .and_then(|v| v.parse().ok())
-            .unwrap_or(3000);
+        let port: u16 = env_parse("OPEN_CAMPUS_PORT", 3000);
         let public_url = std::env::var("OPEN_CAMPUS_PUBLIC_URL")
             .unwrap_or_else(|_| format!("http://localhost:{port}"));
         let domain = std::env::var("OPEN_CAMPUS_DOMAIN").unwrap_or_else(|_| "campus.local".into());
@@ -162,48 +137,27 @@ impl Config {
             .unwrap_or_else(|_| data_dir.join("blobs"));
         let jwt_secret =
             std::env::var("OPEN_CAMPUS_JWT_SECRET").unwrap_or_else(|_| DEFAULT_JWT_SECRET.into());
-        let key_secret = std::env::var("OPEN_CAMPUS_KEY_SECRET")
-            .ok()
-            .filter(|v| !v.trim().is_empty())
-            .unwrap_or_else(|| jwt_secret.clone());
-        let dlxy_school_id: u64 = std::env::var("OPEN_CAMPUS_DLXY_SCHOOL_ID")
-            .ok()
-            .and_then(|v| v.parse().ok())
-            .unwrap_or(DEFAULT_DLXY_SCHOOL_ID);
-        let xym_school_id: u64 = std::env::var("OPEN_CAMPUS_XYM_SCHOOL_ID")
-            .ok()
-            .and_then(|v| v.parse().ok())
-            .unwrap_or(DEFAULT_XYM_SCHOOL_ID);
-        let mail_from = std::env::var("OPEN_CAMPUS_MAIL_FROM")
-            .ok()
-            .map(|value| value.trim().to_owned())
-            .filter(|value| !value.is_empty());
+        let key_secret = env_str("OPEN_CAMPUS_KEY_SECRET").unwrap_or_else(|| jwt_secret.clone());
+        let dlxy_school_id = env_parse("OPEN_CAMPUS_DLXY_SCHOOL_ID", DEFAULT_DLXY_SCHOOL_ID);
+        let xym_school_id = env_parse("OPEN_CAMPUS_XYM_SCHOOL_ID", DEFAULT_XYM_SCHOOL_ID);
         let sendmail = std::env::var_os("OPEN_CAMPUS_SENDMAIL")
             .map(PathBuf::from)
             .filter(|path| path.is_absolute());
-        let resend_api_key = std::env::var("OPEN_CAMPUS_RESEND_API_KEY")
-            .ok()
-            .map(|value| value.trim().to_owned())
-            .filter(|value| !value.is_empty());
-        let resend_url = std::env::var("OPEN_CAMPUS_RESEND_URL")
-            .ok()
-            .map(|value| value.trim().to_owned())
-            .filter(|value| !value.is_empty())
+        let resend_api_key = env_str("OPEN_CAMPUS_RESEND_API_KEY");
+        let resend_url = env_str("OPEN_CAMPUS_RESEND_URL")
             .unwrap_or_else(|| "https://api.resend.com/emails".to_string());
         let curl = std::env::var_os("OPEN_CAMPUS_CURL")
             .map(PathBuf::from)
             .unwrap_or_else(|| PathBuf::from("curl"));
-        let mail = mail_from.map(|from| MailConfig {
+        let mail = env_str("OPEN_CAMPUS_MAIL_FROM").map(|from| MailConfig {
             from,
             sendmail,
             resend_api_key,
             resend_url,
             curl,
         });
-        let is_production = std::env::var("OPEN_CAMPUS_ENV").is_ok_and(|env| {
-            ["prod", "production"]
-                .iter()
-                .any(|s| s.eq_ignore_ascii_case(env.trim()))
+        let is_production = env_str("OPEN_CAMPUS_ENV").is_some_and(|env| {
+            env.eq_ignore_ascii_case("prod") || env.eq_ignore_ascii_case("production")
         });
         // Production must fail closed if the deployment forgets the flag.
         // Local development and tests stay permissive by default.
@@ -228,10 +182,7 @@ impl Config {
             service_did,
             db_path,
             blob_dir,
-            admin_token: std::env::var("OPEN_CAMPUS_ADMIN_TOKEN")
-                .ok()
-                .map(|s| s.trim().to_owned())
-                .filter(|s| !s.is_empty()),
+            admin_token: env_str("OPEN_CAMPUS_ADMIN_TOKEN"),
             push_worker_token: std::env::var("OPEN_CAMPUS_PUSH_WORKER_TOKEN")
                 .ok()
                 .filter(|s| !s.is_empty()),
@@ -243,38 +194,28 @@ impl Config {
                 .map(str::to_owned)
                 .collect(),
             is_production,
-            sync_stale_minutes: std::env::var("OPEN_CAMPUS_SYNC_STALE_MINUTES")
-                .ok()
-                .and_then(|s| s.trim().parse::<i64>().ok())
-                .unwrap_or(15)
-                .max(1),
-            rate_limit_per_min: std::env::var("OPEN_CAMPUS_RATE_LIMIT_PER_MIN")
-                .ok()
-                .and_then(|s| s.trim().parse().ok())
-                .unwrap_or(60),
-            password_reset_per_min: std::env::var("OPEN_CAMPUS_PASSWORD_RESET_PER_MIN")
-                .ok()
-                .and_then(|s| s.trim().parse().ok())
-                .unwrap_or(20),
-            password_reset_per_email_daily: std::env::var(
+            sync_stale_minutes: env_parse("OPEN_CAMPUS_SYNC_STALE_MINUTES", 15i64).max(1),
+            rate_limit_per_min: env_parse("OPEN_CAMPUS_RATE_LIMIT_PER_MIN", 60),
+            password_reset_per_min: env_parse("OPEN_CAMPUS_PASSWORD_RESET_PER_MIN", 20),
+            password_reset_per_email_daily: env_parse(
                 "OPEN_CAMPUS_PASSWORD_RESET_PER_EMAIL_DAILY",
-            )
-            .ok()
-            .and_then(|s| s.trim().parse().ok())
-            .unwrap_or(3),
-            share_daily_limit: std::env::var("OPEN_CAMPUS_SHARE_DAILY_LIMIT")
-                .ok()
-                .and_then(|s| s.trim().parse::<i64>().ok())
-                .unwrap_or(20)
-                .clamp(0, 1000) as u32,
+                3,
+            ),
+            share_daily_limit: env_parse("OPEN_CAMPUS_SHARE_DAILY_LIMIT", 20i64).clamp(0, 1000)
+                as u32,
             jwt_secret,
             key_secret,
             mail,
             dlxy_school_id,
             xym_school_id,
             discover_mode: match std::env::var("OPEN_CAMPUS_DISCOVER_MODE").as_deref() {
-                Ok("shadow") => DiscoverMode::Shadow,
                 Ok("chronological") => DiscoverMode::Chronological,
+                Ok("shadow") => {
+                    tracing::warn!(
+                        "OPEN_CAMPUS_DISCOVER_MODE=shadow has been removed; falling back to ranked"
+                    );
+                    DiscoverMode::Ranked
+                }
                 _ => DiscoverMode::Ranked,
             },
             require_login,
@@ -323,8 +264,7 @@ impl Config {
         format!("{}/blobs/{cid}", self.public_url)
     }
 
-    /// Resolve a stored media reference to a local blob URL, or (only when not
-    /// localized) to a strictly whitelisted external fallback image URL.
+    /// Resolve a stored media reference to a local blob URL.
     pub fn local_asset_url(&self, raw: &str) -> Option<String> {
         let trimmed = raw.trim();
         if trimmed.is_empty() {
@@ -344,51 +284,18 @@ impl Config {
         if let Some(cid) = no_query.strip_prefix(&prefix) {
             return crate::cid::is_valid_cid_v1_raw(cid).then(|| self.blob_url(cid));
         }
-        fallback_external_image_url(trimmed)
+        None
     }
-}
-
-/// Strictly whitelisted external image hosts permitted as a temporary fallback
-/// when upstream CDN rate-limiting prevents `campus-sync` from localizing blobs.
-const ALLOWED_FALLBACK_IMAGE_HOSTS: &[&str] = &["img.xiaoyuancat.com"];
-
-/// Validate a strictly whitelisted external image fallback URL:
-/// `https://img.xiaoyuancat.com/<path>` with no userinfo, port, query, fragment,
-/// control characters, whitespace, or path traversal.
-pub fn fallback_external_image_url(raw: &str) -> Option<String> {
-    let trimmed = raw.trim();
-    if trimmed.is_empty() || trimmed.contains(['?', '#']) || trimmed.chars().any(char::is_control) {
-        return None;
-    }
-    let rest = trimmed.strip_prefix("https://")?;
-    let (authority, path_rest) = rest.split_once('/')?;
-    if authority.is_empty()
-        || authority.contains(['@', ':'])
-        || !ALLOWED_FALLBACK_IMAGE_HOSTS
-            .iter()
-            .any(|allowed| authority.eq_ignore_ascii_case(allowed))
-    {
-        return None;
-    }
-    if path_rest.is_empty()
-        || path_rest.chars().any(char::is_whitespace)
-        || path_rest
-            .split('/')
-            .any(|seg| seg.is_empty() || seg == "." || seg == "..")
-    {
-        return None;
-    }
-    Some(format!(
-        "https://{}/{}",
-        authority.to_ascii_lowercase(),
-        path_rest
-    ))
 }
 
 /// Derive the PLC key-encryption key from the site secret. This is a contract
 /// with campus-sync; both crates pin the same vector in tests.
 pub fn derive_kek_from_secret(secret: &str) -> [u8; 32] {
-    hmac_sha256(secret.as_bytes(), b"open-campus:plc-kek:v1")
+    let key = hmac::Key::new(hmac::HMAC_SHA256, secret.as_bytes());
+    let tag = hmac::sign(&key, b"open-campus:plc-kek:v1");
+    let mut out = [0u8; 32];
+    out.copy_from_slice(tag.as_ref());
+    out
 }
 
 #[cfg(test)]
@@ -416,11 +323,8 @@ mod tests {
             cfg.local_asset_url(&format!("/blobs/{cid}")),
             Some(cfg.blob_url(&cid))
         );
-        assert_eq!(
-            cfg.local_asset_url("https://img.xiaoyuancat.com/image/abc.jpg"),
-            Some("https://img.xiaoyuancat.com/image/abc.jpg".to_string())
-        );
         for external in [
+            "https://img.xiaoyuancat.com/image/abc.jpg",
             "https://file.dolacc.com/avatar.jpg",
             "https://cdn.bsky.app/img/avatar/plain/did/x",
             "http://img.xiaoyuancat.com/image/abc.jpg",
@@ -458,8 +362,8 @@ mod tests {
         assert_eq!(RequireLogin::parse(""), RequireLogin::Off);
         assert_eq!(RequireLogin::parse("off"), RequireLogin::Off);
         assert_eq!(RequireLogin::parse("OFF"), RequireLogin::Off);
-        assert_eq!(RequireLogin::parse(" shadow "), RequireLogin::Shadow);
-        assert_eq!(RequireLogin::parse("Shadow"), RequireLogin::Shadow);
+        assert_eq!(RequireLogin::parse("shadow"), RequireLogin::On);
+        assert_eq!(RequireLogin::parse("Shadow"), RequireLogin::On);
         assert_eq!(RequireLogin::parse("on"), RequireLogin::On);
         assert_eq!(RequireLogin::parse("ON"), RequireLogin::On);
         assert_eq!(RequireLogin::parse("invalid-mode"), RequireLogin::Off);

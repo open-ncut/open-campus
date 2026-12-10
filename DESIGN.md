@@ -1,6 +1,6 @@
 # Open Campus Frontend Design & Interaction Specification
 
-This document defines the unified UI style and interaction contract for custom and customized modules in `open-campus/social-app` (Web / PWA and Android APK). It complements [AGENTS.md](./social-app/AGENTS.md) and [decisions-frontend-unification.md](./docs/decisions-frontend-unification.md).
+This document defines the unified UI style and interaction contract for custom and customized modules in `open-campus/social-app` (Web / PWA and Android APK). It complements [AGENTS.md](./social-app/AGENTS.md).
 
 ## 1. Page Shell & Layout
 

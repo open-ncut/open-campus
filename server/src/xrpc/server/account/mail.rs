@@ -1,3 +1,4 @@
+use super::super::TempFile;
 use crate::{
     config::{Config, MailConfig},
     state::AppState,
@@ -7,7 +8,7 @@ use chrono::Utc;
 use rand_core::{OsRng, RngCore};
 use ring::hmac;
 use rusqlite::{Connection, OptionalExtension, Transaction, params};
-use std::{fs, path::PathBuf, process::Stdio, time::Duration};
+use std::{fs, process::Stdio, time::Duration};
 use tokio::{io::AsyncWriteExt, process::Command, time::timeout};
 
 #[derive(Clone, Copy)]
@@ -20,44 +21,43 @@ pub(super) enum Purpose {
 }
 
 impl Purpose {
+    fn meta(self) -> (&'static str, &'static str, &'static str, &'static str) {
+        match self {
+            Self::PasswordReset => (
+                "password_reset",
+                "Open Campus password reset",
+                "Reset your password",
+                "Use this code to reset your password.",
+            ),
+            Self::EmailConfirmation => (
+                "email_confirmation",
+                "Open Campus email verification",
+                "Verify your email",
+                "Use this code to verify your email.",
+            ),
+            Self::EmailUpdate => (
+                "email_update",
+                "Open Campus email settings change",
+                "Confirm your new email",
+                "Use this code to confirm your new email.",
+            ),
+            Self::AccountDeletion => (
+                "account_deletion",
+                "Open Campus account deletion",
+                "Confirm account deletion",
+                "Use this code to confirm account deletion.",
+            ),
+            Self::Login => (
+                "login",
+                "Open Campus sign-in",
+                "Sign in to Open Campus",
+                "Use this code to sign in.",
+            ),
+        }
+    }
+
     fn key(self) -> &'static str {
-        match self {
-            Self::PasswordReset => "password_reset",
-            Self::EmailConfirmation => "email_confirmation",
-            Self::EmailUpdate => "email_update",
-            Self::AccountDeletion => "account_deletion",
-            Self::Login => "login",
-        }
-    }
-
-    fn subject(self) -> &'static str {
-        match self {
-            Self::PasswordReset => "Open Campus password reset",
-            Self::EmailConfirmation => "Open Campus email verification",
-            Self::EmailUpdate => "Open Campus email settings change",
-            Self::AccountDeletion => "Open Campus account deletion",
-            Self::Login => "Open Campus sign-in",
-        }
-    }
-
-    fn title(self) -> &'static str {
-        match self {
-            Self::PasswordReset => "Reset your password",
-            Self::EmailConfirmation => "Verify your email",
-            Self::EmailUpdate => "Confirm your new email",
-            Self::AccountDeletion => "Confirm account deletion",
-            Self::Login => "Sign in to Open Campus",
-        }
-    }
-
-    fn lead(self) -> &'static str {
-        match self {
-            Self::PasswordReset => "Use this code to reset your password.",
-            Self::EmailConfirmation => "Use this code to verify your email.",
-            Self::EmailUpdate => "Use this code to confirm your new email.",
-            Self::AccountDeletion => "Use this code to confirm account deletion.",
-            Self::Login => "Use this code to sign in.",
-        }
+        self.meta().0
     }
 }
 
@@ -150,13 +150,15 @@ fn normalize_hex(value: &str) -> Option<String> {
     }
 }
 
+fn parse_accent(value: &str) -> Option<String> {
+    preset_accent(value)
+        .map(str::to_owned)
+        .or_else(|| normalize_hex(value))
+}
+
 fn resolve_accent(value: Option<&str>) -> String {
     value
-        .and_then(|value| {
-            preset_accent(value)
-                .map(str::to_owned)
-                .or_else(|| normalize_hex(value))
-        })
+        .and_then(parse_accent)
         .unwrap_or_else(|| DEFAULT_ACCENT.to_owned())
 }
 
@@ -180,11 +182,7 @@ fn accent_from_preferences(json: &str) -> Option<String> {
     entry
         .get("accent")
         .and_then(serde_json::Value::as_str)
-        .and_then(|value| {
-            preset_accent(value)
-                .map(str::to_owned)
-                .or_else(|| normalize_hex(value))
-        })
+        .and_then(parse_accent)
 }
 
 fn hex_rgb(hex: &str) -> Option<(u8, u8, u8)> {
@@ -235,8 +233,7 @@ fn html_body(purpose: Purpose, code: &str, accent: &str) -> String {
     let accent = normalize_hex(accent).unwrap_or_else(|| DEFAULT_ACCENT.to_owned());
     let foreground = header_foreground(&accent);
     let code = escape_html(code);
-    let title = purpose.title();
-    let lead = purpose.lead();
+    let (_, _, title, lead) = purpose.meta();
 
     format!(
         r#"<!doctype html>
@@ -279,21 +276,10 @@ fn build_sendmail_message(
     let html = html_body(purpose, code, accent).replace('\n', "\r\n");
     format!(
         "From: {from}\r\nTo: {email}\r\nSubject: {}\r\nDate: {}\r\nMessage-ID: {}\r\nMIME-Version: 1.0\r\nContent-Type: multipart/alternative; boundary=\"{boundary}\"\r\n\r\n--{boundary}\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: 8bit\r\n\r\n{text}\r\n\r\n--{boundary}\r\nContent-Type: text/html; charset=utf-8\r\nContent-Transfer-Encoding: 8bit\r\n\r\n{html}\r\n\r\n--{boundary}--\r\n",
-        purpose.subject(),
+        purpose.meta().1,
         Utc::now().to_rfc2822(),
         message_id(from),
     )
-}
-
-/// Temporary file that removes itself when the mail request finishes. Resend
-/// needs a JSON body on disk because the authorization header travels over
-/// stdin, keeping the API key out of the process argument list.
-struct TempFile(PathBuf);
-
-impl Drop for TempFile {
-    fn drop(&mut self) {
-        let _ = fs::remove_file(&self.0);
-    }
 }
 
 async fn send_resend(
@@ -310,7 +296,7 @@ async fn send_resend(
     let payload = serde_json::json!({
         "from": mail.from.trim(),
         "to": [email],
-        "subject": purpose.subject(),
+        "subject": purpose.meta().1,
         "text": mail_body(purpose, code),
         "html": html_body(purpose, code, accent),
     });

@@ -3,11 +3,11 @@
 - 日期：2026-12-07
 - 状态：已实现（服务端、客户端、邀请制）；原生视频补丁待真机编译验证
 - 范围：`open-campus`（不含 `open-campus-next`）
-- 关系：本决策取代 [`decisions-login-gated-external.md`](./decisions-login-gated-external.md) 中「匿名仍可浏览站内原创内容」的部分；外部内容的来源标记与迁移申诉例外继续有效。
+- 关系：取代原「外部聚合内容登录可见」方案中「匿名仍可浏览站内原创内容」的部分；外部内容的来源标记与迁移申诉例外继续有效。
 
 ## 结论
 
-1. **匿名请求不返回任何站内内容。** Feed、发现、热榜、搜索、话题、主页、帖子直链、列表、通知、私信、书签、投票、视频、Atom、分享解析全部要求登录。Support / Privacy / Terms / Community Guidelines / Copyright / 邀请落地页属于非内容页，可以匿名访问。
+1. **匿名请求不返回任何站内内容。** Feed、发现、热榜、搜索、话题、主页、帖子直链、列表、通知、私信、书签、投票、视频、分享解析全部要求登录。Support / Privacy / Terms / Community Guidelines / Copyright / 邀请落地页属于非内容页，可以匿名访问。
 2. **服务端默认拒绝。** `/xrpc/*` 采用白名单放行，未列入白名单的路径在进入 handler 之前返回 `401 AuthenticationRequired`；不依赖各个 handler 自己记得鉴权。生产环境未显式设置开关时默认开启；本地与测试默认关闭。
 3. **ATProto 公开读一并关闭。** `com.atproto.repo.getRecord`、`listRecords`、`describeRepo`、`com.atproto.sync.getRepo`、`getBlob` 不再匿名可读。本站不再作为公开 ATProto 节点服务第三方客户端或 relay。
 4. **Blob 走会话鉴权。** Web 使用 HttpOnly cookie，原生客户端通过图片请求注入 `Authorization` 头；移除 `/blobs/` 的 `public, immutable` 缓存。
@@ -21,7 +21,7 @@
 防的是：
 
 - 未登录访客通过 Web、App、深链、搜索引擎、社交预览获取内容。
-- 未登录爬虫直接调用 `/xrpc/*`、`/blobs/*`、`/feeds/*`、`/plc/*`。
+- 未登录爬虫直接调用 `/xrpc/*`、`/blobs/*`、`/plc/*`。
 - 通过 `getRecord` / `listRecords` / `getRepo` / `getBlob` 绕过展示层。
 
 不防：
@@ -44,7 +44,7 @@
 - 静态：`/`、`/static/*`、`/assets/*`、`/icons/*`、`/manifest.webmanifest`、`/sw.js`、`/theme-init.js`、`/robots.txt`
 - CORS 预检 `OPTIONS`
 
-其余全部 401，包括 `/feeds/*`、`/blobs/*`（无有效 cookie）、`app.openncut.share.resolveCard`、全部内容 XRPC。
+其余全部 401，包括 `/blobs/*`（无有效 cookie）、`app.openncut.share.resolveCard`、全部内容 XRPC。
 
 ## 实现要点
 
@@ -55,9 +55,7 @@
 - 匿名请求在访问数据库之前返回统一 `401 AuthRequired`，避免通过 404/401 差异枚举记录是否存在。
 - `com.atproto.server.getSession`、`app.bsky.*`、`chat.bsky.*`、`tools.ozone.inbox.*`、`social.opencampus.*` 默认要求 access token。
 - 保留 `admin`、`push worker`、`moderation inbox` 的独立鉴权；中间件只跳过，不放宽。
-- 新增环境开关 `OPEN_CAMPUS_REQUIRE_LOGIN`，支持 `off` / `shadow` / `on` 三档：
-  - `shadow`：放行但记录 `anonymous_allowed` 审计日志，用于上线前发现漏网路径。
-  - `on`：真正 401。
+- 新增环境开关 `OPEN_CAMPUS_REQUIRE_LOGIN`，支持 `off` / `on` 两档（生产默认 `on`，本地默认 `off`）。
 - 内容类 API 统一 `Cache-Control: no-store`，避免登出后回退仍能看到。
 
 ### Blob
@@ -90,7 +88,6 @@
 - `/s/{id}` 与 `resolveCard` 要求登录；扫码后先登录再跳原帖。
 - 所有公开链接只返回通用 OG 卡片，不含作者、正文、封面。
 - 搜索爬虫拿到 302 到登录或 401，不返回内容；已收录页面通过 Search Console / Bing 工具申请移除。
-- Atom `/feeds/*` 直接下线，不保留匿名 RSS。
 
 ### 邀请制
 
@@ -124,7 +121,6 @@
 | `sync.getRepo` / `sync.getBlob` | 401 | 200 |
 | `/blobs/{cid}` 无 cookie | 401 | 200 |
 | `/blobs/{cid}` 过期/撤销会话 | 401 | — |
-| Atom `/feeds/*` | 401/404 | — |
 | `resolveCard` / `/s/{id}` | 401 | 200 |
 | 登录 / 注册 / 找回 / 验证邮箱 | 200 | 200 |
 | `describeServer` / `resolveHandle` / DID / PLC | 200 | 200 |
@@ -135,20 +131,18 @@
 
 自动化测试：
 
-- `server/tests/login_gate.rs`：`off` / `shadow` / `on` 三档、内容路由 401、白名单、前缀陷阱、登录态放行。
+- `server/tests/login_gate.rs`：`off` / `on` 两档、内容路由 401、白名单、前缀陷阱、登录态放行。
 - `server/tests/blob_auth.rs`：无凭证、有效 Cookie/Bearer、过期、登出撤销、改密、停用、App Password 撤销、缓存头。
 - `server/tests/invite.rs`：有效码、无效码、重复使用、过期、撤销、第 3 个码被拒、管理员不受限、旧用户登录不受影响。
 - `server/tests/video_gate.rs`：视频 service token 只放行对应端点。
 - 客户端：`auth-gate` / `LoggedOut` / `SplashScreen` / `AuthenticatedImage` / `InviteLanding` / 分享追踪的单元测试；`just test-web` 全量通过。
-- 发布前建议：用 `OPEN_CAMPUS_REQUIRE_LOGIN=shadow` 跑一遍全站爬虫，审计日志中不应出现内容路径。
 
 ## 分阶段
 
-1. **审计**：加 `OPEN_CAMPUS_REQUIRE_LOGIN=shadow`，跑全站路由与客户端，收集匿名放行日志。
-2. **服务端硬切**：默认拒绝 + ATProto 读关闭 + blob cookie + `no-store`；nginx 去掉公共缓存。
-3. **客户端登录墙**：登录页重做、会话门禁、登出清理、深链回跳。
-4. **邀请制**：建表、兑换、配额、管理端、落地页；注册从关闭切到邀请码。
-5. **收尾**：robots/noindex、OG 通用化、Atom 下线、已收录页面清理、监控 401 与登录转化。
+1. **服务端硬切**：默认拒绝 + ATProto 读关闭 + blob cookie + `no-store`；nginx 去掉公共缓存。
+2. **客户端登录墙**：登录页重做、会话门禁、登出清理、深链回跳。
+3. **邀请制**：建表、兑换、配额、管理端、落地页；注册从关闭切到邀请码。
+4. **收尾**：robots/noindex、OG 通用化、已收录页面清理、监控 401 与登录转化。
 
 ## 实现位置
 

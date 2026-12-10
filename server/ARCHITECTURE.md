@@ -34,7 +34,7 @@ Rules:
 | `xrpc/routes/repo.rs` | `com.atproto.repo.*`, `com.atproto.sync.getBlob`, repo CAR |
 | `xrpc/routes/actor.rs` | `app.bsky.actor.*`, suggested users |
 | `xrpc/routes/feed.rs` | `app.bsky.feed.*`, graph, bookmarks, trends, search |
-| `xrpc/routes/misc.rs` | health, Atom feeds, blobs, labeler/age assurance stubs |
+| `xrpc/routes/misc.rs` | health, blobs, labeler/age assurance stubs |
 
 Sub-routers that need `AppState` for middleware (video, moderation inbox,
 notifications, chat, drafts, account) are still composed directly in

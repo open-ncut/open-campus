@@ -1,27 +1,8 @@
 # 本地开发
 
-## 项目结构
+项目结构、环境要求与基础命令见 [CONTRIBUTING.md](../CONTRIBUTING.md)；运行 `just` 查看全部命令。
 
-- `server/`：Rust 后端，兼容 ATProto XRPC。
-- `social-app/`：Expo Web 前端（git submodule）。
-- `scripts/`：开发、检查与 E2E 脚本。
-- `deploy/closed/`：生产部署配置与验证脚本。
-
-## 常用命令
-
-| 命令 | 作用 |
-| :--- | :--- |
-| `just dev` | 启动后端和 Web，首次自动安装依赖 |
-| `just server` / `just web` | 只启动后端 / 前端 |
-| `just android` / `just android-prod` | Android 开发客户端 / release 包 |
-| `just android-start` | 只启动 Metro，连接已安装的 Android 开发客户端 |
-| `just android-prebuild` / `android-prebuild-pch` | 增量同步 Android 原生工程（后者启用实验性预编译头） |
-| `just check` | 封闭策略、部署边界、Rust 格式/Clippy、Oxlint 与 TypeScript 检查 |
-| `just test` / `just ci` | 后端与前端核心单测 / 全量本地 CI（含隔离冒烟测试） |
-| `just smoke-isolated` / `just e2e` | 隔离后端 XRPC 冒烟 / 全栈 E2E（可加 `--with-dlxy --with-xym`） |
-| `just build` / `just release` | 开发构建 / 生产构建（Release 二进制 + Web 静态包 + 校验） |
-| `just test-local` / `just update-readers` | 联调本地 `../dlxy-reader`、`../xym-reader` / 更新锁文件 |
-| `just sync` / `just watch` | 同步一次 / 持续同步校园源 |
+## 跨仓检查与 E2E
 
 在组织根目录可以按改动范围运行检查和测试。
 
@@ -56,15 +37,12 @@ Android 首次构建慢，主要时间花在从源码编译 React Native 和 Her
 
 `.github/workflows/android-apk.yml` 在 GitHub Actions 上手动构建未签名 release APK：
 
-- `archs` 默认编译 `arm64-v8a,armeabi-v7a`，覆盖 64 位和 32 位真机；只面向新设备时选 `arm64-v8a` 还能再快约 10 分钟。`x86`/`x86_64` 只用于模拟器，发布 APK 可以去掉。
+- `archs` 默认编译 `arm64-v8a`（64 位真机，快速 CI 默认值）；需要兼容 32 位设备或模拟器时可手动选择 `arm64-v8a,armeabi-v7a` 等更宽集合。`x86`/`x86_64` 只用于模拟器，发布 APK 可以去掉。
 - 工作流会缓存 Gradle、ccache 和 pnpm store。锁文件、React Native 补丁或原生插件没变时，重复构建主要只剩 JS bundle 和 APK 打包。
-- 上次全 4 ABI 冷构建约 57 分钟；默认 2 ABI 冷构建预计 35–40 分钟，`arm64-v8a` 约 25–30 分钟，命中缓存后约 10 分钟。
 
 ## 调试接口
 
 - `GET /health`：健康检查
-- `GET /admin/sync/status`：哆啦校圈同步状态
-- `GET /admin/sync/xym/status`：校园喵同步状态
 - `GET /admin/sync/status/all`：全部来源合并状态
 - 校园喵 Feed：`GET /xrpc/app.bsky.feed.getFeed?feed=at://<did>/app.bsky.feed.generator/xym`
 
@@ -72,7 +50,7 @@ Android 首次构建慢，主要时间花在从源码编译 React Native 和 Her
 
 ## 校园订阅规则
 
-启动时将 `OPEN_CAMPUS_FEEDS_FILE` 指向本地 TOML 文件。每条 `[[feeds]]` 规则会出现在 Feeds 搜索中，并以同一个 `key` 提供 XRPC 和 Atom 地址。
+启动时将 `OPEN_CAMPUS_FEEDS_FILE` 指向本地 TOML 文件。每条 `[[feeds]]` 规则会出现在 Feeds 搜索中，并以同一个 `key` 提供 XRPC Feed。
 
 ```toml
 [[feeds]]
@@ -87,16 +65,13 @@ sort = "newest"
 
 可用 `source` 限定一个来源，取值为 `dlxy`、`xym` 或 `local`。`school` 按平台填写学校编号，`tag` 匹配完整标签，`hours` 按发帖时间筛选。省略对应字段即省略该筛选。`sort` 默认为 `newest`，也可设为 `oldest`。修改文件后重启服务，旧规则的游标需要从首屏重新获取。
 
-- Atom 地址为 `/feeds/ncut-lost-and-found.xml`。
 - XRPC 使用 `app.bsky.feed.getFeed`，其中 `feed` 为 `at://<服务 DID>/app.bsky.feed.generator/ncut-lost-and-found`。
 
 ## 站内社交
 
-首页默认置顶「关注」流，先展示用户关注账号的帖子；Discover 作为第二个默认栏。旧版本把 Discover 作为首屏的用户会在下一次读取偏好时迁移到关注流，外部同步流不再默认置顶，但仍可在动态源中自行添加。
+首页默认置顶「关注」流，先展示用户关注账号的帖子；Discover 作为第二个默认栏。外部同步流不再默认置顶，但仍可在动态源中自行添加。
 
 封闭模式首页的 Discover 使用 `discover` Feed。本校近期同步帖可补充站内原创，排序使用站内互动。推荐模式下，刷新和下滑使用同一个游标，依次加载本次浏览中尚未返回的帖子。站内原创可以继续翻到更早的历史。返回空页后，手动刷新可以从上一个游标继续检查新帖。浏览进度保存在服务进程中，游标在服务重启或闲置 30 分钟后失效。「全部动态」对应按时间排序的 `all`。
-
-设置 `OPEN_CAMPUS_DISCOVER_MODE=shadow` 后，Discover 继续返回时间流，并通过服务端日志对比新旧首 10 条的近期原创数、24 小时内零互动原创数、作者数、返回条数和选帖耗时。日志统计的是服务端选帖。切换模式需要重启服务并重新加载首屏。
 
 封闭模式下，客户端通过本地 XRPC 使用关注与列表、入门包、引用帖与回复权限、活动订阅、私信与群聊。群聊邀请与入门包分享链接使用当前 Web 站点。私有草稿同步至站内账号，尚未发布的媒体沿用客户端的设备本地引用。
 
@@ -125,7 +100,7 @@ Web、iOS 和 Android 通过站内视频服务上传和播放视频。API 调用
 | `OPEN_CAMPUS_BLOB_DIR` | `<data>/blobs` | Blob 目录 |
 | `OPEN_CAMPUS_DLXY_SCHOOL_ID` | `12` | 默认哆啦校圈学校 |
 | `OPEN_CAMPUS_XYM_SCHOOL_ID` | `3` | 默认校园喵学校 |
-| `OPEN_CAMPUS_DISCOVER_MODE` | `ranked` | `ranked` 为推荐，`shadow` 为时间流加旁路对照，`chronological` 为时间流 |
+| `OPEN_CAMPUS_DISCOVER_MODE` | `ranked` | `ranked` 为推荐，`chronological` 为时间流 |
 | `OPEN_CAMPUS_FEEDS_FILE` | 未设置 | 校园订阅规则 TOML 路径 |
 | `OPEN_CAMPUS_SENDMAIL` | 未设置 | 本地 sendmail 兼容程序的绝对路径，调用参数为 `-i -t`；Resend 未配置时使用 |
 | `OPEN_CAMPUS_RESEND_API_KEY` | 未设置 | Resend API Key；设置后优先通过 Resend 发信 |
@@ -137,7 +112,7 @@ Web、iOS 和 Android 通过站内视频服务上传和播放视频。API 调用
 | `OPEN_CAMPUS_FFMPEG` | `/usr/bin/ffmpeg` | 站内视频转码程序的绝对路径 |
 | `OPEN_CAMPUS_FFPROBE` | `/usr/bin/ffprobe` | 站内视频检测程序的绝对路径 |
 | `OPEN_CAMPUS_PUSH_WORKER_TOKEN` | 未设置 | 启用原生推送时供本机中继访问队列的独立凭据 |
-| `OPEN_CAMPUS_REQUIRE_LOGIN` | 本地 `off` / 生产 `on` | 全站登录墙开关：支持 `off` / `shadow` / `on`；未设置时生产默认 `on`，本地默认 `off` |
+| `OPEN_CAMPUS_REQUIRE_LOGIN` | 本地 `off` / 生产 `on` | 全站登录墙开关：支持 `off` / `on`；未设置时生产默认 `on`，本地默认 `off` |
 | `OPEN_CAMPUS_INVITE_REQUIRED` | 本地 `off` / 生产 `on` | 邀请码注册开关：接受 `on`、`true` 或 `1`；未设置时生产默认开启，本地默认关闭 |
 
 本地开发默认关闭登录墙和邀请制（`OPEN_CAMPUS_REQUIRE_LOGIN=off`、`OPEN_CAMPUS_INVITE_REQUIRED=off`），方便调试与运行测试；生产部署见 [`deploy/closed/server.env.example`](../deploy/closed/server.env.example)，两项均应设为 `on`。开启邀请制后，可用管理员 token 签发首批邀请码（`authorize_admin` 使用 `Authorization: Bearer`；封闭部署中 `/admin/*` 不经 edge 暴露，需在服务器本机请求回环地址 `http://127.0.0.1:3000`）：

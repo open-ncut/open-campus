@@ -326,7 +326,7 @@ async fn upload_part(
     tokio::fs::create_dir_all(&service.spool)
         .await
         .map_err(io_error)?;
-    let temporary = TemporaryFile(
+    let temporary = super::server::TempFile(
         service
             .spool
             .join(format!("{}.upload", Uuid::new_v4().simple())),
@@ -369,14 +369,6 @@ async fn upload_part(
         tx.commit()?;
         Ok(Json(json!({"partNumber": part.part_number, "sizeBytes": size})))
     }).await
-}
-
-struct TemporaryFile(PathBuf);
-
-impl Drop for TemporaryFile {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_file(&self.0);
-    }
 }
 
 #[derive(Deserialize)]

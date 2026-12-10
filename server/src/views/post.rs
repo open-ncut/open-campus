@@ -192,8 +192,7 @@ fn add_image_embed(
             let resolved_url = img
                 .cid
                 .as_deref()
-                .and_then(|cid| cfg.local_asset_url(cid))
-                .or_else(|| cfg.local_asset_url(&img.url))?;
+                .and_then(|cid| cfg.local_asset_url(cid))?;
             let thumb_key = if gallery { "thumbnail" } else { "thumb" };
             let mut item = json!({
                 (thumb_key): resolved_url,
