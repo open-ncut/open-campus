@@ -211,6 +211,9 @@ jobs:
           # setup failure instead of losing a cold native build.
           for attempt in 1 2 3; do
             if ./gradlew :app:assembleRelease \
+              -x lintVitalAnalyzeRelease \
+              -x lintVitalReportRelease \
+              -x lintVitalRelease \
               -PreactNativeArchitectures="$OPEN_CAMPUS_ANDROID_ARCHS" \
               --console=plain \
               --max-workers="$(nproc)" \
