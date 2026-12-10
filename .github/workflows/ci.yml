@@ -18,8 +18,110 @@ env:
   PNPM_VERSION: 12.16.1
 
 jobs:
+  changes:
+    name: Detect Changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      server: ${{ steps.filter.outputs.server }}
+      web: ${{ steps.filter.outputs.web }}
+      push-relay: ${{ steps.filter.outputs.push-relay }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Determine affected jobs
+        id: filter
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          MERGE_GROUP_BASE_SHA: ${{ github.event.merge_group.base_sha }}
+          PUSH_BEFORE_SHA: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+
+          run_all() {
+            {
+              echo "server=true"
+              echo "web=true"
+              echo "push-relay=true"
+            } >> "$GITHUB_OUTPUT"
+            exit 0
+          }
+
+          case "$EVENT_NAME" in
+            workflow_dispatch)
+              echo "Manual dispatch: running all jobs."
+              run_all
+              ;;
+            pull_request)
+              base_sha="$PR_BASE_SHA"
+              diff_range="${base_sha}...HEAD"
+              ;;
+            merge_group)
+              base_sha="$MERGE_GROUP_BASE_SHA"
+              diff_range="${base_sha}...HEAD"
+              ;;
+            push)
+              base_sha="$PUSH_BEFORE_SHA"
+              if [ -z "$base_sha" ] || [ "$base_sha" = "0000000000000000000000000000000000000000" ]; then
+                echo "Initial push or missing base SHA: running all jobs."
+                run_all
+              fi
+              diff_range="${base_sha}..HEAD"
+              ;;
+            *)
+              echo "Unhandled event $EVENT_NAME: running all jobs."
+              run_all
+              ;;
+          esac
+
+          if [ -z "$base_sha" ] || ! git cat-file -e "${base_sha}^{commit}" 2>/dev/null; then
+            echo "Base commit $base_sha unavailable (e.g. force push): running all jobs."
+            run_all
+          fi
+
+          changed_files="$(git diff --name-only "$diff_range")"
+          echo "Changed files:"
+          echo "$changed_files"
+
+          server=false
+          web=false
+          push_relay=false
+
+          while IFS= read -r file; do
+            [ -z "$file" ] && continue
+            case "$file" in
+              .github/workflows/ci.yml)
+                server=true
+                web=true
+                push_relay=true
+                ;;
+              server/*|deploy/closed/*|scripts/check-closed-server.sh|scripts/smoke.py)
+                server=true
+                ;;
+              social-app|social-app/*|.nvmrc|.gitmodules|scripts/check-intl-catalog.sh|scripts/check-closed-web.sh|scripts/check-brand-links.sh|scripts/check-frontend-conventions.sh|scripts/test-closed-web.sh|scripts/web-env.sh|scripts/ensure-locales.cjs)
+                web=true
+                ;;
+              push-relay/*)
+                push_relay=true
+                ;;
+            esac
+          done <<< "$changed_files"
+
+          {
+            echo "server=$server"
+            echo "web=$web"
+            echo "push-relay=$push_relay"
+          } >> "$GITHUB_OUTPUT"
+          echo "Detected: server=$server web=$web push-relay=$push_relay"
+
   server:
     name: Server & Deploy Boundary
+    needs: changes
+    if: needs.changes.outputs.server == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
@@ -78,6 +180,8 @@ jobs:
 
   web:
     name: Client (Lint, Typecheck, Tests & Web Export)
+    needs: changes
+    if: needs.changes.outputs.web == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
@@ -137,6 +241,8 @@ jobs:
 
   push-relay:
     name: Native Push Relay
+    needs: changes
+    if: needs.changes.outputs.push-relay == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     defaults:

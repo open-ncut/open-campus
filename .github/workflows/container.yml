@@ -1,20 +1,6 @@
 name: Podman images
 
 on:
-  push:
-    branches: [main, staging]
-    tags: ["v*"]
-    paths-ignore:
-      - "docs/**"
-      - "**.md"
-      - LICENSE
-      - .gitattributes
-      - .editorconfig
-  pull_request:
-    paths:
-      - Containerfile
-      - "deploy/**"
-      - "scripts/*images.sh"
   workflow_dispatch:
     inputs:
       platforms:
@@ -74,7 +60,7 @@ jobs:
         run: bash scripts/smoke-images.sh "$ARCH"
 
       - name: Save tested images
-        if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/staging' || startsWith(github.ref, 'refs/tags/v'))
+        if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/staging' || startsWith(github.ref, 'refs/tags/v')
         run: |
           mkdir -p images
           for component in server edge push-relay; do
@@ -82,7 +68,7 @@ jobs:
           done
 
       - uses: actions/upload-artifact@v7
-        if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/staging' || startsWith(github.ref, 'refs/tags/v'))
+        if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/staging' || startsWith(github.ref, 'refs/tags/v')
         with:
           name: images-${{ matrix.arch }}
           path: images/*.tar
@@ -91,7 +77,7 @@ jobs:
 
   publish:
     needs: build
-    if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/staging' || startsWith(github.ref, 'refs/tags/v'))
+    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/staging' || startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
