@@ -113,29 +113,52 @@ pub async fn search_shadow(
     let post_id_dlxy = format!("dlxy:post:{term}");
     let post_id_xym = format!("xym:post:{term}");
 
-    let query = ShadowSearch {
-        term,
-        platform_filter,
-        pattern,
-        post_id_dlxy,
-        post_id_xym,
-        limit,
-    };
     let shadows = state
         .db
-        .read(move |conn| Ok(search_shadow_views(conn, &cfg, &query)?))
+        .read(move |conn| {
+            let rows = if term.is_empty() {
+                let mut stmt = conn.prepare(&format!(
+                    "{SHADOW_SELECT} AND (?1 IS NULL OR e.platform = ?1)
+                     ORDER BY posts_count DESC, e.id DESC LIMIT ?2"
+                ))?;
+                stmt.query_map(params![platform_filter, limit], read_shadow_row)?
+                    .collect::<rusqlite::Result<Vec<_>>>()?
+            } else {
+                let mut stmt = conn.prepare(&format!(
+                    "{SHADOW_SELECT} AND (?1 IS NULL OR e.platform = ?1)
+                     AND (
+                        e.external_uid = ?2
+                        OR u.display_name LIKE ?3 ESCAPE '\\'
+                        OR u.handle LIKE ?3 ESCAPE '\\'
+                        OR EXISTS (
+                            SELECT 1 FROM posts p
+                            WHERE p.author_did = e.shadow_did
+                              AND (p.external_id = ?4 OR p.external_id = ?5 OR p.text LIKE ?3 ESCAPE '\\')
+                        )
+                     )
+                     ORDER BY posts_count DESC, e.id DESC LIMIT ?6"
+                ))?;
+                stmt.query_map(
+                    params![
+                        platform_filter,
+                        term,
+                        pattern,
+                        post_id_dlxy,
+                        post_id_xym,
+                        limit
+                    ],
+                    read_shadow_row,
+                )?
+                .collect::<rusqlite::Result<Vec<_>>>()?
+            };
+            Ok(rows
+                .into_iter()
+                .map(|row| shadow_row_view(conn, &cfg, row))
+                .collect::<rusqlite::Result<Vec<_>>>()?)
+        })
         .await?;
 
     Ok(Json(json!({ "shadows": shadows })))
-}
-
-struct ShadowSearch {
-    term: String,
-    platform_filter: Option<&'static str>,
-    pattern: String,
-    post_id_dlxy: String,
-    post_id_xym: String,
-    limit: i64,
 }
 
 type ShadowRow = (
@@ -148,17 +171,6 @@ type ShadowRow = (
     i64,
     i64,
 );
-
-fn search_shadow_views(
-    conn: &rusqlite::Connection,
-    cfg: &crate::config::Config,
-    query: &ShadowSearch,
-) -> rusqlite::Result<Vec<Value>> {
-    load_shadow_rows(conn, query)?
-        .into_iter()
-        .map(|row| shadow_row_view(conn, cfg, row))
-        .collect()
-}
 
 const SHADOW_SELECT: &str = "SELECT e.platform, e.external_uid, e.shadow_did, u.handle,
         u.display_name, u.avatar_url,
@@ -181,61 +193,6 @@ fn read_shadow_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<ShadowRow> {
     ))
 }
 
-fn load_shadow_rows(
-    conn: &rusqlite::Connection,
-    query: &ShadowSearch,
-) -> rusqlite::Result<Vec<ShadowRow>> {
-    if query.term.is_empty() {
-        load_shadow_rows_without_term(conn, query)
-    } else {
-        load_shadow_rows_with_term(conn, query)
-    }
-}
-
-fn load_shadow_rows_without_term(
-    conn: &rusqlite::Connection,
-    query: &ShadowSearch,
-) -> rusqlite::Result<Vec<ShadowRow>> {
-    let mut stmt = conn.prepare(&format!(
-        "{SHADOW_SELECT} AND (?1 IS NULL OR e.platform = ?1)
-         ORDER BY posts_count DESC, e.id DESC LIMIT ?2"
-    ))?;
-    stmt.query_map(params![query.platform_filter, query.limit], read_shadow_row)?
-        .collect()
-}
-
-fn load_shadow_rows_with_term(
-    conn: &rusqlite::Connection,
-    query: &ShadowSearch,
-) -> rusqlite::Result<Vec<ShadowRow>> {
-    let mut stmt = conn.prepare(&format!(
-        "{SHADOW_SELECT} AND (?1 IS NULL OR e.platform = ?1)
-         AND (
-            e.external_uid = ?2
-            OR u.display_name LIKE ?3 ESCAPE '\\'
-            OR u.handle LIKE ?3 ESCAPE '\\'
-            OR EXISTS (
-                SELECT 1 FROM posts p
-                WHERE p.author_did = e.shadow_did
-                  AND (p.external_id = ?4 OR p.external_id = ?5 OR p.text LIKE ?3 ESCAPE '\\')
-            )
-         )
-         ORDER BY posts_count DESC, e.id DESC LIMIT ?6"
-    ))?;
-    stmt.query_map(
-        params![
-            query.platform_filter,
-            query.term,
-            query.pattern,
-            query.post_id_dlxy,
-            query.post_id_xym,
-            query.limit
-        ],
-        read_shadow_row,
-    )?
-    .collect()
-}
-
 fn shadow_row_view(
     conn: &rusqlite::Connection,
     cfg: &crate::config::Config,
@@ -244,7 +201,6 @@ fn shadow_row_view(
     let (platform, ext_uid, did, handle, display_name, avatar, posts_cnt, followers_cnt) = row;
     let sample_posts = collect_suggested_posts(conn, &did, &platform, 8)?;
     let sample_post_ids: Vec<String> = sample_posts.iter().map(|p| p.post_id.clone()).collect();
-    let sample_posts_json: Vec<Value> = sample_posts.iter().map(SuggestedPost::to_json).collect();
     let mut item = json!({
         "platform": platform,
         "externalUid": ext_uid,
@@ -254,7 +210,7 @@ fn shadow_row_view(
         "postsCount": posts_cnt,
         "followersCount": followers_cnt,
         "samplePostIds": sample_post_ids,
-        "samplePosts": sample_posts_json,
+        "samplePosts": sample_posts,
     });
     if let Some(av) = avatar.as_deref().and_then(|raw| cfg.local_asset_url(raw)) {
         item["avatar"] = json!(av);
@@ -262,25 +218,14 @@ fn shadow_row_view(
     Ok(item)
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
 struct SuggestedPost {
     post_id: String,
     preview: String,
     author_name: String,
     created_at: String,
     is_own_post: bool,
-}
-
-impl SuggestedPost {
-    fn to_json(&self) -> Value {
-        json!({
-            "postId": self.post_id,
-            "preview": self.preview,
-            "authorName": self.author_name,
-            "createdAt": self.created_at,
-            "isOwnPost": self.is_own_post,
-        })
-    }
 }
 
 fn summarize_post_preview(text: &str, images_json: &str) -> String {
@@ -304,26 +249,6 @@ fn summarize_post_preview(text: &str, images_json: &str) -> String {
     }
 }
 
-const OWN_SUGGESTED_POSTS_SQL: &str = "SELECT p.external_id, p.text, p.images_json, p.created_at,
-            COALESCE(NULLIF(u.display_name, ''), u.handle)
-     FROM posts p
-     JOIN users u ON u.did = p.author_did
-     WHERE p.author_did = ?1
-       AND p.reply_parent_uri IS NULL
-       AND p.external_id LIKE ?2
-     ORDER BY p.created_at DESC
-     LIMIT ?3";
-
-const OTHER_SUGGESTED_POSTS_SQL: &str = "SELECT p.external_id, p.text, p.images_json, p.created_at,
-            COALESCE(NULLIF(u.display_name, ''), u.handle)
-     FROM posts p
-     JOIN users u ON u.did = p.author_did
-     WHERE p.author_did != ?1
-       AND p.reply_parent_uri IS NULL
-       AND p.external_id LIKE ?2
-     ORDER BY p.created_at DESC
-     LIMIT ?3";
-
 type SuggestedRow = (String, String, String, String, String);
 
 fn collect_suggested_posts(
@@ -337,59 +262,43 @@ fn collect_suggested_posts(
     let mut results = Vec::new();
     let mut seen = std::collections::HashSet::new();
 
-    let own = load_suggested_rows(conn, OWN_SUGGESTED_POSTS_SQL, shadow_did, &like, limit)?;
-    append_suggested(&mut results, &mut seen, &prefix, own, true);
-
-    if results.len() < limit {
-        let remaining = limit - results.len();
-        let other = load_suggested_rows(
-            conn,
-            OTHER_SUGGESTED_POSTS_SQL,
-            shadow_did,
-            &like,
-            remaining,
-        )?;
-        append_suggested(&mut results, &mut seen, &prefix, other, false);
+    for (op, is_own) in [("=", true), ("!=", false)] {
+        if results.len() >= limit {
+            break;
+        }
+        let mut stmt = conn.prepare(&format!(
+            "SELECT p.external_id, p.text, p.images_json, p.created_at,
+                    COALESCE(NULLIF(u.display_name, ''), u.handle)
+             FROM posts p
+             JOIN users u ON u.did = p.author_did
+             WHERE p.author_did {op} ?1
+               AND p.reply_parent_uri IS NULL
+               AND p.external_id LIKE ?2
+             ORDER BY p.created_at DESC
+             LIMIT ?3"
+        ))?;
+        let rows: Vec<SuggestedRow> = stmt
+            .query_map(
+                params![shadow_did, &like, (limit - results.len()) as i64],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)),
+            )?
+            .collect::<rusqlite::Result<_>>()?;
+        for (ext_id, text, images_json, created_at, author_name) in rows {
+            let Some(post_id) = ext_id.strip_prefix(&prefix) else {
+                continue;
+            };
+            if seen.insert(post_id.to_string()) {
+                results.push(SuggestedPost {
+                    post_id: post_id.to_string(),
+                    preview: summarize_post_preview(&text, &images_json),
+                    author_name,
+                    created_at,
+                    is_own_post: is_own,
+                });
+            }
+        }
     }
     Ok(results)
-}
-
-fn load_suggested_rows(
-    conn: &rusqlite::Connection,
-    sql: &str,
-    shadow_did: &str,
-    like: &str,
-    limit: usize,
-) -> rusqlite::Result<Vec<SuggestedRow>> {
-    let mut stmt = conn.prepare(sql)?;
-    stmt.query_map(params![shadow_did, like, limit as i64], |r| {
-        Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?))
-    })?
-    .collect()
-}
-
-fn append_suggested(
-    results: &mut Vec<SuggestedPost>,
-    seen: &mut std::collections::HashSet<String>,
-    prefix: &str,
-    rows: Vec<SuggestedRow>,
-    is_own_post: bool,
-) {
-    for (ext_id, text, images_json, created_at, author_name) in rows {
-        let Some(post_id) = ext_id.strip_prefix(prefix) else {
-            continue;
-        };
-        if !seen.insert(post_id.to_string()) {
-            continue;
-        }
-        results.push(SuggestedPost {
-            post_id: post_id.to_string(),
-            preview: summarize_post_preview(&text, &images_json),
-            author_name,
-            created_at,
-            is_own_post,
-        });
-    }
 }
 
 #[derive(Debug, Deserialize)]
@@ -462,41 +371,67 @@ struct NewChallenge {
     created_at: String,
 }
 
+fn load_unclaimed_shadow_did(
+    conn: &rusqlite::Connection,
+    platform: &str,
+    external_uid: &str,
+    not_found_msg: &str,
+    claimed_msg: &str,
+) -> XrpcResult<String> {
+    let row: Option<(String, String)> = conn
+        .query_row(
+            "SELECT shadow_did, claim_status FROM external_identities
+             WHERE platform = ?1 AND external_uid = ?2",
+            params![platform, external_uid],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .optional()?;
+    let Some((shadow_did, claim_status)) = row else {
+        return Err(XrpcError::not_found(not_found_msg));
+    };
+    if claim_status != "unclaimed" {
+        return Err(XrpcError::bad_request(claimed_msg));
+    }
+    Ok(shadow_did)
+}
+
 fn create_challenge_in_tx(
     conn: &rusqlite::Connection,
     challenge: &NewChallenge,
     one_hour_ago: &str,
 ) -> XrpcResult<Vec<SuggestedPost>> {
-    let shadow_did = load_challenge_target(conn, challenge)?;
+    let shadow_did = load_unclaimed_shadow_did(
+        conn,
+        challenge.platform,
+        &challenge.external_uid,
+        "未找到该账号",
+        "该账号已被关联或已下架",
+    )?;
     enforce_challenge_limits(conn, challenge, one_hour_ago)?;
-    insert_challenge(conn, challenge)?;
+    conn.execute(
+        "INSERT INTO claim_challenges (
+            id, requester_did, requester_ip_hash, platform, external_uid,
+            action, challenge_code, target_post_id, status, expires_at, created_at
+         ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, 'pending', ?9, ?10)",
+        params![
+            challenge.id,
+            challenge.requester_did,
+            challenge.ip_hash,
+            challenge.platform,
+            challenge.external_uid,
+            challenge.action,
+            challenge.code,
+            challenge.target_post_id,
+            challenge.expires_at,
+            challenge.created_at,
+        ],
+    )?;
     Ok(collect_suggested_posts(
         conn,
         &shadow_did,
         challenge.platform,
         10,
     )?)
-}
-
-fn load_challenge_target(
-    conn: &rusqlite::Connection,
-    challenge: &NewChallenge,
-) -> XrpcResult<String> {
-    let shadow_row: Option<(String, String)> = conn
-        .query_row(
-            "SELECT shadow_did, claim_status FROM external_identities
-             WHERE platform = ?1 AND external_uid = ?2",
-            params![challenge.platform, challenge.external_uid],
-            |r| Ok((r.get(0)?, r.get(1)?)),
-        )
-        .optional()?;
-    let Some((shadow_did, claim_status)) = shadow_row else {
-        return Err(XrpcError::not_found("未找到该账号"));
-    };
-    if claim_status != "unclaimed" {
-        return Err(XrpcError::bad_request("该账号已被关联或已下架"));
-    }
-    Ok(shadow_did)
 }
 
 fn enforce_challenge_limits(
@@ -526,33 +461,9 @@ fn enforce_challenge_limits(
     Ok(())
 }
 
-fn insert_challenge(conn: &rusqlite::Connection, challenge: &NewChallenge) -> XrpcResult<()> {
-    conn.execute(
-        "INSERT INTO claim_challenges (
-            id, requester_did, requester_ip_hash, platform, external_uid,
-            action, challenge_code, target_post_id, status, expires_at, created_at
-         ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, 'pending', ?9, ?10)",
-        params![
-            challenge.id,
-            challenge.requester_did,
-            challenge.ip_hash,
-            challenge.platform,
-            challenge.external_uid,
-            challenge.action,
-            challenge.code,
-            challenge.target_post_id,
-            challenge.expires_at,
-            challenge.created_at,
-        ],
-    )?;
-    Ok(())
-}
-
 fn challenge_response(challenge: &NewChallenge, suggested_posts: Vec<SuggestedPost>) -> Value {
     let suggested_post_ids: Vec<String> =
         suggested_posts.iter().map(|p| p.post_id.clone()).collect();
-    let suggested_posts_json: Vec<Value> =
-        suggested_posts.iter().map(SuggestedPost::to_json).collect();
     let platform_label = match challenge.platform {
         "dlxy" => "哆啦校圈",
         _ => "校园喵",
@@ -568,7 +479,7 @@ fn challenge_response(challenge: &NewChallenge, suggested_posts: Vec<SuggestedPo
         "externalUid": challenge.external_uid,
         "action": challenge.action,
         "suggestedPostIds": suggested_post_ids,
-        "suggestedPosts": suggested_posts_json,
+        "suggestedPosts": suggested_posts,
         "expiresAt": challenge.expires_at,
         "instructions": instructions
     })
@@ -652,7 +563,22 @@ async fn ensure_challenge_verified(state: &AppState, challenge_id: &str) -> Xrpc
     // The server is closed: it never calls dlxy/xym. campus-sync records proof
     // in `claim_verifications` when it ingests the challenge comment. Clients
     // poll this endpoint while the proof is still in flight.
-    if challenge_verification_exists(state, challenge_id).await? {
+    let id = challenge_id.to_owned();
+    let verified = state
+        .db
+        .read(move |conn| {
+            Ok(conn
+                .query_row(
+                    "SELECT 1 FROM claim_verifications
+                     WHERE challenge_id = ?1 AND verified = 1",
+                    params![id],
+                    |_| Ok(true),
+                )
+                .optional()?
+                .unwrap_or(false))
+        })
+        .await?;
+    if verified {
         return Ok(());
     }
     Err(XrpcError::bad_request_with_code(
@@ -661,42 +587,13 @@ async fn ensure_challenge_verified(state: &AppState, challenge_id: &str) -> Xrpc
     ))
 }
 
-async fn challenge_verification_exists(state: &AppState, challenge_id: &str) -> XrpcResult<bool> {
-    let challenge_id = challenge_id.to_owned();
-    state
-        .db
-        .read(move |conn| {
-            Ok(conn
-                .query_row(
-                    "SELECT 1 FROM claim_verifications
-                     WHERE challenge_id = ?1 AND verified = 1",
-                    params![challenge_id],
-                    |_| Ok(true),
-                )
-                .optional()?
-                .unwrap_or(false))
-        })
-        .await
-}
-
 async fn load_and_validate_challenge(
     state: &AppState,
     headers: &HeaderMap,
     challenge_id: &str,
 ) -> XrpcResult<ChallengeRow> {
-    let challenge = load_challenge(state, challenge_id).await?;
-    ensure_challenge_pending(&challenge)?;
-    if challenge_is_expired(&challenge) {
-        expire_challenge(state, &challenge.id).await?;
-        return Err(XrpcError::bad_request("验证口令已过期，请重新获取"));
-    }
-    authorize_merge_requester(state, headers, &challenge)?;
-    Ok(challenge)
-}
-
-async fn load_challenge(state: &AppState, challenge_id: &str) -> XrpcResult<ChallengeRow> {
     let challenge_id = challenge_id.trim().to_owned();
-    let row = state
+    let challenge = state
         .db
         .read(move |conn| {
             Ok(conn
@@ -718,15 +615,36 @@ async fn load_challenge(state: &AppState, challenge_id: &str) -> XrpcResult<Chal
                 )
                 .optional()?)
         })
-        .await?;
-    row.ok_or_else(|| XrpcError::not_found("验证口令不存在，请重新获取"))
-}
+        .await?
+        .ok_or_else(|| XrpcError::not_found("验证口令不存在，请重新获取"))?;
 
-fn ensure_challenge_pending(challenge: &ChallengeRow) -> XrpcResult<()> {
     if challenge.status != "pending" {
         return Err(XrpcError::bad_request("该验证口令已失效，请重新获取"));
     }
-    Ok(())
+    if challenge_is_expired(&challenge) {
+        let id = challenge.id.clone();
+        state
+            .db
+            .write(move |conn| {
+                conn.execute(
+                    "UPDATE claim_challenges SET status = 'expired' WHERE id = ?1",
+                    params![id],
+                )?;
+                Ok(())
+            })
+            .await?;
+        return Err(XrpcError::bad_request("验证口令已过期，请重新获取"));
+    }
+    if challenge.action == "claim_merge" {
+        let caller_did = require_primary_session_did(headers, &state.config.jwt_secret)
+            .map_err(XrpcError::unauthorized)?;
+        if challenge.requester_did.as_deref() != Some(caller_did.as_str()) {
+            return Err(XrpcError::unauthorized(
+                "当前登录账号与验证请求不一致，请重新获取口令",
+            ));
+        }
+    }
+    Ok(challenge)
 }
 
 fn challenge_is_expired(challenge: &ChallengeRow) -> bool {
@@ -734,69 +652,19 @@ fn challenge_is_expired(challenge: &ChallengeRow) -> bool {
         .is_ok_and(|exp| Utc::now() > exp.with_timezone(&Utc))
 }
 
-async fn expire_challenge(state: &AppState, challenge_id: &str) -> XrpcResult<()> {
-    let challenge_id = challenge_id.to_owned();
-    state
-        .db
-        .write(move |conn| {
-            conn.execute(
-                "UPDATE claim_challenges SET status = 'expired' WHERE id = ?1",
-                params![challenge_id],
-            )?;
-            Ok(())
-        })
-        .await
-}
-
-fn authorize_merge_requester(
-    state: &AppState,
-    headers: &HeaderMap,
-    challenge: &ChallengeRow,
-) -> XrpcResult<()> {
-    if challenge.action != "claim_merge" {
-        return Ok(());
-    }
-    let caller_did = require_primary_session_did(headers, &state.config.jwt_secret)
-        .map_err(XrpcError::unauthorized)?;
-    if challenge.requester_did.as_deref() != Some(caller_did.as_str()) {
-        return Err(XrpcError::unauthorized(
-            "当前登录账号与验证请求不一致，请重新获取口令",
-        ));
-    }
-    Ok(())
-}
-
 async fn prepare_credentials(
     state: &AppState,
     action: &str,
     body: &VerifyAndApplyInput,
 ) -> XrpcResult<ApplyCredentials> {
-    if action == "claim_upgrade" || action == "claim_separate" {
-        return new_account_credentials(state, body).await;
+    if action != "claim_upgrade" && action != "claim_separate" {
+        return Ok(ApplyCredentials {
+            handle: None,
+            password_hash: None,
+            email: None,
+            display_name: None,
+        });
     }
-    Ok(ApplyCredentials {
-        handle: None,
-        password_hash: None,
-        email: None,
-        display_name: None,
-    })
-}
-
-async fn new_account_credentials(
-    state: &AppState,
-    body: &VerifyAndApplyInput,
-) -> XrpcResult<ApplyCredentials> {
-    let handle = new_account_handle(state, body)?;
-    let password_hash = new_account_password_hash(state, body).await?;
-    Ok(ApplyCredentials {
-        handle: Some(handle),
-        password_hash: Some(password_hash),
-        email: normalized_email(body),
-        display_name: normalized_display_name(body),
-    })
-}
-
-fn new_account_handle(state: &AppState, body: &VerifyAndApplyInput) -> XrpcResult<String> {
     let raw_handle = body
         .handle
         .as_deref()
@@ -805,19 +673,29 @@ fn new_account_handle(state: &AppState, body: &VerifyAndApplyInput) -> XrpcResul
         .ok_or_else(|| XrpcError::bad_request("请输入用户名"))?;
     let handle = normalize_handle(raw_handle, &state.config.domain);
     validate_handle(&handle, &state.config.domain).map_err(XrpcError::bad_request)?;
-    Ok(handle)
-}
-
-async fn new_account_password_hash(
-    state: &AppState,
-    body: &VerifyAndApplyInput,
-) -> XrpcResult<String> {
     let password = body
         .password
         .as_deref()
         .filter(|p| p.len() >= 8)
-        .ok_or_else(|| XrpcError::bad_request("密码至少需要 8 位"))?;
-    hash_password_with_limit(state, password.to_owned()).await
+        .ok_or_else(|| XrpcError::bad_request("密码至少需要 8 位"))?
+        .to_owned();
+    let password_hash = hash_password_with_limit(state, password).await?;
+    Ok(ApplyCredentials {
+        handle: Some(handle),
+        password_hash: Some(password_hash),
+        email: body
+            .email
+            .as_deref()
+            .map(str::trim)
+            .filter(|e| !e.is_empty())
+            .map(str::to_lowercase),
+        display_name: body
+            .display_name
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(ToOwned::to_owned),
+    })
 }
 
 async fn hash_password_with_limit(state: &AppState, password: String) -> XrpcResult<String> {
@@ -830,22 +708,6 @@ async fn hash_password_with_limit(state: &AppState, password: String) -> XrpcRes
         .await
         .map_err(|e| XrpcError::internal(format!("hash task failed: {e}")))?
         .map_err(XrpcError::internal)
-}
-
-fn normalized_email(body: &VerifyAndApplyInput) -> Option<String> {
-    body.email
-        .as_deref()
-        .map(str::trim)
-        .filter(|e| !e.is_empty())
-        .map(str::to_lowercase)
-}
-
-fn normalized_display_name(body: &VerifyAndApplyInput) -> Option<String> {
-    body.display_name
-        .as_deref()
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .map(ToOwned::to_owned)
 }
 
 /// Executes the state transition for a verified migration challenge inside one SQLite transaction.
@@ -895,22 +757,13 @@ fn load_claim_target(
     tx: &rusqlite::Transaction<'_>,
     challenge: &ChallengeRow,
 ) -> XrpcResult<(String, String)> {
-    let ext: Option<(String, String)> = tx
-        .query_row(
-            "SELECT shadow_did, claim_status FROM external_identities
-             WHERE platform = ?1 AND external_uid = ?2",
-            params![challenge.platform, challenge.external_uid],
-            |r| Ok((r.get(0)?, r.get(1)?)),
-        )
-        .optional()?;
-    let Some((shadow_did, claim_status)) = ext else {
-        return Err(XrpcError::not_found("Target shadow identity disappeared"));
-    };
-    if claim_status != "unclaimed" {
-        return Err(XrpcError::bad_request(
-            "Target shadow identity has already been processed",
-        ));
-    }
+    let shadow_did = load_unclaimed_shadow_did(
+        tx,
+        &challenge.platform,
+        &challenge.external_uid,
+        "Target shadow identity disappeared",
+        "Target shadow identity has already been processed",
+    )?;
     let old_shadow_handle: String = tx.query_row(
         "SELECT handle FROM users WHERE did = ?1",
         params![shadow_did],
@@ -1280,28 +1133,15 @@ fn is_constraint_violation(error: &rusqlite::Error) -> bool {
 }
 
 fn collect_account_stats(conn: &rusqlite::Connection, did: &str) -> (i64, i64, i64) {
-    let posts: i64 = conn
-        .query_row(
-            "SELECT COUNT(*) FROM posts WHERE author_did = ?1",
-            params![did],
-            |r| r.get(0),
-        )
-        .unwrap_or(0);
-    let followers: i64 = conn
-        .query_row(
-            "SELECT COUNT(*) FROM follows WHERE followee_did = ?1",
-            params![did],
-            |r| r.get(0),
-        )
-        .unwrap_or(0);
-    let unread: i64 = conn
-        .query_row(
-            "SELECT COUNT(*) FROM notifications WHERE recipient_did = ?1 AND is_read = 0",
-            params![did],
-            |r| r.get(0),
-        )
-        .unwrap_or(0);
-    (posts, followers, unread)
+    conn.query_row(
+        "SELECT
+            (SELECT COUNT(*) FROM posts WHERE author_did = ?1),
+            (SELECT COUNT(*) FROM follows WHERE followee_did = ?1),
+            (SELECT COUNT(*) FROM notifications WHERE recipient_did = ?1 AND is_read = 0)",
+        params![did],
+        |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+    )
+    .unwrap_or((0, 0, 0))
 }
 
 pub async fn list_bindings(
@@ -1397,112 +1237,60 @@ pub async fn update_sync_mode(
         .db
         .write(move |conn| {
             let tx = conn.transaction()?;
-            let target = BindingTarget {
-                platform,
-                external_uid: &external_uid,
-                viewer_did: &viewer_did,
-            };
-            ensure_owned_binding(&tx, &target)?;
-            apply_sync_mode(&tx, &target, body.sync_mode.as_deref(), &now)?;
-            apply_heritage_badge(&tx, &config, &target, body.show_heritage_badge)?;
+            let owns: bool = tx
+                .query_row(
+                    "SELECT 1 FROM external_identities
+                     WHERE platform = ?1 AND external_uid = ?2 AND owner_did = ?3",
+                    params![platform, external_uid, viewer_did],
+                    |_| Ok(true),
+                )
+                .optional()?
+                .unwrap_or(false);
+            if !owns {
+                return Err(XrpcError::not_found(
+                    "External identity binding not found for current user",
+                ));
+            }
+            if let Some(mode) = body.sync_mode.as_deref() {
+                tx.execute(
+                    "UPDATE external_identities SET sync_mode = ?1
+                     WHERE platform = ?2 AND external_uid = ?3 AND owner_did = ?4",
+                    params![mode, platform, external_uid, viewer_did],
+                )?;
+                let user_key = format!("{platform}:user:{external_uid}");
+                if mode == "opt_out" {
+                    tx.execute(
+                        "INSERT OR REPLACE INTO suppressed_external_items (external_id, reason, actor_did, created_at)
+                         VALUES (?1, 'user_opted_out', ?2, ?3)",
+                        params![user_key, viewer_did, now],
+                    )?;
+                } else {
+                    tx.execute(
+                        "DELETE FROM suppressed_external_items WHERE external_id = ?1 AND actor_did = ?2",
+                        params![user_key, viewer_did],
+                    )?;
+                }
+            }
+            if let Some(show_badge) = body.show_heritage_badge {
+                tx.execute(
+                    "UPDATE external_identities SET show_heritage_badge = ?1
+                     WHERE platform = ?2 AND external_uid = ?3 AND owner_did = ?4",
+                    params![i64::from(show_badge), platform, external_uid, viewer_did],
+                )?;
+                if let Some(lbl) = migrated_label_for_platform(platform) {
+                    if show_badge {
+                        emit_label(&tx, &config, &viewer_did, None, lbl)?;
+                    } else {
+                        negate_label(&tx, &config, &viewer_did, lbl)?;
+                    }
+                }
+            }
             tx.commit()?;
             Ok(())
         })
         .await?;
 
     Ok(Json(json!({ "ok": true })))
-}
-
-struct BindingTarget<'a> {
-    platform: &'static str,
-    external_uid: &'a str,
-    viewer_did: &'a str,
-}
-
-fn ensure_owned_binding(
-    tx: &rusqlite::Transaction<'_>,
-    target: &BindingTarget<'_>,
-) -> XrpcResult<()> {
-    let owns: bool = tx
-        .query_row(
-            "SELECT 1 FROM external_identities
-             WHERE platform = ?1 AND external_uid = ?2 AND owner_did = ?3",
-            params![target.platform, target.external_uid, target.viewer_did],
-            |_| Ok(true),
-        )
-        .optional()?
-        .unwrap_or(false);
-    if !owns {
-        return Err(XrpcError::not_found(
-            "External identity binding not found for current user",
-        ));
-    }
-    Ok(())
-}
-
-fn apply_sync_mode(
-    tx: &rusqlite::Transaction<'_>,
-    target: &BindingTarget<'_>,
-    mode: Option<&str>,
-    now: &str,
-) -> XrpcResult<()> {
-    let Some(mode) = mode else {
-        return Ok(());
-    };
-    tx.execute(
-        "UPDATE external_identities SET sync_mode = ?1
-         WHERE platform = ?2 AND external_uid = ?3 AND owner_did = ?4",
-        params![
-            mode,
-            target.platform,
-            target.external_uid,
-            target.viewer_did
-        ],
-    )?;
-
-    let user_key = format!("{}:user:{}", target.platform, target.external_uid);
-    if mode == "opt_out" {
-        tx.execute(
-            "INSERT OR REPLACE INTO suppressed_external_items (external_id, reason, actor_did, created_at)
-             VALUES (?1, 'user_opted_out', ?2, ?3)",
-            params![user_key, target.viewer_did, now],
-        )?;
-    } else {
-        tx.execute(
-            "DELETE FROM suppressed_external_items WHERE external_id = ?1 AND actor_did = ?2",
-            params![user_key, target.viewer_did],
-        )?;
-    }
-    Ok(())
-}
-
-fn apply_heritage_badge(
-    tx: &rusqlite::Transaction<'_>,
-    cfg: &crate::config::Config,
-    target: &BindingTarget<'_>,
-    show_badge: Option<bool>,
-) -> XrpcResult<()> {
-    let Some(show_badge) = show_badge else {
-        return Ok(());
-    };
-    tx.execute(
-        "UPDATE external_identities SET show_heritage_badge = ?1
-         WHERE platform = ?2 AND external_uid = ?3 AND owner_did = ?4",
-        params![
-            i64::from(show_badge),
-            target.platform,
-            target.external_uid,
-            target.viewer_did
-        ],
-    )?;
-    if let Some(lbl) = migrated_label_for_platform(target.platform) {
-        if show_badge {
-            emit_label(tx, cfg, target.viewer_did, None, lbl)?;
-        } else {
-            negate_label(tx, cfg, target.viewer_did, lbl)?;
-        }
-    }
-    Ok(())
 }
 
 #[cfg(test)]
