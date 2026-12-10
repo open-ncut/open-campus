@@ -226,9 +226,6 @@ fn read_post_record(conn: &rusqlite::Connection, q: &GetRecordQuery) -> XrpcResu
     Ok(json!({"uri": post.uri, "cid": post.cid, "value": value}))
 }
 
-/// Build the `app.bsky.embed.*` value for a stored post, dropping blobs that
-/// are no longer present.
-
 pub(super) async fn list_records(
     State(state): State<AppState>,
     Query(q): Query<ListQuery>,
