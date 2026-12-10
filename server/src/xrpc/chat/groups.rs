@@ -4,7 +4,7 @@ pub(super) use links::{link_preview, outgoing_view};
 
 use super::{
     Allow, ConvoId, Membership, Viewer, active_actor, declaration, event, follows, get_view,
-    invalid_convo, membership, messages, next_cursor, page_json, profile,
+    invalid_convo, membership, messages, next_cursor, page_result, profile,
 };
 use crate::{
     config::Config,
@@ -648,7 +648,7 @@ async fn mutual(
                     )
                 })
                 .collect::<XrpcResult<Vec<_>>>()?;
-            Ok(Json(page_json("convos", convos, cursor)))
+            Ok(Json(page_result("convos", convos, cursor)))
         })
         .await
 }

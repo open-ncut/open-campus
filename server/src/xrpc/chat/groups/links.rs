@@ -10,7 +10,7 @@ use crate::{
         XrpcError, XrpcResult,
         chat::{
             ConvoPage, EventDetail, Viewer, convo_view, event, follows, get_view, next_cursor,
-            optional_membership, page_json, profile,
+            optional_membership, page_result, profile,
         },
         notification::{ChatEventKind, queue_chat_event},
         pagination::{Page, sql_limit},
@@ -466,7 +466,7 @@ async fn list(
                     }))
                 })
                 .collect::<XrpcResult<Vec<Value>>>()?;
-            Ok(Json(page_json("requests", items, cursor)))
+            Ok(Json(page_result("requests", items, cursor)))
         })
         .await
 }

@@ -221,11 +221,9 @@ pub(super) async fn list(
                 .iter()
                 .map(|notice| notice.view(conn, &state.config))
                 .collect::<rusqlite::Result<Vec<_>>>()?;
-            let mut result = json!({"subjects":subjects});
-            if let Some(cursor) = cursor {
-                result["cursor"] = json!(cursor);
-            }
-            Ok(Json(result))
+            Ok(Json(crate::xrpc::pagination::page_result(
+                "subjects", subjects, cursor,
+            )))
         })
         .await
 }
@@ -724,14 +722,12 @@ pub(crate) async fn list_appeals(
                 })?
                 .collect::<rusqlite::Result<Vec<_>>>()?;
             let cursor = next_cursor(&mut entries, limit, |(id, _)| id.to_string());
-            let mut response =
-                json!({"appeals":entries.into_iter().map(|(_, view)| view).collect::<Vec<_>>()});
-            if let Some(cursor) = cursor {
-                response["cursor"] = json!(cursor);
-            }
+            let appeals = entries.into_iter().map(|(_, view)| view).collect();
             Ok((
                 [(axum::http::header::CACHE_CONTROL, "private, no-store")],
-                Json(response),
+                Json(crate::xrpc::pagination::page_result(
+                    "appeals", appeals, cursor,
+                )),
             ))
         })
         .await

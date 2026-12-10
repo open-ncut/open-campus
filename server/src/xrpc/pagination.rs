@@ -1,6 +1,7 @@
 use super::{XrpcError, XrpcResult};
 use chrono::DateTime;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
 
 pub(super) const MAX_LIMIT: usize = 100;
 
@@ -54,6 +55,14 @@ pub(super) fn next_cursor<T, Cursor>(
     }
     rows.truncate(limit);
     rows.last().map(encode)
+}
+
+pub(super) fn page_result<T: Serialize>(key: &str, items: Vec<T>, cursor: Option<String>) -> Value {
+    let mut response = json!({ key: items });
+    if let Some(cursor) = cursor {
+        response["cursor"] = json!(cursor);
+    }
+    response
 }
 
 #[derive(Deserialize)]

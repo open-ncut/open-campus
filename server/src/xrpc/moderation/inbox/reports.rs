@@ -87,9 +87,10 @@ pub(super) async fn list(
             ":did":did, ":filter":query.filter.as_str(), ":at":at, ":id":id, ":limit":sql_limit(limit+1)
         }, |row| report(row, &src))?.collect::<rusqlite::Result<Vec<_>>>()?;
         let cursor = next_cursor(&mut rows, limit, |(id, at, _, _)| format!("{at}|{id}"));
-        let mut result = json!({"reports":rows.into_iter().map(|(_, _, report, _)| report).collect::<Vec<_>>()});
-        if let Some(cursor) = cursor { result["cursor"] = json!(cursor); }
-        Ok(Json(result))
+        let reports = rows.into_iter().map(|(_, _, report, _)| report).collect();
+        Ok(Json(crate::xrpc::pagination::page_result(
+            "reports", reports, cursor,
+        )))
     }).await
 }
 

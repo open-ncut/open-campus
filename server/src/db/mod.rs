@@ -182,3 +182,13 @@ pub fn rehome_user_data_tx(
 
     Ok(moved_posts)
 }
+
+/// Escape SQL `LIKE` wildcards (`\`, `%`, `_`) and wrap in `%...%` for
+/// substring queries using `ESCAPE '\'`.
+pub(crate) fn escape_like_contains(term: &str) -> String {
+    let escaped = term
+        .replace('\\', "\\\\")
+        .replace('%', "\\%")
+        .replace('_', "\\_");
+    format!("%{escaped}%")
+}

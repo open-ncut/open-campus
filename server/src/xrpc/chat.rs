@@ -8,7 +8,7 @@ pub(super) use settings::{delete_user_chat, validate_declaration};
 
 use super::{
     XrpcError, XrpcResult,
-    pagination::{Page, next_cursor, sql_limit},
+    pagination::{Page, next_cursor, page_result, sql_limit},
 };
 use crate::{
     auth::require_primary_session_did,
@@ -157,14 +157,6 @@ fn sequence(value: &str) -> XrpcResult<i64> {
 
 pub(super) fn revision(seq: i64) -> String {
     format!("{seq:020}")
-}
-
-fn page_json(name: &str, rows: Vec<Value>, cursor: Option<String>) -> Value {
-    let mut value = json!({ (name): rows });
-    if let Some(cursor) = cursor {
-        value["cursor"] = json!(cursor);
-    }
-    value
 }
 
 #[derive(Deserialize, Serialize, Clone, Copy)]
@@ -502,7 +494,7 @@ async fn get_members(
             let cursor = next_cursor(&mut profiles, limit, |profile| {
                 profile["did"].as_str().unwrap_or_default().to_owned()
             });
-            Ok(Json(page_json("members", profiles, cursor)))
+            Ok(Json(page_result("members", profiles, cursor)))
         })
         .await
 }
@@ -627,7 +619,7 @@ async fn list_page(
                 convo_view(conn, &state.config, &viewer, &membership(conn, &id, &viewer)?)
             }
         }).collect::<XrpcResult<Vec<_>>>()?;
-        Ok(Json(page_json(name, values, cursor)))
+        Ok(Json(page_result(name, values, cursor)))
     }).await
 }
 

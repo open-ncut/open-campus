@@ -475,10 +475,11 @@ async fn list_notifications(
                 "createdAt":row.get::<_,String>(3)?,"isRead":row.get::<_,bool>(4)?})));
         }
         let cursor = super::super::pagination::next_cursor(&mut entries, limit, |entry| entry.0.to_string());
-        let mut value = json!({"notifications":entries.into_iter().map(|(_, view)| view).collect::<Vec<_>>()});
-        if let Some(cursor) = cursor {
-            value["cursor"] = json!(cursor);
-        }
-        Ok(Json(value))
+        let notifications = entries.into_iter().map(|(_, view)| view).collect();
+        Ok(Json(super::super::pagination::page_result(
+            "notifications",
+            notifications,
+            cursor,
+        )))
     }).await
 }

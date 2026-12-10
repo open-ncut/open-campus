@@ -39,4 +39,26 @@ impl AppState {
             discover_snapshots: Arc::default(),
         }
     }
+
+    pub(crate) async fn password_task<T>(
+        &self,
+        task: impl FnOnce() -> Result<T, String> + Send + 'static,
+    ) -> crate::error::AppResult<T>
+    where
+        T: Send + 'static,
+    {
+        let permit = self
+            .password_semaphore
+            .clone()
+            .acquire_owned()
+            .await
+            .map_err(|_| crate::error::AppError::internal("Password processing unavailable"))?;
+        tokio::task::spawn_blocking(move || {
+            let _permit = permit;
+            task()
+        })
+        .await
+        .map_err(|e| crate::error::AppError::internal(format!("Password worker failed: {e}")))?
+        .map_err(crate::error::AppError::internal)
+    }
 }

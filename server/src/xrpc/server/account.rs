@@ -187,8 +187,9 @@ async fn reset_password(
         .db
         .read(move |conn| verify_code(conn, purpose, &digest, None))
         .await?;
-    let password_hash =
-        super::password_task(&state, move || hash_password(&input.password)).await?;
+    let password_hash = state
+        .password_task(move || hash_password(&input.password))
+        .await?;
     state
         .db
         .write(move |conn| {
@@ -418,11 +419,12 @@ async fn delete_account(
             .ok_or_else(|| XrpcError::unauthorized("Account password is required"))
         })
         .await?;
-    let verified = super::password_task(&state, {
-        let hash = password_hash.clone();
-        move || Ok(verify_password(&input.password, &hash))
-    })
-    .await?;
+    let verified = state
+        .password_task({
+            let hash = password_hash.clone();
+            move || Ok(verify_password(&input.password, &hash))
+        })
+        .await?;
     if !verified {
         return Err(XrpcError::unauthorized("Invalid account password"));
     }

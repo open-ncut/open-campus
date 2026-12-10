@@ -1,6 +1,6 @@
 use super::{
     ConvoPage, EventDetail, Membership, Viewer, convo_view, direct_peer, eligible, event, follows,
-    groups, invalid_convo, membership, page_json, revision, sequence,
+    groups, invalid_convo, membership, page_result, revision, sequence,
 };
 use crate::{
     config::Config,
@@ -248,7 +248,7 @@ pub(super) async fn get(
         } else {
             Vec::new()
         };
-        let mut result = page_json("messages", rows, cursor);
+        let mut result = page_result("messages", rows, cursor);
         if !related.is_empty() {
             result["relatedProfiles"] = json!(related);
         }

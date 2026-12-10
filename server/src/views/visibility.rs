@@ -4,6 +4,26 @@ use rusqlite::{Connection, params};
 use serde::Serialize;
 use serde_json::{Value, json};
 
+/// SQL subquery returning DIDs blocked by or blocking `viewer` (directly or via list).
+pub(crate) fn blocked_actors_sql(viewer: &str) -> String {
+    format!(
+        "SELECT blocked_did FROM blocks WHERE blocker_did = {viewer}
+         UNION ALL SELECT blocker_did FROM blocks WHERE blocked_did = {viewer}
+         UNION ALL SELECT subject_did FROM list_blocked_actors WHERE user_did = {viewer}
+         UNION ALL SELECT user_did FROM list_blocked_actors WHERE subject_did = {viewer}"
+    )
+}
+
+/// SQL subquery returning DIDs fully muted or blocked (either direction) by `viewer`.
+pub(crate) fn muted_or_blocked_actors_sql(viewer: &str) -> String {
+    let blocked = blocked_actors_sql(viewer);
+    format!(
+        "SELECT subject_did FROM mutes WHERE user_did = {viewer} AND only_reposts = 0 AND only_quoteposts = 0
+         UNION ALL SELECT subject_did FROM list_muted_actors WHERE user_did = {viewer}
+         UNION ALL {blocked}"
+    )
+}
+
 /// Viewer-scoped post visibility. Anonymous viewers only see local posts:
 /// synced external content (dlxy/xym) requires an authenticated session.
 pub(crate) const VISIBLE_AUTHOR: &str = "(p.author_did NOT IN (
