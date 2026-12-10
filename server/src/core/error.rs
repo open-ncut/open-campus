@@ -65,7 +65,11 @@ impl AppError {
     }
 
     pub fn internal(msg: impl Into<String>) -> Self {
-        Self::new(StatusCode::INTERNAL_SERVER_ERROR, "InternalServerError", msg)
+        Self::new(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "InternalServerError",
+            msg,
+        )
     }
 }
 
