@@ -147,25 +147,24 @@ pub struct FeedUriQuery {
     pub feed: String,
 }
 
+async fn load_generator_views(state: &AppState, headers: &HeaderMap) -> XrpcResult<Vec<Value>> {
+    let viewer = optional_viewer_did(headers, &state.config.jwt_secret);
+    let cfg = state.config.clone();
+    state
+        .db
+        .read(move |conn| Ok(extras::generator_views(conn, &cfg, viewer.as_deref())?))
+        .await
+}
+
 pub async fn get_feed_generator(
     State(state): State<AppState>,
     headers: HeaderMap,
     Query(q): Query<FeedUriQuery>,
 ) -> XrpcResult<Json<Value>> {
-    let viewer = optional_viewer_did(&headers, &state.config.jwt_secret);
-    let gens = state
-        .db
-        .read(move |conn| {
-            Ok(extras::generator_views(
-                conn,
-                &state.config,
-                viewer.as_deref(),
-            )?)
-        })
-        .await?;
-    let found = gens
+    let found = load_generator_views(&state, &headers)
+        .await?
         .into_iter()
-        .find(|g| g.get("uri").and_then(|v| v.as_str()) == Some(q.feed.as_str()));
+        .find(|g| g["uri"].as_str() == Some(q.feed.as_str()));
     match found {
         Some(view) => Ok(Json(json!({
             "view": view,
@@ -182,26 +181,12 @@ pub async fn get_feed_generators(
     RawQuery(raw): RawQuery,
 ) -> XrpcResult<Json<Value>> {
     let requested = parse_multi_param(raw.as_deref(), "feeds");
-    let viewer = optional_viewer_did(&headers, &state.config.jwt_secret);
-    let all = state
-        .db
-        .read(move |conn| {
-            Ok(extras::generator_views(
-                conn,
-                &state.config,
-                viewer.as_deref(),
-            )?)
-        })
-        .await?;
+    let all = load_generator_views(&state, &headers).await?;
     let feeds: Vec<Value> = if requested.is_empty() {
         all
     } else {
         all.into_iter()
-            .filter(|g| {
-                g.get("uri")
-                    .and_then(|v| v.as_str())
-                    .is_some_and(|u| requested.iter().any(|r| r == u))
-            })
+            .filter(|g| g["uri"].as_str().is_some_and(|u| requested.iter().any(|r| r == u)))
             .collect()
     };
     Ok(Json(json!({ "feeds": feeds })))
@@ -218,17 +203,7 @@ pub async fn get_suggested_feeds(
     headers: HeaderMap,
     Query(q): Query<SuggestedFeedsQuery>,
 ) -> XrpcResult<Json<Value>> {
-    let viewer = optional_viewer_did(&headers, &state.config.jwt_secret);
-    let all = state
-        .db
-        .read(move |conn| {
-            Ok(extras::generator_views(
-                conn,
-                &state.config,
-                viewer.as_deref(),
-            )?)
-        })
-        .await?;
+    let all = load_generator_views(&state, &headers).await?;
     let needle = q
         .query
         .as_deref()
@@ -239,22 +214,12 @@ pub async fn get_suggested_feeds(
         Some(term) => all
             .into_iter()
             .filter(|g| {
-                let name = g
-                    .get("displayName")
-                    .and_then(|v| v.as_str())
-                    .unwrap_or("")
-                    .to_lowercase();
-                let desc = g
-                    .get("description")
-                    .and_then(|v| v.as_str())
-                    .unwrap_or("")
-                    .to_lowercase();
-                let uri = g
-                    .get("uri")
-                    .and_then(|v| v.as_str())
-                    .unwrap_or("")
-                    .to_lowercase();
-                name.contains(&term) || desc.contains(&term) || uri.contains(&term)
+                ["displayName", "description", "uri"].into_iter().any(|k| {
+                    g[k].as_str()
+                        .unwrap_or_default()
+                        .to_lowercase()
+                        .contains(&term)
+                })
             })
             .collect(),
         None => all,
@@ -684,15 +649,18 @@ pub struct UriQuery {
     pub limit: Option<usize>,
 }
 
-pub async fn get_likes(
-    State(state): State<AppState>,
+async fn post_reactors(
+    state: AppState,
     headers: HeaderMap,
-    Query(q): Query<UriQuery>,
+    q: UriQuery,
+    table: &'static str,
+    response_key: &'static str,
+    include_timestamps: bool,
 ) -> XrpcResult<Json<Value>> {
     let viewer = optional_viewer_did(&headers, &state.config.jwt_secret);
     let limit = q.limit.unwrap_or(50).min(100) as i64;
     let config = state.config.clone();
-    let (resolved_uri, likes): (String, Vec<Value>) = state
+    let (resolved_uri, items): (String, Vec<Value>) = state
         .db
         .read(move |conn| {
             let resolved_uri = resolve_at_uri(conn, &q.uri);
@@ -701,31 +669,33 @@ pub async fn get_likes(
             {
                 return Ok((resolved_uri, Vec::new()));
             }
-            let mut stmt = match conn.prepare(
-                "SELECT u.did, u.handle, u.email, u.display_name, u.description, u.avatar_url, u.banner_url, u.created_at, l.created_at
-                 FROM likes l JOIN users u ON u.did = l.user_did
-                 WHERE l.post_uri = ?1
-                 ORDER BY l.created_at DESC
-                 LIMIT ?2",
-            ) {
-                Ok(s) => s,
-                Err(_) => return Ok((resolved_uri, vec![])),
+            let Ok(mut stmt) = conn.prepare(&format!(
+                "SELECT u.did, u.handle, u.email, u.display_name, u.description, u.avatar_url, u.banner_url, u.created_at, t.created_at
+                 FROM {table} t JOIN users u ON u.did = t.user_did
+                 WHERE t.post_uri = ?1
+                 ORDER BY t.created_at DESC
+                 LIMIT ?2"
+            )) else {
+                return Ok((resolved_uri, Vec::new()));
             };
             let list = stmt
                 .query_map(params![resolved_uri, limit], |row| {
-                    let user = row_to_user(row)?;
-                    let liked_at: String = row.get(8)?;
-                    Ok((user, liked_at))
+                    Ok((row_to_user(row)?, row.get::<_, String>(8)?))
                 })
                 .ok()
                 .map(|it| {
                     it.filter_map(Result::ok)
-                        .map(|(u, liked_at)| {
-                            json!({
-                                "actor": build_profile_basic(conn, &config, &u, viewer.as_deref()),
-                                "createdAt": liked_at,
-                                "indexedAt": liked_at,
-                            })
+                        .map(|(u, reacted_at)| {
+                            let actor = build_profile_basic(conn, &config, &u, viewer.as_deref());
+                            if include_timestamps {
+                                json!({
+                                    "actor": actor,
+                                    "createdAt": reacted_at,
+                                    "indexedAt": reacted_at,
+                                })
+                            } else {
+                                json!(actor)
+                            }
                         })
                         .collect()
                 })
@@ -733,7 +703,15 @@ pub async fn get_likes(
             Ok((resolved_uri, list))
         })
         .await?;
-    Ok(Json(json!({ "uri": resolved_uri, "likes": likes })))
+    Ok(Json(json!({ "uri": resolved_uri, (response_key): items })))
+}
+
+pub async fn get_likes(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Query(q): Query<UriQuery>,
+) -> XrpcResult<Json<Value>> {
+    post_reactors(state, headers, q, "likes", "likes", true).await
 }
 
 pub async fn get_reposted_by(
@@ -741,43 +719,7 @@ pub async fn get_reposted_by(
     headers: HeaderMap,
     Query(q): Query<UriQuery>,
 ) -> XrpcResult<Json<Value>> {
-    let viewer = optional_viewer_did(&headers, &state.config.jwt_secret);
-    let limit = q.limit.unwrap_or(50).min(100) as i64;
-    let config = state.config.clone();
-    let (resolved_uri, reposted_by): (String, Vec<Value>) = state
-        .db
-        .read(move |conn| {
-            let resolved_uri = resolve_at_uri(conn, &q.uri);
-            if get_post_by_uri(conn, &resolved_uri)?
-                .is_some_and(|post| !visible_to_viewer(viewer.as_deref(), &post))
-            {
-                return Ok((resolved_uri, Vec::new()));
-            }
-            let mut stmt = match conn.prepare(
-                "SELECT u.did, u.handle, u.email, u.display_name, u.description, u.avatar_url, u.banner_url, u.created_at
-                 FROM reposts r JOIN users u ON u.did = r.user_did
-                 WHERE r.post_uri = ?1
-                 ORDER BY r.created_at DESC
-                 LIMIT ?2",
-            ) {
-                Ok(s) => s,
-                Err(_) => return Ok((resolved_uri, vec![])),
-            };
-            let list = stmt
-                .query_map(params![resolved_uri, limit], row_to_user)
-                .ok()
-                .map(|it| {
-                    it.filter_map(Result::ok)
-                        .map(|u| json!(build_profile_basic(conn, &config, &u, viewer.as_deref())))
-                        .collect()
-                })
-                .unwrap_or_default();
-            Ok((resolved_uri, list))
-        })
-        .await?;
-    Ok(Json(
-        json!({ "uri": resolved_uri, "repostedBy": reposted_by }),
-    ))
+    post_reactors(state, headers, q, "reposts", "repostedBy", false).await
 }
 
 #[derive(Deserialize)]
@@ -796,9 +738,14 @@ pub async fn get_actor_likes(
     let limit = q.limit.unwrap_or(30).min(100);
     let fetch_limit = (limit + 1) as i64;
     let actor = q.actor;
-    let (cursor_ts, cursor_uri) = parse_cursor(q.cursor.as_deref());
-    let cursor_ts = cursor_ts.map(str::to_owned);
-    let cursor_uri = cursor_uri.map(str::to_owned);
+    let (cursor_ts, cursor_uri) = q
+        .cursor
+        .as_deref()
+        .filter(|c| !c.is_empty())
+        .map_or((None, None), |c| match c.split_once('|') {
+            Some((ts, uri)) => (Some(ts.to_owned()), Some(uri.to_owned())),
+            None => (Some(c.to_owned()), None),
+        });
     let config = state.config.clone();
     let (feed, next_cursor) = state
         .db
@@ -831,14 +778,9 @@ pub async fn get_actor_likes(
                     .map(|it| it.filter_map(Result::ok).collect())
                 })
                 .unwrap_or_default();
-            let next = if raw_rows.len() > limit {
-                raw_rows.truncate(limit);
-                raw_rows
-                    .last()
-                    .map(|(p, liked_at)| format!("{liked_at}|{}", p.uri))
-            } else {
-                None
-            };
+            let next = next_cursor(&mut raw_rows, limit, |(p, liked_at)| {
+                time_key(liked_at, &p.uri)
+            });
             let items: Vec<Value> = raw_rows
                 .iter()
                 .filter_map(|(p, _)| build_feed_view_post(conn, &config, p, viewer.as_deref()))
@@ -851,16 +793,6 @@ pub async fn get_actor_likes(
         resp["cursor"] = json!(c);
     }
     Ok(Json(resp))
-}
-
-fn parse_cursor(cursor: Option<&str>) -> (Option<&str>, Option<&str>) {
-    match cursor {
-        Some(c) if !c.is_empty() => match c.split_once('|') {
-            Some((ts, uri)) => (Some(ts), Some(uri)),
-            None => (Some(c), None),
-        },
-        _ => (None, None),
-    }
 }
 
 fn paginate_posts(
