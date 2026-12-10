@@ -73,8 +73,6 @@ curl -fsS http://127.0.0.1:8080/health
 
 本地构建可直接使用对应的 `localhost/<镜像名>:local`。公开站点由宿主 TLS 代理转发到 `127.0.0.1:8080`。升级时拉取所需标签，保留配置与 `open-campus-data`，按 API、网关、采集器的顺序重新创建容器。网关启动时通过容器名解析 API 地址。
 
-可在启动新版采集容器前运行 `just --justfile deploy/podman/justfile repair-post-text`，用已拉取的采集镜像修复数据卷中的存量主帖和评论。命令接受镜像引用作为参数，可指定 `sha-<提交 SHA>` 标签。
-
 ### 可选原生推送
 
 按照[原生推送配置](../closed/README.md#原生推送)准备 `push.env` 与提供商密钥。API 通过 `--env-file` 加载包含同一 `OPEN_CAMPUS_PUSH_WORKER_TOKEN` 的 API 专用配置。中继加入网关的网络命名空间，用默认地址 `http://127.0.0.1:3000` 访问网关的回环推送端口。
