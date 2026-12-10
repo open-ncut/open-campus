@@ -10,6 +10,8 @@ pub struct AppState {
     pub config: Config,
     pub db: Db,
     pub rate_limiter: Arc<crate::security::RateLimiter>,
+    pub auth_session_limiter: Arc<crate::security::RateLimiter>,
+    pub invite_probe_limiter: Arc<crate::security::RateLimiter>,
     pub password_reset_limiter: Arc<crate::security::RateLimiter>,
     pub password_reset_daily_limiter: Arc<crate::security::DailyLimiter>,
     pub share_daily_limiter: Arc<crate::security::DailyLimiter>,
@@ -20,6 +22,12 @@ pub struct AppState {
 impl AppState {
     pub fn new(config: Config, db: Db) -> Self {
         let rate_limiter = Arc::new(crate::security::RateLimiter::new(config.rate_limit_per_min));
+        let auth_session_limiter = Arc::new(crate::security::RateLimiter::new(
+            config.auth_session_per_min,
+        ));
+        let invite_probe_limiter = Arc::new(crate::security::RateLimiter::new(
+            config.invite_probe_per_min,
+        ));
         let password_reset_limiter = Arc::new(crate::security::RateLimiter::new(
             config.password_reset_per_min,
         ));
@@ -32,6 +40,8 @@ impl AppState {
             config,
             db,
             rate_limiter,
+            auth_session_limiter,
+            invite_probe_limiter,
             password_reset_limiter,
             password_reset_daily_limiter,
             share_daily_limiter,

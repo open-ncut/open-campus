@@ -126,9 +126,12 @@ pub struct Config {
     pub is_production: bool,
     pub sync_stale_minutes: i64,
     pub rate_limit_per_min: u32,
+    pub auth_session_per_min: u32,
+    pub invite_probe_per_min: u32,
     pub password_reset_per_min: u32,
     pub password_reset_per_email_daily: u32,
     pub share_daily_limit: u32,
+    pub trusted_proxies: Vec<crate::security::IpCidr>,
     pub jwt_secret: String,
     pub key_secret: String,
     pub mail: Option<MailConfig>,
@@ -252,6 +255,14 @@ impl Config {
                 .ok()
                 .and_then(|s| s.trim().parse().ok())
                 .unwrap_or(60),
+            auth_session_per_min: std::env::var("OPEN_CAMPUS_AUTH_SESSION_PER_MIN")
+                .ok()
+                .and_then(|s| s.trim().parse().ok())
+                .unwrap_or(30),
+            invite_probe_per_min: std::env::var("OPEN_CAMPUS_INVITE_PROBE_PER_MIN")
+                .ok()
+                .and_then(|s| s.trim().parse().ok())
+                .unwrap_or(15),
             password_reset_per_min: std::env::var("OPEN_CAMPUS_PASSWORD_RESET_PER_MIN")
                 .ok()
                 .and_then(|s| s.trim().parse().ok())
@@ -267,6 +278,26 @@ impl Config {
                 .and_then(|s| s.trim().parse::<i64>().ok())
                 .unwrap_or(20)
                 .clamp(0, 1000) as u32,
+            trusted_proxies: match std::env::var("OPEN_CAMPUS_TRUSTED_PROXIES") {
+                Ok(raw) if !raw.trim().is_empty() => raw
+                    .split(',')
+                    .filter_map(|item| {
+                        let trimmed = item.trim();
+                        if trimmed.is_empty() {
+                            return None;
+                        }
+                        let parsed = crate::security::IpCidr::parse(trimmed);
+                        if parsed.is_none() {
+                            tracing::warn!(
+                                entry = %trimmed,
+                                "ignoring invalid OPEN_CAMPUS_TRUSTED_PROXIES entry"
+                            );
+                        }
+                        parsed
+                    })
+                    .collect(),
+                _ => crate::security::default_trusted_proxies(),
+            },
             jwt_secret,
             key_secret,
             mail,
@@ -288,10 +319,16 @@ impl Config {
     }
 
     pub fn validate_security(&self) -> Result<(), String> {
-        if !self.local_development()
-            && (self.jwt_secret == DEFAULT_JWT_SECRET || self.jwt_secret.len() < 32)
-        {
-            return Err("Set OPEN_CAMPUS_JWT_SECRET to a non-default secret of at least 32 bytes for a production or non-loopback server".into());
+        if !self.local_development() {
+            if self.jwt_secret == DEFAULT_JWT_SECRET || self.jwt_secret.len() < 32 {
+                return Err("Set OPEN_CAMPUS_JWT_SECRET to a non-default secret of at least 32 bytes for a production or non-loopback server".into());
+            }
+            if self.key_secret == DEFAULT_JWT_SECRET
+                || self.key_secret.len() < 32
+                || self.key_secret == self.jwt_secret
+            {
+                return Err("Set OPEN_CAMPUS_KEY_SECRET to a distinct non-default secret of at least 32 bytes for a production or non-loopback server".into());
+            }
         }
         if self
             .push_worker_token

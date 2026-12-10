@@ -9,6 +9,7 @@ use crate::auth::{
     require_primary_session_did, require_viewer_did, validate_handle,
 };
 use crate::db::rehome_user_data_tx;
+use crate::invite::{AdmissionGate, CheckedAdmission};
 use crate::labels::{
     emit_label, migrated_label_for_platform, mirror_label_for_platform, negate_label,
 };
@@ -23,7 +24,7 @@ use axum::{
 };
 use chrono::{DateTime, Duration, Utc};
 use ring::rand::{SecureRandom, SystemRandom};
-use rusqlite::{OptionalExtension, params};
+use rusqlite::{OptionalExtension, TransactionBehavior, params};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use uuid::Uuid;
@@ -583,6 +584,8 @@ pub struct VerifyAndApplyInput {
     pub password: Option<String>,
     pub email: Option<String>,
     pub display_name: Option<String>,
+    #[serde(default)]
+    pub invite_code: Option<String>,
 }
 
 #[derive(Debug, Clone)]
@@ -602,6 +605,7 @@ pub struct ApplyCredentials {
     pub password_hash: Option<String>,
     pub email: Option<String>,
     pub display_name: Option<String>,
+    pub admission: CheckedAdmission,
 }
 
 pub async fn verify_and_apply(
@@ -610,11 +614,16 @@ pub async fn verify_and_apply(
     Json(body): Json<VerifyAndApplyInput>,
 ) -> XrpcResult<Json<Value>> {
     let challenge = load_and_validate_challenge(&state, &headers, &body.challenge_id).await?;
+    let admission = if challenge.action == "claim_upgrade" || challenge.action == "claim_separate" {
+        AdmissionGate::preflight(&state.db, &state.config, body.invite_code.as_deref()).await?
+    } else {
+        CheckedAdmission::open()
+    };
     ensure_verification_post(&state, &challenge, &body.post_id).await?;
     ensure_challenge_verified(&state, &challenge.id).await?;
 
     // Pre-validate credentials before applying the migration.
-    let creds = prepare_credentials(&state, &challenge.action, &body).await?;
+    let creds = prepare_credentials(&state, &challenge.action, &body, admission).await?;
     let result = apply_verified_challenge(&state, &challenge, creds).await?;
     Ok(Json(result))
 }
@@ -770,21 +779,24 @@ async fn prepare_credentials(
     state: &AppState,
     action: &str,
     body: &VerifyAndApplyInput,
+    admission: CheckedAdmission,
 ) -> XrpcResult<ApplyCredentials> {
     if action == "claim_upgrade" || action == "claim_separate" {
-        return new_account_credentials(state, body).await;
+        return new_account_credentials(state, body, admission).await;
     }
     Ok(ApplyCredentials {
         handle: None,
         password_hash: None,
         email: None,
         display_name: None,
+        admission,
     })
 }
 
 async fn new_account_credentials(
     state: &AppState,
     body: &VerifyAndApplyInput,
+    admission: CheckedAdmission,
 ) -> XrpcResult<ApplyCredentials> {
     let handle = new_account_handle(state, body)?;
     let password_hash = new_account_password_hash(state, body).await?;
@@ -793,6 +805,7 @@ async fn new_account_credentials(
         password_hash: Some(password_hash),
         email: normalized_email(body),
         display_name: normalized_display_name(body),
+        admission,
     })
 }
 
@@ -855,7 +868,8 @@ pub async fn apply_verified_challenge(
     challenge: &ChallengeRow,
     creds: ApplyCredentials,
 ) -> XrpcResult<Value> {
-    let now = Utc::now().to_rfc3339();
+    let now_dt = Utc::now();
+    let now = now_dt.to_rfc3339();
     let cfg = state.config.clone();
     let challenge = challenge.clone();
 
@@ -863,7 +877,7 @@ pub async fn apply_verified_challenge(
         .db
         .write(move |conn| {
             let cfg = &cfg;
-            let tx = conn.transaction()?;
+            let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
             let (shadow_did, old_shadow_handle) = load_claim_target(&tx, &challenge)?;
 
             tx.execute(
@@ -879,6 +893,7 @@ pub async fn apply_verified_challenge(
                     creds,
                     &shadow_did,
                     &old_shadow_handle,
+                    now_dt,
                     &now,
                 ),
                 "claim_merge" => {
@@ -946,6 +961,7 @@ fn ensure_handle_available(
     Ok(())
 }
 
+#[allow(clippy::too_many_arguments)]
 fn apply_claim_upgrade(
     tx: rusqlite::Transaction<'_>,
     cfg: &crate::config::Config,
@@ -953,15 +969,36 @@ fn apply_claim_upgrade(
     creds: ApplyCredentials,
     shadow_did: &str,
     old_shadow_handle: &str,
+    now_dt: DateTime<Utc>,
     now: &str,
 ) -> XrpcResult<Value> {
-    let new_handle = creds
-        .handle
+    let ApplyCredentials {
+        handle,
+        password_hash,
+        email,
+        display_name,
+        admission,
+    } = creds;
+    let verified_admission = admission.verify_in_tx(&tx, cfg, now_dt)?;
+    let new_handle = handle
         .as_deref()
         .ok_or_else(|| XrpcError::bad_request("Missing new handle"))?;
+    let password_hash = password_hash
+        .as_deref()
+        .ok_or_else(|| XrpcError::bad_request("Missing password hash"))?;
     ensure_handle_available(&tx, new_handle, shadow_did)?;
 
-    upgrade_shadow_profile(&tx, &creds, new_handle, shadow_did, now)?;
+    upgrade_shadow_profile(
+        &tx,
+        new_handle,
+        email.as_deref(),
+        password_hash,
+        display_name.as_deref(),
+        verified_admission.invited_by_did(),
+        shadow_did,
+        now,
+    )?;
+    verified_admission.finalize_redemption(&tx, shadow_did, now_dt)?;
     reserve_handle_alias(&tx, old_shadow_handle, shadow_did, now)?;
     append_plc_handle_update(&tx, cfg, shadow_did, new_handle)
         .map_err(|e| XrpcError::internal(e.to_string()))?;
@@ -976,17 +1013,17 @@ fn apply_claim_upgrade(
     upgrade_response(cfg, challenge, shadow_did, new_handle, stats, did_doc)
 }
 
+#[allow(clippy::too_many_arguments)]
 fn upgrade_shadow_profile(
     tx: &rusqlite::Transaction<'_>,
-    creds: &ApplyCredentials,
     new_handle: &str,
+    email: Option<&str>,
+    password_hash: &str,
+    display_name: Option<&str>,
+    invited_by_did: Option<&str>,
     shadow_did: &str,
     now: &str,
 ) -> XrpcResult<()> {
-    let password_hash = creds
-        .password_hash
-        .as_deref()
-        .ok_or_else(|| XrpcError::bad_request("Missing password hash"))?;
     let updated = tx.execute(
         "UPDATE users SET
             handle = ?1,
@@ -996,14 +1033,16 @@ fn upgrade_shadow_profile(
             is_external = 0,
             account_type = 'active',
             lifecycle_state = 'active',
-            claimed_at = ?5
-         WHERE did = ?6",
+            claimed_at = ?5,
+            invited_by_did = COALESCE(?6, invited_by_did)
+         WHERE did = ?7",
         params![
             new_handle,
-            creds.email,
+            email,
             password_hash,
-            creds.display_name,
+            display_name,
             now,
+            invited_by_did,
             shadow_did,
         ],
     );

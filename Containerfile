@@ -41,7 +41,7 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/* \
     && install -d -o 10001 -g 10001 -m 0770 /var/lib/open-campus
 COPY --from=build-server /src/target/release/open-campus-server /usr/local/bin/
-ENV OPEN_CAMPUS_DATA_DIR=/var/lib/open-campus OPEN_CAMPUS_PORT=3000
+ENV OPEN_CAMPUS_DATA_DIR=/var/lib/open-campus OPEN_CAMPUS_PORT=3000 OPEN_CAMPUS_TRUSTED_PROXIES="127.0.0.1/32,::1/128,10.89.0.0/24"
 WORKDIR /var/lib/open-campus
 USER 10001:10001
 EXPOSE 3000

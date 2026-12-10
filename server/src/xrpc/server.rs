@@ -12,12 +12,13 @@ use crate::auth::{
     blob_set_cookie_header, hash_password, issue_tokens, normalize_handle,
     require_primary_session_did, require_viewer_did, validate_handle,
 };
+use crate::invite::AdmissionGate;
 use crate::plc::{
     append_plc_handle_update, build_service_did_doc, create_plc_identity, resolve_plc_audit_log,
     resolve_plc_did_doc,
 };
 use crate::state::AppState;
-use crate::xrpc::{XrpcError, XrpcResult, invite};
+use crate::xrpc::{XrpcError, XrpcResult};
 use axum::{
     Json, Router,
     extract::{Path, State},
@@ -176,21 +177,8 @@ pub async fn create_account(
         })?;
     let email = account::normalize_email(email)?;
 
-    let raw_invite = body
-        .invite_code
-        .as_deref()
-        .map(str::trim)
-        .filter(|code| !code.is_empty());
-    let invite_hash = match raw_invite {
-        Some(raw) => {
-            if invite::normalize_code(raw).is_empty() {
-                return Err(invite::invalid_invite_code());
-            }
-            Some(invite::hash_code(&state.config, raw))
-        }
-        None if state.config.invite_required => return Err(invite::invalid_invite_code()),
-        None => None,
-    };
+    let checked_admission =
+        AdmissionGate::preflight(&state.db, &state.config, body.invite_code.as_deref()).await?;
 
     let password_owned = password.to_string();
     let password_hash = password_task(&state, move || hash_password(&password_owned)).await?;
@@ -214,11 +202,7 @@ pub async fn create_account(
                 .transaction_with_behavior(TransactionBehavior::Immediate)
                 .map_err(|e| XrpcError::internal(format!("begin transaction failed: {e}")))?;
 
-            let validated_invite = match invite_hash.as_deref() {
-                Some(code_hash) => Some(invite::lookup_valid_invite(&tx, code_hash, now_dt)?),
-                None if config.invite_required => return Err(invite::invalid_invite_code()),
-                None => None,
-            };
+            let verified_admission = checked_admission.verify_in_tx(&tx, &config, now_dt)?;
 
             if identity::handle_taken(&tx, &handle_for_db, None)? {
                 return Err(XrpcError::bad_request("Handle is reserved or already used"));
@@ -226,9 +210,6 @@ pub async fn create_account(
 
             let plc =
                 create_plc_identity(&tx, &config, &handle_for_db).map_err(XrpcError::internal)?;
-            let invited_by_did = validated_invite
-                .as_ref()
-                .and_then(|inv| inv.inviter_did.as_deref());
 
             let insert_res = tx.execute(
                 "INSERT INTO users (
@@ -245,7 +226,7 @@ pub async fn create_account(
                     plc.signing_key_enc,
                     plc.rotation_key_enc,
                     now,
-                    invited_by_did,
+                    verified_admission.invited_by_did(),
                 ],
             );
 
@@ -262,9 +243,7 @@ pub async fn create_account(
                 return Err(XrpcError::internal("Failed to create account"));
             }
 
-            if let Some(ref inv) = validated_invite {
-                invite::redeem_invite(&tx, &inv.id, &plc.did, &now)?;
-            }
+            verified_admission.finalize_redemption(&tx, &plc.did, now_dt)?;
 
             if let Some(card_id) = share_card_id.as_deref() {
                 // Attribute only known cards; a missing/invalid id must never

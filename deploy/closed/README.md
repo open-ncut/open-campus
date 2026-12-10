@@ -102,20 +102,19 @@ API 访问非回环地址会失败，`campus-sync` 会成功；应用层没有�
 生产环境在 `/etc/open-campus/server.env` 中开启两项开关：
 
 - `OPEN_CAMPUS_REQUIRE_LOGIN=on`：启用全站登录墙，除登录/注册/身份解析/迁移申诉等白名单路径外，匿名请求统一返回 `401 AuthRequired`，`/blobs/*` 走会话 Cookie 或 Bearer 鉴权。
-- `OPEN_CAMPUS_INVITE_REQUIRED=on`：新账号注册必须提供有效邀请码，单次使用、30 天过期、可撤销；已有账号全部保留（grandfather），登录不受影响。
+- `OPEN_CAMPUS_INVITE_REQUIRED=on`：新账号注册及迁移创建/升级本地账号（`claim_upgrade` / `claim_separate`）必须提供有效邀请码，单次使用、30 天过期、可撤销；已有账号全部保留（grandfather），`claim_merge` 与 `opt_out` 不受邀请码限制，登录不受影响。
 
 `OPEN_CAMPUS_REQUIRE_LOGIN=off` 与 `OPEN_CAMPUS_INVITE_REQUIRED=off` 仅用于本地开发和自动化测试，不要在生产环境关闭。
 
-- **签发首批邀请码**：`/admin/*` 不经 edge 对外暴露，在 API 所在主机通过回环地址和 `OPEN_CAMPUS_ADMIN_TOKEN` 调用管理员接口签发（管理员不受普通用户的每月 2 个配额限制，单次最多 100 个）：
+- **管理员命令行签发与管理邀请码**：不再提供 HTTP 管理发码接口，统一在服务端本机或容器内通过 CLI 管理（管理员不受普通用户的每月 2 个配额限制，单次最多 100 个，所有签发与撤销操作写入 `invite_audit_log`）：
 
   ```bash
-  curl -sS -X POST "http://127.0.0.1:3000/admin/invites/issue" \
-    -H "Authorization: Bearer $OPEN_CAMPUS_ADMIN_TOKEN" \
-    -H "Content-Type: application/json" \
-    -d '{"count":1}'
+  ./scripts/invites.sh issue --count 5 --note "2026-fall-batch"
+  ./scripts/invites.sh list --status active
+  ./scripts/invites.sh revoke --prefix OC-XXXX --reason "manual_revoke"
   ```
 
-- **普通用户邀请管理**：已登录用户可在 `/settings/invite-codes` 查看当月配额（每自然月 UTC+8 最多 2 个，不累积）、生成邀请码与撤销未使用的码。
+- **普通用户邀请管理**：已登录用户可在 `/settings/invite-codes` 查看当月配额（每自然月 UTC+8 最多 2 个，不累积）、生成邀请码与撤销未使用的个人邀请码（无法撤销已过期或管理员签发的码）。
 
 ## 站内视频
 

@@ -1,5 +1,15 @@
 use chrono::Utc;
-use open_campus_server::{config::Config, db::Db, security, state::AppState, xrpc};
+use open_campus_server::{
+    config::Config,
+    db::Db,
+    invite::{
+        self, AdminIssueOptions, AdminListFilter, AdminListStatus, AdminRevokeTarget,
+        INVITE_TTL_DAYS, InviteStatus,
+    },
+    security,
+    state::AppState,
+    xrpc,
+};
 use rusqlite::{OptionalExtension, TransactionBehavior, params};
 use serde_json::json;
 use std::{net::SocketAddr, path::Path, process::ExitCode};
@@ -12,7 +22,16 @@ Usage:
   open-campus-server
   open-campus-server trusted-verifier list
   open-campus-server trusted-verifier add <did> [--note <text>] [--actor <text>]
-  open-campus-server trusted-verifier remove <did> [--actor <text>]";
+  open-campus-server trusted-verifier remove <did> [--actor <text>]
+  open-campus-server invites issue [--did <did>] [--count <n>] [--ttl-days <days>] [--note <text>] [--actor <text>] [--json]
+  open-campus-server invites list [--status active|used|revoked|expired|all] [--did <did>] [--limit <n>] [--json]
+  open-campus-server invites revoke (--id <id> | --prefix <prefix> | --did <did>) [--reason <text>] [--actor <text>]";
+
+#[derive(Debug, PartialEq, Eq)]
+enum CliCmd {
+    TrustedVerifier(TrustedVerifierCmd),
+    Invites(InvitesCmd),
+}
 
 #[derive(Debug, PartialEq, Eq)]
 enum TrustedVerifierCmd {
@@ -26,6 +45,36 @@ enum TrustedVerifierCmd {
         did: String,
         actor: String,
     },
+}
+
+#[derive(Debug, PartialEq, Eq)]
+enum InvitesCmd {
+    Issue {
+        did: Option<String>,
+        count: usize,
+        ttl_days: i64,
+        note: Option<String>,
+        actor: String,
+        json: bool,
+    },
+    List {
+        status: AdminListStatus,
+        did: Option<String>,
+        limit: usize,
+        json: bool,
+    },
+    Revoke {
+        target: RevokeTargetArg,
+        reason: Option<String>,
+        actor: String,
+    },
+}
+
+#[derive(Debug, PartialEq, Eq)]
+enum RevokeTargetArg {
+    Id(String),
+    Prefix(String),
+    Did(String),
 }
 
 fn main() -> ExitCode {
@@ -108,7 +157,11 @@ fn run_cli(args: &[String]) -> ExitCode {
         }
     };
 
-    match run_trusted_verifier(&db, cmd) {
+    let result = match cmd {
+        CliCmd::TrustedVerifier(sub) => run_trusted_verifier(&db, sub),
+        CliCmd::Invites(sub) => run_invites(&db, &cfg, sub),
+    };
+    match result {
         Ok(output) => {
             print!("{output}");
             ExitCode::SUCCESS
@@ -120,18 +173,23 @@ fn run_cli(args: &[String]) -> ExitCode {
     }
 }
 
-fn parse_cli(args: &[String]) -> Result<TrustedVerifierCmd, String> {
+fn parse_cli(args: &[String]) -> Result<CliCmd, String> {
     let Some(first) = args.first().map(String::as_str) else {
         return Err("missing subcommand".into());
     };
-    if first != "trusted-verifier" {
-        return Err(format!("unknown subcommand: {first}"));
+    let rest = &args[1..];
+    match first {
+        "trusted-verifier" => parse_trusted_verifier(rest).map(CliCmd::TrustedVerifier),
+        "invites" => parse_invites(rest).map(CliCmd::Invites),
+        other => Err(format!("unknown subcommand: {other}")),
     }
+}
 
-    let Some(action) = args.get(1).map(String::as_str) else {
+fn parse_trusted_verifier(args: &[String]) -> Result<TrustedVerifierCmd, String> {
+    let Some(action) = args.first().map(String::as_str) else {
         return Err("missing trusted-verifier subcommand".into());
     };
-    let rest = &args[2..];
+    let rest = &args[1..];
 
     match action {
         "list" => {
@@ -144,6 +202,173 @@ fn parse_cli(args: &[String]) -> Result<TrustedVerifierCmd, String> {
         "remove" => parse_remove(rest),
         other => Err(format!("unknown trusted-verifier subcommand: {other}")),
     }
+}
+
+fn take_flag_value(args: &[String], i: &mut usize, flag: &str) -> Result<Option<String>, String> {
+    let arg = args[*i].as_str();
+    if arg == flag {
+        let val = args
+            .get(*i + 1)
+            .ok_or_else(|| format!("missing value for {flag}"))?;
+        *i += 2;
+        return Ok(Some(val.clone()));
+    }
+    if let Some(val) = arg.strip_prefix(flag).and_then(|s| s.strip_prefix('=')) {
+        *i += 1;
+        return Ok(Some(val.to_owned()));
+    }
+    Ok(None)
+}
+
+fn resolve_actor(actor: Option<String>) -> Result<String, String> {
+    match actor {
+        Some(a) if a.trim().is_empty() => Err("--actor must not be empty".into()),
+        Some(a) => Ok(a),
+        None => Ok(DEFAULT_ACTOR.to_owned()),
+    }
+}
+
+fn parse_invites(args: &[String]) -> Result<InvitesCmd, String> {
+    let Some(action) = args.first().map(String::as_str) else {
+        return Err("missing invites subcommand".into());
+    };
+    let rest = &args[1..];
+    match action {
+        "issue" => parse_invites_issue(rest),
+        "list" => parse_invites_list(rest),
+        "revoke" => parse_invites_revoke(rest),
+        other => Err(format!("unknown invites subcommand: {other}")),
+    }
+}
+
+fn parse_invites_issue(args: &[String]) -> Result<InvitesCmd, String> {
+    let mut did: Option<String> = None;
+    let mut count: usize = 1;
+    let mut ttl_days: i64 = INVITE_TTL_DAYS;
+    let mut note: Option<String> = None;
+    let mut actor: Option<String> = None;
+    let mut json = false;
+
+    let mut i = 0;
+    while i < args.len() {
+        let arg = args[i].as_str();
+        if let Some(val) = take_flag_value(args, &mut i, "--did")? {
+            did = Some(val);
+        } else if let Some(val) = take_flag_value(args, &mut i, "--count")? {
+            count = val
+                .trim()
+                .parse::<usize>()
+                .map_err(|_| format!("invalid integer for --count: {val}"))?;
+        } else if let Some(val) = take_flag_value(args, &mut i, "--ttl-days")? {
+            ttl_days = val
+                .trim()
+                .parse::<i64>()
+                .map_err(|_| format!("invalid integer for --ttl-days: {val}"))?;
+        } else if let Some(val) = take_flag_value(args, &mut i, "--note")? {
+            note = Some(val);
+        } else if let Some(val) = take_flag_value(args, &mut i, "--actor")? {
+            actor = Some(val);
+        } else if arg == "--json" {
+            json = true;
+            i += 1;
+        } else if arg.starts_with('-') {
+            return Err(format!("unknown option: {arg}"));
+        } else {
+            return Err(format!("unexpected argument: {arg}"));
+        }
+    }
+
+    Ok(InvitesCmd::Issue {
+        did,
+        count,
+        ttl_days,
+        note,
+        actor: resolve_actor(actor)?,
+        json,
+    })
+}
+
+fn parse_invites_list(args: &[String]) -> Result<InvitesCmd, String> {
+    let mut status = AdminListStatus::All;
+    let mut did: Option<String> = None;
+    let mut limit: usize = 50;
+    let mut json = false;
+
+    let mut i = 0;
+    while i < args.len() {
+        let arg = args[i].as_str();
+        if let Some(val) = take_flag_value(args, &mut i, "--status")? {
+            status = AdminListStatus::parse(&val)?;
+        } else if let Some(val) = take_flag_value(args, &mut i, "--did")? {
+            did = Some(val);
+        } else if let Some(val) = take_flag_value(args, &mut i, "--limit")? {
+            limit = val
+                .trim()
+                .parse::<usize>()
+                .map_err(|_| format!("invalid integer for --limit: {val}"))?;
+        } else if arg == "--json" {
+            json = true;
+            i += 1;
+        } else if arg.starts_with('-') {
+            return Err(format!("unknown option: {arg}"));
+        } else {
+            return Err(format!("unexpected argument: {arg}"));
+        }
+    }
+
+    Ok(InvitesCmd::List {
+        status,
+        did,
+        limit,
+        json,
+    })
+}
+
+fn parse_invites_revoke(args: &[String]) -> Result<InvitesCmd, String> {
+    let mut id: Option<String> = None;
+    let mut prefix: Option<String> = None;
+    let mut did: Option<String> = None;
+    let mut reason: Option<String> = None;
+    let mut actor: Option<String> = None;
+
+    let mut i = 0;
+    while i < args.len() {
+        let arg = args[i].as_str();
+        if let Some(val) = take_flag_value(args, &mut i, "--id")? {
+            id = Some(val);
+        } else if let Some(val) = take_flag_value(args, &mut i, "--prefix")? {
+            prefix = Some(val);
+        } else if let Some(val) = take_flag_value(args, &mut i, "--did")? {
+            did = Some(val);
+        } else if let Some(val) = take_flag_value(args, &mut i, "--reason")? {
+            reason = Some(val);
+        } else if let Some(val) = take_flag_value(args, &mut i, "--actor")? {
+            actor = Some(val);
+        } else if arg.starts_with('-') {
+            return Err(format!("unknown option: {arg}"));
+        } else {
+            return Err(format!("unexpected argument: {arg}"));
+        }
+    }
+
+    let targets: Vec<RevokeTargetArg> = [
+        id.map(RevokeTargetArg::Id),
+        prefix.map(RevokeTargetArg::Prefix),
+        did.map(RevokeTargetArg::Did),
+    ]
+    .into_iter()
+    .flatten()
+    .collect();
+    if targets.len() != 1 {
+        return Err("specify exactly one of --id, --prefix, or --did".into());
+    }
+    let target = targets.into_iter().next().expect("checked len == 1");
+
+    Ok(InvitesCmd::Revoke {
+        target,
+        reason,
+        actor: resolve_actor(actor)?,
+    })
 }
 
 fn parse_add(args: &[String]) -> Result<TrustedVerifierCmd, String> {
@@ -346,5 +571,158 @@ fn run_trusted_verifier(db: &Db, cmd: TrustedVerifierCmd) -> Result<String, Stri
             tx.commit().map_err(|e| e.to_string())?;
             Ok(format!("Removed trusted verifier: {did}\n"))
         }),
+    }
+}
+
+fn format_invite_status(status: InviteStatus) -> &'static str {
+    match status {
+        InviteStatus::Active => "active",
+        InviteStatus::Used => "used",
+        InviteStatus::Revoked => "revoked",
+        InviteStatus::Expired => "expired",
+    }
+}
+
+fn format_invite_origin(origin: invite::InviteOrigin) -> &'static str {
+    match origin {
+        invite::InviteOrigin::User => "user",
+        invite::InviteOrigin::Admin => "admin",
+    }
+}
+
+fn run_invites(db: &Db, cfg: &Config, cmd: InvitesCmd) -> Result<String, String> {
+    match cmd {
+        InvitesCmd::Issue {
+            did,
+            count,
+            ttl_days,
+            note,
+            actor,
+            json,
+        } => {
+            cfg.validate_security()?;
+            let result = invite::admin_issue(
+                db,
+                cfg,
+                AdminIssueOptions {
+                    did,
+                    count,
+                    ttl_days,
+                    note,
+                    actor,
+                },
+            )?;
+            if json {
+                let text = serde_json::to_string_pretty(&result).map_err(|e| e.to_string())?;
+                return Ok(format!("{text}\n"));
+            }
+            let mut out = format!(
+                "Issued {} invite(s) for period {} (expires {}):\n",
+                result.codes.len(),
+                result.period,
+                result.expires_at
+            );
+            for item in result.codes {
+                out.push_str(&format!("{}\t{}\n", item.id, item.code));
+            }
+            Ok(out)
+        }
+        InvitesCmd::List {
+            status,
+            did,
+            limit,
+            json,
+        } => {
+            let rows = invite::admin_list(db, AdminListFilter { status, did, limit })?;
+            if json {
+                let text = serde_json::to_string_pretty(&rows).map_err(|e| e.to_string())?;
+                return Ok(format!("{text}\n"));
+            }
+            let mut out = String::from(
+                "id\tprefix\tstatus\torigin\tinviter_did\tperiod\texpires_at\tused_by_did\trevoked_by\trevoke_reason\tnote\n",
+            );
+            for row in rows {
+                let inviter = sanitize_tsv(row.inviter_did.as_deref().unwrap_or(""));
+                let used_by = sanitize_tsv(row.used_by_did.as_deref().unwrap_or(""));
+                let revoked_by = sanitize_tsv(row.revoked_by.as_deref().unwrap_or(""));
+                let reason = sanitize_tsv(row.revoke_reason.as_deref().unwrap_or(""));
+                let note = sanitize_tsv(row.note.as_deref().unwrap_or(""));
+                out.push_str(&format!(
+                    "{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\n",
+                    row.id,
+                    row.prefix,
+                    format_invite_status(row.status),
+                    format_invite_origin(row.origin),
+                    inviter,
+                    row.period,
+                    row.expires_at,
+                    used_by,
+                    revoked_by,
+                    reason,
+                    note
+                ));
+            }
+            Ok(out)
+        }
+        InvitesCmd::Revoke {
+            target,
+            reason,
+            actor,
+        } => {
+            let mapped = match target {
+                RevokeTargetArg::Id(id) => AdminRevokeTarget::ById(id),
+                RevokeTargetArg::Prefix(prefix) => AdminRevokeTarget::ByPrefix(prefix),
+                RevokeTargetArg::Did(did) => AdminRevokeTarget::ByDid(did),
+            };
+            let revoked = invite::admin_revoke(db, mapped, reason, &actor)?;
+            Ok(format!("Revoked {revoked} invite code(s)\n"))
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn args(items: &[&str]) -> Vec<String> {
+        items.iter().map(|s| (*s).to_owned()).collect()
+    }
+
+    #[test]
+    fn parses_invites_issue_and_revoke_cli() {
+        assert_eq!(
+            parse_cli(&args(&[
+                "invites",
+                "issue",
+                "--count",
+                "3",
+                "--ttl-days=14",
+                "--note",
+                "fall batch",
+                "--json"
+            ]))
+            .unwrap(),
+            CliCmd::Invites(InvitesCmd::Issue {
+                did: None,
+                count: 3,
+                ttl_days: 14,
+                note: Some("fall batch".into()),
+                actor: "script".into(),
+                json: true,
+            })
+        );
+        assert_eq!(
+            parse_cli(&args(&[
+                "invites", "revoke", "--prefix", "OC-ABCD", "--reason", "test"
+            ]))
+            .unwrap(),
+            CliCmd::Invites(InvitesCmd::Revoke {
+                target: RevokeTargetArg::Prefix("OC-ABCD".into()),
+                reason: Some("test".into()),
+                actor: "script".into(),
+            })
+        );
+        assert!(parse_cli(&args(&["invites", "revoke", "--id", "1", "--did", "did:x"])).is_err());
+        assert!(parse_cli(&args(&["invites", "revoke"])).is_err());
     }
 }
