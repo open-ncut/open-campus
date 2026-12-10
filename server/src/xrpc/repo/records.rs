@@ -1,8 +1,8 @@
-use super::{GetRecordQuery, ListQuery, read_record, validate_rkey};
+use super::{GetRecordQuery, read_record, validate_rkey};
 use crate::{
     cid::cid_from_bytes,
     state::AppState,
-    views::get_user_by_actor,
+    views::{UserRow, get_user_by_actor},
     xrpc::server::{local_did_doc, verified_handle},
     xrpc::{
         XrpcError, XrpcResult,
@@ -72,8 +72,7 @@ impl Interaction {
         collection: &str,
         rkey: &str,
     ) -> XrpcResult<Value> {
-        let user =
-            get_user_by_actor(conn, repo)?.ok_or_else(|| XrpcError::not_found("Repo not found"))?;
+        let user = require_repo(conn, repo)?;
         let (table, actor, subject) = self.table();
         let (uri, target, created_at, cid, record) = conn.query_row(
             &format!("SELECT uri, {subject}, created_at, cid, record_json FROM {table} WHERE {actor} = ?1 AND rkey = ?2"),
@@ -102,63 +101,116 @@ impl Interaction {
     }
 }
 
-pub(super) fn list(conn: &Connection, query: ListQuery) -> XrpcResult<Value> {
+#[derive(Deserialize)]
+pub(in crate::xrpc) struct ListQuery {
+    pub(in crate::xrpc) repo: String,
+    pub(in crate::xrpc) collection: String,
+    #[serde(default)]
+    pub(in crate::xrpc) reverse: bool,
+    pub(in crate::xrpc) limit: Option<usize>,
+    pub(in crate::xrpc) cursor: Option<String>,
+}
+
+pub(in crate::xrpc) struct ListContext {
+    pub(in crate::xrpc) owner_did: String,
+    pub(in crate::xrpc) collection: String,
+    pub(in crate::xrpc) cursor: Option<String>,
+    pub(in crate::xrpc) fetch_limit: i64,
+    pub(in crate::xrpc) op: &'static str,
+    pub(in crate::xrpc) order: &'static str,
+}
+
+pub(in crate::xrpc) fn require_repo(conn: &Connection, repo: &str) -> XrpcResult<UserRow> {
+    get_user_by_actor(conn, repo)?.ok_or_else(|| XrpcError::not_found("Repo not found"))
+}
+
+pub(in crate::xrpc) fn list_records_page<T>(
+    conn: &Connection,
+    query: ListQuery,
+    validate_cursor: bool,
+    fetch: impl FnOnce(&ListContext) -> XrpcResult<Vec<T>>,
+    cursor_key: impl FnOnce(&T) -> String,
+    mut view: impl FnMut(&ListContext, T) -> XrpcResult<Value>,
+) -> XrpcResult<Value> {
     let limit = Page::checked_limit(query.limit)?;
-    if let Some(cursor) = &query.cursor {
+    if validate_cursor && let Some(cursor) = &query.cursor {
         validate_rkey(cursor).map_err(XrpcError::bad_request)?;
     }
-    let owner = get_user_by_actor(conn, &query.repo)?
-        .ok_or_else(|| XrpcError::not_found("Repo not found"))?;
-    let mut keys = if query.collection == PROFILE {
-        if query.cursor.is_some() {
-            Vec::new()
-        } else {
-            vec!["self".into()]
-        }
+    let owner = require_repo(conn, &query.repo)?;
+    let (op, order) = if query.reverse {
+        (">", "ASC")
     } else {
-        let (table, owner_column) = match (
-            query.collection.as_str(),
-            Interaction::for_collection(&query.collection),
-        ) {
-            (POST, _) => ("posts", "author_did"),
-            (_, Some(interaction)) => {
-                let (table, owner, _) = interaction.table();
-                (table, owner)
-            }
-            _ => return Ok(json!({"records": []})),
-        };
-        let (op, order) = if query.reverse {
-            (">", "ASC")
-        } else {
-            ("<", "DESC")
-        };
-        conn.prepare(&format!(
-            "SELECT rkey FROM {table} WHERE {owner_column} = ?1 AND (?2 IS NULL OR rkey {op} ?2)
-             ORDER BY rkey {order} LIMIT ?3",
-        ))?
-        .query_map(
-            params![owner.did, query.cursor, sql_limit(limit + 1)],
-            |r| r.get(0),
-        )?
-        .collect::<rusqlite::Result<Vec<_>>>()?
+        ("<", "DESC")
     };
-    let cursor = next_cursor(&mut keys, limit, Clone::clone);
-    let mut record = GetRecordQuery {
-        repo: owner.did,
+    let ctx = ListContext {
+        owner_did: owner.did,
         collection: query.collection,
-        rkey: String::new(),
-        cid: None,
+        cursor: query.cursor,
+        fetch_limit: sql_limit(limit + 1),
+        op,
+        order,
     };
-    let mut entries = Vec::with_capacity(keys.len());
-    for key in keys {
-        record.rkey = key;
-        entries.push(read_record(conn, &record)?);
-    }
-    let mut response = json!({"records": entries});
+    let mut rows = fetch(&ctx)?;
+    let cursor = next_cursor(&mut rows, limit, cursor_key);
+    let records = rows
+        .into_iter()
+        .map(|row| view(&ctx, row))
+        .collect::<XrpcResult<Vec<_>>>()?;
+    let mut response = json!({ "records": records });
     if let Some(cursor) = cursor {
         response["cursor"] = json!(cursor);
     }
     Ok(response)
+}
+
+pub(super) fn list(conn: &Connection, query: ListQuery) -> XrpcResult<Value> {
+    list_records_page(
+        conn,
+        query,
+        true,
+        |ctx| {
+            if ctx.collection == PROFILE {
+                return Ok(if ctx.cursor.is_some() {
+                    Vec::new()
+                } else {
+                    vec!["self".into()]
+                });
+            }
+            let (table, owner_column) = match (
+                ctx.collection.as_str(),
+                Interaction::for_collection(&ctx.collection),
+            ) {
+                (POST, _) => ("posts", "author_did"),
+                (_, Some(interaction)) => {
+                    let (table, owner, _) = interaction.table();
+                    (table, owner)
+                }
+                _ => return Ok(Vec::new()),
+            };
+            Ok(conn
+                .prepare(&format!(
+                    "SELECT rkey FROM {table} WHERE {owner_column} = ?1 AND (?2 IS NULL OR rkey {} ?2)
+                     ORDER BY rkey {} LIMIT ?3",
+                    ctx.op, ctx.order
+                ))?
+                .query_map(params![ctx.owner_did, ctx.cursor, ctx.fetch_limit], |r| {
+                    r.get(0)
+                })?
+                .collect::<rusqlite::Result<Vec<_>>>()?)
+        },
+        Clone::clone,
+        |ctx, rkey| {
+            read_record(
+                conn,
+                &GetRecordQuery {
+                    repo: ctx.owner_did.clone(),
+                    collection: ctx.collection.clone(),
+                    rkey,
+                    cid: None,
+                },
+            )
+        },
+    )
 }
 
 #[derive(Deserialize)]
@@ -171,7 +223,7 @@ pub(in crate::xrpc) async fn describe_repo(
     Query(query): Query<DescribeRepoQuery>,
 ) -> XrpcResult<Json<Value>> {
     state.db.read(move |conn| {
-        let user = get_user_by_actor(conn, &query.repo)?.ok_or_else(|| XrpcError::not_found("Repo not found"))?;
+        let user = require_repo(conn, &query.repo)?;
         let doc = local_did_doc(conn, &state.config, &user.did)
             .ok_or_else(|| XrpcError::not_found("DID document not found"))?;
         let collections = collections(conn, &user.did)?;

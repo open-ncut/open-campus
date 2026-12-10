@@ -17,6 +17,18 @@ pub struct AppError {
 }
 
 impl AppError {
+    pub fn new(
+        status: StatusCode,
+        error: impl Into<Cow<'static, str>>,
+        msg: impl Into<String>,
+    ) -> Self {
+        Self {
+            status,
+            error: error.into(),
+            message: msg.into(),
+        }
+    }
+
     pub fn bad_request(msg: impl Into<String>) -> Self {
         Self::bad_request_with_code("InvalidRequest", msg)
     }
@@ -25,35 +37,19 @@ impl AppError {
         error: impl Into<Cow<'static, str>>,
         msg: impl Into<String>,
     ) -> Self {
-        Self {
-            status: StatusCode::BAD_REQUEST,
-            error: error.into(),
-            message: msg.into(),
-        }
+        Self::new(StatusCode::BAD_REQUEST, error, msg)
     }
 
     pub fn conflict_with_code(error: impl Into<Cow<'static, str>>, msg: impl Into<String>) -> Self {
-        Self {
-            status: StatusCode::CONFLICT,
-            error: error.into(),
-            message: msg.into(),
-        }
+        Self::new(StatusCode::CONFLICT, error, msg)
     }
 
     pub fn unauthorized(msg: impl Into<String>) -> Self {
-        Self {
-            status: StatusCode::UNAUTHORIZED,
-            error: "AuthenticationRequired".into(),
-            message: msg.into(),
-        }
+        Self::new(StatusCode::UNAUTHORIZED, "AuthenticationRequired", msg)
     }
 
     pub fn not_found(msg: impl Into<String>) -> Self {
-        Self {
-            status: StatusCode::NOT_FOUND,
-            error: "NotFound".into(),
-            message: msg.into(),
-        }
+        Self::new(StatusCode::NOT_FOUND, "NotFound", msg)
     }
 
     pub fn too_many_requests() -> Self {
@@ -61,27 +57,19 @@ impl AppError {
     }
 
     pub fn too_many_requests_with_message(msg: impl Into<String>) -> Self {
-        Self {
-            status: StatusCode::TOO_MANY_REQUESTS,
-            error: "RateLimitExceeded".into(),
-            message: msg.into(),
-        }
+        Self::new(StatusCode::TOO_MANY_REQUESTS, "RateLimitExceeded", msg)
     }
 
     pub fn service_unavailable(msg: impl Into<String>) -> Self {
-        Self {
-            status: StatusCode::SERVICE_UNAVAILABLE,
-            error: "ServiceUnavailable".into(),
-            message: msg.into(),
-        }
+        Self::new(StatusCode::SERVICE_UNAVAILABLE, "ServiceUnavailable", msg)
     }
 
     pub fn internal(msg: impl Into<String>) -> Self {
-        Self {
-            status: StatusCode::INTERNAL_SERVER_ERROR,
-            error: "InternalServerError".into(),
-            message: msg.into(),
-        }
+        Self::new(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "InternalServerError",
+            msg,
+        )
     }
 }
 

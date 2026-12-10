@@ -1,13 +1,9 @@
-use super::{XrpcError, XrpcResult, cid_from_bytes, validate_rkey};
-use crate::{
-    views::get_user_by_actor,
-    xrpc::{
-        pagination::{Page, next_cursor, sql_limit},
-        record_uri::valid_did,
-    },
+use super::{
+    ListQuery, XrpcError, XrpcResult, cid_from_bytes,
+    records::{list_records_page, require_repo},
 };
+use crate::{views::get_user_by_actor, xrpc::record_uri::valid_did};
 use rusqlite::{Connection, OptionalExtension, Row, params};
-use serde::Deserialize;
 use serde_json::{Value, json};
 
 pub(super) const COLLECTION: &str = "app.bsky.graph.block";
@@ -84,8 +80,7 @@ pub(super) fn create(
 }
 
 pub(super) fn get(conn: &Connection, repo: &str, rkey: &str) -> XrpcResult<Value> {
-    let owner =
-        get_user_by_actor(conn, repo)?.ok_or_else(|| XrpcError::not_found("Repo not found"))?;
+    let owner = require_repo(conn, repo)?;
     let uri = format!("at://{}/{COLLECTION}/{rkey}", owner.did);
     conn.query_row(
         "SELECT uri, rkey, blocked_did, created_at FROM blocks WHERE uri = ?1",
@@ -97,42 +92,25 @@ pub(super) fn get(conn: &Connection, repo: &str, rkey: &str) -> XrpcResult<Value
     .ok_or_else(|| XrpcError::not_found("Block not found"))
 }
 
-#[derive(Deserialize)]
-pub(in crate::xrpc) struct ListQuery {
-    pub(in crate::xrpc) repo: String,
-    pub(in crate::xrpc) collection: String,
-    #[serde(default)]
-    pub(in crate::xrpc) reverse: bool,
-    pub(in crate::xrpc) limit: Option<usize>,
-    pub(in crate::xrpc) cursor: Option<String>,
-}
-
 pub(super) fn list(conn: &Connection, query: ListQuery) -> XrpcResult<Value> {
-    let limit = Page::checked_limit(query.limit)?;
-    if let Some(key) = &query.cursor {
-        validate_rkey(key).map_err(XrpcError::bad_request)?;
-    }
-    let owner = get_user_by_actor(conn, &query.repo)?
-        .ok_or_else(|| XrpcError::not_found("Repo not found"))?;
-    let (order, op) = if query.reverse {
-        ("ASC", ">")
-    } else {
-        ("DESC", "<")
-    };
-    let mut stmt = conn.prepare(&format!(
-        "SELECT uri, rkey, blocked_did, created_at FROM blocks
-        WHERE blocker_did = ?1 AND (?2 IS NULL OR rkey {op} ?2) ORDER BY rkey {order} LIMIT ?3"
-    ))?;
-    let mut rows = stmt
-        .query_map(
-            params![owner.did, query.cursor, sql_limit(limit + 1)],
-            Block::read,
-        )?
-        .collect::<rusqlite::Result<Vec<_>>>()?;
-    let cursor = next_cursor(&mut rows, limit, |row| row.rkey.clone());
-    let mut result = json!({"records": rows.iter().map(Block::view).collect::<Vec<_>>()});
-    if let Some(cursor) = cursor {
-        result["cursor"] = json!(cursor);
-    }
-    Ok(result)
+    list_records_page(
+        conn,
+        query,
+        true,
+        |ctx| {
+            let mut stmt = conn.prepare(&format!(
+                "SELECT uri, rkey, blocked_did, created_at FROM blocks
+                WHERE blocker_did = ?1 AND (?2 IS NULL OR rkey {} ?2) ORDER BY rkey {} LIMIT ?3",
+                ctx.op, ctx.order
+            ))?;
+            Ok(stmt
+                .query_map(
+                    params![ctx.owner_did, ctx.cursor, ctx.fetch_limit],
+                    Block::read,
+                )?
+                .collect::<rusqlite::Result<Vec<_>>>()?)
+        },
+        |row| row.rkey.clone(),
+        |_, row| Ok(row.view()),
+    )
 }

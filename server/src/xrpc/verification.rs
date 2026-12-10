@@ -8,11 +8,11 @@ use serde_json::{Value, json};
 pub(super) const COLLECTION: &str = "app.bsky.graph.verification";
 
 fn not_trusted_verifier() -> XrpcError {
-    XrpcError {
-        status: StatusCode::FORBIDDEN,
-        error: "NotTrustedVerifier".into(),
-        message: "Account is not a trusted verifier".into(),
-    }
+    XrpcError::new(
+        StatusCode::FORBIDDEN,
+        "NotTrustedVerifier",
+        "Account is not a trusted verifier",
+    )
 }
 
 pub(super) fn ensure_trusted(conn: &Connection, issuer_did: &str) -> XrpcResult<()> {
