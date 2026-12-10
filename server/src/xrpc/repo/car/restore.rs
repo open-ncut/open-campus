@@ -47,11 +47,11 @@ pub(super) async fn import_repo(
         .get(header::CONTENT_TYPE)
         .and_then(|value| value.to_str().ok());
     if content_type != Some(CAR_MIME) {
-        return Err(XrpcError {
-            status: StatusCode::UNSUPPORTED_MEDIA_TYPE,
-            error: "InvalidContentType".into(),
-            message: format!("Repository archives require {CAR_MIME}"),
-        });
+        return Err(XrpcError::new(
+            StatusCode::UNSUPPORTED_MEDIA_TYPE,
+            "InvalidContentType",
+            format!("Repository archives require {CAR_MIME}"),
+        ));
     }
     let length = request
         .headers()
@@ -243,9 +243,8 @@ fn split(path: &str) -> (&str, &str) {
 }
 
 fn conflict(path: &str) -> XrpcError {
-    XrpcError {
-        status: StatusCode::CONFLICT,
-        error: "RepoConflict".into(),
-        message: format!("Archive conflicts with local record {path}"),
-    }
+    XrpcError::conflict_with_code(
+        "RepoConflict",
+        format!("Archive conflicts with local record {path}"),
+    )
 }

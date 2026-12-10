@@ -94,9 +94,12 @@ fn account_signing_key(conn: &Connection, cfg: &Config, did: &str) -> XrpcResult
             |row| row.get(0),
         )
         .optional()?
-        .ok_or_else(|| XrpcError {
-            error: "RepoNotFound".into(),
-            ..XrpcError::not_found("Local repository not found")
+        .ok_or_else(|| {
+            XrpcError::new(
+                axum::http::StatusCode::NOT_FOUND,
+                "RepoNotFound",
+                "Local repository not found",
+            )
         })?;
     let pkcs8 = Zeroizing::new(
         decrypt_key_material(&cfg.derive_kek(), &encrypted, did.as_bytes())
@@ -183,8 +186,7 @@ fn archive_too_large() -> XrpcError {
 }
 
 fn archive_busy() -> XrpcError {
-    XrpcError {
-        message: "Repository archive workers are busy. Please try again.".to_owned(),
-        ..XrpcError::too_many_requests()
-    }
+    XrpcError::too_many_requests_with_message(
+        "Repository archive workers are busy. Please try again.",
+    )
 }

@@ -1032,10 +1032,11 @@ pub async fn get_record(
             if let Some(cid) = &q.cid
                 && result["cid"].as_str() != Some(cid)
             {
-                return Err(XrpcError {
-                    error: "RecordNotFound".into(),
-                    ..XrpcError::not_found("Record version not found")
-                });
+                return Err(XrpcError::new(
+                    axum::http::StatusCode::NOT_FOUND,
+                    "RecordNotFound",
+                    "Record version not found",
+                ));
             }
             Ok(Json(result))
         })

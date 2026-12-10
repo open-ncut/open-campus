@@ -640,11 +640,7 @@ fn invalid(message: impl Into<String>) -> XrpcError {
 }
 
 fn not_found() -> XrpcError {
-    XrpcError {
-        status: StatusCode::NOT_FOUND,
-        error: "PollNotFound".into(),
-        message: "Poll not found".into(),
-    }
+    XrpcError::new(StatusCode::NOT_FOUND, "PollNotFound", "Poll not found")
 }
 
 fn closed() -> XrpcError {
@@ -652,11 +648,7 @@ fn closed() -> XrpcError {
 }
 
 fn already_voted() -> XrpcError {
-    XrpcError {
-        status: StatusCode::CONFLICT,
-        error: "PollAlreadyVoted".into(),
-        message: "You have already voted in this poll".into(),
-    }
+    XrpcError::conflict_with_code("PollAlreadyVoted", "You have already voted in this poll")
 }
 
 fn option_invalid() -> XrpcError {
@@ -664,17 +656,13 @@ fn option_invalid() -> XrpcError {
 }
 
 fn not_author() -> XrpcError {
-    XrpcError {
-        status: StatusCode::FORBIDDEN,
-        error: "PollNotAuthor".into(),
-        message: "Only the author can end this poll".into(),
-    }
+    XrpcError::new(
+        StatusCode::FORBIDDEN,
+        "PollNotAuthor",
+        "Only the author can end this poll",
+    )
 }
 
 fn limit_reached(message: impl Into<String>) -> XrpcError {
-    XrpcError {
-        status: StatusCode::TOO_MANY_REQUESTS,
-        error: "PollLimitReached".into(),
-        message: message.into(),
-    }
+    XrpcError::new(StatusCode::TOO_MANY_REQUESTS, "PollLimitReached", message)
 }
