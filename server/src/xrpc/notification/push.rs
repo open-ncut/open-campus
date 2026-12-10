@@ -1,6 +1,6 @@
 mod chat_events;
 
-use super::CANDIDATES;
+use super::candidates_sql;
 use crate::{
     auth::{extract_bearer, require_primary_session_did},
     security::{limit_write, valid_token},
@@ -286,8 +286,9 @@ fn payload(
 
     if let Some(id) = job.notification {
         // Read the current preference and visibility state at delivery time.
+        let candidates = candidates_sql();
         let row = conn.prepare_cached(&format!(
-            "WITH candidates AS ({CANDIDATES})
+            "WITH candidates AS ({candidates})
              SELECT reason, record_uri, COALESCE(reason_subject, record_uri) FROM candidates
              WHERE id = :id AND is_read = 0 AND COALESCE(json_extract(preferences, '$.' || channel || '.push'), 1)
                AND (COALESCE(json_extract(preferences, '$.' || channel || '.include'), 'all') = 'all' OR following)"

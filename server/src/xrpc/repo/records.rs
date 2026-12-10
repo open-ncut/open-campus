@@ -156,11 +156,9 @@ pub(in crate::xrpc) fn list_records_page<T>(
         .into_iter()
         .map(|row| view(&ctx, row))
         .collect::<XrpcResult<Vec<_>>>()?;
-    let mut response = json!({ "records": records });
-    if let Some(cursor) = cursor {
-        response["cursor"] = json!(cursor);
-    }
-    Ok(response)
+    Ok(crate::xrpc::pagination::page_result(
+        "records", records, cursor,
+    ))
 }
 
 pub(super) fn list(conn: &Connection, query: ListQuery) -> XrpcResult<Value> {

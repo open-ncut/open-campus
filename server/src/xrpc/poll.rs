@@ -1,6 +1,6 @@
 use super::{XrpcError, XrpcResult, moderation, post_features};
 use crate::{
-    auth::require_viewer_did,
+    auth::AuthViewer,
     config::Config,
     state::AppState,
     views::{PostRow, get_post_by_uri, try_resolve_at_uri, visibility::blocked_post},
@@ -8,7 +8,7 @@ use crate::{
 use axum::{
     Json, Router,
     extract::{State, rejection::JsonRejection},
-    http::{HeaderMap, StatusCode},
+    http::StatusCode,
     routing::post,
 };
 use chrono::{DateTime, Duration, Utc};
@@ -530,11 +530,9 @@ pub(crate) struct EndPollInput {
 
 pub(crate) async fn vote_poll(
     State(state): State<AppState>,
-    headers: HeaderMap,
+    AuthViewer(viewer): AuthViewer,
     input: Result<Json<VoteInput>, JsonRejection>,
 ) -> XrpcResult<Json<Value>> {
-    let viewer =
-        require_viewer_did(&headers, &state.config.jwt_secret).map_err(XrpcError::unauthorized)?;
     let Json(input) = input.map_err(|error| XrpcError::bad_request(error.body_text()))?;
     let cfg = state.config.clone();
 
@@ -594,11 +592,9 @@ pub(crate) async fn vote_poll(
 
 pub(crate) async fn end_poll(
     State(state): State<AppState>,
-    headers: HeaderMap,
+    AuthViewer(viewer): AuthViewer,
     input: Result<Json<EndPollInput>, JsonRejection>,
 ) -> XrpcResult<Json<Value>> {
-    let viewer =
-        require_viewer_did(&headers, &state.config.jwt_secret).map_err(XrpcError::unauthorized)?;
     let Json(input) = input.map_err(|error| XrpcError::bad_request(error.body_text()))?;
     let cfg = state.config.clone();
 

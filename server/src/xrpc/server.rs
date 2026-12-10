@@ -3,7 +3,7 @@ mod identity;
 mod sessions;
 
 pub use identity::{ResolveHandleQuery, resolve_handle};
-pub(super) use identity::{local_did_doc, verified_handle};
+pub(super) use identity::{handle_taken, local_did_doc, verified_handle};
 pub use sessions::{
     CreateSessionInput, create_session, delete_session, get_session, refresh_session,
 };

@@ -1,4 +1,4 @@
-use crate::auth::optional_viewer_did;
+use crate::auth::OptionalViewer;
 use crate::state::AppState;
 use crate::views::visibility::{BlockedPost, blocked_post, visible_to_viewer};
 use crate::views::{POST_SELECT_COLS, get_post_by_uri, resolve_at_uri, row_to_post};
@@ -7,7 +7,6 @@ use crate::xrpc::{XrpcError, XrpcResult};
 use axum::{
     Json,
     extract::{Query, State},
-    http::HeaderMap,
 };
 use rusqlite::params;
 use serde::Deserialize;
@@ -22,10 +21,9 @@ pub struct ThreadQuery {
 
 pub async fn get_post_thread(
     State(state): State<AppState>,
-    headers: HeaderMap,
+    OptionalViewer(viewer): OptionalViewer,
     Query(q): Query<ThreadQuery>,
 ) -> XrpcResult<Json<Value>> {
-    let viewer = optional_viewer_did(&headers, &state.config.jwt_secret);
     let max_depth = q.depth.unwrap_or(6).min(10);
     let config = state.config.clone();
 
@@ -127,10 +125,9 @@ pub struct ThreadV2Query {
 
 pub async fn get_post_thread_v2(
     State(state): State<AppState>,
-    headers: HeaderMap,
+    OptionalViewer(viewer): OptionalViewer,
     Query(q): Query<ThreadV2Query>,
 ) -> XrpcResult<Json<Value>> {
-    let viewer = optional_viewer_did(&headers, &state.config.jwt_secret);
     let config = state.config.clone();
     state
         .db
@@ -346,10 +343,9 @@ pub struct ThreadOtherV2Query {
 
 pub async fn get_post_thread_other_v2(
     State(state): State<AppState>,
-    headers: HeaderMap,
+    OptionalViewer(viewer): OptionalViewer,
     Query(q): Query<ThreadOtherV2Query>,
 ) -> XrpcResult<Json<Value>> {
-    let viewer = optional_viewer_did(&headers, &state.config.jwt_secret);
     state
         .db
         .read(move |conn| {

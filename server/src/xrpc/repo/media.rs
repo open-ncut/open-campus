@@ -1,4 +1,4 @@
-use crate::auth::require_viewer_did;
+use crate::auth::AuthViewer;
 use crate::cid::cid_from_bytes;
 use crate::state::AppState;
 use crate::views::{
@@ -29,12 +29,10 @@ const ALLOWED_BLOB_MIMES: &[&str] = &[
 
 pub async fn upload_blob(
     State(state): State<AppState>,
+    AuthViewer(viewer_did): AuthViewer,
     headers: HeaderMap,
     body: Bytes,
 ) -> XrpcResult<Json<Value>> {
-    let viewer_did =
-        require_viewer_did(&headers, &state.config.jwt_secret).map_err(XrpcError::unauthorized)?;
-
     if body.is_empty() {
         return Err(XrpcError::bad_request("Empty blob body"));
     }

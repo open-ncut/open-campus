@@ -1,22 +1,21 @@
 use super::FeedPageQuery;
 use crate::{
-    auth::optional_viewer_did,
+    auth::OptionalViewer,
     config::Config,
     state::AppState,
     views::{
         POST_SELECT_COLS, PostRow, build_profile_basic, get_post_by_uri, get_user_by_actor,
         row_to_post, try_build_post_view,
-        visibility::{VISIBLE_AUTHOR, blocked_post, visible_to_viewer},
+        visibility::{VISIBLE_AUTHOR, blocked_actors_sql, blocked_post, visible_to_viewer},
     },
     xrpc::{
         XrpcError, XrpcResult,
-        pagination::{Page, next_cursor, sql_limit, time_key},
+        pagination::{Page, next_cursor, page_result, sql_limit, time_key},
     },
 };
 use axum::{
     Json,
     extract::{Query, State},
-    http::HeaderMap,
 };
 use rusqlite::{Connection, OptionalExtension, named_params};
 use serde::Deserialize;
@@ -72,10 +71,9 @@ pub(in crate::xrpc) struct AuthorQuery {
 
 pub(in crate::xrpc) async fn author_feed(
     State(state): State<AppState>,
-    headers: HeaderMap,
+    OptionalViewer(viewer): OptionalViewer,
     Query(query): Query<AuthorQuery>,
 ) -> XrpcResult<Json<Value>> {
-    let viewer = optional_viewer_did(&headers, &state.config.jwt_secret);
     state
         .db
         .read(move |conn| {
@@ -166,6 +164,7 @@ impl ActivityFeed<'_> {
                 true,
             ),
         };
+        let blocked = blocked_actors_sql(":viewer");
         let sql = format!(
             "WITH entries (post_uri, activity_uri, activity_at, reposter) AS (
                  SELECT p.uri, p.uri, p.created_at, NULL
@@ -178,10 +177,7 @@ impl ActivityFeed<'_> {
                        SELECT subject_did FROM mutes WHERE user_did = :viewer
                          AND (only_reposts = 1 OR (only_reposts = 0 AND only_quoteposts = 0))
                        UNION ALL SELECT subject_did FROM list_muted_actors WHERE user_did = :viewer
-                       UNION ALL SELECT blocked_did FROM blocks WHERE blocker_did = :viewer
-                       UNION ALL SELECT blocker_did FROM blocks WHERE blocked_did = :viewer
-                       UNION ALL SELECT subject_did FROM list_blocked_actors WHERE user_did = :viewer
-                       UNION ALL SELECT user_did FROM list_blocked_actors WHERE subject_did = :viewer
+                       UNION ALL {blocked}
                        UNION ALL SELECT did FROM users WHERE lifecycle_state = 'deactivated'
                    )
              )
@@ -223,10 +219,7 @@ impl ActivityFeed<'_> {
             }
             feed.push(item);
         }
-        let mut response = json!({"feed": feed});
-        if let Some(cursor) = cursor {
-            response["cursor"] = json!(cursor);
-        }
+        let mut response = page_result("feed", feed, cursor);
         if let Some(cursor) = start {
             response["startCursor"] = json!(cursor);
         }

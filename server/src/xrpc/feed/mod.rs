@@ -13,7 +13,7 @@ pub use thread::{
 };
 
 use super::pagination::{next_cursor, time_key};
-use crate::auth::optional_viewer_did;
+use crate::auth::OptionalViewer;
 use crate::config::DiscoverMode;
 use crate::state::AppState;
 use crate::xrpc::actor::parse_multi_param;
@@ -38,10 +38,9 @@ pub struct FeedPageQuery {
 
 pub async fn get_timeline(
     State(state): State<AppState>,
-    headers: HeaderMap,
+    OptionalViewer(viewer): OptionalViewer,
     Query(q): Query<FeedPageQuery>,
 ) -> XrpcResult<Json<Value>> {
-    let viewer = optional_viewer_did(&headers, &state.config.jwt_secret);
     state
         .db
         .read(move |conn| {
@@ -70,10 +69,9 @@ pub struct GetFeedQuery {
 
 pub async fn get_feed(
     State(state): State<AppState>,
-    headers: HeaderMap,
+    OptionalViewer(viewer): OptionalViewer,
     Query(q): Query<GetFeedQuery>,
 ) -> XrpcResult<impl IntoResponse> {
-    let viewer = optional_viewer_did(&headers, &state.config.jwt_secret);
     state
         .db
         .read(move |conn| {
@@ -151,8 +149,7 @@ pub struct FeedUriQuery {
     pub feed: String,
 }
 
-async fn load_generator_views(state: &AppState, headers: &HeaderMap) -> XrpcResult<Vec<Value>> {
-    let viewer = optional_viewer_did(headers, &state.config.jwt_secret);
+async fn load_generator_views(state: &AppState, viewer: Option<String>) -> XrpcResult<Vec<Value>> {
     let cfg = state.config.clone();
     state
         .db
@@ -162,10 +159,10 @@ async fn load_generator_views(state: &AppState, headers: &HeaderMap) -> XrpcResu
 
 pub async fn get_feed_generator(
     State(state): State<AppState>,
-    headers: HeaderMap,
+    OptionalViewer(viewer): OptionalViewer,
     Query(q): Query<FeedUriQuery>,
 ) -> XrpcResult<Json<Value>> {
-    let found = load_generator_views(&state, &headers)
+    let found = load_generator_views(&state, viewer)
         .await?
         .into_iter()
         .find(|g| g["uri"].as_str() == Some(q.feed.as_str()));
@@ -181,11 +178,11 @@ pub async fn get_feed_generator(
 
 pub async fn get_feed_generators(
     State(state): State<AppState>,
-    headers: HeaderMap,
+    OptionalViewer(viewer): OptionalViewer,
     RawQuery(raw): RawQuery,
 ) -> XrpcResult<Json<Value>> {
     let requested = parse_multi_param(raw.as_deref(), "feeds");
-    let all = load_generator_views(&state, &headers).await?;
+    let all = load_generator_views(&state, viewer).await?;
     let feeds: Vec<Value> = if requested.is_empty() {
         all
     } else {
@@ -208,10 +205,10 @@ pub struct SuggestedFeedsQuery {
 
 pub async fn get_suggested_feeds(
     State(state): State<AppState>,
-    headers: HeaderMap,
+    OptionalViewer(viewer): OptionalViewer,
     Query(q): Query<SuggestedFeedsQuery>,
 ) -> XrpcResult<Json<Value>> {
-    let all = load_generator_views(&state, &headers).await?;
+    let all = load_generator_views(&state, viewer).await?;
     let needle = q
         .query
         .as_deref()

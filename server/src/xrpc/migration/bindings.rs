@@ -1,5 +1,5 @@
 use super::{validate_external_uid, validate_platform};
-use crate::auth::{require_primary_session_did, require_viewer_did};
+use crate::auth::{AuthViewer, require_primary_session_did};
 use crate::labels::{emit_label, migrated_label_for_platform, negate_label};
 use crate::state::AppState;
 use crate::xrpc::{XrpcError, XrpcResult};
@@ -11,10 +11,8 @@ use serde_json::{Value, json};
 
 pub async fn list_bindings(
     State(state): State<AppState>,
-    headers: HeaderMap,
+    AuthViewer(viewer_did): AuthViewer,
 ) -> XrpcResult<Json<Value>> {
-    let viewer_did =
-        require_viewer_did(&headers, &state.config.jwt_secret).map_err(XrpcError::unauthorized)?;
     let cfg = state.config.clone();
     let bindings = state
         .db

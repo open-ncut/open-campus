@@ -8,7 +8,7 @@ use crate::{
 };
 use chrono::Utc;
 use rusqlite::{Connection, OptionalExtension, Row, params, types::Type};
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 use serde_json::{Value, json};
 
 #[derive(Clone, Copy)]
@@ -353,12 +353,4 @@ fn name_and_description(record: &Value, max_name: usize) -> XrpcResult<()> {
         ));
     }
     Ok(())
-}
-
-pub(super) fn page_result<T: Serialize>(key: &str, items: Vec<T>, cursor: Option<String>) -> Value {
-    let mut response = json!({ key: items });
-    if let Some(cursor) = cursor {
-        response["cursor"] = json!(cursor);
-    }
-    response
 }

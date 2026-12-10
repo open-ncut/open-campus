@@ -9,7 +9,7 @@ pub(super) use records::{
 pub(super) use starter_packs::record_join as record_starter_pack_join;
 pub(crate) use starter_packs::starter_pack_view_basic;
 
-use super::pagination::{Page, next_cursor, parse_time_key, sql_limit, time_key};
+use super::pagination::{Page, next_cursor, page_result, parse_time_key, sql_limit, time_key};
 use crate::auth::{AuthViewer, OptionalViewer};
 use crate::state::AppState;
 use crate::views::{UserRow, build_profile_basic, get_post_by_uri, get_user_by_actor, row_to_user};
@@ -189,7 +189,7 @@ async fn follow_page(
             .collect::<rusqlite::Result<Vec<_>>>()?;
         let cursor = next_cursor(&mut rows, limit, |(_, ts, uri, score)| format!("{score}|{}", time_key(ts, uri)));
         let items = rows.iter().map(|(user, ..)| build_profile_basic(conn, &state.config, user, viewer.as_deref())).collect();
-        let mut response = records::page_result(key, items, cursor);
+        let mut response = page_result(key, items, cursor);
         response["subject"] = json!(build_profile_basic(conn, &state.config, &actor, viewer.as_deref()));
         Ok(Json(response))
     }).await
@@ -410,7 +410,7 @@ async fn relation_page(
                 .iter()
                 .map(|(user, _)| build_profile_basic(conn, &state.config, user, Some(&viewer)))
                 .collect();
-            Ok(Json(records::page_result(name, profiles, cursor)))
+            Ok(Json(page_result(name, profiles, cursor)))
         })
         .await
 }

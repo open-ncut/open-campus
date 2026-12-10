@@ -32,11 +32,7 @@ pub async fn search_shadow(
     };
     let limit = q.limit.unwrap_or(30).min(100) as i64;
     let cfg = state.config.clone();
-    let escaped = term
-        .replace('\\', "\\\\")
-        .replace('%', "\\%")
-        .replace('_', "\\_");
-    let pattern = format!("%{escaped}%");
+    let pattern = crate::db::escape_like_contains(&term);
     let post_id_dlxy = format!("dlxy:post:{term}");
     let post_id_xym = format!("xym:post:{term}");
 

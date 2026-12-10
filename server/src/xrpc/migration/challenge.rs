@@ -367,7 +367,9 @@ async fn prepare_credentials(
         .filter(|p| p.len() >= 8)
         .ok_or_else(|| XrpcError::bad_request("密码至少需要 8 位"))?
         .to_owned();
-    let password_hash = hash_password_with_limit(state, password).await?;
+    let password_hash = state
+        .password_task(move || hash_password(&password))
+        .await?;
     Ok(ApplyCredentials {
         handle: Some(handle),
         password_hash: Some(password_hash),
@@ -384,16 +386,4 @@ async fn prepare_credentials(
             .filter(|s| !s.is_empty())
             .map(ToOwned::to_owned),
     })
-}
-
-async fn hash_password_with_limit(state: &AppState, password: String) -> XrpcResult<String> {
-    let _permit = state
-        .password_semaphore
-        .acquire()
-        .await
-        .map_err(|_| XrpcError::internal("Password hashing unavailable"))?;
-    tokio::task::spawn_blocking(move || hash_password(&password))
-        .await
-        .map_err(|e| XrpcError::internal(format!("hash task failed: {e}")))?
-        .map_err(XrpcError::internal)
 }

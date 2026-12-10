@@ -1,6 +1,6 @@
 use super::{FeedFilter, GetFeedQuery, RootFeedItem, resolve_feed_filter};
 use crate::{
-    auth::optional_viewer_did,
+    auth::OptionalViewer,
     state::AppState,
     views::{
         POST_SELECT_COLS, build_feed_generators_for_db, get_post_by_uri, row_to_post,
@@ -9,14 +9,13 @@ use crate::{
     },
     xrpc::{
         XrpcError, XrpcResult,
-        pagination::{Page, next_cursor, parse_time_key, sql_limit, time_key},
+        pagination::{Page, next_cursor, page_result, parse_time_key, sql_limit, time_key},
         record_uri,
     },
 };
 use axum::{
     Json,
     extract::{Query, State},
-    http::HeaderMap,
 };
 use rusqlite::named_params;
 use serde::Deserialize;
@@ -37,10 +36,9 @@ pub(in crate::xrpc) struct ListFeedQuery {
 
 pub(in crate::xrpc) async fn list_feed(
     State(state): State<AppState>,
-    headers: HeaderMap,
+    OptionalViewer(viewer): OptionalViewer,
     Query(query): Query<ListFeedQuery>,
 ) -> XrpcResult<Json<Value>> {
-    let viewer = optional_viewer_did(&headers, &state.config.jwt_secret);
     let limit = Page::checked_limit(query.limit)?;
     if record_uri::collection(&query.list)? != "app.bsky.graph.list" {
         return Err(XrpcError::bad_request("Expected a list URI"));
@@ -85,10 +83,7 @@ pub(in crate::xrpc) async fn list_feed(
                     })
                 })
                 .collect::<rusqlite::Result<Vec<_>>>()?;
-            let mut response = json!({"feed": feed});
-            if let Some(cursor) = cursor {
-                response["cursor"] = json!(cursor);
-            }
+            let mut response = page_result("feed", feed, cursor);
             if let Some(start) = start {
                 response["startCursor"] = json!(start);
             }
@@ -117,11 +112,10 @@ pub(in crate::xrpc) struct QuotesQuery {
 
 pub(in crate::xrpc) async fn quotes(
     State(state): State<AppState>,
-    headers: HeaderMap,
+    OptionalViewer(viewer): OptionalViewer,
     Query(query): Query<QuotesQuery>,
 ) -> XrpcResult<Json<Value>> {
     record_uri::collection(&query.uri)?;
-    let viewer = optional_viewer_did(&headers, &state.config.jwt_secret);
     let limit = Page::checked_limit(query.limit)?;
     state.db.read(move |conn| {
         let uri = try_resolve_at_uri(conn, &query.uri)?;
@@ -186,10 +180,9 @@ pub(in crate::xrpc) async fn describe(State(state): State<AppState>) -> XrpcResu
 
 pub(in crate::xrpc) async fn skeleton(
     State(state): State<AppState>,
-    headers: HeaderMap,
+    OptionalViewer(viewer): OptionalViewer,
     Query(query): Query<GetFeedQuery>,
 ) -> XrpcResult<Json<Value>> {
-    let viewer = optional_viewer_did(&headers, &state.config.jwt_secret);
     let limit = Page::checked_limit(query.limit)?;
     let rkey = local_feed_key(&state, &query.feed)?;
     state
@@ -203,11 +196,7 @@ pub(in crate::xrpc) async fn skeleton(
             let (posts, cursor) =
                 filter.page(conn, viewer.as_deref(), query.cursor.as_deref(), limit)?;
             let feed: Vec<_> = posts.iter().map(|p| json!({"post": p.uri})).collect();
-            let mut response = json!({"feed": feed});
-            if let Some(cursor) = cursor {
-                response["cursor"] = json!(cursor);
-            }
-            Ok(Json(response))
+            Ok(Json(page_result("feed", feed, cursor)))
         })
         .await
 }
@@ -230,11 +219,10 @@ pub(in crate::xrpc) struct ActorFeeds {
 
 pub(in crate::xrpc) async fn actor_feeds(
     State(state): State<AppState>,
-    headers: HeaderMap,
+    OptionalViewer(viewer): OptionalViewer,
     Query(query): Query<ActorFeeds>,
 ) -> XrpcResult<Json<Value>> {
     let limit = Page::checked_limit(query.limit)?;
-    let viewer = optional_viewer_did(&headers, &state.config.jwt_secret);
     if query.actor.as_deref().is_some_and(|actor| {
         actor != state.config.service_did && actor != state.config.service_handle()
     }) {
@@ -255,11 +243,7 @@ pub(in crate::xrpc) async fn actor_feeds(
             let cursor = next_cursor(&mut feeds, limit, |feed| {
                 feed["uri"].as_str().unwrap_or_default().to_owned()
             });
-            let mut result = json!({"feeds": feeds});
-            if let Some(cursor) = cursor {
-                result["cursor"] = json!(cursor);
-            }
-            Ok(Json(result))
+            Ok(Json(page_result("feeds", feeds, cursor)))
         })
         .await
 }

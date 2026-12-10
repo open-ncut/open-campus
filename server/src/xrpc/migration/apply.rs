@@ -97,23 +97,7 @@ fn ensure_handle_available(
     new_handle: &str,
     shadow_did: &str,
 ) -> XrpcResult<()> {
-    let taken: bool = tx
-        .query_row(
-            "SELECT 1 FROM users WHERE lower(handle) = lower(?1) AND did != ?2",
-            params![new_handle, shadow_did],
-            |_| Ok(true),
-        )
-        .optional()?
-        .unwrap_or(false)
-        || tx
-            .query_row(
-                "SELECT 1 FROM handle_aliases WHERE lower(old_handle) = lower(?1) AND did != ?2",
-                params![new_handle, shadow_did],
-                |_| Ok(true),
-            )
-            .optional()?
-            .unwrap_or(false);
-    if taken {
+    if crate::xrpc::server::handle_taken(tx, new_handle, Some(shadow_did))? {
         return Err(XrpcError::bad_request("该用户名已被占用，请更换一个"));
     }
     Ok(())
@@ -182,7 +166,7 @@ fn upgrade_shadow_profile(
     );
     match updated {
         Ok(_) => Ok(()),
-        Err(err) if is_constraint_violation(&err) => {
+        Err(err) if crate::xrpc::server::is_constraint_violation(&err) => {
             Err(XrpcError::bad_request("用户名或邮箱已被占用"))
         }
         Err(err) => Err(XrpcError::internal(format!("upgrade shadow failed: {err}"))),
@@ -443,13 +427,6 @@ fn mark_opted_out(
         params![now, challenge.platform, challenge.external_uid],
     )?;
     Ok(())
-}
-
-fn is_constraint_violation(error: &rusqlite::Error) -> bool {
-    matches!(
-        error,
-        rusqlite::Error::SqliteFailure(f, _) if f.code == rusqlite::ErrorCode::ConstraintViolation
-    )
 }
 
 fn collect_account_stats(conn: &rusqlite::Connection, did: &str) -> (i64, i64, i64) {

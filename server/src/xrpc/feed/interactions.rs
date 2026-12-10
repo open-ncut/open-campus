@@ -1,5 +1,5 @@
 use super::parse_cursor;
-use crate::auth::optional_viewer_did;
+use crate::auth::OptionalViewer;
 use crate::state::AppState;
 use crate::views::visibility::{blocked_post, visible_to_viewer};
 use crate::views::{
@@ -8,11 +8,10 @@ use crate::views::{
 };
 use crate::xrpc::XrpcResult;
 use crate::xrpc::actor::parse_multi_param;
-use crate::xrpc::pagination::{next_cursor, time_key};
+use crate::xrpc::pagination::{next_cursor, page_result, time_key};
 use axum::{
     Json,
     extract::{Query, RawQuery, State},
-    http::HeaderMap,
 };
 use rusqlite::params;
 use serde::Deserialize;
@@ -20,10 +19,9 @@ use serde_json::{Value, json};
 
 pub async fn get_posts(
     State(state): State<AppState>,
-    headers: HeaderMap,
+    OptionalViewer(viewer): OptionalViewer,
     RawQuery(raw): RawQuery,
 ) -> XrpcResult<Json<Value>> {
-    let viewer = optional_viewer_did(&headers, &state.config.jwt_secret);
     let uris = parse_multi_param(raw.as_deref(), "uris");
     let config = state.config.clone();
     let posts = state
@@ -59,13 +57,12 @@ pub struct UriQuery {
 
 async fn post_reactors(
     state: AppState,
-    headers: HeaderMap,
+    viewer: Option<String>,
     q: UriQuery,
     table: &'static str,
     response_key: &'static str,
     include_timestamps: bool,
 ) -> XrpcResult<Json<Value>> {
-    let viewer = optional_viewer_did(&headers, &state.config.jwt_secret);
     let limit = q.limit.unwrap_or(50).min(100) as i64;
     let config = state.config.clone();
     let (resolved_uri, items): (String, Vec<Value>) = state
@@ -116,18 +113,18 @@ async fn post_reactors(
 
 pub async fn get_likes(
     State(state): State<AppState>,
-    headers: HeaderMap,
+    OptionalViewer(viewer): OptionalViewer,
     Query(q): Query<UriQuery>,
 ) -> XrpcResult<Json<Value>> {
-    post_reactors(state, headers, q, "likes", "likes", true).await
+    post_reactors(state, viewer, q, "likes", "likes", true).await
 }
 
 pub async fn get_reposted_by(
     State(state): State<AppState>,
-    headers: HeaderMap,
+    OptionalViewer(viewer): OptionalViewer,
     Query(q): Query<UriQuery>,
 ) -> XrpcResult<Json<Value>> {
-    post_reactors(state, headers, q, "reposts", "repostedBy", false).await
+    post_reactors(state, viewer, q, "reposts", "repostedBy", false).await
 }
 
 #[derive(Deserialize)]
@@ -139,10 +136,9 @@ pub struct ActorLikesQuery {
 
 pub async fn get_actor_likes(
     State(state): State<AppState>,
-    headers: HeaderMap,
+    OptionalViewer(viewer): OptionalViewer,
     Query(q): Query<ActorLikesQuery>,
 ) -> XrpcResult<Json<Value>> {
-    let viewer = optional_viewer_did(&headers, &state.config.jwt_secret);
     let limit = q.limit.unwrap_or(30).min(100);
     let fetch_limit = (limit + 1) as i64;
     let actor = q.actor;
@@ -191,9 +187,5 @@ pub async fn get_actor_likes(
             Ok((items, next))
         })
         .await?;
-    let mut resp = json!({ "feed": feed });
-    if let Some(c) = next_cursor {
-        resp["cursor"] = json!(c);
-    }
-    Ok(Json(resp))
+    Ok(Json(page_result("feed", feed, next_cursor)))
 }

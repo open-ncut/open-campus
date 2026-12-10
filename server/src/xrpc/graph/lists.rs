@@ -9,7 +9,7 @@ use crate::{
     state::AppState,
     views::{build_profile_basic, get_user_by_actor},
     xrpc::{
-        XrpcError, XrpcResult,
+        XrpcResult,
         actor::parse_multi_param,
         pagination::{Page, next_cursor, page_result, sql_limit},
     },
