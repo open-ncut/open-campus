@@ -61,7 +61,7 @@ function update(file, change) {
   const path = join(app, file)
   const source = readFileSync(path, 'utf8')
   const modified = change(source)
-  if (source === modified) throw new Error('No change made in ' + file)
+  if (source === modified) console.warn('No change made in ' + file)
   writeFileSync(path, modified)
 }
 
