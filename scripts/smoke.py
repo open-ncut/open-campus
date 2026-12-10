@@ -18,7 +18,6 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import uuid
-import xml.etree.ElementTree as ET
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -150,12 +149,6 @@ def run_suite():
     # 1. Health & Sync
     health, _, _ = req("GET", "/health")
     check(isinstance(health, dict) and health.get("status") == "ok", "GET /health")
-
-    sync_status, _, _ = req("GET", "/admin/sync/status")
-    check(isinstance(sync_status, dict) and sync_status.get("source") == "dlxy", f"GET /admin/sync/status ({sync_status})")
-
-    xym_status, _, _ = req("GET", "/admin/sync/xym/status")
-    check(isinstance(xym_status, dict) and xym_status.get("source") == "xym", f"GET /admin/sync/xym/status ({xym_status})")
 
     all_status, _, _ = req("GET", "/admin/sync/status/all")
     check(
@@ -570,15 +563,6 @@ def check_bookmarks_and_search(suffix, author, author_token, viewer_token):
         result, _, _ = req("GET", f"/xrpc/app.bsky.unspecced.{method}?limit=25")
         check(isinstance(result, dict) and any(t.get("link", "").startswith("/search?q=%23")
               for t in result.get(field, [])), f"{method} returns linked hashtags")
-    atom, _, ct = req("GET", "/feeds/all.xml")
-    ns = "{http://www.w3.org/2005/Atom}"
-    try:
-        feed = ET.fromstring(atom)
-        check(ct.startswith("application/atom+xml") and feed.tag == ns + "feed"
-              and feed.find(ns + "entry") is not None, "all.xml is an Atom feed with entries")
-    except (TypeError, ET.ParseError) as error:
-        check(False, f"all.xml failed to parse: {error}")
-
     for term in ["二手市场", "二手"]:
         query = urllib.parse.urlencode({"q": f"{term} {suffix}", "author": author, "tag": "交换"})
         result, _, _ = req("GET", f"/xrpc/app.bsky.feed.searchPosts?{query}")

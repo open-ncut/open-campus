@@ -6,17 +6,12 @@ use dlxy_reader::Post as DlxyPost;
 use open_campus_server::cid::cid_from_bytes;
 use open_campus_server::config::Config;
 use open_campus_server::db::Db;
-use open_campus_server::labels::{emit_label, synced_post_label_for_platform};
+use open_campus_server::labels::{LABEL_SYNCED_DLXY, emit_label};
 use open_campus_server::views::StoredImage;
 use rusqlite::{OptionalExtension, params};
 use std::collections::HashMap;
 
-pub(crate) fn ingest_dlxy_posts(
-    db: &Db,
-    cfg: &Config,
-    posts: &[DlxyPost],
-    mut warnings: Vec<String>,
-) -> SyncReport {
+pub(crate) fn ingest_dlxy_posts(db: &Db, cfg: &Config, posts: &[DlxyPost]) -> SyncReport {
     let mut posts_upserted = 0usize;
     let mut comments_upserted = 0usize;
 
@@ -25,7 +20,6 @@ pub(crate) fn ingest_dlxy_posts(
             Ok(tx) => tx,
             Err(e) => {
                 tracing::warn!("Failed to begin dlxy ingest transaction: {e}");
-                warnings.push(format!("failed to begin db transaction: {e}"));
                 return;
             }
         };
@@ -99,8 +93,7 @@ pub(crate) fn ingest_dlxy_posts(
                 Ok(canonical) => {
                     posts_upserted += 1;
                     if author_is_claimed
-                        && let Some(lbl) = synced_post_label_for_platform("dlxy")
-                        && let Err(error) = emit_label(&tx, cfg, &canonical.0, Some(&canonical.1), lbl)
+                        && let Err(error) = emit_label(&tx, cfg, &canonical.0, Some(&canonical.1), LABEL_SYNCED_DLXY)
                     {
                         tracing::warn!(%error, "could not label synced content");
                     }
@@ -225,8 +218,7 @@ pub(crate) fn ingest_dlxy_posts(
                     Ok((canonical_uri, canonical_cid)) => {
                         comments_upserted += 1;
                         if c_author_is_claimed
-                            && let Some(lbl) = synced_post_label_for_platform("dlxy")
-                            && let Err(error) = emit_label(&tx, cfg, &canonical_uri, Some(&canonical_cid), lbl)
+                            && let Err(error) = emit_label(&tx, cfg, &canonical_uri, Some(&canonical_cid), LABEL_SYNCED_DLXY)
                         {
                             tracing::warn!(%error, "could not label synced content");
                         }
@@ -245,32 +237,12 @@ pub(crate) fn ingest_dlxy_posts(
 
         if let Err(e) = tx.commit() {
             tracing::warn!("Failed to commit dlxy ingest transaction: {e}");
-            warnings.push(format!("failed to commit db transaction: {e}"));
         }
     });
 
     SyncReport {
-        posts_fetched: posts.len(),
         posts_upserted,
         comments_upserted,
-        warnings,
-    }
-}
-
-fn compute_next_last_post_id(posts: &[DlxyPost], prev: Option<&str>) -> Option<String> {
-    let prev_num = prev.and_then(|s| s.parse::<u64>().ok());
-    let non_pinned_max = posts
-        .iter()
-        .filter(|p| !p.is_pinned)
-        .filter_map(|p| p.id.parse::<u64>().ok())
-        .max();
-    let fetched_max =
-        non_pinned_max.or_else(|| posts.iter().filter_map(|p| p.id.parse::<u64>().ok()).max());
-    match (prev_num, fetched_max) {
-        (Some(a), Some(b)) => Some(a.max(b).to_string()),
-        (None, Some(b)) => Some(b.to_string()),
-        (Some(a), None) => Some(a.to_string()),
-        (None, None) => prev.map(ToOwned::to_owned),
     }
 }
 
@@ -341,12 +313,12 @@ mod tests {
             }],
         };
 
-        let r1 = ingest_dlxy_posts(&db, &cfg, std::slice::from_ref(&post), vec![]);
+        let r1 = ingest_dlxy_posts(&db, &cfg, std::slice::from_ref(&post));
         assert_eq!(r1.posts_upserted, 1);
         assert_eq!(r1.comments_upserted, 1);
 
         // Second ingest should update in place without duplicating rows
-        let _r2 = ingest_dlxy_posts(&db, &cfg, &[post], vec![]);
+        let _r2 = ingest_dlxy_posts(&db, &cfg, &[post]);
         let count: i64 = db.with_conn(|conn| {
             conn.query_row("SELECT COUNT(*) FROM posts", [], |r| r.get(0))
                 .unwrap()
@@ -392,7 +364,7 @@ mod tests {
             }],
         };
 
-        ingest_dlxy_posts(&db, &cfg, &[post], vec![]);
+        ingest_dlxy_posts(&db, &cfg, &[post]);
         let author_dids: Vec<String> = db.with_conn(|conn| {
             let mut stmt = conn
                 .prepare("SELECT DISTINCT author_did FROM posts")
@@ -433,44 +405,5 @@ mod tests {
             }
         });
         assert_eq!(dids.len(), 4);
-    }
-
-    #[test]
-    fn compute_next_last_post_id_ignores_pinned_and_never_regresses() {
-        let make = |id: &str, is_pinned: bool| DlxyPost {
-            id: id.into(),
-            author: "a".into(),
-            author_id: None,
-            author_avatar: None,
-            is_anonymous: true,
-            title: None,
-            topic_id: None,
-            content: "c".into(),
-            tags: vec![],
-            images: vec![],
-            created_at: Utc::now(),
-            updated_at: None,
-            is_pinned,
-            like_count: 0,
-            hot: 0,
-            fresh_key: 0,
-            comment_count: 0,
-            comments: vec![],
-        };
-
-        let posts = vec![
-            make("5785805", true),
-            make("5843884", false),
-            make("5843800", false),
-        ];
-        assert_eq!(
-            compute_next_last_post_id(&posts, None).as_deref(),
-            Some("5843884")
-        );
-        // Never regresses if prev is already higher
-        assert_eq!(
-            compute_next_last_post_id(&posts, Some("5900000")).as_deref(),
-            Some("5900000")
-        );
     }
 }

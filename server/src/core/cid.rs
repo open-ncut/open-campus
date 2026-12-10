@@ -70,7 +70,6 @@ fn encode_base32(input: &[u8], alphabet: &[u8; 32], out: &mut String) {
 /// Verify that `cid` is a canonical CIDv1 (raw codec 0x55 + sha2-256) in multibase base32lower.
 /// A 36-byte CIDv1 encodes to 58 base32 chars (`'b'` + 58 = 59 chars total); RFC 4648 canonical
 /// encoding requires the 2 unused trailing bits of the final char to be zero.
-#[allow(dead_code)]
 pub fn is_valid_cid_v1_raw(cid: &str) -> bool {
     let bytes = cid.as_bytes();
     if bytes.len() != 59 || !cid.starts_with("bafkrei") {

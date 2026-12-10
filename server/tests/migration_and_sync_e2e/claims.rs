@@ -66,7 +66,7 @@ async fn dual_platform_smooth_migration_all_paths_e2e() {
             comments: vec![],
         },
     ];
-    sync::ingest_dlxy_posts(&db, &cfg, &dlxy_posts, vec![]);
+    sync::ingest_dlxy_posts(&db, &cfg, &dlxy_posts);
 
     // Seed xym users u69500 (claim_merge) and u88888 (claim_separate)
     let xym_posts = vec![
@@ -119,7 +119,7 @@ async fn dual_platform_smooth_migration_all_paths_e2e() {
             comments: vec![],
         },
     ];
-    sync::ingest_xym_posts(&db, &cfg, &xym_posts, vec![]);
+    sync::ingest_xym_posts(&db, &cfg, &xym_posts);
 
     let state = AppState::new(cfg.clone(), db.clone());
     let app = xrpc::build_router(state.clone());
@@ -357,7 +357,7 @@ async fn dual_platform_smooth_migration_all_paths_e2e() {
         comment_count: 0,
         comments: vec![],
     };
-    sync::ingest_dlxy_posts(&db, &cfg, &[new_dlxy_post], vec![]);
+    sync::ingest_dlxy_posts(&db, &cfg, &[new_dlxy_post]);
     let lulu_profile_after = json_body(
         app.clone()
             .oneshot(
@@ -476,7 +476,7 @@ async fn dual_platform_smooth_migration_all_paths_e2e() {
         .await
         .unwrap();
     assert_eq!(del.status(), StatusCode::OK);
-    sync::ingest_dlxy_posts(&db, &cfg, &dlxy_posts[..1], vec![]);
+    sync::ingest_dlxy_posts(&db, &cfg, &dlxy_posts[..1]);
     let deleted_still_gone: i64 = db.with_conn(|conn| {
         conn.query_row(
             "SELECT COUNT(*) FROM posts WHERE external_id = 'dlxy:post:5001'",
@@ -577,7 +577,7 @@ async fn dual_platform_smooth_migration_all_paths_e2e() {
     .unwrap();
     assert_eq!(opted["removedPosts"], 1);
     // Re-syncing u99999 must skip completely
-    sync::ingest_dlxy_posts(&db, &cfg, &dlxy_posts[1..], vec![]);
+    sync::ingest_dlxy_posts(&db, &cfg, &dlxy_posts[1..]);
     let optout_posts: i64 = db.with_conn(|conn| {
         conn.query_row(
             "SELECT COUNT(*) FROM posts WHERE external_id = 'dlxy:post:5002'",

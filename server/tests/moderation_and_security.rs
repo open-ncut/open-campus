@@ -486,11 +486,7 @@ async fn admin_auth_precedes_body_and_query_validation() {
             c.call(AUDIT, token, None, denied).await;
             c.call(ACTIONS, token, Some(json!({})), denied).await;
         }
-        for path in [
-            "/admin/sync/status",
-            "/admin/sync/xym/status",
-            "/admin/sync/status/all",
-        ] {
+        for path in ["/admin/sync/status/all"] {
             c.call(path, "", None, if admin.is_some() { 401 } else { 200 })
                 .await;
             c.get(path, SECRET).await;

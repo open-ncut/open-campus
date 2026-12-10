@@ -59,7 +59,7 @@ async fn dlxy_ingest_to_xrpc_pipeline_smoke() {
         ],
     }];
 
-    let report = sync::ingest_dlxy_posts(&db, &cfg, &dlxy_posts, vec![]);
+    let report = sync::ingest_dlxy_posts(&db, &cfg, &dlxy_posts);
     assert_eq!(report.posts_upserted, 1);
     assert_eq!(report.comments_upserted, 2);
     db.with_conn(|conn| {
@@ -197,7 +197,7 @@ async fn xym_ingest_to_xrpc_pipeline_smoke() {
         ],
     }];
 
-    let report = sync::ingest_xym_posts(&db, &cfg, &xym_posts, vec![]);
+    let report = sync::ingest_xym_posts(&db, &cfg, &xym_posts);
     assert_eq!(report.posts_upserted, 1);
     assert_eq!(report.comments_upserted, 2);
 

@@ -102,14 +102,6 @@ async fn off_mode_allows_anonymous_feed() {
 }
 
 #[tokio::test]
-async fn shadow_mode_allows_anonymous_feed() {
-    let (app, _, _, _, _) = test_app(RequireLogin::Shadow);
-    let (status, body) = get_json(&app, "/xrpc/app.bsky.feed.getFeed?feed=all", None).await;
-    assert_eq!(status, StatusCode::OK);
-    assert_eq!(body["feed"].as_array().unwrap().len(), 1);
-}
-
-#[tokio::test]
 async fn on_mode_blocks_anonymous_content_routes_with_stable_401() {
     let (app, _, _, _, _) = test_app(RequireLogin::On);
 
@@ -139,7 +131,6 @@ async fn on_mode_blocks_anonymous_content_routes_with_stable_401() {
         list_records_uri.as_str(),
         get_repo_uri.as_str(),
         "/xrpc/app.openncut.share.resolveCard?id=abcd1234",
-        "/feeds/all",
         "/xrpc/app.bsky.feed.getFeedSkeleton-evil",
         "/xrpc/unknown.content.method",
     ];
@@ -276,7 +267,7 @@ fn allowlist_exact_matches_and_rejects_prefix_traps() {
     assert!(anonymous_allowed(&Method::GET, "/.well-known/atproto-did"));
     assert!(anonymous_allowed(&Method::GET, "/plc/did:plc:abc123"));
     assert!(anonymous_allowed(&Method::GET, "/plc/did:plc:abc123/log"));
-    assert!(anonymous_allowed(&Method::GET, "/admin/sync/status"));
+    assert!(anonymous_allowed(&Method::GET, "/admin/sync/status/all"));
     assert!(anonymous_allowed(
         &Method::POST,
         "/admin/moderation/actions"
@@ -371,8 +362,6 @@ fn allowlist_exact_matches_and_rejects_prefix_traps() {
         (Method::GET, "/blobs/bafkrei123456/extra"),
         (Method::GET, "/blobs-evil/bafkrei123456"),
         (Method::GET, "/blobs/../xrpc/app.bsky.feed.getFeed"),
-        (Method::GET, "/feeds/all"),
-        (Method::GET, "/feeds/"),
         (Method::GET, "/xrpc/app.bsky.feed.getFeed"),
         (Method::GET, "/xrpc/app.bsky.feed.getFeedSkeleton-evil"),
         (Method::GET, "/xrpc/app.bsky.actor.getProfile"),

@@ -11,7 +11,7 @@ use std::{
 };
 use uuid::Uuid;
 
-pub(super) const HEAD_SIZE: usize = 10;
+const HEAD_SIZE: usize = 10;
 const ORIGINAL_SLOTS: usize = 5;
 const MAX_PER_AUTHOR_HEAD: usize = 2;
 const MAX_OLDER_ORIGINALS: usize = 1;
@@ -211,14 +211,6 @@ pub(super) fn page(
     Ok((posts, cursor))
 }
 
-pub(super) fn preview(
-    conn: &Connection,
-    cfg: &Config,
-    limit: usize,
-) -> rusqlite::Result<Vec<PostRow>> {
-    start(conn, cfg, None, limit).map(|(posts, _)| posts)
-}
-
 fn start(
     conn: &Connection,
     cfg: &Config,
@@ -230,73 +222,6 @@ fn start(
     let mut sequence = Sequence::new(rank(&mut candidates, now), now);
     let posts = sequence.advance(conn, cfg, viewer, now, limit)?;
     Ok((posts, sequence))
-}
-
-pub(super) fn compare(
-    conn: &Connection,
-    cfg: &Config,
-    viewer: Option<&str>,
-    baseline: &[PostRow],
-    baseline_time: Duration,
-) -> rusqlite::Result<()> {
-    let started = Instant::now();
-    let now = Utc::now();
-    let mut candidates = candidates::load(conn, cfg, viewer, now)?;
-    let ranked = rank(&mut candidates, now);
-    let ranked_time = started.elapsed();
-    let by_uri: HashMap<_, _> = candidates
-        .iter()
-        .map(|post| (post.uri.as_str(), post))
-        .collect();
-    let baseline = baseline.iter().take(HEAD_SIZE);
-    let ranked = ranked.iter().take(HEAD_SIZE);
-    let (baseline_originals, baseline_new_unengaged_originals, baseline_authors) = summarize(
-        baseline
-            .clone()
-            .map(|post| (post.uri.as_str(), post.author_did.as_str())),
-        &by_uri,
-        now,
-    );
-    let (ranked_originals, ranked_new_unengaged_originals, ranked_authors) = summarize(
-        ranked
-            .clone()
-            .map(|uri| (uri.as_str(), by_uri[uri.as_str()].author.as_str())),
-        &by_uri,
-        now,
-    );
-    tracing::info!(
-        baseline_posts = baseline.len(),
-        baseline_originals,
-        baseline_new_unengaged_originals,
-        baseline_authors,
-        baseline_ms = baseline_time.as_secs_f64() * 1000.0,
-        ranked_posts = ranked.len(),
-        ranked_originals,
-        ranked_new_unengaged_originals,
-        ranked_authors,
-        ranked_ms = ranked_time.as_secs_f64() * 1000.0,
-        "Discover shadow comparison"
-    );
-    Ok(())
-}
-
-fn summarize<'a>(
-    posts: impl Iterator<Item = (&'a str, &'a str)>,
-    by_uri: &HashMap<&str, &Candidate>,
-    now: DateTime<Utc>,
-) -> (usize, usize, usize) {
-    let mut originals = 0;
-    let mut new_unengaged_originals = 0;
-    let mut authors = HashSet::new();
-    for (uri, author) in posts {
-        authors.insert(author);
-        if let Some(post) = by_uri.get(uri).filter(|post| post.original) {
-            originals += 1;
-            new_unengaged_originals +=
-                usize::from(post.engagement == 0 && post.created_at >= now - TimeDelta::hours(24));
-        }
-    }
-    (originals, new_unengaged_originals, authors.len())
 }
 
 fn parse_cursor(raw: &str) -> XrpcResult<(Uuid, usize)> {

@@ -45,7 +45,6 @@ pub struct UserRow {
 }
 
 #[derive(Debug, Clone)]
-#[allow(dead_code)]
 pub struct PostRow {
     pub uri: String,
     pub rkey: String,
@@ -638,8 +637,7 @@ fn add_image_embed(
                 let resolved_url = img
                     .cid
                     .as_deref()
-                    .and_then(|cid| cfg.local_asset_url(cid))
-                    .or_else(|| cfg.local_asset_url(&img.url))?;
+                    .and_then(|cid| cfg.local_asset_url(cid))?;
                 let (w, h) = image_dimensions(conn, img).unwrap_or((1, 1));
                 Some(json!({
                     "$type": "app.bsky.embed.gallery#viewImage",
@@ -664,8 +662,7 @@ fn add_image_embed(
                 let resolved_url = img
                     .cid
                     .as_deref()
-                    .and_then(|cid| cfg.local_asset_url(cid))
-                    .or_else(|| cfg.local_asset_url(&img.url))?;
+                    .and_then(|cid| cfg.local_asset_url(cid))?;
                 let mut item = json!({
                     "thumb": resolved_url,
                     "fullsize": resolved_url,

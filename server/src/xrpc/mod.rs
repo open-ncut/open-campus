@@ -1,5 +1,4 @@
 pub mod actor;
-mod atom;
 mod auxiliary;
 mod bookmark;
 pub(crate) mod chat;

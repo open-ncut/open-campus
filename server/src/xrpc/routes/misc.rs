@@ -1,5 +1,5 @@
 use crate::state::AppState;
-use crate::xrpc::{atom, misc};
+use crate::xrpc::misc;
 use axum::{
     Router,
     routing::{get, post},
@@ -9,7 +9,6 @@ pub(super) fn routes() -> Router<AppState> {
     Router::new()
         // Health & Sync status (populated externally by campus-sync)
         .route("/health", get(misc::health))
-        .route("/feeds/{feed}", get(atom::get))
         // Local blobs only. External media is localized by campus-sync.
         .route("/blobs/{cid}", get(misc::serve_blob_path))
         // Lightweight app.bsky surfaces served by the closed server.

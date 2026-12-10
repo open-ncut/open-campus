@@ -11,7 +11,6 @@ use crate::xrpc::{
     pagination::{next_cursor, parse_time_key, sql_limit},
 };
 use rusqlite::{Connection, OptionalExtension, ToSql, named_params, params};
-use std::time::Instant;
 
 pub(in crate::xrpc) enum FeedFilter<'cfg> {
     Discover(&'cfg Config, &'cfg discover::Snapshots),
@@ -84,19 +83,6 @@ impl FeedFilter<'_> {
         }
     }
 
-    pub(in crate::xrpc) fn preview(
-        &self,
-        conn: &Connection,
-        limit: usize,
-    ) -> XrpcResult<Vec<PostRow>> {
-        if let Self::Discover(cfg, _) = self
-            && cfg.discover_mode == DiscoverMode::Ranked
-        {
-            return Ok(discover::preview(conn, cfg, limit)?);
-        }
-        self.page(conn, None, None, limit).map(|(posts, _)| posts)
-    }
-
     pub(in crate::xrpc) fn page(
         &self,
         conn: &Connection,
@@ -120,17 +106,7 @@ impl FeedFilter<'_> {
                 if cursor.is_some_and(|raw| parse_time_key(raw).is_none()) {
                     return Err(discover::invalid_cursor());
                 }
-                let started = Instant::now();
-                let baseline = Self::default_all(cfg).page(conn, viewer, cursor, limit)?;
-                if cfg.discover_mode == DiscoverMode::Shadow
-                    && cursor.is_none()
-                    && limit >= discover::HEAD_SIZE
-                    && let Err(error) =
-                        discover::compare(conn, cfg, viewer, &baseline.0, started.elapsed())
-                {
-                    tracing::warn!(%error, "Discover shadow ranking failed");
-                }
-                return Ok(baseline);
+                return Self::default_all(cfg).page(conn, viewer, cursor, limit);
             }
             FeedFilter::Hot => return hot_page(conn, viewer, cursor, limit),
             FeedFilter::Rule(rule) => return rules::page(conn, rule, viewer, cursor, limit),

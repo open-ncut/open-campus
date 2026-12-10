@@ -350,7 +350,7 @@ async fn deep_audit_fixes_regression() {
         comment_count: 0,
         comments: vec![],
     };
-    sync::ingest_dlxy_posts(&db, &cfg, std::slice::from_ref(&dlxy_post), vec![]);
+    sync::ingest_dlxy_posts(&db, &cfg, std::slice::from_ref(&dlxy_post));
 
     // Second sync: post text and anonymous author name changed, and an image-only comment arrived
     dlxy_post.author = "改名后的匿名".into();
@@ -369,7 +369,7 @@ async fn deep_audit_fixes_regression() {
         images: vec!["https://example.com/only.jpg".into()],
         created_at: chrono::Utc::now(),
     });
-    sync::ingest_dlxy_posts(&db, &cfg, &[dlxy_post], vec![]);
+    sync::ingest_dlxy_posts(&db, &cfg, &[dlxy_post]);
 
     let (root_uri, root_cid, c_root_uri, c_root_cid, c_text): (
             String,
