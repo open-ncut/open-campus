@@ -139,13 +139,23 @@ fn parse_cli(args: &[String]) -> Result<TrustedVerifierCmd, String> {
             }
             Ok(TrustedVerifierCmd::List)
         }
-        "add" => parse_add(rest),
-        "remove" => parse_remove(rest),
+        "add" => {
+            let (did, note, actor) = parse_did_args(rest, true, "add")?;
+            Ok(TrustedVerifierCmd::Add { did, note, actor })
+        }
+        "remove" => {
+            let (did, _, actor) = parse_did_args(rest, false, "remove")?;
+            Ok(TrustedVerifierCmd::Remove { did, actor })
+        }
         other => Err(format!("unknown trusted-verifier subcommand: {other}")),
     }
 }
 
-fn parse_add(args: &[String]) -> Result<TrustedVerifierCmd, String> {
+fn parse_did_args(
+    args: &[String],
+    allow_note: bool,
+    action: &str,
+) -> Result<(String, Option<String>, String), String> {
     let mut did: Option<String> = None;
     let mut note: Option<String> = None;
     let mut actor: Option<String> = None;
@@ -153,13 +163,13 @@ fn parse_add(args: &[String]) -> Result<TrustedVerifierCmd, String> {
     let mut i = 0;
     while i < args.len() {
         let arg = args[i].as_str();
-        if arg == "--note" {
+        if allow_note && arg == "--note" {
             let val = args
                 .get(i + 1)
                 .ok_or_else(|| "missing value for --note".to_string())?;
             note = Some(val.clone());
             i += 2;
-        } else if let Some(val) = arg.strip_prefix("--note=") {
+        } else if allow_note && let Some(val) = arg.strip_prefix("--note=") {
             note = Some(val.to_owned());
             i += 1;
         } else if arg == "--actor" {
@@ -183,52 +193,14 @@ fn parse_add(args: &[String]) -> Result<TrustedVerifierCmd, String> {
 
     let did = did
         .filter(|d| !d.trim().is_empty())
-        .ok_or_else(|| "missing <did> for add".to_string())?;
+        .ok_or_else(|| format!("missing <did> for {action}"))?;
     let actor = match actor {
         Some(a) if a.trim().is_empty() => return Err("--actor must not be empty".into()),
         Some(a) => a,
         None => DEFAULT_ACTOR.to_owned(),
     };
 
-    Ok(TrustedVerifierCmd::Add { did, note, actor })
-}
-
-fn parse_remove(args: &[String]) -> Result<TrustedVerifierCmd, String> {
-    let mut did: Option<String> = None;
-    let mut actor: Option<String> = None;
-
-    let mut i = 0;
-    while i < args.len() {
-        let arg = args[i].as_str();
-        if arg == "--actor" {
-            let val = args
-                .get(i + 1)
-                .ok_or_else(|| "missing value for --actor".to_string())?;
-            actor = Some(val.clone());
-            i += 2;
-        } else if let Some(val) = arg.strip_prefix("--actor=") {
-            actor = Some(val.to_owned());
-            i += 1;
-        } else if arg.starts_with('-') {
-            return Err(format!("unknown option: {arg}"));
-        } else if did.is_none() {
-            did = Some(arg.to_owned());
-            i += 1;
-        } else {
-            return Err(format!("unexpected argument: {arg}"));
-        }
-    }
-
-    let did = did
-        .filter(|d| !d.trim().is_empty())
-        .ok_or_else(|| "missing <did> for remove".to_string())?;
-    let actor = match actor {
-        Some(a) if a.trim().is_empty() => return Err("--actor must not be empty".into()),
-        Some(a) => a,
-        None => DEFAULT_ACTOR.to_owned(),
-    };
-
-    Ok(TrustedVerifierCmd::Remove { did, actor })
+    Ok((did, note, actor))
 }
 
 fn sanitize_tsv(value: &str) -> String {

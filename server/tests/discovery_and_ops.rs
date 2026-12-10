@@ -7,7 +7,6 @@ use axum::{
 use chrono::{DateTime, Duration, FixedOffset, Utc};
 use open_campus_server::{
     auth::issue_tokens,
-    cid::cid_from_bytes,
     config::{Config, DiscoverMode},
     db::Db,
     labels::{LABEL_SYNCED, LABEL_SYNCED_DLXY, emit_label},
