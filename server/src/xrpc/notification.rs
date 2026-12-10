@@ -1,5 +1,6 @@
 mod preferences;
 mod push;
+pub(crate) use preferences::subscription_allowed_sql;
 pub(super) use push::{ChatEventKind, queue_chat_event};
 
 use super::{
