@@ -188,12 +188,11 @@ def main():
         subprocess.run([sys.executable, str(SMOKE_SCRIPT), backend_url], check=True)
 
         if args.with_dlxy or args.with_xym:
-            sync_targets = []
+            source_keys = []
             if args.with_dlxy:
-                sync_targets.append(("ncut-dlxy", "/admin/sync/status"))
+                source_keys.append("ncut-dlxy")
             if args.with_xym:
-                sync_targets.append(("ncut-xym", "/admin/sync/xym/status"))
-            source_keys = [key for key, _ in sync_targets]
+                source_keys.append("ncut-xym")
             print(f"\n=== [2b] Running real campus-sync for {', '.join(source_keys)} ===")
             sync_command = [str(SYNC_BIN), "--config", str(data_dir / "sources.toml")]
             db_path = Path(backend_env["OPEN_CAMPUS_DB_PATH"])
@@ -203,10 +202,12 @@ def main():
                 env=backend_env,
                 check=True,
             )
-            for source, endpoint in sync_targets:
-                status = json.loads(wait_http_ok(
-                    backend_url + endpoint, timeout=5.0, label=f"{source} status",
-                ))
+            all_status = json.loads(wait_http_ok(
+                backend_url + "/admin/sync/status/all", timeout=5.0, label="sync status",
+            ))
+            by_key = {entry["sourceKey"]: entry for entry in all_status.get("sources", [])}
+            for source in source_keys:
+                status = by_key.get(source, {})
                 if status.get("lastError") or status.get("postsSynced", 0) <= 0:
                     raise RuntimeError(f"{source} sync failed or returned 0 posts: {status}")
                 print(f"  [OK] {source} sync verified via open-campus-server: {status}")

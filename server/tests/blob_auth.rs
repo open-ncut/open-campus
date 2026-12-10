@@ -240,15 +240,6 @@ async fn off_mode_allows_anonymous_blob_reads_with_private_no_store() {
 }
 
 #[tokio::test]
-async fn shadow_mode_allows_anonymous_blob_reads() {
-    let f = setup(RequireLogin::Shadow, false);
-    let res = get_blob(&f.app, &f.blob_cid, None, &[]).await;
-    assert_eq!(res.status, StatusCode::OK);
-    assert_eq!(res.body, SAMPLE_PNG);
-    assert_eq!(res.cache_control(), Some("private, no-store"));
-}
-
-#[tokio::test]
 async fn on_mode_requires_valid_cookie_or_bearer_access_token() {
     let f = setup(RequireLogin::On, false);
 

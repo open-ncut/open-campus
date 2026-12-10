@@ -67,7 +67,6 @@ async fn run_server() -> Result<(), Box<dyn std::error::Error>> {
     }
     let db = Db::open(&cfg.db_path)
         .map_err(|e| format!("open database {}: {e}", cfg.db_path.display()))?;
-    db.migrate_legacy_identities(&cfg);
     let state = AppState::new(cfg.clone(), db);
 
     let app = xrpc::build_router(state)

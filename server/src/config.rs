@@ -75,7 +75,6 @@ impl std::fmt::Debug for MailConfig {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DiscoverMode {
     Ranked,
-    Shadow,
     Chronological,
 }
 
@@ -83,7 +82,6 @@ pub enum DiscoverMode {
 pub enum RequireLogin {
     #[default]
     Off,
-    Shadow,
     On,
 }
 
@@ -92,8 +90,6 @@ impl RequireLogin {
         let trimmed = raw.trim();
         if trimmed.is_empty() || trimmed.eq_ignore_ascii_case("off") {
             Self::Off
-        } else if trimmed.eq_ignore_ascii_case("shadow") {
-            Self::Shadow
         } else if trimmed.eq_ignore_ascii_case("on") {
             Self::On
         } else {
@@ -273,7 +269,6 @@ impl Config {
             dlxy_school_id,
             xym_school_id,
             discover_mode: match std::env::var("OPEN_CAMPUS_DISCOVER_MODE").as_deref() {
-                Ok("shadow") => DiscoverMode::Shadow,
                 Ok("chronological") => DiscoverMode::Chronological,
                 _ => DiscoverMode::Ranked,
             },
@@ -323,8 +318,7 @@ impl Config {
         format!("{}/blobs/{cid}", self.public_url)
     }
 
-    /// Resolve a stored media reference to a local blob URL, or (only when not
-    /// localized) to a strictly whitelisted external fallback image URL.
+    /// Resolve a stored media reference to a local blob URL.
     pub fn local_asset_url(&self, raw: &str) -> Option<String> {
         let trimmed = raw.trim();
         if trimmed.is_empty() {
@@ -344,45 +338,8 @@ impl Config {
         if let Some(cid) = no_query.strip_prefix(&prefix) {
             return crate::cid::is_valid_cid_v1_raw(cid).then(|| self.blob_url(cid));
         }
-        fallback_external_image_url(trimmed)
+        None
     }
-}
-
-/// Strictly whitelisted external image hosts permitted as a temporary fallback
-/// when upstream CDN rate-limiting prevents `campus-sync` from localizing blobs.
-const ALLOWED_FALLBACK_IMAGE_HOSTS: &[&str] = &["img.xiaoyuancat.com"];
-
-/// Validate a strictly whitelisted external image fallback URL:
-/// `https://img.xiaoyuancat.com/<path>` with no userinfo, port, query, fragment,
-/// control characters, whitespace, or path traversal.
-pub fn fallback_external_image_url(raw: &str) -> Option<String> {
-    let trimmed = raw.trim();
-    if trimmed.is_empty() || trimmed.contains(['?', '#']) || trimmed.chars().any(char::is_control) {
-        return None;
-    }
-    let rest = trimmed.strip_prefix("https://")?;
-    let (authority, path_rest) = rest.split_once('/')?;
-    if authority.is_empty()
-        || authority.contains(['@', ':'])
-        || !ALLOWED_FALLBACK_IMAGE_HOSTS
-            .iter()
-            .any(|allowed| authority.eq_ignore_ascii_case(allowed))
-    {
-        return None;
-    }
-    if path_rest.is_empty()
-        || path_rest.chars().any(char::is_whitespace)
-        || path_rest
-            .split('/')
-            .any(|seg| seg.is_empty() || seg == "." || seg == "..")
-    {
-        return None;
-    }
-    Some(format!(
-        "https://{}/{}",
-        authority.to_ascii_lowercase(),
-        path_rest
-    ))
 }
 
 /// Derive the PLC key-encryption key from the site secret. This is a contract
@@ -416,11 +373,8 @@ mod tests {
             cfg.local_asset_url(&format!("/blobs/{cid}")),
             Some(cfg.blob_url(&cid))
         );
-        assert_eq!(
-            cfg.local_asset_url("https://img.xiaoyuancat.com/image/abc.jpg"),
-            Some("https://img.xiaoyuancat.com/image/abc.jpg".to_string())
-        );
         for external in [
+            "https://img.xiaoyuancat.com/image/abc.jpg",
             "https://file.dolacc.com/avatar.jpg",
             "https://cdn.bsky.app/img/avatar/plain/did/x",
             "http://img.xiaoyuancat.com/image/abc.jpg",
@@ -458,8 +412,6 @@ mod tests {
         assert_eq!(RequireLogin::parse(""), RequireLogin::Off);
         assert_eq!(RequireLogin::parse("off"), RequireLogin::Off);
         assert_eq!(RequireLogin::parse("OFF"), RequireLogin::Off);
-        assert_eq!(RequireLogin::parse(" shadow "), RequireLogin::Shadow);
-        assert_eq!(RequireLogin::parse("Shadow"), RequireLogin::Shadow);
         assert_eq!(RequireLogin::parse("on"), RequireLogin::On);
         assert_eq!(RequireLogin::parse("ON"), RequireLogin::On);
         assert_eq!(RequireLogin::parse("invalid-mode"), RequireLogin::Off);

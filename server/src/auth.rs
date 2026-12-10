@@ -260,7 +260,7 @@ fn is_safe_single_segment(rest: &str) -> bool {
 ///
 /// Only explicit functional endpoints (auth, identity, health, migration claims)
 /// and self-authenticated surfaces (`/admin/*`, `/internal/*`) are allowlisted.
-/// All content XRPC methods, `/feeds/*`, and unknown paths are denied by default.
+/// All content XRPC methods and unknown paths are denied by default.
 pub fn anonymous_allowed(method: &Method, path: &str) -> bool {
     if *method == Method::GET && path == "/health" {
         return true;
@@ -376,15 +376,6 @@ pub(crate) async fn require_login(
     }
     match state.config.require_login {
         RequireLogin::Off => Ok(next.run(req).await),
-        RequireLogin::Shadow => {
-            tracing::info!(
-                event = "anonymous_allowed",
-                method = %req.method(),
-                path = %req.uri().path(),
-                "login gate shadow: allowing anonymous request"
-            );
-            Ok(next.run(req).await)
-        }
         RequireLogin::On => Err(XrpcError::unauthorized("Authentication required")),
     }
 }

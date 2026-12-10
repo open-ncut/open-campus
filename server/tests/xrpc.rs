@@ -18,5 +18,4 @@ mod migration_and_sync_e2e {
     mod browsing;
     mod claims;
     mod ingestion;
-    mod legacy_identity;
 }

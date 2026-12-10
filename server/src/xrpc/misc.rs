@@ -65,14 +65,6 @@ async fn sync_status_value(state: &AppState, source: &str) -> XrpcResult<Value> 
     })
 }
 
-pub async fn dlxy_sync_status(State(state): State<AppState>) -> XrpcResult<Json<Value>> {
-    Ok(Json(sync_status_value(&state, "dlxy").await?))
-}
-
-pub async fn xym_sync_status(State(state): State<AppState>) -> XrpcResult<Json<Value>> {
-    Ok(Json(sync_status_value(&state, "xym").await?))
-}
-
 pub async fn all_sync_status(State(state): State<AppState>) -> XrpcResult<Json<Value>> {
     let sources: Vec<Value> = state
         .db
@@ -141,16 +133,6 @@ pub async fn serve_blob_xrpc(
 async fn serve_blob_inner(state: &AppState, cid: String, request: Request) -> XrpcResult<Response> {
     match state.config.require_login {
         RequireLogin::Off => {}
-        RequireLogin::Shadow => {
-            if !has_active_blob_session(state, request.headers()).await? {
-                tracing::info!(
-                    event = "anonymous_allowed",
-                    method = %request.method(),
-                    path = %request.uri().path(),
-                    "blob auth shadow: allowing unauthenticated blob request"
-                );
-            }
-        }
         RequireLogin::On => {
             if !has_active_blob_session(state, request.headers()).await? {
                 return Err(XrpcError::unauthorized("Authentication required"));

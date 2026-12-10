@@ -440,8 +440,8 @@ async fn on_mode_rejects_revoked_and_expired_service_tokens_at_gate() {
 }
 
 #[tokio::test]
-async fn off_and_shadow_modes_remain_permissive_for_video_and_content() {
-    for mode in [RequireLogin::Off, RequireLogin::Shadow] {
+async fn off_mode_remains_permissive_for_video_and_content() {
+    for mode in [RequireLogin::Off] {
         let f = setup(mode);
         let (limits_token, _) =
             mint_service_token(&f.jwt_secret, SCOPE_VIDEO_LIMITS, Duration::minutes(1));

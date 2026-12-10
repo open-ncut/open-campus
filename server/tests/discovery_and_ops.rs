@@ -465,56 +465,7 @@ async fn discover_migrates_the_old_default_feed_entry_without_repinning() {
 }
 
 #[tokio::test]
-async fn legacy_default_feeds_move_following_first_and_drop_mirrors() {
-    let c = Campus::new();
-    let cfg = Config::from_env();
-    let path = "/xrpc/app.bsky.actor.getPreferences";
-    let discover = cfg.feed_uri("discover");
-    let campus_wall = cfg.feed_uri("campus-wall");
-    let xym = cfg.feed_uri("xym");
-    let store = |items: Value| {
-        c.db.with_conn(|conn| {
-            conn.execute(
-                "INSERT OR REPLACE INTO user_preferences VALUES (?1,?2,?3)",
-                params![
-                    VIEWER,
-                    json!([{
-                        "$type": "app.bsky.actor.defs#savedFeedsPrefV2",
-                        "items": items,
-                    }])
-                    .to_string(),
-                    hours_ago(1)
-                ],
-            )
-            .unwrap();
-        });
-    };
-
-    store(json!([
-        {"id":"feed-discover", "type":"feed", "value":discover.clone(), "pinned":true},
-        {"id":"feed-campus-wall", "type":"feed", "value":campus_wall, "pinned":true},
-        {"id":"feed-xym", "type":"feed", "value":xym, "pinned":true},
-        {"id":"feed-following", "type":"timeline", "value":"following", "pinned":true}
-    ]));
-    let actual = c.get(path, true).await;
-    let items = actual["preferences"][0]["items"].as_array().unwrap();
-    // Following is the default landing tab now; mirrored feeds stay discoverable
-    // in the feed browser but are no longer default tabs.
-    assert_eq!(items.len(), 2);
-    assert_eq!(items[0]["value"], "following");
-    assert_eq!(items[1]["value"], discover);
-
-    store(json!([
-        {"id":"custom", "type":"feed", "value":"at://did:web:campus.local/app.bsky.feed.generator/custom", "pinned":true},
-        {"id":"feed-following", "type":"timeline", "value":"following", "pinned":true},
-        {"id":"feed-discover", "type":"feed", "value":discover, "pinned":true}
-    ]));
-    let actual = c.get(path, true).await;
-    assert_eq!(actual["preferences"][0]["items"][0]["id"], "custom");
-}
-
-#[tokio::test]
-async fn discover_shadow_compares_ranked_results_without_changing_the_served_order() {
+async fn discover_chronological_mode_rejects_ranked_cursor() {
     let mut c = Campus::new();
     let mut cfg = Config::from_env();
     cfg.discover_mode = DiscoverMode::Ranked;
@@ -527,10 +478,10 @@ async fn discover_shadow_compares_ranked_results_without_changing_the_served_ord
     assert_eq!(feed_uris(&ranked), [original.as_str()]);
     let before_restart = ranked["cursor"].as_str().unwrap();
 
-    cfg.discover_mode = DiscoverMode::Shadow;
+    cfg.discover_mode = DiscoverMode::Chronological;
     c.app = build_router(AppState::new(cfg, c.db.clone()));
-    let shadow = c.get(DISCOVER, true).await;
-    assert_eq!(feed_uris(&shadow), [&mirror, &original]);
+    let chronological = c.get(DISCOVER, true).await;
+    assert_eq!(feed_uris(&chronological), [&mirror, &original]);
     assert_eq!(
         c.response(DISCOVER, &[]).await.headers()[header::CACHE_CONTROL],
         "no-store"
@@ -688,7 +639,7 @@ async fn discover_exploration_skips_authors_already_engaged_in_head() {
 }
 
 #[tokio::test]
-async fn configured_feed_shares_selection_with_atom_and_anchors_pagination() {
+async fn configured_feed_anchors_pagination() {
     const RULES: &str = r##"
         [[feeds]]
         key = "lost-and-found"
@@ -807,13 +758,6 @@ async fn configured_feed_shares_selection_with_atom_and_anchors_pagination() {
     };
     let page = c.get(&format!("{feed_path}&limit=2"), true).await;
     assert_eq!(feed_ids(&page), [first.clone(), second.clone()]);
-    // Atom is an anonymous channel, so an external-only feed has no entries.
-    let atom = c.response("/feeds/lost-and-found.xml?limit=2", &[]).await;
-    assert_eq!(atom.status(), StatusCode::OK);
-    let xml =
-        String::from_utf8(to_bytes(atom.into_body(), 100_000).await.unwrap().to_vec()).unwrap();
-    assert!(xml.contains("Open Campus · 校园失物招领"));
-    assert!(!xml.contains("<entry>"));
     assert_eq!(
         feed_ids(&c.get(&feed_path, true).await),
         [first.clone(), second.clone(), third.clone()]
@@ -984,146 +928,6 @@ async fn trends_limit_distinct_actors_and_omit_status_for_cold_topics() {
         .collect();
     assert_eq!((actors.len(), dids.len()), (3, 3));
     assert!(trends["trends"][1].get("status").is_none());
-}
-
-#[tokio::test]
-async fn atom_escapes_xml_localizes_enclosures_and_revalidates_the_representation() {
-    let c = Campus::new();
-    let uri = c.post(
-        FRIEND,
-        "xml",
-        &hours_ago(1),
-        "<>&\"'\u{1}\n// TODO: https://ncut.edu.cn/notice?a=1&b=2",
-        3,
-    );
-    let cid = cid_from_bytes(b"local image");
-    let images = json!([{"cid":cid, "url":"https://external.test/image.png"},
-        {"cid":"https://external.test/bad"}, {"url":"https://external.test/other.jpg"}]);
-    c.db.with_conn(|conn| {
-        conn.execute("UPDATE posts SET images_json = ?1 WHERE uri = ?2", params![images.to_string(), uri]).unwrap();
-        conn.execute("INSERT INTO sync_sources(source_key,driver,school_id,school_name,display_name,feed_rkey,updated_at)
-            VALUES ('source','xym',99,'school','school','custom','now')", []).unwrap();
-        conn.execute("UPDATE posts SET source_key = 'source' WHERE uri = ?1", [&uri]).unwrap();
-    });
-    for name in ["all", "hot-24h", "custom"] {
-        let path = format!("/feeds/{name}.xml");
-        let response = c.response(&path, &[]).await;
-        assert_eq!(response.status(), StatusCode::OK);
-        assert_eq!(
-            response.headers()[header::CONTENT_TYPE],
-            "application/atom+xml; charset=utf-8"
-        );
-        assert_eq!(
-            response.headers()[header::CACHE_CONTROL],
-            "public, max-age=60"
-        );
-        let etag = response.headers()[header::ETAG]
-            .to_str()
-            .unwrap()
-            .to_owned();
-        assert!(etag.starts_with('"') && etag.ends_with('"'));
-        let xml = String::from_utf8(
-            to_bytes(response.into_body(), 100_000)
-                .await
-                .unwrap()
-                .to_vec(),
-        )
-        .unwrap();
-        for expected in [
-            "<feed xmlns=\"http://www.w3.org/2005/Atom\">",
-            "<title>&lt;&gt;&amp;&quot;&apos;</title>",
-            "<author><name>friend.test</name></author>",
-            "<summary type=\"text\">&lt;&gt;&amp;&quot;&apos;\n// TODO: https://ncut.edu.cn/notice?a=1&amp;b=2</summary>",
-            &format!("<entry><id>{uri}</id>"),
-            &format!("<link rel=\"enclosure\" href=\"https://campus.test/blobs/{cid}\"/>"),
-        ] {
-            assert!(xml.contains(expected), "{xml} missing {expected}");
-        }
-        assert_eq!(xml.matches("rel=\"enclosure\"").count(), 1);
-        assert!(!xml.contains("external.test"));
-        assert!(xml.ends_with("</entry>\n</feed>\n"));
-        let cached = c.response(&path, &[("if-none-match", &etag)]).await;
-        assert_eq!(cached.status(), StatusCode::NOT_MODIFIED);
-        assert_eq!(cached.headers()[header::ETAG], etag);
-        assert!(to_bytes(cached.into_body(), 1).await.unwrap().is_empty());
-    }
-    for path in ["/feeds/unknown.xml", "/feeds/all"] {
-        assert_eq!(c.response(path, &[]).await.status(), StatusCode::NOT_FOUND);
-    }
-    c.db.with_conn(|conn| {
-        conn.execute("UPDATE sync_sources SET enabled=0", [])
-            .unwrap()
-    });
-    assert_eq!(
-        c.response("/feeds/custom.xml", &[]).await.status(),
-        StatusCode::NOT_FOUND
-    );
-    for limit in [0, 51] {
-        assert_eq!(
-            c.response(&format!("/feeds/all.xml?limit={limit}"), &[])
-                .await
-                .status(),
-            StatusCode::BAD_REQUEST
-        );
-    }
-}
-
-#[tokio::test]
-async fn atom_external_only_images_emit_no_enclosures() {
-    let c = Campus::new();
-    let uri = c.post(FRIEND, "external", &hours_ago(1), "photo", 0);
-    let images = json!([{"url": "https://external.test/legacy.jpg"},
-                        {"cid": "https://external.test/invalid-cid"}]);
-    c.db.with_conn(|conn| {
-        conn.execute(
-            "UPDATE posts SET images_json = ?1 WHERE uri = ?2",
-            params![images.to_string(), uri],
-        )
-        .unwrap();
-    });
-    let response = c.response("/feeds/all.xml", &[]).await;
-    assert_eq!(response.status(), StatusCode::OK);
-    let xml = String::from_utf8(
-        to_bytes(response.into_body(), 100_000)
-            .await
-            .unwrap()
-            .to_vec(),
-    )
-    .unwrap();
-    assert!(xml.contains(&format!("<entry><id>{uri}</id>")));
-    assert!(!xml.contains("rel=\"enclosure\""));
-}
-
-#[tokio::test]
-async fn atom_applies_page_limits_and_changes_etag_when_a_post_changes() {
-    let c = Campus::new();
-    let time = hours_ago(1);
-    for n in 0..51 {
-        c.post(FRIEND, &format!("{n:02}"), &time, "original", 0);
-    }
-    for (query, count) in [("", 30), ("?limit=1", 1), ("?limit=50", 50)] {
-        let response = c.response(&format!("/feeds/all.xml{query}"), &[]).await;
-        let xml = String::from_utf8(
-            to_bytes(response.into_body(), 100_000)
-                .await
-                .unwrap()
-                .to_vec(),
-        )
-        .unwrap();
-        assert_eq!(xml.matches("<entry>").count(), count);
-    }
-    let path = "/feeds/all.xml?limit=1";
-    let etag = c.response(path, &[]).await.headers()[header::ETAG]
-        .to_str()
-        .unwrap()
-        .to_owned();
-    c.db.with_conn(|conn| {
-        conn.execute("UPDATE posts SET text = 'revised' WHERE rkey = '50'", [])
-            .unwrap()
-    });
-    let revised = c.response(path, &[("if-none-match", &etag)]).await;
-    assert_eq!(revised.status(), StatusCode::OK);
-    assert_ne!(revised.headers()[header::ETAG], etag);
 }
 
 #[tokio::test]
