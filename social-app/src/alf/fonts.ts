@@ -36,6 +36,14 @@ export function setFontFamily(fontFamily: Device['fontFamily']) {
   device.set(['fontFamily'], fontFamily)
 }
 
+export function getCustomFontData() {
+  return device.get(['customFontData']) || undefined
+}
+
+export function setCustomFontData(customFontData: Device['customFontData']) {
+  device.set(['customFontData'], customFontData)
+}
+
 /*
  * Unused fonts are commented out, but the files are there if we need them.
  */

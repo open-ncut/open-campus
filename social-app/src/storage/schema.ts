@@ -82,6 +82,9 @@ export type Device = {
    */
   policyUpdateDebugOverride?: boolean
   [PolicyUpdate202508]?: boolean
+
+  /** Custom font file */
+  customFontData?: [encoded: string, originalSize: number, hash: string]
 }
 
 export type Account = {

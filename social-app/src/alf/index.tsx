@@ -3,8 +3,10 @@ import {type Theme, type ThemeName, utils as baseUtils} from '@bsky.app/alf'
 
 import {
   computeFontScaleMultiplier,
+  getCustomFontData,
   getFontFamily,
   getFontScale,
+  setCustomFontData as persistCustomFontData,
   setFontFamily as persistFontFamily,
   setFontScale as persistFontScale,
 } from '#/alf/fonts'
@@ -44,8 +46,10 @@ export type Alf = {
     scale: Exclude<Device['fontScale'], undefined>
     scaleMultiplier: number
     family: Device['fontFamily']
+    customFontData: Device['customFontData']
     setFontScale: (fontScale: Exclude<Device['fontScale'], undefined>) => void
     setFontFamily: (fontFamily: Device['fontFamily']) => void
+    setCustomFontData: (customFontData: Device['customFontData']) => void
   }
   /**
    * Feature flags or other gated options
@@ -64,8 +68,10 @@ export const Context = createContext<Alf>({
     scale: getFontScale(),
     scaleMultiplier: computeFontScaleMultiplier(getFontScale()),
     family: getFontFamily(),
+    customFontData: getCustomFontData(),
     setFontScale: () => {},
     setFontFamily: () => {},
+    setCustomFontData: () => {},
   },
   flags: {},
 })
@@ -93,6 +99,18 @@ export function ThemeProvider({
     },
     [setFontScale],
   )
+  const [customFontData, setCustomFontData] = useState<
+    Alf['fonts']['customFontData']
+  >(() => getCustomFontData())
+  const setCustomFontDataAndPersist = useCallback<
+    Alf['fonts']['setCustomFontData']
+  >(
+    cd => {
+      setCustomFontData(cd)
+      persistCustomFontData(cd)
+    },
+    [setCustomFontData],
+  )
   const [fontFamily, setFontFamily] = useState<Alf['fonts']['family']>(() =>
     getFontFamily(),
   )
@@ -100,6 +118,9 @@ export function ThemeProvider({
     ff => {
       setFontFamily(ff)
       persistFontFamily(ff)
+      if (ff !== 'customFont') {
+        setCustomFontDataAndPersist(undefined)
+      }
     },
     [setFontFamily],
   )
@@ -117,8 +138,10 @@ export function ThemeProvider({
         scale: fontScale,
         scaleMultiplier: fontScaleMultiplier,
         family: fontFamily,
+        customFontData: customFontData,
         setFontScale: setFontScaleAndPersist,
         setFontFamily: setFontFamilyAndPersist,
+        setCustomFontData: setCustomFontDataAndPersist,
       },
       flags: {},
     }
@@ -128,6 +151,8 @@ export function ThemeProvider({
     setFontScaleAndPersist,
     fontFamily,
     setFontFamilyAndPersist,
+    customFontData,
+    setCustomFontDataAndPersist,
     fontScaleMultiplier,
     themesOverride,
   ])
