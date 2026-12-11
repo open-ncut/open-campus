@@ -11,6 +11,7 @@ RUN if [ -n "$ORG_READ_TOKEN" ]; then \
 COPY server/Cargo.toml server/Cargo.lock ./
 RUN mkdir src && touch src/main.rs && cargo fetch --locked
 COPY server/src ./src
+COPY server/templates ./templates
 RUN cargo build --release --locked --offline --bin open-campus-server
 
 FROM docker.io/library/node:24.22.1-bookworm-slim AS build-web

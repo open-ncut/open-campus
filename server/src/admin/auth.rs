@@ -1,4 +1,5 @@
 use crate::{
+    admin::ui::{self, LoginTemplate, render_template},
     auth::{
         ADMIN_COOKIE_NAME, Claims, SCOPE_ADMIN, admin_clear_cookie_header, admin_set_cookie_header,
         decode_any_token, extract_cookie_values, issue_admin_token, normalize_handle,
@@ -9,11 +10,11 @@ use crate::{
     xrpc::{XrpcError, XrpcResult, server::verify_login_factor},
 };
 use axum::{
-    Extension, Form, Router,
+    Form, Router,
     extract::{Request, State},
     http::{HeaderMap, HeaderValue, Method, StatusCode, header},
     middleware::{self, Next},
-    response::{Html, IntoResponse, Redirect, Response},
+    response::{IntoResponse, Redirect, Response},
     routing::{get, post},
 };
 use rusqlite::{OptionalExtension, params};
@@ -56,15 +57,13 @@ pub(crate) fn routes(state: &AppState) -> Router<AppState> {
     let public_ui = Router::new()
         .route("/admin/ui/login", get(login_page))
         .merge(login_post)
-        .route("/admin/ui/logout", post(logout_submit));
+        .route("/admin/ui/logout", post(logout_submit))
+        .merge(ui::static_routes());
 
-    let protected_ui = Router::new()
-        .route("/admin/ui", get(dashboard_placeholder))
-        .route("/admin/ui/", get(dashboard_placeholder))
-        .route_layer(middleware::from_fn_with_state(
-            state.clone(),
-            require_admin_session,
-        ));
+    let protected_ui = ui::protected_routes().route_layer(middleware::from_fn_with_state(
+        state.clone(),
+        require_admin_session,
+    ));
 
     public_ui
         .merge(protected_ui)
@@ -239,7 +238,14 @@ async fn login_page(State(state): State<AppState>, headers: HeaderMap) -> Respon
     ) {
         return Redirect::to("/admin/ui/").into_response();
     }
-    (StatusCode::OK, Html(render_login_html("", None, false))).into_response()
+    render_template(
+        StatusCode::OK,
+        LoginTemplate {
+            identifier: "",
+            error: None,
+            need_factor: false,
+        },
+    )
 }
 
 async fn login_submit(
@@ -288,15 +294,14 @@ async fn login_submit(
     {
         Ok(Some(c)) => c,
         Ok(None) => {
-            return (
+            return render_template(
                 StatusCode::UNAUTHORIZED,
-                Html(render_login_html(
-                    &raw_identifier,
-                    Some("账号或主密码错误（管理后台不支持 App Password）"),
-                    false,
-                )),
-            )
-                .into_response();
+                LoginTemplate {
+                    identifier: &raw_identifier,
+                    error: Some("账号或主密码错误（管理后台不支持 App Password）"),
+                    need_factor: false,
+                },
+            );
         }
         Err(err) => return err.into_response(),
     };
@@ -314,27 +319,25 @@ async fn login_submit(
     };
 
     if !verified {
-        return (
+        return render_template(
             StatusCode::UNAUTHORIZED,
-            Html(render_login_html(
-                &raw_identifier,
-                Some("账号或主密码错误（管理后台不支持 App Password）"),
-                false,
-            )),
-        )
-            .into_response();
+            LoginTemplate {
+                identifier: &raw_identifier,
+                error: Some("账号或主密码错误（管理后台不支持 App Password）"),
+                need_factor: false,
+            },
+        );
     }
 
     if !candidate.is_admin {
-        return (
+        return render_template(
             StatusCode::FORBIDDEN,
-            Html(render_login_html(
-                &raw_identifier,
-                Some("该账号不在管理员名单中"),
-                false,
-            )),
-        )
-            .into_response();
+            LoginTemplate {
+                identifier: &raw_identifier,
+                error: Some("该账号不在管理员名单中"),
+                need_factor: false,
+            },
+        );
     }
 
     if candidate.email_auth_factor {
@@ -350,11 +353,14 @@ async fn login_submit(
         )
         .await
         {
-            return (
+            return render_template(
                 StatusCode::UNAUTHORIZED,
-                Html(render_login_html(&raw_identifier, Some(&err.message), true)),
-            )
-                .into_response();
+                LoginTemplate {
+                    identifier: &raw_identifier,
+                    error: Some(&err.message),
+                    need_factor: true,
+                },
+            );
         }
     }
 
@@ -384,54 +390,4 @@ async fn logout_submit(State(state): State<AppState>, headers: HeaderMap) -> Res
         Redirect::to("/admin/ui/login"),
     )
         .into_response()
-}
-
-async fn dashboard_placeholder(Extension(session): Extension<AdminSession>) -> Html<String> {
-    let handle = escape_html(&session.handle);
-    let did = escape_html(&session.did);
-    Html(format!(
-        "<!doctype html><html lang=\"zh-CN\"><head><meta charset=\"utf-8\"><title>Open Campus Admin</title></head>\
-        <body><h1>Open Campus 管理后台</h1>\
-        <p>已登录：{handle} (<code>{did}</code>)</p>\
-        <form method=\"post\" action=\"/admin/ui/logout\"><button type=\"submit\">退出登录</button></form>\
-        </body></html>"
-    ))
-}
-
-fn escape_html(raw: &str) -> String {
-    let mut out = String::with_capacity(raw.len());
-    for ch in raw.chars() {
-        match ch {
-            '&' => out.push_str("&amp;"),
-            '<' => out.push_str("&lt;"),
-            '>' => out.push_str("&gt;"),
-            '"' => out.push_str("&quot;"),
-            '\'' => out.push_str("&#39;"),
-            _ => out.push(ch),
-        }
-    }
-    out
-}
-
-fn render_login_html(identifier: &str, error: Option<&str>, need_factor: bool) -> String {
-    let id_escaped = escape_html(identifier);
-    let error_html = error
-        .map(|msg| format!("<p role=\"alert\">{}</p>", escape_html(msg)))
-        .unwrap_or_default();
-    let factor_html = if need_factor {
-        "<div><label for=\"auth_factor_token\">邮箱验证码</label><input id=\"auth_factor_token\" name=\"auth_factor_token\" type=\"text\" autocomplete=\"one-time-code\"></div>"
-    } else {
-        ""
-    };
-    format!(
-        "<!doctype html><html lang=\"zh-CN\"><head><meta charset=\"utf-8\"><title>管理员登录 - Open Campus</title></head>\
-        <body><h1>Open Campus 管理后台登录</h1>\
-        {error_html}\
-        <form method=\"post\" action=\"/admin/ui/login\">\
-        <div><label for=\"identifier\">账号（Handle / 邮箱 / DID）</label><input id=\"identifier\" name=\"identifier\" type=\"text\" value=\"{id_escaped}\" required></div>\
-        <div><label for=\"password\">主密码</label><input id=\"password\" name=\"password\" type=\"password\" required></div>\
-        {factor_html}\
-        <div><button type=\"submit\">登录</button></div>\
-        </form></body></html>"
-    )
 }

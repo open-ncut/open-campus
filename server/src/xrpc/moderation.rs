@@ -1,6 +1,7 @@
 mod actions;
 mod inbox;
 pub(super) use actions::take_action;
+pub(crate) use actions::{Action, ReportLink, execute_action};
 pub(super) use inbox::{list_appeals, routes as inbox_routes};
 
 use super::{
@@ -19,7 +20,7 @@ use axum::{
     http::HeaderMap,
 };
 use chrono::Utc;
-use rusqlite::{Connection, Row, params};
+use rusqlite::{Connection, OptionalExtension, Row, params};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use serde_json::{Map, Value};
 
@@ -37,7 +38,7 @@ pub(super) fn ensure_post_not_removed(conn: &Connection, uri: &str) -> XrpcResul
 
 #[derive(Serialize, Deserialize)]
 #[serde(tag = "$type")]
-enum Subject {
+pub(crate) enum Subject {
     #[serde(rename = "com.atproto.admin.defs#repoRef")]
     Repo { did: String },
     #[serde(rename = "com.atproto.repo.strongRef")]
@@ -121,11 +122,11 @@ struct ModTool {
 
 #[derive(Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct ReportContent {
-    reason_type: String,
+pub(crate) struct ReportContent {
+    pub(crate) reason_type: String,
     #[serde(skip_serializing_if = "Option::is_none")]
-    reason: Option<String>,
-    subject: Subject,
+    pub(crate) reason: Option<String>,
+    pub(crate) subject: Subject,
 }
 
 #[derive(Deserialize)]
@@ -138,12 +139,12 @@ pub(super) struct ReportInput {
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
-pub(super) struct Report {
-    id: i64,
-    reported_by: String,
-    created_at: String,
+pub(crate) struct Report {
+    pub(crate) id: i64,
+    pub(crate) reported_by: String,
+    pub(crate) created_at: String,
     #[serde(flatten)]
-    content: ReportContent,
+    pub(crate) content: ReportContent,
 }
 
 pub(super) async fn create_report(
@@ -216,9 +217,9 @@ pub(super) async fn create_report(
     }).await
 }
 
-#[derive(Deserialize, Serialize, Default, Copy, Clone)]
+#[derive(Deserialize, Serialize, Default, Copy, Clone, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
-enum Status {
+pub(crate) enum Status {
     #[default]
     Open,
     Resolved,
@@ -227,6 +228,24 @@ enum Status {
 }
 
 impl Status {
+    pub(crate) fn as_str(self) -> &'static str {
+        match self {
+            Self::Open => "open",
+            Self::Resolved => "resolved",
+            Self::Dismissed => "dismissed",
+            Self::All => "all",
+        }
+    }
+
+    pub(crate) fn parse(raw: &str) -> Self {
+        match raw.trim().to_ascii_lowercase().as_str() {
+            "resolved" => Self::Resolved,
+            "dismissed" => Self::Dismissed,
+            "all" => Self::All,
+            _ => Self::Open,
+        }
+    }
+
     fn filter(self) -> Option<&'static str> {
         match self {
             Self::Open => Some("open"),
@@ -247,14 +266,14 @@ pub(super) struct ReportQuery {
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
-pub(super) struct AdminReport {
+pub(crate) struct AdminReport {
     #[serde(flatten)]
-    report: Report,
-    status: String,
+    pub(crate) report: Report,
+    pub(crate) status: String,
     mod_tool: Option<ModTool>,
-    resolution_note: Option<String>,
-    resolved_by: Option<String>,
-    resolved_at: Option<String>,
+    pub(crate) resolution_note: Option<String>,
+    pub(crate) resolved_by: Option<String>,
+    pub(crate) resolved_at: Option<String>,
 }
 
 fn json_column<T: DeserializeOwned>(row: &Row<'_>, col: &str) -> rusqlite::Result<Option<T>> {
@@ -295,25 +314,40 @@ impl AdminReport {
 }
 
 #[derive(Serialize)]
-pub(super) struct ReportPage {
-    reports: Vec<AdminReport>,
+pub(crate) struct ReportPage {
+    pub(crate) reports: Vec<AdminReport>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    cursor: Option<String>,
+    pub(crate) cursor: Option<String>,
 }
 
-pub(super) async fn list_reports(
-    State(state): State<AppState>,
-    Query(q): Query<ReportQuery>,
-) -> XrpcResult<Json<ReportPage>> {
-    let limit = Page::checked_limit(q.limit)?;
-    if q.cursor.is_some_and(|id| id <= 0) {
+pub(crate) struct ReportedPostPreview {
+    pub(crate) author_did: String,
+    pub(crate) author_handle: String,
+    pub(crate) text: String,
+    pub(crate) created_at: String,
+}
+
+pub(crate) struct ReportDetail {
+    pub(crate) report: AdminReport,
+    pub(crate) post_preview: Option<ReportedPostPreview>,
+    pub(crate) active_labels: Vec<String>,
+    pub(crate) audit_entries: Vec<AuditEntry>,
+}
+
+pub(crate) async fn load_reports(
+    state: &AppState,
+    status: Status,
+    limit: usize,
+    cursor: Option<i64>,
+) -> XrpcResult<ReportPage> {
+    if cursor.is_some_and(|id| id <= 0) {
         return Err(XrpcError::bad_request("Invalid report cursor"));
     }
     state
         .db
         .read(move |conn| {
-            let status = q.status.filter();
-            let filter = if status.is_some() {
+            let status_filter = status.filter();
+            let filter = if status_filter.is_some() {
                 "AND status = ?3"
             } else {
                 ""
@@ -322,8 +356,8 @@ pub(super) async fn list_reports(
                 "SELECT * FROM moderation_reports WHERE id <= ?1 {filter}
                  ORDER BY id DESC LIMIT ?2"
             ))?;
-            let upper = q.cursor.map_or(i64::MAX, |id| id - 1);
-            let rows = match status {
+            let upper = cursor.map_or(i64::MAX, |id| id - 1);
+            let rows = match status_filter {
                 Some(status) => stmt.query_map(
                     params![upper, sql_limit(limit + 1), status],
                     AdminReport::read,
@@ -332,26 +366,139 @@ pub(super) async fn list_reports(
             };
             let mut reports = rows.collect::<rusqlite::Result<Vec<_>>>()?;
             let cursor = next_cursor(&mut reports, limit, |r| r.report.id.to_string());
-            Ok(Json(ReportPage { reports, cursor }))
+            Ok(ReportPage { reports, cursor })
         })
         .await
 }
 
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-struct AuditEntry {
-    id: i64,
-    actor: String,
-    action: String,
-    target: String,
-    report_id: Option<i64>,
-    details: Option<Value>,
-    created_at: String,
+pub(crate) async fn load_report_detail(
+    state: &AppState,
+    report_id: i64,
+) -> XrpcResult<Option<ReportDetail>> {
+    if report_id <= 0 {
+        return Ok(None);
+    }
+    state
+        .db
+        .read(move |conn| {
+            let Some(report) = conn
+                .query_row(
+                    "SELECT * FROM moderation_reports WHERE id = ?1",
+                    [report_id],
+                    AdminReport::read,
+                )
+                .optional()?
+            else {
+                return Ok(None);
+            };
+
+            let target_key = match &report.report.content.subject {
+                Subject::Repo { did } => Some(did.clone()),
+                Subject::Record { uri, .. } => Some(uri.clone()),
+                Subject::Conversation { did, .. } | Subject::Message { did, .. } => {
+                    Some(did.clone())
+                }
+            };
+
+            let post_preview = match &report.report.content.subject {
+                Subject::Record { uri, .. } => conn
+                    .query_row(
+                        "SELECT p.author_did, COALESCE(u.handle, ''), p.text, p.created_at
+                         FROM posts p
+                         LEFT JOIN users u ON u.did = p.author_did
+                         WHERE p.uri = ?1",
+                        [uri],
+                        |r| {
+                            Ok(ReportedPostPreview {
+                                author_did: r.get(0)?,
+                                author_handle: r.get(1)?,
+                                text: r.get(2)?,
+                                created_at: r.get(3)?,
+                            })
+                        },
+                    )
+                    .optional()?,
+                _ => None,
+            };
+
+            let active_labels = target_key
+                .as_deref()
+                .map(|uri| {
+                    crate::labels::get_active_labels(conn, uri)
+                        .into_iter()
+                        .filter_map(|v| v.get("val").and_then(Value::as_str).map(str::to_owned))
+                        .collect()
+                })
+                .unwrap_or_default();
+
+            let mut stmt = conn.prepare(
+                "SELECT * FROM moderation_audit_log WHERE report_id = ?1 ORDER BY id DESC LIMIT 50",
+            )?;
+            let audit_entries = stmt
+                .query_map([report_id], AuditEntry::read)?
+                .collect::<rusqlite::Result<Vec<_>>>()?;
+
+            Ok(Some(ReportDetail {
+                report,
+                post_preview,
+                active_labels,
+                audit_entries,
+            }))
+        })
+        .await
+}
+
+pub(super) async fn list_reports(
+    State(state): State<AppState>,
+    Query(q): Query<ReportQuery>,
+) -> XrpcResult<Json<ReportPage>> {
+    let limit = Page::checked_limit(q.limit)?;
+    Ok(Json(load_reports(&state, q.status, limit, q.cursor).await?))
 }
 
 #[derive(Serialize)]
-pub(super) struct AuditPage {
-    audit: Vec<AuditEntry>,
+#[serde(rename_all = "camelCase")]
+pub(crate) struct AuditEntry {
+    pub(crate) id: i64,
+    pub(crate) actor: String,
+    pub(crate) action: String,
+    pub(crate) target: String,
+    pub(crate) report_id: Option<i64>,
+    pub(crate) details: Option<Value>,
+    pub(crate) created_at: String,
+}
+
+impl AuditEntry {
+    fn read(r: &Row<'_>) -> rusqlite::Result<Self> {
+        Ok(Self {
+            id: r.get("id")?,
+            actor: r.get("actor")?,
+            action: r.get("action")?,
+            target: r.get("target")?,
+            report_id: r.get("report_id")?,
+            details: json_column(r, "details_json")?,
+            created_at: r.get("created_at")?,
+        })
+    }
+}
+
+#[derive(Serialize)]
+pub(crate) struct AuditPage {
+    pub(crate) audit: Vec<AuditEntry>,
+}
+
+pub(crate) async fn load_audit(state: &AppState, limit: usize) -> XrpcResult<AuditPage> {
+    state
+        .db
+        .read(move |conn| {
+            let mut stmt =
+                conn.prepare("SELECT * FROM moderation_audit_log ORDER BY id DESC LIMIT ?1")?;
+            let audit = stmt
+                .query_map([sql_limit(limit)], AuditEntry::read)?
+                .collect::<rusqlite::Result<Vec<_>>>()?;
+            Ok(AuditPage { audit })
+        })
+        .await
 }
 
 pub(super) async fn audit(
@@ -359,25 +506,5 @@ pub(super) async fn audit(
     Query(q): Query<Page>,
 ) -> XrpcResult<Json<AuditPage>> {
     let limit = Page::checked_limit(q.limit)?;
-    state
-        .db
-        .read(move |conn| {
-            let mut stmt =
-                conn.prepare("SELECT * FROM moderation_audit_log ORDER BY id DESC LIMIT ?1")?;
-            let audit = stmt
-                .query_map([sql_limit(limit)], |r| {
-                    Ok(AuditEntry {
-                        id: r.get("id")?,
-                        actor: r.get("actor")?,
-                        action: r.get("action")?,
-                        target: r.get("target")?,
-                        report_id: r.get("report_id")?,
-                        details: json_column(r, "details_json")?,
-                        created_at: r.get("created_at")?,
-                    })
-                })?
-                .collect::<rusqlite::Result<Vec<_>>>()?;
-            Ok(Json(AuditPage { audit }))
-        })
-        .await
+    Ok(Json(load_audit(&state, limit).await?))
 }

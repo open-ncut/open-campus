@@ -581,6 +581,7 @@ pub(crate) fn resolve_appeal(
     action_id: i64,
     approved: bool,
     now: &str,
+    actor: &str,
 ) -> XrpcResult<(String, bool)> {
     let outcome = if approved { "approved" } else { "denied" };
     let (owner, target, previous): (String, String, Option<String>) = conn
@@ -624,7 +625,7 @@ pub(crate) fn resolve_appeal(
         };
         let (audit_id, report_id) = conn.query_row(
             "INSERT INTO moderation_audit_log(actor, action, target, details_json, created_at, report_id)
-             SELECT 'admin', ?1, ?2, ?3, ?4, report_id FROM moderation_audit_log WHERE id = ?5
+             SELECT ?6, ?1, ?2, ?3, ?4, report_id FROM moderation_audit_log WHERE id = ?5
              RETURNING id, report_id",
             params![
                 kind,
@@ -632,6 +633,7 @@ pub(crate) fn resolve_appeal(
                 json!({"appealedActionId":action_id,"label":label}).to_string(),
                 now,
                 action_id,
+                actor,
             ],
             |row| Ok((row.get::<_, i64>(0)?, row.get::<_, Option<i64>>(1)?)),
         )?;

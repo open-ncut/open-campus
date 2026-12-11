@@ -1,4 +1,5 @@
 pub mod auth;
+pub mod ui;
 
 use crate::{db::Db, state::AppState};
 use axum::Router;
