@@ -41,7 +41,7 @@ export function setFontFamily(fontFamily: Device['fontFamily']) {
  */
 export function applyFonts(
   style: MutableTextStyle,
-  fontFamily: 'system' | 'theme',
+  fontFamily: 'system' | 'theme' | 'customFont',
 ) {
   if (fontFamily === 'theme') {
     if (IS_ANDROID) {
@@ -97,6 +97,11 @@ export function applyFonts(
     // fallback families only supported on web
     if (IS_WEB) {
       style.fontFamily = style.fontFamily || WEB_FONT_FAMILIES
+
+      // apply custom font only on web
+      if (fontFamily === 'customFont') {
+        style.fontFamily = 'BsIdbCustomFont, ' + style.fontFamily
+      }
     }
 
     /**

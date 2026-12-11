@@ -65,7 +65,7 @@ export function AppearanceSettingsScreen({}: Props) {
   )
 
   const onChangeFontFamily = useCallback(
-    (value: 'system' | 'theme') => {
+    (value: 'system' | 'theme' | 'customFont') => {
       fonts.setFontFamily(value)
     },
     [fonts],
@@ -157,6 +157,10 @@ export function AppearanceSettingsScreen({}: Props) {
                   {
                     label: _(msg`Theme`),
                     name: 'theme',
+                  },
+                  {
+                    label: _(msg`Custom Font`),
+                    name: 'customFont',
                   },
                 ]}
                 value={fonts.family}
