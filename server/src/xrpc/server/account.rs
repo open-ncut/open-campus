@@ -353,7 +353,7 @@ async fn update_email(
     }).await
 }
 
-pub(super) async fn verify_login_factor(
+pub(crate) async fn verify_login_factor(
     state: &AppState,
     did: &str,
     email: &str,

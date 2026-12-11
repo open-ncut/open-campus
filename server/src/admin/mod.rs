@@ -1,7 +1,14 @@
-use crate::db::Db;
+pub mod auth;
+
+use crate::{db::Db, state::AppState};
+use axum::Router;
 use chrono::Utc;
 use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
 use serde_json::json;
+
+pub fn ui_routes(state: &AppState) -> Router<AppState> {
+    auth::routes(state)
+}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AdminEntry {

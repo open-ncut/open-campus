@@ -47,7 +47,7 @@ pub(crate) fn is_loopback_url(raw: &str) -> bool {
         })
 }
 
-fn origin(raw: &str, allow_path: bool) -> Option<HeaderValue> {
+pub(crate) fn canonical_origin(raw: &str, allow_path: bool) -> Option<String> {
     let uri = http_url(raw)?;
     if !allow_path && (uri.path() != "/" || uri.query().is_some()) {
         return None;
@@ -59,7 +59,58 @@ fn origin(raw: &str, allow_path: bool) -> Option<HeaderValue> {
         ("http", Some(80)) | ("https", Some(443)) | (_, None) => format!("{scheme}://{host}"),
         (_, Some(port)) => format!("{scheme}://{host}:{port}"),
     };
-    value.parse().ok()
+    Some(value)
+}
+
+fn origin(raw: &str, allow_path: bool) -> Option<HeaderValue> {
+    canonical_origin(raw, allow_path)?.parse().ok()
+}
+
+/// Verify that a browser state-changing request originates from this site.
+///
+/// Checks `Origin` first; if `Origin` is present, it must match and `Referer`
+/// is not consulted as a fallback. Only when `Origin` is absent is `Referer`
+/// checked. Fails closed when neither header is present or valid.
+pub(crate) fn verify_same_origin(headers: &HeaderMap, config: &Config) -> bool {
+    let Some(expected_public) = canonical_origin(&config.public_url, true) else {
+        return false;
+    };
+    let supplied = if let Some(origin_val) = headers.get(header::ORIGIN) {
+        let Ok(raw) = origin_val.to_str() else {
+            return false;
+        };
+        let Some(parsed) = canonical_origin(raw.trim(), false) else {
+            return false;
+        };
+        parsed
+    } else if let Some(referer_val) = headers.get(header::REFERER) {
+        let Ok(raw) = referer_val.to_str() else {
+            return false;
+        };
+        let Some(parsed) = canonical_origin(raw.trim(), true) else {
+            return false;
+        };
+        parsed
+    } else {
+        return false;
+    };
+
+    if supplied == expected_public {
+        return true;
+    }
+
+    if config.local_development()
+        && let Some(host) = headers.get(header::HOST).and_then(|v| v.to_str().ok())
+    {
+        let host_url = format!("http://{}", host.trim());
+        if is_loopback_url(&host_url)
+            && canonical_origin(&host_url, false).as_deref() == Some(supplied.as_str())
+        {
+            return true;
+        }
+    }
+
+    false
 }
 
 pub fn build_cors_layer(cfg: &Config) -> CorsLayer {
@@ -835,5 +886,80 @@ mod tests {
             client_ip_with_trusted(&all_trusted, Some(edge_peer), &trusted),
             Some("10.89.0.10".parse().unwrap())
         );
+    }
+
+    #[test]
+    fn verify_same_origin_checks_origin_and_referer_strictly() {
+        let prod_cfg = cors_test_config("https://campus.example.edu", true, vec![]);
+
+        let make_headers = |origin: Option<&str>, referer: Option<&str>, host: Option<&str>| {
+            let mut h = HeaderMap::new();
+            if let Some(o) = origin {
+                h.insert(header::ORIGIN, HeaderValue::from_str(o).unwrap());
+            }
+            if let Some(r) = referer {
+                h.insert(header::REFERER, HeaderValue::from_str(r).unwrap());
+            }
+            if let Some(host_val) = host {
+                h.insert(header::HOST, HeaderValue::from_str(host_val).unwrap());
+            }
+            h
+        };
+
+        // Matches public_url origin.
+        assert!(verify_same_origin(
+            &make_headers(Some("https://campus.example.edu"), None, None),
+            &prod_cfg
+        ));
+        assert!(verify_same_origin(
+            &make_headers(Some("https://campus.example.edu:443"), None, None),
+            &prod_cfg
+        ));
+        // Referer fallback when Origin is absent.
+        assert!(verify_same_origin(
+            &make_headers(
+                None,
+                Some("https://campus.example.edu/admin/ui/login"),
+                None
+            ),
+            &prod_cfg
+        ));
+        // Rejects missing headers, null origin, wrong scheme/host, and mismatched Origin even with good Referer.
+        assert!(!verify_same_origin(
+            &make_headers(None, None, None),
+            &prod_cfg
+        ));
+        assert!(!verify_same_origin(
+            &make_headers(Some("null"), None, None),
+            &prod_cfg
+        ));
+        assert!(!verify_same_origin(
+            &make_headers(Some("http://campus.example.edu"), None, None),
+            &prod_cfg
+        ));
+        assert!(!verify_same_origin(
+            &make_headers(
+                Some("https://evil.example"),
+                Some("https://campus.example.edu/admin/ui/login"),
+                None
+            ),
+            &prod_cfg
+        ));
+        // Production never trusts Host header override.
+        assert!(!verify_same_origin(
+            &make_headers(Some("http://127.0.0.1:3000"), None, Some("127.0.0.1:3000")),
+            &prod_cfg
+        ));
+
+        // Local dev allows loopback Host match (e.g. 127.0.0.1:3000 when public_url is localhost:3000).
+        let dev_cfg = cors_test_config("http://localhost:3000", false, vec![]);
+        assert!(verify_same_origin(
+            &make_headers(Some("http://127.0.0.1:3000"), None, Some("127.0.0.1:3000")),
+            &dev_cfg
+        ));
+        assert!(!verify_same_origin(
+            &make_headers(Some("http://evil.example"), None, Some("evil.example")),
+            &dev_cfg
+        ));
     }
 }

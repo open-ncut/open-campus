@@ -10,7 +10,7 @@ use crate::xrpc::{invite, share};
 use axum::Router;
 
 pub(super) fn admin_routes(state: &AppState) -> Router<AppState> {
-    admin::routes(state)
+    admin::routes(state).merge(crate::admin::ui_routes(state))
 }
 
 pub(super) fn rate_limited_writes(state: &AppState) -> Router<AppState> {

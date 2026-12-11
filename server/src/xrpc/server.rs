@@ -2,6 +2,7 @@ mod account;
 mod identity;
 mod sessions;
 
+pub(crate) use account::verify_login_factor;
 pub use identity::{ResolveHandleQuery, resolve_handle};
 pub(super) use identity::{handle_taken, local_did_doc, verified_handle};
 pub use sessions::{

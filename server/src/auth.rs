@@ -44,9 +44,12 @@ pub const SCOPE_ACCESS: &str = "com.atproto.access";
 pub const SCOPE_REFRESH: &str = "com.atproto.refresh";
 pub const SCOPE_VIDEO_UPLOAD: &str = "open-campus.video.upload";
 pub const SCOPE_VIDEO_LIMITS: &str = "open-campus.video.limits";
+pub const SCOPE_ADMIN: &str = "open-campus.admin";
 pub const ACCESS_TOKEN_TTL_SECS: i64 = 24 * 60 * 60;
+pub const ADMIN_SESSION_TTL_SECS: i64 = 2 * 60 * 60;
 pub const BLOB_COOKIE_NAME_PROD: &str = "__Host-oc_blob";
 pub const BLOB_COOKIE_NAME_DEV: &str = "oc_blob";
+pub const ADMIN_COOKIE_NAME: &str = "oc_admin";
 
 static REVOKED_JTIS: OnceLock<RwLock<HashMap<String, usize>>> = OnceLock::new();
 
@@ -233,6 +236,24 @@ pub(crate) fn issue_versioned_tokens(
     Ok((access, refresh))
 }
 
+pub fn issue_admin_token(did: &str, secret: &str, session_version: u64) -> Result<String, String> {
+    let now = Utc::now();
+    let claims = Claims {
+        sub: did.to_string(),
+        scope: SCOPE_ADMIN.to_string(),
+        iat: now.timestamp() as usize,
+        exp: (now + Duration::seconds(ADMIN_SESSION_TTL_SECS)).timestamp() as usize,
+        jti: Uuid::new_v4().to_string(),
+        sid: Uuid::new_v4().to_string(),
+        app_password: false,
+        privileged: true,
+        session_version,
+        app_password_id: None,
+    };
+    let key = EncodingKey::from_secret(secret.as_bytes());
+    encode(&Header::default(), &claims, &key).map_err(|e| format!("jwt error: {e}"))
+}
+
 fn is_safe_segment(seg: &str) -> bool {
     !seg.is_empty() && seg != "." && seg != ".." && !seg.contains('\\')
 }
@@ -262,8 +283,9 @@ pub fn anonymous_allowed(method: &Method, path: &str) -> bool {
     {
         return true;
     }
-    // Admin and internal routes enforce their own bearer token middlewares.
-    if path.strip_prefix("/admin/").is_some_and(is_safe_subpath)
+    // Admin and internal routes enforce their own authentication middlewares.
+    if path == "/admin/ui/"
+        || path.strip_prefix("/admin/").is_some_and(is_safe_subpath)
         || path.strip_prefix("/internal/").is_some_and(is_safe_subpath)
     {
         return true;
@@ -483,6 +505,23 @@ pub fn blob_set_cookie_header(config: &Config, access_jwt: &str) -> Result<Heade
 pub fn blob_clear_cookie_header(config: &Config) -> HeaderValue {
     let raw = format_blob_cookie(config, "", 0);
     HeaderValue::from_str(&raw).expect("clear blob cookie header is valid ASCII")
+}
+
+fn format_admin_cookie(config: &Config, value: &str, max_age: i64) -> String {
+    let secure = if config.is_production { "; Secure" } else { "" };
+    format!(
+        "{ADMIN_COOKIE_NAME}={value}; Path=/admin; HttpOnly{secure}; SameSite=Strict; Max-Age={max_age}"
+    )
+}
+
+pub fn admin_set_cookie_header(config: &Config, admin_jwt: &str) -> Result<HeaderValue, String> {
+    let raw = format_admin_cookie(config, admin_jwt, ADMIN_SESSION_TTL_SECS);
+    HeaderValue::from_str(&raw).map_err(|e| format!("invalid admin cookie header: {e}"))
+}
+
+pub fn admin_clear_cookie_header(config: &Config) -> HeaderValue {
+    let raw = format_admin_cookie(config, "", 0);
+    HeaderValue::from_str(&raw).expect("clear admin cookie header is valid ASCII")
 }
 
 /// Parse all `Cookie` headers and return non-empty values matching `cookie_name`.
