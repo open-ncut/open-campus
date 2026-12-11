@@ -72,6 +72,20 @@ pub(crate) fn routes(state: &AppState) -> Router<AppState> {
             require_same_origin_post,
         ))
         .route_layer(middleware::from_fn(admin_security_headers))
+        .route_layer(middleware::from_fn(reject_proxied_admin_ui))
+}
+
+/// Admin UI is loopback/SSH-tunnel only. Reject any request carrying reverse-proxy
+/// forwarding headers with 404 so a misconfigured proxy can never expose `/admin/ui/*`.
+pub(crate) async fn reject_proxied_admin_ui(req: Request, next: Next) -> Response {
+    let headers = req.headers();
+    if headers.contains_key("x-forwarded-for")
+        || headers.contains_key("x-real-ip")
+        || headers.contains_key(header::FORWARDED)
+    {
+        return StatusCode::NOT_FOUND.into_response();
+    }
+    next.run(req).await
 }
 
 pub(crate) async fn admin_security_headers(req: Request, next: Next) -> Response {

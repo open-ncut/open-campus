@@ -90,6 +90,7 @@ pub struct Config {
     pub db_path: PathBuf,
     pub blob_dir: PathBuf,
     pub admin_token: Option<String>,
+    pub admin_origin: Option<String>,
     pub system_notice_author_did: String,
     pub push_worker_token: Option<String>,
     pub allowed_origins: Vec<String>,
@@ -191,6 +192,7 @@ impl Config {
             db_path,
             blob_dir,
             admin_token: env_str("OPEN_CAMPUS_ADMIN_TOKEN"),
+            admin_origin: env_str("OPEN_CAMPUS_ADMIN_ORIGIN"),
             system_notice_author_did,
             push_worker_token: std::env::var("OPEN_CAMPUS_PUSH_WORKER_TOKEN")
                 .ok()
@@ -277,6 +279,16 @@ impl Config {
             .is_some_and(|token| token.len() < 32 || token.bytes().any(|b| !b.is_ascii_graphic()))
         {
             return Err("OPEN_CAMPUS_PUSH_WORKER_TOKEN must have at least 32 printable ASCII bytes without spaces".into());
+        }
+        if let Some(ref raw) = self.admin_origin {
+            let valid = crate::security::canonical_origin(raw, false).is_some()
+                && crate::security::is_loopback_url(raw);
+            if !valid {
+                return Err(
+                    "OPEN_CAMPUS_ADMIN_ORIGIN must be a loopback origin (e.g. http://localhost:8443 or http://127.0.0.1:8443)"
+                        .into(),
+                );
+            }
         }
         Ok(())
     }
@@ -433,6 +445,41 @@ mod tests {
         let cfg = Config::from_env();
         if std::env::var_os("OPEN_CAMPUS_INVITE_REQUIRED").is_none() {
             assert!(!cfg.invite_required);
+        }
+    }
+
+    #[test]
+    fn validate_security_requires_loopback_admin_origin() {
+        let mut cfg = Config::from_env();
+        cfg.is_production = false;
+        cfg.public_url = "http://localhost:3000".to_string();
+
+        for valid in [
+            "http://localhost:8443",
+            "http://127.0.0.1:8443",
+            "http://[::1]:8443",
+            "https://localhost:8443",
+        ] {
+            cfg.admin_origin = Some(valid.to_string());
+            assert!(
+                cfg.validate_security().is_ok(),
+                "expected loopback origin {valid} to be accepted"
+            );
+        }
+
+        for invalid in [
+            "https://evil.example",
+            "https://campus.example.edu",
+            "http://10.0.0.5:8443",
+            "http://localhost:8443/admin/ui",
+            "http://localhost:8443?foo=1",
+            "not-a-url",
+        ] {
+            cfg.admin_origin = Some(invalid.to_string());
+            assert!(
+                cfg.validate_security().is_err(),
+                "expected non-loopback or invalid origin {invalid} to fail validate_security"
+            );
         }
     }
 }

@@ -13,6 +13,7 @@
 5. **写操作防 CSRF（跨站请求伪造）。** cookie 设为 `SameSite=Strict`，所有 POST 请求还要校验 `Origin` 或 `Referer`，必须是本站来源。
 6. **审计记录到人。** 网页操作写入 `moderation_audit_log.actor` 的是操作者的 DID。通过 `admin_token` 调用接口时，actor 记为 `token`。
 7. **保留 `admin_token` Bearer 接口。** 现有的 `/admin/*` JSON 接口继续给脚本使用。网页和脚本共用同一套业务函数，不各写一份逻辑。
+8. **访问方式：仅服务器本机 + SSH 隧道。** 反向代理（`deploy/closed/nginx.conf`）对 `/admin` 与 `/admin/*` 统一返回 `404`，不向公网暴露后台；服务端对携带 `X-Forwarded-For`、`X-Real-IP` 或 `Forwarded` 任一转发头的 `/admin/ui/*` 请求直接返回 `404` 兜底。管理员通过 `ssh -L` 转发到本机监听端口访问，并通过 `OPEN_CAMPUS_ADMIN_ORIGIN` 显式配置允许的回环来源（仅允许 `localhost` / `127.0.0.1` / `::1`，非回环值启动即报错并被运行时拒绝）。
 
 ## 页面（≤10）
 
@@ -38,6 +39,7 @@
 
 防的是：
 
+- 公网扫描、撞库或误配反向代理将管理后台暴露到公网（nginx 对 `/admin`、`/admin/*` 返回 404，服务端对带转发头的 `/admin/ui/*` 返回 404）。
 - 普通用户或未登录访客访问后台。
 - App Password 泄露后被用来提升到管理权限。
 - 第三方网站通过 CSRF 诱导管理员执行写操作。
@@ -45,7 +47,7 @@
 
 不防：
 
-- 管理员主密码被盗。这种情况按[可信认证者运维](trusted-verifier.md)的事故流程处理：重置密码、撤销会话、移出名单。后台二次验证（TOTP）另行决策。
+- 管理员主密码被盗（或服务器 SSH 权限失守）。这种情况按[可信认证者运维](trusted-verifier.md)的事故流程处理：重置密码、撤销会话、移出名单，并轮换受影响 SSH 密钥。后台二次验证（TOTP）另行决策。
 
 ## 实现位置
 

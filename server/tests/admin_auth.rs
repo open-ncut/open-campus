@@ -38,6 +38,10 @@ struct Fixture {
 }
 
 fn setup(is_production: bool) -> Fixture {
+    setup_with_admin_origin(is_production, None)
+}
+
+fn setup_with_admin_origin(is_production: bool, admin_origin: Option<&str>) -> Fixture {
     let mut cfg = Config::from_env();
     cfg.is_production = is_production;
     cfg.require_login = if is_production {
@@ -50,6 +54,7 @@ fn setup(is_production: bool) -> Fixture {
     } else {
         "http://localhost:3000".to_string()
     };
+    cfg.admin_origin = admin_origin.map(str::to_owned);
     cfg.domain = "campus.local".to_string();
     cfg.admin_token = Some("bearer-script-token".to_string());
     cfg.blob_dir = std::env::temp_dir().join(format!("oc-admin-auth-{}", uuid::Uuid::new_v4()));
@@ -689,4 +694,135 @@ async fn session_version_bump_invalidates_admin_cookie_and_scopes_stay_isolated(
     .await;
     assert_eq!(after_bump.status, StatusCode::SEE_OTHER);
     assert_eq!(after_bump.location(), Some("/admin/ui/login"));
+}
+
+#[tokio::test]
+async fn forwarded_headers_on_admin_ui_return_404_while_bearer_admin_unchanged() {
+    let fx = setup(true);
+
+    // Every forwarding header variant must cause /admin/ui/* (login, static, protected) to return 404.
+    for (hdr_name, hdr_val) in [
+        ("x-forwarded-for", "203.0.113.10"),
+        ("x-real-ip", "203.0.113.10"),
+        ("forwarded", "for=203.0.113.10;proto=https"),
+    ] {
+        for path in [
+            "/admin/ui/login",
+            "/admin/ui/",
+            "/admin/ui/static/admin.css",
+            "/admin/ui/static/htmx-2.0.4.min.js",
+        ] {
+            let resp = send(
+                &fx.app,
+                Request::builder()
+                    .method(Method::GET)
+                    .uri(path)
+                    .header(hdr_name, hdr_val)
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await;
+            assert_eq!(
+                resp.status,
+                StatusCode::NOT_FOUND,
+                "expected 404 for GET {path} with {hdr_name}: {hdr_val}"
+            );
+        }
+
+        // POST /admin/ui/login with forwarding header also returns 404 (never sets cookie).
+        let post_resp = send(
+            &fx.app,
+            Request::builder()
+                .method(Method::POST)
+                .uri("/admin/ui/login")
+                .header(hdr_name, hdr_val)
+                .header(header::ORIGIN, PUBLIC_URL)
+                .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
+                .body(Body::from(form_body(ADMIN_HANDLE, ADMIN_PASSWORD)))
+                .unwrap(),
+        )
+        .await;
+        assert_eq!(post_resp.status, StatusCode::NOT_FOUND);
+        assert!(post_resp.admin_cookie_value().is_none());
+    }
+
+    // Existing Bearer /admin/* JSON endpoint behavior is unchanged.
+    let bearer_resp = send(
+        &fx.app,
+        Request::builder()
+            .method(Method::GET)
+            .uri("/admin/moderation/reports")
+            .header("x-forwarded-for", "127.0.0.1")
+            .header(header::AUTHORIZATION, format!("Bearer {}", fx.admin_token))
+            .body(Body::empty())
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(bearer_resp.status, StatusCode::OK);
+}
+
+#[tokio::test]
+async fn admin_origin_allows_configured_loopback_tunnel_and_rejects_others() {
+    let tunnel = "http://localhost:8443";
+    let fx = setup_with_admin_origin(true, Some(tunnel));
+
+    // POST with Origin matching OPEN_CAMPUS_ADMIN_ORIGIN succeeds in production and issues Secure cookie.
+    let ok_login = post_login(&fx.app, ADMIN_HANDLE, ADMIN_PASSWORD, Some(tunnel), None).await;
+    assert_eq!(ok_login.status, StatusCode::SEE_OTHER);
+    assert_eq!(ok_login.location(), Some("/admin/ui/"));
+    let set_cookie = ok_login.set_cookies().into_iter().next().unwrap();
+    assert!(set_cookie.contains("Secure"));
+    assert!(set_cookie.contains("SameSite=Strict"));
+    let cookie_val = ok_login.admin_cookie_value().unwrap();
+
+    // Logout POST with Origin matching OPEN_CAMPUS_ADMIN_ORIGIN also succeeds.
+    let ok_logout = send(
+        &fx.app,
+        Request::builder()
+            .method(Method::POST)
+            .uri("/admin/ui/logout")
+            .header(header::ORIGIN, tunnel)
+            .header(header::COOKIE, format!("{ADMIN_COOKIE_NAME}={cookie_val}"))
+            .body(Body::empty())
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(ok_logout.status, StatusCode::SEE_OTHER);
+
+    // Different loopback port or foreign origin is rejected.
+    let wrong_port = post_login(
+        &fx.app,
+        ADMIN_HANDLE,
+        ADMIN_PASSWORD,
+        Some("http://localhost:9999"),
+        None,
+    )
+    .await;
+    assert_eq!(wrong_port.status, StatusCode::FORBIDDEN);
+    assert!(wrong_port.admin_cookie_value().is_none());
+
+    let evil = post_login(
+        &fx.app,
+        ADMIN_HANDLE,
+        ADMIN_PASSWORD,
+        Some("https://evil.example"),
+        None,
+    )
+    .await;
+    assert_eq!(evil.status, StatusCode::FORBIDDEN);
+    assert!(evil.admin_cookie_value().is_none());
+
+    // Even if a non-loopback admin_origin is injected directly without validate_security(),
+    // runtime CSRF verification still rejects it.
+    let bad_fx = setup_with_admin_origin(true, Some("https://evil.example"));
+    let still_rejected = post_login(
+        &bad_fx.app,
+        ADMIN_HANDLE,
+        ADMIN_PASSWORD,
+        Some("https://evil.example"),
+        None,
+    )
+    .await;
+    assert_eq!(still_rejected.status, StatusCode::FORBIDDEN);
+    assert!(still_rejected.admin_cookie_value().is_none());
 }

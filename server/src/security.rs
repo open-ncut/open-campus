@@ -99,6 +99,13 @@ pub(crate) fn verify_same_origin(headers: &HeaderMap, config: &Config) -> bool {
         return true;
     }
 
+    if let Some(ref raw_admin_origin) = config.admin_origin
+        && is_loopback_url(raw_admin_origin)
+        && canonical_origin(raw_admin_origin, false).as_deref() == Some(supplied.as_str())
+    {
+        return true;
+    }
+
     if config.local_development()
         && let Some(host) = headers.get(header::HOST).and_then(|v| v.to_str().ok())
     {
@@ -960,6 +967,34 @@ mod tests {
         assert!(!verify_same_origin(
             &make_headers(Some("http://evil.example"), None, Some("evil.example")),
             &dev_cfg
+        ));
+
+        // Production with OPEN_CAMPUS_ADMIN_ORIGIN accepts that exact loopback origin,
+        // rejects other origins/ports, and never trusts a non-loopback admin_origin.
+        let mut tunnel_cfg = cors_test_config("https://campus.example.edu", true, vec![]);
+        tunnel_cfg.admin_origin = Some("http://localhost:8443".to_string());
+        assert!(verify_same_origin(
+            &make_headers(Some("http://localhost:8443"), None, None),
+            &tunnel_cfg
+        ));
+        assert!(verify_same_origin(
+            &make_headers(None, Some("http://localhost:8443/admin/ui/login"), None),
+            &tunnel_cfg
+        ));
+        assert!(!verify_same_origin(
+            &make_headers(Some("http://localhost:9999"), None, None),
+            &tunnel_cfg
+        ));
+        assert!(!verify_same_origin(
+            &make_headers(Some("https://evil.example"), None, None),
+            &tunnel_cfg
+        ));
+
+        let mut bad_admin_origin_cfg = cors_test_config("https://campus.example.edu", true, vec![]);
+        bad_admin_origin_cfg.admin_origin = Some("https://evil.example".to_string());
+        assert!(!verify_same_origin(
+            &make_headers(Some("https://evil.example"), None, None),
+            &bad_admin_origin_cfg
         ));
     }
 }

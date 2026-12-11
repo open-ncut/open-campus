@@ -59,6 +59,12 @@ grep -q 'proxy_pass http://127.0.0.1:3000;' "$dir/nginx.conf"
 grep -q 'location /.well-known/' "$dir/nginx.conf"
 grep -q 'location /static/' "$dir/nginx.conf"
 grep -q 'location \^~ /internal/' "$dir/nginx.conf"
+grep -q 'location = /admin {' "$dir/nginx.conf"
+grep -q 'location \^~ /admin/ {' "$dir/nginx.conf"
+if grep -qE 'location[^\{]*/admin/ui' "$dir/nginx.conf"; then
+  echo "error: nginx.conf must not expose /admin/ui" >&2
+  exit 1
+fi
 if grep -E 'proxy_pass ' "$dir/nginx.conf" | grep -vq 'http://127.0.0.1:3000;'; then
   echo "error: nginx.conf must not proxy to non-loopback upstreams" >&2
   exit 1
