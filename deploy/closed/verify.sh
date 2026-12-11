@@ -59,12 +59,59 @@ grep -q 'proxy_pass http://127.0.0.1:3000;' "$dir/nginx.conf"
 grep -q 'location /.well-known/' "$dir/nginx.conf"
 grep -q 'location /static/' "$dir/nginx.conf"
 grep -q 'location \^~ /internal/' "$dir/nginx.conf"
-grep -q 'location = /admin {' "$dir/nginx.conf"
-grep -q 'location \^~ /admin/ {' "$dir/nginx.conf"
-if grep -qE 'location[^\{]*/admin/ui' "$dir/nginx.conf"; then
-  echo "error: nginx.conf must not expose /admin/ui" >&2
-  exit 1
-fi
+awk '
+  {
+    line = $0
+    sub(/#.*/, "", line)
+  }
+  line ~ /^[[:space:]]*location[[:space:]]/ {
+    in_loc = 1
+    loc_line = line
+    sub(/^[[:space:]]+/, "", loc_line)
+    sub(/[[:space:]]*\{.*/, "", loc_line)
+    sub(/[[:space:]]+$/, "", loc_line)
+    body = line
+    sub(/^[^\{]*\{/, "", body)
+    if (line ~ /\}/) {
+      sub(/\}.*/, "", body)
+      in_loc = 0
+    }
+  }
+  in_loc && line !~ /^[[:space:]]*location[[:space:]]/ {
+    chunk = line
+    if (chunk ~ /\}/) {
+      sub(/\}.*/, "", chunk)
+      in_loc = 0
+    }
+    body = body "\n" chunk
+  }
+  !in_loc && loc_line != "" {
+    if (loc_line == "location = /admin" || loc_line == "location ^~ /admin/") {
+      if (loc_line == "location = /admin") seen_exact = 1
+      if (loc_line == "location ^~ /admin/") seen_prefix = 1
+      if (body !~ /(^|[[:space:];])return[[:space:]]+404;/ || body ~ /proxy_pass/) {
+        printf "error: %s must return 404 and must not contain proxy_pass\n", loc_line > "/dev/stderr"
+        bad = 1
+      }
+    } else if (loc_line ~ /\/admin/) {
+      printf "error: nginx.conf must not define extra /admin location (%s)\n", loc_line > "/dev/stderr"
+      bad = 1
+    }
+    loc_line = ""
+    body = ""
+  }
+  END {
+    if (!seen_exact) {
+      print "error: nginx.conf is missing `location = /admin { return 404; }`" > "/dev/stderr"
+      bad = 1
+    }
+    if (!seen_prefix) {
+      print "error: nginx.conf is missing `location ^~ /admin/ { return 404; }`" > "/dev/stderr"
+      bad = 1
+    }
+    exit bad
+  }
+' "$dir/nginx.conf"
 if grep -E 'proxy_pass ' "$dir/nginx.conf" | grep -vq 'http://127.0.0.1:3000;'; then
   echo "error: nginx.conf must not proxy to non-loopback upstreams" >&2
   exit 1

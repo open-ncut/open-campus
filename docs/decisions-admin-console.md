@@ -39,7 +39,7 @@
 
 防的是：
 
-- 公网扫描、撞库或误配反向代理将管理后台暴露到公网（nginx 对 `/admin`、`/admin/*` 返回 404，服务端对带转发头的 `/admin/ui/*` 返回 404）。
+- 公网扫描、撞库或误配反向代理将管理后台暴露到公网：主防线是 `open-campus-server` 仅监听本机回环、`deploy/closed/nginx.conf` 对 `/admin` 与 `/admin/*` 返回 404 以及 `deploy/closed/verify.sh` 的配置校验；服务端对带 `X-Forwarded-For` / `X-Real-IP` / `Forwarded` 头的 `/admin/ui/*` 返回 404 仅作为纵深兜底（前提是反代会附加转发头——nginx 默认不附加 XFF，必须依赖主防线而不是单靠转发头检查）。
 - 普通用户或未登录访客访问后台。
 - App Password 泄露后被用来提升到管理权限。
 - 第三方网站通过 CSRF 诱导管理员执行写操作。
