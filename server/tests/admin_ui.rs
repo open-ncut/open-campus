@@ -8,7 +8,7 @@ use open_campus_server::{
         self,
         ui::{HTMX_SHA256, HTMX_VERSION},
     },
-    auth::{ADMIN_COOKIE_NAME, hash_password},
+    auth::{ADMIN_COOKIE_NAME, hash_password, issue_tokens},
     config::{Config, RequireLogin},
     db::Db,
     state::AppState,
@@ -36,6 +36,7 @@ struct Fixture {
     app: Router,
     db: Db,
     admin_cookie: String,
+    jwt_secret: String,
 }
 
 struct Resp {
@@ -128,6 +129,7 @@ async fn setup() -> Fixture {
     });
 
     admin::add_admin(&db, ADMIN_DID, Some("ops"), "script:test").unwrap();
+    let jwt_secret = cfg.jwt_secret.clone();
     let app = build_router(AppState::new(cfg, db.clone()));
 
     let login = send(
@@ -164,6 +166,7 @@ async fn setup() -> Fixture {
         app,
         db,
         admin_cookie,
+        jwt_secret,
     }
 }
 
@@ -469,4 +472,329 @@ async fn reports_queue_detail_and_htmx_actions_enforce_csrf_and_record_actor_did
     assert_eq!(by_report(r2)["action"], "takedownPost");
     assert_eq!(by_report(r3)["actor"], "token");
     assert_eq!(by_report(r3)["action"], "dismissReport");
+}
+
+#[tokio::test]
+async fn appeals_audit_share_notices_invites_and_readonly_admins_work_end_to_end() {
+    let fx = setup().await;
+    let cookie_header = format!("{ADMIN_COOKIE_NAME}={}", fx.admin_cookie);
+
+    // 1. Seed a label action on Bob's post and submit a real appeal from Bob.
+    let label_resp = send(
+        &fx.app,
+        Request::builder()
+            .method(Method::POST)
+            .uri("/admin/moderation/actions")
+            .header(header::AUTHORIZATION, format!("Bearer {ADMIN_TOKEN}"))
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from(
+                json!({
+                    "action": "emitLabel",
+                    "target": POST_URI,
+                    "cid": POST_CID,
+                    "label": "spam",
+                    "note": "initial label"
+                })
+                .to_string(),
+            ))
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(label_resp.status, StatusCode::OK);
+
+    let action_id: i64 = fx.db.with_conn(|conn| {
+        conn.query_row(
+            "SELECT id FROM moderation_inbox_actions ORDER BY id DESC LIMIT 1",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap()
+    });
+    let (bob_jwt, _) = issue_tokens(USER_DID, &fx.jwt_secret).unwrap();
+    let appeal_create = send(
+        &fx.app,
+        Request::builder()
+            .method(Method::POST)
+            .uri("/xrpc/tools.ozone.inbox.appealActionedSubject")
+            .header(header::AUTHORIZATION, format!("Bearer {bob_jwt}"))
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from(
+                json!({
+                    "subject": {
+                        "$type": "com.atproto.repo.strongRef",
+                        "uri": POST_URI,
+                        "cid": POST_CID,
+                    },
+                    "reason": "不是广告，请复核"
+                })
+                .to_string(),
+            ))
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(appeal_create.status, StatusCode::OK);
+
+    // Appeals queue renders the pending appeal.
+    let appeals_get = send(
+        &fx.app,
+        Request::builder()
+            .method(Method::GET)
+            .uri("/admin/ui/appeals?status=pending")
+            .header(header::COOKIE, &cookie_header)
+            .body(Body::empty())
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(appeals_get.status, StatusCode::OK);
+    assert!(appeals_get.body.contains("不是广告，请复核"));
+    assert!(
+        appeals_get
+            .body
+            .contains(&format!("/admin/ui/appeals/{action_id}/resolve"))
+    );
+
+    // Cross-site HTMX POST on appeal resolve is rejected.
+    let evil_appeal = send(
+        &fx.app,
+        Request::builder()
+            .method(Method::POST)
+            .uri(format!("/admin/ui/appeals/{action_id}/resolve"))
+            .header("hx-request", "true")
+            .header(header::ORIGIN, "https://evil.example")
+            .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
+            .header(header::COOKIE, &cookie_header)
+            .body(Body::from("approved=true&note=csrf"))
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(evil_appeal.status, StatusCode::FORBIDDEN);
+
+    // Same-origin HTMX POST approves the appeal and attributes both reversal & approveAppeal to ADMIN_DID.
+    let approve_appeal = send(
+        &fx.app,
+        Request::builder()
+            .method(Method::POST)
+            .uri(format!("/admin/ui/appeals/{action_id}/resolve"))
+            .header("hx-request", "true")
+            .header(header::ORIGIN, PUBLIC_URL)
+            .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
+            .header(header::COOKIE, &cookie_header)
+            .body(Body::from("approved=true&note=confirmed-false-positive"))
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(approve_appeal.status, StatusCode::OK);
+    assert!(approve_appeal.body.contains("approved"));
+
+    // 2. Share stats page matches /admin/share/stats.
+    let today = chrono::Utc::now().format("%Y-%m-%d").to_string();
+    let now_rfc = chrono::Utc::now().to_rfc3339();
+    fx.db.with_conn(|conn| {
+        conn.execute(
+            "INSERT INTO post_views (post_uri, day, ip_hash, created_at)
+             VALUES (?1, ?2, 'ip-a', ?3)",
+            params![POST_URI, today, now_rfc],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO share_cards (id, post_uri, author_did, created_at)
+             VALUES ('AbCd1234', ?1, ?2, ?3)",
+            params![POST_URI, USER_DID, now_rfc],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO share_scans (card_id, day, ip_hash, created_at)
+             VALUES ('AbCd1234', ?1, 'ip-b', ?2)",
+            params![today, now_rfc],
+        )
+        .unwrap();
+    });
+    let share_get = send(
+        &fx.app,
+        Request::builder()
+            .method(Method::GET)
+            .uri("/admin/ui/share?days=7")
+            .header(header::COOKIE, &cookie_header)
+            .body(Body::empty())
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(share_get.status, StatusCode::OK);
+    assert!(share_get.body.contains("AbCd1234"));
+    assert!(share_get.body.contains("100.00%"));
+
+    // 3. System notice: send via Web UI (HTMX) and via Bearer API; verify actor attribution.
+    let notice_ui = send(
+        &fx.app,
+        Request::builder()
+            .method(Method::POST)
+            .uri("/admin/ui/notices")
+            .header("hx-request", "true")
+            .header(header::ORIGIN, PUBLIC_URL)
+            .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
+            .header(header::COOKIE, &cookie_header)
+            .body(Body::from(format!(
+                "title={}&level=info&body={}&recipients={}",
+                urlencoding::encode("系统维护通知"),
+                urlencoding::encode("今晚 23:00 例行维护"),
+                urlencoding::encode(USER_DID)
+            )))
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(notice_ui.status, StatusCode::OK);
+    assert!(notice_ui.body.contains("已发送给 1 位活跃用户"));
+
+    let notice_bearer = send(
+        &fx.app,
+        Request::builder()
+            .method(Method::POST)
+            .uri("/admin/notifications/system")
+            .header(header::AUTHORIZATION, format!("Bearer {ADMIN_TOKEN}"))
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from(
+                json!({
+                    "title": "脚本测试通知",
+                    "body": "来自 Bearer token",
+                    "level": "warning",
+                    "recipients": [USER_DID]
+                })
+                .to_string(),
+            ))
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(notice_bearer.status, StatusCode::OK);
+
+    // 4. Invite codes: cross-site POST rejected, same-origin issue & revoke succeed.
+    let evil_invite = send(
+        &fx.app,
+        Request::builder()
+            .method(Method::POST)
+            .uri("/admin/ui/invites/issue")
+            .header(header::ORIGIN, "https://evil.example")
+            .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
+            .header(header::COOKIE, &cookie_header)
+            .body(Body::from("count=1&ttl_days=30"))
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(evil_invite.status, StatusCode::FORBIDDEN);
+
+    let issue_resp = send(
+        &fx.app,
+        Request::builder()
+            .method(Method::POST)
+            .uri("/admin/ui/invites/issue")
+            .header(header::ORIGIN, PUBLIC_URL)
+            .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
+            .header(header::COOKIE, &cookie_header)
+            .body(Body::from("count=2&ttl_days=14&note=spring-welcome"))
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(issue_resp.status, StatusCode::OK);
+    assert!(issue_resp.body.contains("已签发 2 个邀请码"));
+    assert!(issue_resp.body.contains("OC-"));
+
+    let invite_id: String = fx.db.with_conn(|conn| {
+        conn.query_row(
+            "SELECT id FROM invite_codes ORDER BY created_at DESC LIMIT 1",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap()
+    });
+    let revoke_resp = send(
+        &fx.app,
+        Request::builder()
+            .method(Method::POST)
+            .uri("/admin/ui/invites/revoke")
+            .header(header::ORIGIN, PUBLIC_URL)
+            .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
+            .header(header::COOKIE, &cookie_header)
+            .body(Body::from(format!(
+                "id={}&reason=test-revoke",
+                urlencoding::encode(&invite_id)
+            )))
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(revoke_resp.status, StatusCode::SEE_OTHER);
+    assert_eq!(revoke_resp.location(), Some("/admin/ui/invites"));
+
+    let (revoked_by, revoke_reason): (Option<String>, Option<String>) = fx.db.with_conn(|conn| {
+        conn.query_row(
+            "SELECT revoked_by, revoke_reason FROM invite_codes WHERE id = ?1",
+            [&invite_id],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .unwrap()
+    });
+    assert_eq!(revoked_by.as_deref(), Some(ADMIN_DID));
+    assert_eq!(revoke_reason.as_deref(), Some("test-revoke"));
+
+    // 5. Audit log page displays DID and token actors across actions.
+    let audit_page = send(
+        &fx.app,
+        Request::builder()
+            .method(Method::GET)
+            .uri("/admin/ui/audit?limit=50")
+            .header(header::COOKIE, &cookie_header)
+            .body(Body::empty())
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(audit_page.status, StatusCode::OK);
+    assert!(audit_page.body.contains("approveAppeal"));
+    assert!(audit_page.body.contains("sendSystemNotice"));
+    assert!(audit_page.body.contains("inviteIssue"));
+    assert!(audit_page.body.contains("inviteRevoke"));
+    assert!(audit_page.body.contains(ADMIN_DID));
+
+    let audit_pairs: Vec<(String, String)> = fx.db.with_conn(|conn| {
+        let mut stmt = conn
+            .prepare("SELECT action, actor FROM moderation_audit_log ORDER BY id ASC")
+            .unwrap();
+        stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))
+            .unwrap()
+            .collect::<rusqlite::Result<Vec<_>>>()
+            .unwrap()
+    });
+    assert!(audit_pairs.contains(&("emitLabel".into(), "token".into())));
+    assert!(audit_pairs.contains(&("negateLabel".into(), ADMIN_DID.into())));
+    assert!(audit_pairs.contains(&("approveAppeal".into(), ADMIN_DID.into())));
+    assert!(audit_pairs.contains(&("sendSystemNotice".into(), ADMIN_DID.into())));
+    assert!(audit_pairs.contains(&("sendSystemNotice".into(), "token".into())));
+    assert!(audit_pairs.contains(&("inviteIssue".into(), ADMIN_DID.into())));
+    assert!(audit_pairs.contains(&("inviteRevoke".into(), ADMIN_DID.into())));
+
+    // 6. Read-only admins page shows roster and has no POST mutation endpoint.
+    let admins_page = send(
+        &fx.app,
+        Request::builder()
+            .method(Method::GET)
+            .uri("/admin/ui/admins")
+            .header(header::COOKIE, &cookie_header)
+            .body(Body::empty())
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(admins_page.status, StatusCode::OK);
+    assert!(admins_page.body.contains(ADMIN_HANDLE));
+    assert!(admins_page.body.contains(ADMIN_DID));
+    assert!(admins_page.body.contains("script:test"));
+
+    let admins_post = send(
+        &fx.app,
+        Request::builder()
+            .method(Method::POST)
+            .uri("/admin/ui/admins")
+            .header(header::ORIGIN, PUBLIC_URL)
+            .header(header::COOKIE, &cookie_header)
+            .body(Body::empty())
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(admins_post.status, StatusCode::METHOD_NOT_ALLOWED);
 }

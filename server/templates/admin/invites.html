@@ -1,0 +1,124 @@
+{% extends "admin/base.html" %}
+
+{% block title %}邀请码管理 - Open Campus 管理后台{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <h1>邀请码管理</h1>
+</div>
+
+{% if let Some(msg) = flash_ok %}
+<div class="alert alert-ok" role="status">{{ msg }}</div>
+{% endif %}
+{% if let Some(msg) = flash_error %}
+<div class="alert alert-error" role="alert">{{ msg }}</div>
+{% endif %}
+
+{% if !issued_codes.is_empty() %}
+<section class="card">
+  <h2>本次新签发的邀请码（仅显示一次，请妥善保存）</h2>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>ID</th>
+          <th>邀请码</th>
+          <th>过期时间</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for item in issued_codes %}
+        <tr>
+          <td class="mono">{{ item.id }}</td>
+          <td class="mono"><strong>{{ item.code }}</strong></td>
+          <td class="mono">{{ item.expires_at }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endif %}
+
+<section class="card">
+  <h2>签发邀请码（管理员不限量）</h2>
+  <form method="post" action="/admin/ui/invites/issue" class="inline-form">
+    <label for="invite-count">数量</label>
+    <input id="invite-count" type="number" name="count" min="1" max="100" value="1">
+    <label for="invite-ttl">有效天数</label>
+    <input id="invite-ttl" type="number" name="ttl_days" min="1" max="365" value="30">
+    <input type="text" name="did" placeholder="归属用户 DID（可选）">
+    <input type="text" name="note" placeholder="备注（可选）">
+    <button type="submit" class="btn-primary">签发</button>
+  </form>
+</section>
+
+<nav class="tabs" aria-label="邀请码状态筛选">
+  <a class="tab {% if status == "all" %}active{% endif %}" href="/admin/ui/invites?status=all">全部</a>
+  <a class="tab {% if status == "active" %}active{% endif %}" href="/admin/ui/invites?status=active">有效</a>
+  <a class="tab {% if status == "used" %}active{% endif %}" href="/admin/ui/invites?status=used">已使用</a>
+  <a class="tab {% if status == "revoked" %}active{% endif %}" href="/admin/ui/invites?status=revoked">已撤销</a>
+  <a class="tab {% if status == "expired" %}active{% endif %}" href="/admin/ui/invites?status=expired">已过期</a>
+</nav>
+
+<section class="card">
+  {% if invites.is_empty() %}
+  <p class="muted">当前筛选下没有邀请码。</p>
+  {% else %}
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>前缀</th>
+          <th>状态</th>
+          <th>来源</th>
+          <th>归属 DID</th>
+          <th>周期</th>
+          <th>过期时间</th>
+          <th>使用/撤销信息</th>
+          <th>备注</th>
+          <th>操作</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for row in invites %}
+        <tr>
+          <td class="mono">{{ row.prefix }}</td>
+          <td>
+            <span class="badge {% if row.status == "active" %}badge-ok{% else if row.status == "revoked" %}badge-danger{% endif %}">
+              {{ row.status }}
+            </span>
+          </td>
+          <td>{{ row.origin }}</td>
+          <td class="mono">{{ row.inviter_did.as_deref().unwrap_or("—") }}</td>
+          <td class="mono">{{ row.period }}</td>
+          <td class="mono">{{ row.expires_at }}</td>
+          <td class="mono">
+            {% if let Some(by) = row.used_by_did %}
+            已用：{{ by }}
+            {% else if let Some(by) = row.revoked_by %}
+            撤销：{{ by }}{% if let Some(r) = row.revoke_reason %} ({{ r }}){% endif %}
+            {% else %}
+            —
+            {% endif %}
+          </td>
+          <td>{{ row.note.as_deref().unwrap_or("—") }}</td>
+          <td>
+            {% if row.status == "active" %}
+            <form method="post" action="/admin/ui/invites/revoke" class="inline-form">
+              <input type="hidden" name="id" value="{{ row.id }}">
+              <input type="text" name="reason" placeholder="撤销原因（可选）">
+              <button type="submit" class="btn-danger">撤销</button>
+            </form>
+            {% else %}
+            <span class="muted">—</span>
+            {% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% endif %}
+</section>
+{% endblock %}

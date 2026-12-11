@@ -1,0 +1,8 @@
+<div id="notice-result">
+  {% if let Some(msg) = flash_ok %}
+  <div class="alert alert-ok" role="status">{{ msg }}</div>
+  {% endif %}
+  {% if let Some(msg) = flash_error %}
+  <div class="alert alert-error" role="alert">{{ msg }}</div>
+  {% endif %}
+</div>

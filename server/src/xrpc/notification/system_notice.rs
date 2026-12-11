@@ -44,13 +44,13 @@ impl SystemNoticeLevel {
 
 #[derive(Debug, Deserialize)]
 pub(crate) struct SystemNoticeRequest {
-    title: String,
-    body: String,
-    level: String,
+    pub(crate) title: String,
+    pub(crate) body: String,
+    pub(crate) level: String,
     #[serde(default)]
-    url: Option<String>,
+    pub(crate) url: Option<String>,
     #[serde(default)]
-    recipients: Option<Vec<String>>,
+    pub(crate) recipients: Option<Vec<String>>,
 }
 
 #[derive(Debug, Serialize)]
@@ -200,11 +200,11 @@ pub(super) fn parse_record(value: &Value) -> Option<ParsedSystemNotice> {
     })
 }
 
-pub(crate) async fn send_system_notice(
-    State(state): State<AppState>,
-    body: Result<Json<SystemNoticeRequest>, JsonRejection>,
-) -> XrpcResult<Json<Value>> {
-    let Json(input) = body.map_err(|err| XrpcError::bad_request(err.body_text()))?;
+pub(crate) async fn dispatch_system_notice(
+    state: &AppState,
+    input: SystemNoticeRequest,
+    audit_actor: &str,
+) -> XrpcResult<usize> {
     let validated = validate_request(input)?;
 
     let stored = StoredSystemNotice {
@@ -226,11 +226,15 @@ pub(crate) async fn send_system_notice(
     let author_did = state.config.system_notice_author_did.clone();
     let now = Utc::now().to_rfc3339();
     let target = validated.recipients;
+    let audit_actor = audit_actor.to_owned();
+    let audit_title = validated.title;
+    let audit_level = validated.level.as_str();
 
-    let sent = state
+    state
         .db
         .write(move |conn| {
             let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
+            let is_all = matches!(target, TargetRecipients::AllActive);
             let recipients = match target {
                 TargetRecipients::AllActive => {
                     let mut stmt = tx.prepare(
@@ -285,11 +289,31 @@ pub(crate) async fn send_system_notice(
                 }
             }
 
+            let details_json = json!({
+                "title": audit_title,
+                "level": audit_level,
+                "sent": recipients.len(),
+                "scope": if is_all { "all" } else { "explicit" },
+            })
+            .to_string();
+            tx.execute(
+                "INSERT INTO moderation_audit_log (actor, action, target, report_id, details_json, created_at)
+                 VALUES (?1, 'sendSystemNotice', ?2, NULL, ?3, ?4)",
+                params![audit_actor, record_uri, details_json, now],
+            )?;
+
             tx.commit()?;
             Ok(recipients.len())
         })
-        .await?;
+        .await
+}
 
+pub(crate) async fn send_system_notice(
+    State(state): State<AppState>,
+    body: Result<Json<SystemNoticeRequest>, JsonRejection>,
+) -> XrpcResult<Json<Value>> {
+    let Json(input) = body.map_err(|err| XrpcError::bad_request(err.body_text()))?;
+    let sent = dispatch_system_notice(&state, input, "token").await?;
     Ok(Json(json!({ "sent": sent })))
 }
 

@@ -1,12 +1,20 @@
 use crate::{
-    admin::auth::AdminSession,
+    admin::{AdminEntry, auth::AdminSession, list_admins_conn},
+    invite::{
+        AdminInviteRow, AdminIssueOptions, AdminIssuedInvite, AdminListFilter, AdminListStatus,
+        AdminRevokeTarget, INVITE_TTL_DAYS, InviteOrigin, InviteStatus, admin_issue, admin_list,
+        admin_revoke,
+    },
     state::AppState,
     xrpc::{
         misc::{AllSyncStatus, load_all_sync_status},
         moderation::{
-            Action, AdminReport, AuditEntry, ReportDetail, ReportLink, ReportedPostPreview, Status,
-            Subject, execute_action, load_report_detail, load_reports,
+            Action, AdminReport, AppealEntry, AppealStatus, AuditEntry, ReportDetail, ReportLink,
+            ReportedPostPreview, Status, Subject, execute_action, load_appeals, load_audit,
+            load_report_detail, load_reports,
         },
+        notification::{SystemNoticeRequest, dispatch_system_notice},
+        share::{ShareStats, load_share_stats_for_days},
     },
 };
 use askama::Template;
@@ -17,7 +25,10 @@ use axum::{
     response::{Html, IntoResponse, Redirect, Response},
     routing::{get, post},
 };
+use chrono::Utc;
+use rusqlite::params;
 use serde::Deserialize;
+use serde_json::json;
 
 pub const HTMX_VERSION: &str = "2.0.4";
 pub const HTMX_SHA256: &str = "e209dda5c8235479f3166defc7750e1dbcd5a5c1808b7792fc2e6733768fb447";
@@ -38,6 +49,18 @@ pub(crate) fn protected_routes() -> Router<AppState> {
         .route("/admin/ui/reports", get(reports_page))
         .route("/admin/ui/reports/{id}", get(report_detail_page))
         .route("/admin/ui/reports/{id}/action", post(report_action_submit))
+        .route("/admin/ui/appeals", get(appeals_page))
+        .route(
+            "/admin/ui/appeals/{action_id}/resolve",
+            post(appeal_resolve_submit),
+        )
+        .route("/admin/ui/audit", get(audit_page))
+        .route("/admin/ui/share", get(share_page))
+        .route("/admin/ui/notices", get(notices_page).post(notices_submit))
+        .route("/admin/ui/invites", get(invites_page))
+        .route("/admin/ui/invites/issue", post(invites_issue_submit))
+        .route("/admin/ui/invites/revoke", post(invites_revoke_submit))
+        .route("/admin/ui/admins", get(admins_page))
 }
 
 pub(crate) fn render_template<T: Template>(status: StatusCode, template: T) -> Response {
@@ -226,6 +249,7 @@ struct AuditRowView {
     actor: String,
     action: String,
     target: String,
+    report_id: Option<i64>,
     details_text: String,
     created_at: String,
 }
@@ -241,6 +265,7 @@ impl From<AuditEntry> for AuditRowView {
             actor: entry.actor,
             action: entry.action,
             target: entry.target,
+            report_id: entry.report_id,
             details_text,
             created_at: entry.created_at,
         }
@@ -506,6 +531,706 @@ async fn report_action_submit(
                 )
             }
         }
+    }
+}
+
+#[derive(Deserialize)]
+struct AppealsPageQuery {
+    status: Option<String>,
+    cursor: Option<String>,
+}
+
+#[derive(Template)]
+#[template(path = "admin/appeals.html")]
+struct AppealsTemplate<'a> {
+    nav: &'static str,
+    admin_handle: &'a str,
+    status: &'static str,
+    appeals: Vec<AppealEntry>,
+    next_cursor: Option<String>,
+}
+
+#[derive(Template)]
+#[template(path = "admin/partials/appeal_row.html")]
+struct AppealRowTemplate {
+    appeal: AppealEntry,
+    row_error: Option<String>,
+}
+
+async fn appeals_page(
+    State(state): State<AppState>,
+    Extension(session): Extension<AdminSession>,
+    Query(query): Query<AppealsPageQuery>,
+) -> Response {
+    let status = match query.status.as_deref() {
+        None => Some(AppealStatus::Pending),
+        Some(raw) => AppealStatus::parse_opt(Some(raw)),
+    };
+    match load_appeals(&state, status, 50, query.cursor.as_deref()).await {
+        Ok(page) => render_template(
+            StatusCode::OK,
+            AppealsTemplate {
+                nav: "appeals",
+                admin_handle: &session.handle,
+                status: AppealStatus::as_str(status),
+                appeals: page.appeals,
+                next_cursor: page.cursor,
+            },
+        ),
+        Err(err) => err.into_response(),
+    }
+}
+
+#[derive(Deserialize)]
+struct AppealResolveForm {
+    approved: String,
+    #[serde(default)]
+    note: Option<String>,
+}
+
+async fn appeal_resolve_submit(
+    State(state): State<AppState>,
+    Extension(session): Extension<AdminSession>,
+    Path(action_id): Path<i64>,
+    headers: HeaderMap,
+    Form(form): Form<AppealResolveForm>,
+) -> Response {
+    let htmx = is_htmx(&headers);
+    let approved = match form.approved.trim() {
+        "true" => true,
+        "false" => false,
+        _ => return (StatusCode::BAD_REQUEST, "Invalid approved value").into_response(),
+    };
+    let note = form
+        .note
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_owned);
+
+    let res = execute_action(
+        &state,
+        Action::ResolveAppeal {
+            action_id,
+            approved,
+            note,
+        },
+        &session.did,
+        &session.did,
+    )
+    .await;
+
+    if !htmx {
+        return match res {
+            Ok(()) => Redirect::to("/admin/ui/appeals").into_response(),
+            Err(err) => err.into_response(),
+        };
+    }
+
+    let updated = state
+        .db
+        .read(move |conn| {
+            use rusqlite::OptionalExtension;
+            conn.query_row(
+                "SELECT a.action_id, n.owner_did, n.target, a.reason, a.created_at, a.resolved_at, a.outcome
+                 FROM moderation_inbox_appeals a
+                 JOIN moderation_inbox_notices n ON n.id = a.notice_id
+                 WHERE a.action_id = ?1",
+                [action_id],
+                |row| {
+                    Ok(AppealEntry {
+                        action_id: row.get(0)?,
+                        owner_did: row.get(1)?,
+                        subject: row.get(2)?,
+                        reason: row.get(3)?,
+                        created_at: row.get(4)?,
+                        resolved_at: row.get(5)?,
+                        outcome: row.get(6)?,
+                    })
+                },
+            )
+            .optional()
+            .map_err(crate::xrpc::XrpcError::from)
+        })
+        .await;
+
+    match (res, updated) {
+        (Ok(()), Ok(Some(appeal))) => render_template(
+            StatusCode::OK,
+            AppealRowTemplate {
+                appeal,
+                row_error: None,
+            },
+        ),
+        (Err(err), Ok(Some(appeal))) => render_template(
+            StatusCode::BAD_REQUEST,
+            AppealRowTemplate {
+                appeal,
+                row_error: Some(err.message),
+            },
+        ),
+        (Err(err), _) => err.into_response(),
+        (Ok(()), Ok(None)) => (StatusCode::NOT_FOUND, "Appeal not found").into_response(),
+        (Ok(()), Err(err)) => err.into_response(),
+    }
+}
+
+#[derive(Deserialize)]
+struct AuditPageQuery {
+    limit: Option<usize>,
+}
+
+#[derive(Template)]
+#[template(path = "admin/audit.html")]
+struct AuditTemplate<'a> {
+    nav: &'static str,
+    admin_handle: &'a str,
+    limit: usize,
+    entries: Vec<AuditRowView>,
+}
+
+async fn audit_page(
+    State(state): State<AppState>,
+    Extension(session): Extension<AdminSession>,
+    Query(query): Query<AuditPageQuery>,
+) -> Response {
+    let limit = query.limit.unwrap_or(50).clamp(1, 100);
+    match load_audit(&state, limit).await {
+        Ok(page) => render_template(
+            StatusCode::OK,
+            AuditTemplate {
+                nav: "audit",
+                admin_handle: &session.handle,
+                limit,
+                entries: page.audit.into_iter().map(AuditRowView::from).collect(),
+            },
+        ),
+        Err(err) => err.into_response(),
+    }
+}
+
+#[derive(Deserialize)]
+struct SharePageQuery {
+    days: Option<i64>,
+}
+
+#[derive(Template)]
+#[template(path = "admin/share.html")]
+struct ShareTemplate<'a> {
+    nav: &'static str,
+    admin_handle: &'a str,
+    stats: ShareStats,
+    card_per_view: String,
+    scan_per_card: String,
+    signup_per_scan: String,
+}
+
+fn format_ratio(r: Option<f64>) -> String {
+    match r {
+        Some(v) => format!("{:.2}%", v * 100.0),
+        None => "—".to_string(),
+    }
+}
+
+async fn share_page(
+    State(state): State<AppState>,
+    Extension(session): Extension<AdminSession>,
+    Query(query): Query<SharePageQuery>,
+) -> Response {
+    match load_share_stats_for_days(&state, query.days).await {
+        Ok(stats) => {
+            let card_per_view = format_ratio(stats.funnel.card_per_view);
+            let scan_per_card = format_ratio(stats.funnel.scan_per_card);
+            let signup_per_scan = format_ratio(stats.funnel.signup_per_scan);
+            render_template(
+                StatusCode::OK,
+                ShareTemplate {
+                    nav: "share",
+                    admin_handle: &session.handle,
+                    stats,
+                    card_per_view,
+                    scan_per_card,
+                    signup_per_scan,
+                },
+            )
+        }
+        Err(err) => err.into_response(),
+    }
+}
+
+#[derive(Template)]
+#[template(path = "admin/notices.html")]
+struct NoticesTemplate<'a> {
+    nav: &'static str,
+    admin_handle: &'a str,
+    flash_ok: Option<String>,
+    flash_error: Option<String>,
+    form_title: &'a str,
+    form_level: &'a str,
+    form_url: &'a str,
+    form_body: &'a str,
+    form_recipients: &'a str,
+}
+
+#[derive(Template)]
+#[template(path = "admin/partials/notice_result.html")]
+struct NoticeResultPartial {
+    flash_ok: Option<String>,
+    flash_error: Option<String>,
+}
+
+async fn notices_page(Extension(session): Extension<AdminSession>) -> Response {
+    render_template(
+        StatusCode::OK,
+        NoticesTemplate {
+            nav: "notices",
+            admin_handle: &session.handle,
+            flash_ok: None,
+            flash_error: None,
+            form_title: "",
+            form_level: "info",
+            form_url: "",
+            form_body: "",
+            form_recipients: "",
+        },
+    )
+}
+
+#[derive(Deserialize)]
+struct NoticeForm {
+    title: String,
+    level: String,
+    #[serde(default)]
+    url: String,
+    body: String,
+    #[serde(default)]
+    recipients: String,
+}
+
+async fn notices_submit(
+    State(state): State<AppState>,
+    Extension(session): Extension<AdminSession>,
+    headers: HeaderMap,
+    Form(form): Form<NoticeForm>,
+) -> Response {
+    let htmx = is_htmx(&headers);
+    let url = {
+        let trimmed = form.url.trim();
+        if trimmed.is_empty() {
+            None
+        } else {
+            Some(trimmed.to_owned())
+        }
+    };
+    let recipients_list: Vec<String> = form
+        .recipients
+        .split([',', '\n', '\r'])
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_owned)
+        .collect();
+    let recipients = if recipients_list.is_empty() {
+        None
+    } else {
+        Some(recipients_list)
+    };
+
+    let req = SystemNoticeRequest {
+        title: form.title.clone(),
+        body: form.body.clone(),
+        level: form.level.clone(),
+        url,
+        recipients,
+    };
+
+    match dispatch_system_notice(&state, req, &session.did).await {
+        Ok(sent) => {
+            let msg = format!("系统通知已发送给 {sent} 位活跃用户，并写入审计日志。");
+            if htmx {
+                render_template(
+                    StatusCode::OK,
+                    NoticeResultPartial {
+                        flash_ok: Some(msg),
+                        flash_error: None,
+                    },
+                )
+            } else {
+                render_template(
+                    StatusCode::OK,
+                    NoticesTemplate {
+                        nav: "notices",
+                        admin_handle: &session.handle,
+                        flash_ok: Some(msg),
+                        flash_error: None,
+                        form_title: "",
+                        form_level: "info",
+                        form_url: "",
+                        form_body: "",
+                        form_recipients: "",
+                    },
+                )
+            }
+        }
+        Err(err) => {
+            if htmx {
+                render_template(
+                    StatusCode::BAD_REQUEST,
+                    NoticeResultPartial {
+                        flash_ok: None,
+                        flash_error: Some(err.message),
+                    },
+                )
+            } else {
+                render_template(
+                    StatusCode::BAD_REQUEST,
+                    NoticesTemplate {
+                        nav: "notices",
+                        admin_handle: &session.handle,
+                        flash_ok: None,
+                        flash_error: Some(err.message),
+                        form_title: &form.title,
+                        form_level: &form.level,
+                        form_url: &form.url,
+                        form_body: &form.body,
+                        form_recipients: &form.recipients,
+                    },
+                )
+            }
+        }
+    }
+}
+
+#[derive(Deserialize)]
+struct InvitesPageQuery {
+    status: Option<String>,
+    did: Option<String>,
+}
+
+struct InviteRowView {
+    id: String,
+    prefix: String,
+    status: &'static str,
+    origin: &'static str,
+    inviter_did: Option<String>,
+    period: String,
+    expires_at: String,
+    used_by_did: Option<String>,
+    revoked_by: Option<String>,
+    revoke_reason: Option<String>,
+    note: Option<String>,
+}
+
+impl From<AdminInviteRow> for InviteRowView {
+    fn from(row: AdminInviteRow) -> Self {
+        let status = match row.status {
+            InviteStatus::Active => "active",
+            InviteStatus::Used => "used",
+            InviteStatus::Revoked => "revoked",
+            InviteStatus::Expired => "expired",
+        };
+        let origin = match row.origin {
+            InviteOrigin::Admin => "admin",
+            InviteOrigin::User => "user",
+        };
+        Self {
+            id: row.id,
+            prefix: row.prefix,
+            status,
+            origin,
+            inviter_did: row.inviter_did,
+            period: row.period,
+            expires_at: row.expires_at,
+            used_by_did: row.used_by_did,
+            revoked_by: row.revoked_by,
+            revoke_reason: row.revoke_reason,
+            note: row.note,
+        }
+    }
+}
+
+#[derive(Template)]
+#[template(path = "admin/invites.html")]
+struct InvitesTemplate<'a> {
+    nav: &'static str,
+    admin_handle: &'a str,
+    status: &'static str,
+    invites: Vec<InviteRowView>,
+    issued_codes: Vec<AdminIssuedInvite>,
+    flash_ok: Option<String>,
+    flash_error: Option<String>,
+}
+
+fn invite_status_str(status: AdminListStatus) -> &'static str {
+    match status {
+        AdminListStatus::All => "all",
+        AdminListStatus::Active => "active",
+        AdminListStatus::Used => "used",
+        AdminListStatus::Revoked => "revoked",
+        AdminListStatus::Expired => "expired",
+    }
+}
+
+async fn load_invite_rows(
+    state: &AppState,
+    status: AdminListStatus,
+    did: Option<String>,
+) -> Result<Vec<InviteRowView>, String> {
+    let db = state.db.clone();
+    tokio::task::spawn_blocking(move || {
+        admin_list(
+            &db,
+            AdminListFilter {
+                status,
+                did,
+                limit: 100,
+            },
+        )
+    })
+    .await
+    .map_err(|e| e.to_string())?
+    .map(|rows| rows.into_iter().map(InviteRowView::from).collect())
+}
+
+async fn invites_page(
+    State(state): State<AppState>,
+    Extension(session): Extension<AdminSession>,
+    Query(query): Query<InvitesPageQuery>,
+) -> Response {
+    let status = query
+        .status
+        .as_deref()
+        .and_then(|s| AdminListStatus::parse(s).ok())
+        .unwrap_or(AdminListStatus::All);
+    match load_invite_rows(&state, status, query.did).await {
+        Ok(invites) => render_template(
+            StatusCode::OK,
+            InvitesTemplate {
+                nav: "invites",
+                admin_handle: &session.handle,
+                status: invite_status_str(status),
+                invites,
+                issued_codes: vec![],
+                flash_ok: None,
+                flash_error: None,
+            },
+        ),
+        Err(msg) => (StatusCode::INTERNAL_SERVER_ERROR, msg).into_response(),
+    }
+}
+
+#[derive(Deserialize)]
+struct InviteIssueForm {
+    count: Option<usize>,
+    ttl_days: Option<i64>,
+    #[serde(default)]
+    did: Option<String>,
+    #[serde(default)]
+    note: Option<String>,
+}
+
+async fn invites_issue_submit(
+    State(state): State<AppState>,
+    Extension(session): Extension<AdminSession>,
+    Form(form): Form<InviteIssueForm>,
+) -> Response {
+    let db = state.db.clone();
+    let cfg = state.config.clone();
+    let actor_did = session.did.clone();
+    let did = form
+        .did
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_owned);
+    let note = form
+        .note
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_owned);
+    let count = form.count.unwrap_or(1);
+    let ttl_days = form.ttl_days.unwrap_or(INVITE_TTL_DAYS);
+
+    let issue_res = tokio::task::spawn_blocking(move || {
+        admin_issue(
+            &db,
+            &cfg,
+            AdminIssueOptions {
+                did,
+                count,
+                ttl_days,
+                note,
+                actor: actor_did,
+            },
+        )
+    })
+    .await
+    .map_err(|e| e.to_string())
+    .and_then(|r| r);
+
+    match issue_res {
+        Ok(issued) => {
+            let count_issued = issued.codes.len();
+            let target = issued
+                .inviter_did
+                .clone()
+                .unwrap_or_else(|| "admin".to_string());
+            let details = json!({
+                "count": count_issued,
+                "period": issued.period,
+                "expiresAt": issued.expires_at,
+                "prefixes": issued.codes.iter().map(|c| c.prefix.as_str()).collect::<Vec<_>>(),
+            })
+            .to_string();
+            let actor = session.did.clone();
+            let now = Utc::now().to_rfc3339();
+            let _ = state
+                .db
+                .write(move |conn| {
+                    conn.execute(
+                        "INSERT INTO moderation_audit_log (actor, action, target, report_id, details_json, created_at)
+                         VALUES (?1, 'inviteIssue', ?2, NULL, ?3, ?4)",
+                        params![actor, target, details, now],
+                    )?;
+                    Ok(())
+                })
+                .await;
+
+            let invites = load_invite_rows(&state, AdminListStatus::All, None)
+                .await
+                .unwrap_or_default();
+            render_template(
+                StatusCode::OK,
+                InvitesTemplate {
+                    nav: "invites",
+                    admin_handle: &session.handle,
+                    status: "all",
+                    invites,
+                    issued_codes: issued.codes,
+                    flash_ok: Some(format!("已签发 {count_issued} 个邀请码。")),
+                    flash_error: None,
+                },
+            )
+        }
+        Err(msg) => {
+            let invites = load_invite_rows(&state, AdminListStatus::All, None)
+                .await
+                .unwrap_or_default();
+            render_template(
+                StatusCode::BAD_REQUEST,
+                InvitesTemplate {
+                    nav: "invites",
+                    admin_handle: &session.handle,
+                    status: "all",
+                    invites,
+                    issued_codes: vec![],
+                    flash_ok: None,
+                    flash_error: Some(msg),
+                },
+            )
+        }
+    }
+}
+
+#[derive(Deserialize)]
+struct InviteRevokeForm {
+    id: String,
+    #[serde(default)]
+    reason: Option<String>,
+}
+
+async fn invites_revoke_submit(
+    State(state): State<AppState>,
+    Extension(session): Extension<AdminSession>,
+    Form(form): Form<InviteRevokeForm>,
+) -> Response {
+    let db = state.db.clone();
+    let actor_did = session.did.clone();
+    let invite_id = form.id.trim().to_owned();
+    let target_id = invite_id.clone();
+    let reason = form
+        .reason
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_owned);
+    let audit_reason = reason.clone();
+
+    let revoke_res = tokio::task::spawn_blocking(move || {
+        admin_revoke(&db, AdminRevokeTarget::ById(invite_id), reason, &actor_did)
+    })
+    .await
+    .map_err(|e| e.to_string())
+    .and_then(|r| r);
+
+    match revoke_res {
+        Ok(revoked) => {
+            let actor = session.did.clone();
+            let details = json!({
+                "revoked": revoked,
+                "reason": audit_reason,
+            })
+            .to_string();
+            let now = Utc::now().to_rfc3339();
+            let _ = state
+                .db
+                .write(move |conn| {
+                    conn.execute(
+                        "INSERT INTO moderation_audit_log (actor, action, target, report_id, details_json, created_at)
+                         VALUES (?1, 'inviteRevoke', ?2, NULL, ?3, ?4)",
+                        params![actor, target_id, details, now],
+                    )?;
+                    Ok(())
+                })
+                .await;
+            Redirect::to("/admin/ui/invites").into_response()
+        }
+        Err(msg) => {
+            let invites = load_invite_rows(&state, AdminListStatus::All, None)
+                .await
+                .unwrap_or_default();
+            render_template(
+                StatusCode::BAD_REQUEST,
+                InvitesTemplate {
+                    nav: "invites",
+                    admin_handle: &session.handle,
+                    status: "all",
+                    invites,
+                    issued_codes: vec![],
+                    flash_ok: None,
+                    flash_error: Some(msg),
+                },
+            )
+        }
+    }
+}
+
+#[derive(Template)]
+#[template(path = "admin/admins.html")]
+struct AdminsTemplate<'a> {
+    nav: &'static str,
+    admin_handle: &'a str,
+    admins: Vec<AdminEntry>,
+}
+
+async fn admins_page(
+    State(state): State<AppState>,
+    Extension(session): Extension<AdminSession>,
+) -> Response {
+    match state
+        .db
+        .read(|conn| list_admins_conn(conn).map_err(crate::xrpc::XrpcError::from))
+        .await
+    {
+        Ok(admins) => render_template(
+            StatusCode::OK,
+            AdminsTemplate {
+                nav: "admins",
+                admin_handle: &session.handle,
+                admins,
+            },
+        ),
+        Err(err) => err.into_response(),
     }
 }
 

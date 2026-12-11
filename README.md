@@ -28,6 +28,7 @@ just dev
 - [全站登录可见](docs/decisions-login-required-sitewide.md)：匿名零内容、ATProto 读关闭、Blob 会话鉴权与邀请制。
 - [本地开发](docs/development.md)：常用命令、调试接口和环境变量。
 - [可信认证者运维](docs/trusted-verifier.md)：`trusted_verifiers` 名单管理、审计查询与事故清场。
+- [网页管理后台运维](docs/admin-console.md)：管理员名单管理、后台登录与使用（决策见[网页管理后台决策记录](docs/decisions-admin-console.md)）。
 - [PWA 安装](docs/pwa.md)：主屏幕安装、图标生成与真机验收。
 - [发布流程](docs/release.md)：Android APK 与容器镜像的版本约定、发布步骤和安全要求。
 - [生产部署](deploy/closed/README.md)：systemd + nginx 安装与验证。

@@ -2,6 +2,7 @@ mod actions;
 mod inbox;
 pub(super) use actions::take_action;
 pub(crate) use actions::{Action, ReportLink, execute_action};
+pub(crate) use inbox::{AppealEntry, AppealStatus, load_appeals};
 pub(super) use inbox::{list_appeals, routes as inbox_routes};
 
 use super::{

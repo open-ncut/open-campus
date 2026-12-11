@@ -4,6 +4,7 @@ mod system_notice;
 pub(crate) use preferences::subscription_allowed_sql;
 pub(super) use push::{ChatEventKind, queue_chat_event};
 pub(super) use system_notice::send_system_notice;
+pub(crate) use system_notice::{SystemNoticeRequest, dispatch_system_notice};
 
 use super::{
     XrpcError, XrpcResult,

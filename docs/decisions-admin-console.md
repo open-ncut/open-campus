@@ -1,7 +1,7 @@
 # 网页管理后台决策记录
 
 - 日期：2026-12-11
-- 状态：已决定，未实现
+- 状态：已实现
 - 范围：`open-campus`（不含 `open-campus-next`）
 
 ## 结论
@@ -46,3 +46,12 @@
 不防：
 
 - 管理员主密码被盗。这种情况按[可信认证者运维](trusted-verifier.md)的事故流程处理：重置密码、撤销会话、移出名单。后台二次验证（TOTP）另行决策。
+
+## 实现位置
+
+- 数据迁移与名单管理：`server/src/db/admins.sql`（Migration v16）、`server/src/admin/mod.rs`、`server/src/main.rs`（`open-campus-server admin list|add|remove`）、`scripts/admin.sh`
+- 会话 cookie 与 CSRF 校验：`server/src/auth.rs`（`SCOPE_ADMIN`、`oc_admin`、`ADMIN_SESSION_TTL_SECS`）、`server/src/security.rs`（`verify_same_origin`）、`server/src/admin/auth.rs`
+- 页面与模板：`server/src/admin/ui.rs`、`server/templates/admin/`、`server/src/admin/assets/admin.css`
+- 本地托管 htmx：`server/src/admin/assets/htmx.min.js`（版本 `2.0.4`，SHA256：`e209dda5c8235479f3166defc7750e1dbcd5a5c1808b7792fc2e6733768fb447`）
+- 自动化测试：`server/tests/admin_roster.rs`、`server/tests/admin_auth.rs`、`server/tests/admin_ui.rs`
+- 运维说明：[网页管理后台运维](admin-console.md)

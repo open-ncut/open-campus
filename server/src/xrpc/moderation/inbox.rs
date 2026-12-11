@@ -23,7 +23,7 @@ use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-pub(crate) use notices::list_appeals;
+pub(crate) use notices::{AppealEntry, AppealStatus, list_appeals, load_appeals};
 pub(super) use notices::{capture_post, project_action, resolve_appeal};
 pub(super) use reports::notify_report_resolved;
 

@@ -679,11 +679,29 @@ pub(crate) fn resolve_appeal(
     Ok((target, true))
 }
 
-#[derive(Deserialize)]
+#[derive(Clone, Copy, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
-enum AppealStatus {
+pub(crate) enum AppealStatus {
     Pending,
     Resolved,
+}
+
+impl AppealStatus {
+    pub(crate) fn parse_opt(raw: Option<&str>) -> Option<Self> {
+        match raw.map(str::trim).map(str::to_ascii_lowercase).as_deref() {
+            Some("pending") => Some(Self::Pending),
+            Some("resolved") => Some(Self::Resolved),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn as_str(opt: Option<Self>) -> &'static str {
+        match opt {
+            Some(Self::Pending) => "pending",
+            Some(Self::Resolved) => "resolved",
+            None => "all",
+        }
+    }
 }
 
 #[derive(Deserialize)]
@@ -693,44 +711,79 @@ pub(crate) struct AppealsQuery {
     status: Option<AppealStatus>,
 }
 
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct AppealEntry {
+    pub(crate) action_id: i64,
+    pub(crate) owner_did: String,
+    pub(crate) subject: String,
+    pub(crate) reason: String,
+    pub(crate) created_at: String,
+    pub(crate) resolved_at: Option<String>,
+    pub(crate) outcome: Option<String>,
+}
+
+pub(crate) struct AppealsPage {
+    pub(crate) appeals: Vec<AppealEntry>,
+    pub(crate) cursor: Option<String>,
+}
+
+pub(crate) async fn load_appeals(
+    state: &AppState,
+    status: Option<AppealStatus>,
+    limit: usize,
+    cursor: Option<&str>,
+) -> XrpcResult<AppealsPage> {
+    let before = id_cursor(cursor)?;
+    let pending = status.map(|status| matches!(status, AppealStatus::Pending));
+    state
+        .db
+        .read(move |conn| {
+            let mut stmt = conn.prepare(
+                "SELECT a.action_id,n.owner_did,n.target,a.reason,a.created_at,a.resolved_at,a.outcome
+                 FROM moderation_inbox_appeals a JOIN moderation_inbox_notices n ON n.id = a.notice_id
+                 WHERE (?1 IS NULL OR a.action_id < ?1) AND (?2 IS NULL OR (a.resolved_at IS NULL) = ?2)
+                 ORDER BY a.action_id DESC LIMIT ?3",
+            )?;
+            let mut entries = stmt
+                .query_map(params![before, pending, sql_limit(limit + 1)], |row| {
+                    Ok(AppealEntry {
+                        action_id: row.get(0)?,
+                        owner_did: row.get(1)?,
+                        subject: row.get(2)?,
+                        reason: row.get(3)?,
+                        created_at: row.get(4)?,
+                        resolved_at: row.get(5)?,
+                        outcome: row.get(6)?,
+                    })
+                })?
+                .collect::<rusqlite::Result<Vec<_>>>()?;
+            let cursor = next_cursor(&mut entries, limit, |entry| entry.action_id.to_string());
+            Ok(AppealsPage {
+                appeals: entries,
+                cursor,
+            })
+        })
+        .await
+}
+
 pub(crate) async fn list_appeals(
     State(state): State<AppState>,
     Query(page): Query<AppealsQuery>,
 ) -> XrpcResult<([(axum::http::HeaderName, &'static str); 1], Json<Value>)> {
     let limit = Page::checked_limit(page.limit)?;
-    let before = id_cursor(page.cursor.as_deref())?;
-    let pending = page
-        .status
-        .map(|status| matches!(status, AppealStatus::Pending));
-    state
-        .db
-        .read(move |conn| {
-            let mut stmt = conn.prepare(
-            "SELECT a.action_id,n.owner_did,n.target,a.reason,a.created_at,a.resolved_at,a.outcome
-             FROM moderation_inbox_appeals a JOIN moderation_inbox_notices n ON n.id = a.notice_id
-             WHERE (?1 IS NULL OR a.action_id < ?1) AND (?2 IS NULL OR (a.resolved_at IS NULL) = ?2)
-             ORDER BY a.action_id DESC LIMIT ?3",
-        )?;
-            let mut entries = stmt
-                .query_map(params![before, pending, sql_limit(limit + 1)], |row| {
-                    let action_id: i64 = row.get(0)?;
-                    Ok((
-                        action_id,
-                        json!({"actionId":action_id,"ownerDid":row.get::<_,String>(1)?,
-                "subject":row.get::<_,String>(2)?,"reason":row.get::<_,String>(3)?,
-                "createdAt":row.get::<_,String>(4)?,"resolvedAt":row.get::<_,Option<String>>(5)?,
-                "outcome":row.get::<_,Option<String>>(6)?}),
-                    ))
-                })?
-                .collect::<rusqlite::Result<Vec<_>>>()?;
-            let cursor = next_cursor(&mut entries, limit, |(id, _)| id.to_string());
-            let appeals = entries.into_iter().map(|(_, view)| view).collect();
-            Ok((
-                [(axum::http::header::CACHE_CONTROL, "private, no-store")],
-                Json(crate::xrpc::pagination::page_result(
-                    "appeals", appeals, cursor,
-                )),
-            ))
-        })
-        .await
+    let loaded = load_appeals(&state, page.status, limit, page.cursor.as_deref()).await?;
+    let appeals = loaded
+        .appeals
+        .into_iter()
+        .map(|entry| serde_json::to_value(entry).map_err(|e| XrpcError::internal(e.to_string())))
+        .collect::<XrpcResult<Vec<_>>>()?;
+    Ok((
+        [(axum::http::header::CACHE_CONTROL, "private, no-store")],
+        Json(crate::xrpc::pagination::page_result(
+            "appeals",
+            appeals,
+            loaded.cursor,
+        )),
+    ))
 }
