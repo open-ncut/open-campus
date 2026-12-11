@@ -1,4 +1,4 @@
-import {useCallback} from 'react'
+import {useCallback, useState} from 'react'
 import {Pressable, View} from 'react-native'
 import Animated, {
   FadeInUp,
@@ -53,6 +53,8 @@ export function AppearanceSettingsScreen({}: Props) {
   const {colorMode, darkTheme, accent} = useThemePrefs()
   const {setColorMode, setDarkTheme} = useSetThemePrefs()
   const setAccent = useSetAccentSynced()
+  const [customFontWriting, setCustomFontWriting] = useState(false)
+  const [customFontWriteFailed, setCustomFontWriteFailed] = useState(false)
 
   const onChangeAppearance = useCallback(
     (value: 'light' | 'system' | 'dark') => {
@@ -83,8 +85,8 @@ export function AppearanceSettingsScreen({}: Props) {
   )
 
   const onChangeCustomFontData = useCallback(
-    (value: Alf['fonts']['customFontData']) => {
-      fonts.setCustomFontData(value)
+    async (value: Alf['fonts']['customFontData']) => {
+      await fonts.setCustomFontData(value)
     },
     [fonts],
   )
@@ -193,7 +195,14 @@ export function AppearanceSettingsScreen({}: Props) {
 
               {IS_WEB && fonts.family === 'customFont' && (
                 <SettingsList.PressableItem
-                  label={_(msg`Select custom font file`)}
+                  disabled={customFontWriting}
+                  label={
+                    customFontWriting
+                      ? _(msg`Saving...`)
+                      : customFontWriteFailed
+                        ? _(msg`Failed to save font`)
+                        : _(msg`Select custom font file`)
+                  }
                   onPress={() => {
                     if (IS_WEB) {
                       const input = document.createElement('input')
@@ -205,27 +214,45 @@ export function AppearanceSettingsScreen({}: Props) {
                         if (input.files && input.files.length) {
                           const file = input.files[0]
                           const reader = new FileReader()
-                          reader.addEventListener('load', () => {
-                            const hash = sha256(reader.result as ArrayBuffer)
-                            let result = Buffer.from(
-                              reader.result as ArrayBuffer,
-                            )
-                            const originalSize = result.length
-                            if (originalSize % 4 !== 0) {
-                              const resized = Buffer.alloc(
-                                Math.floor(originalSize / 4) * 4 + 4,
-                              )
-                              result.copy(resized)
-                              result = resized
-                            }
-                            const encoded = encodeBase85(result, 'z85')
-                            onChangeCustomFontData([
-                              encoded,
-                              originalSize,
-                              hash,
-                            ])
+                          setCustomFontWriting(true)
+                          reader.addEventListener(
+                            'load',
+                            () =>
+                              void (async () => {
+                                const hash = sha256(
+                                  reader.result as ArrayBuffer,
+                                )
+                                let result = Buffer.from(
+                                  reader.result as ArrayBuffer,
+                                )
+                                const originalSize = result.length
+                                if (originalSize % 4 !== 0) {
+                                  const resized = Buffer.alloc(
+                                    Math.floor(originalSize / 4) * 4 + 4,
+                                  )
+                                  result.copy(resized)
+                                  result = resized
+                                }
+                                const encoded = encodeBase85(result, 'z85')
+                                try {
+                                  await onChangeCustomFontData([
+                                    encoded,
+                                    originalSize,
+                                    hash,
+                                  ])
+                                  setCustomFontWriteFailed(false)
+                                } catch (e) {
+                                  console.warn(e)
+                                  setCustomFontWriteFailed(true)
+                                }
+                                setCustomFontWriting(false)
+                              })(),
+                          )
+                          reader.addEventListener('error', () => {
+                            setCustomFontWriteFailed(true)
+                            setCustomFontWriting(false)
                           })
-                          reader.readAsArrayBuffer(file)
+                          setTimeout(() => reader.readAsArrayBuffer(file), 100)
                         }
                       })
                       input.click()
@@ -233,7 +260,11 @@ export function AppearanceSettingsScreen({}: Props) {
                     }
                   }}>
                   <SettingsList.ItemText>
-                    <Trans>Select custom font file</Trans>
+                    {customFontWriting
+                      ? _(msg`Saving...`)
+                      : customFontWriteFailed
+                        ? _(msg`Failed to save font`)
+                        : _(msg`Select custom font file`)}
                   </SettingsList.ItemText>
                 </SettingsList.PressableItem>
               )}

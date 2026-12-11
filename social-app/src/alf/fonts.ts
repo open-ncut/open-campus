@@ -1,3 +1,4 @@
+import {useEffect, useState} from 'react'
 import {type FontVariant, type TextStyle} from 'react-native'
 import {decode as decodeBase85} from 'base85'
 import {Buffer} from 'buffer'
@@ -10,6 +11,11 @@ export type MutableTextStyle = {-readonly [K in keyof TextStyle]: TextStyle[K]}
 const WEB_FONT_FAMILIES = `system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif, "Apple Color Emoji", "Segoe UI Emoji"`
 let fontStyleElement: unknown = null
 let customFontDataCache: Device['customFontData'] | undefined
+let customFontDataCacheFetched = false
+let customFontDataListeners = new Set<
+  (data: Device['customFontData'] | undefined) => void
+>()
+let oldCustomFontUrl: string | undefined
 
 const factor = 0.0625 // 1 - (15/16)
 const fontScaleMultipliers: Record<Device['fontScale'], number> = {
@@ -40,13 +46,74 @@ export function setFontFamily(fontFamily: Device['fontFamily']) {
   device.set(['fontFamily'], fontFamily)
 }
 
-export function getCustomFontData() {
-  return (customFontDataCache = device.get(['customFontData']) || undefined)
+function asyncFetchFontData() {
+  if (!IS_WEB) return
+  const request = indexedDB.open('bs-idb-fonts', 1)
+  request.onsuccess = () => {
+    const db = request.result
+    const tx = db.transaction('fonts', 'readonly')
+    const req = tx.objectStore('fonts').get(0)
+    req.onsuccess = () => {
+      const result = req.result
+      const customFontData = result
+        ? (result as {data: Device['customFontData']}).data
+        : undefined
+      customFontDataCache = customFontData
+      for (const listener of customFontDataListeners) {
+        listener(customFontData)
+      }
+      db.close()
+    }
+    req.onerror = () => db.close()
+  }
+  request.onupgradeneeded = () => {
+    const db = request.result
+    db.createObjectStore('fonts', {keyPath: 'id'})
+  }
 }
 
-export function setCustomFontData(customFontData: Device['customFontData']) {
-  device.set(['customFontData'], customFontData)
+export function getCustomFontData() {
+  if (!IS_WEB) return undefined
+  if (!customFontDataCacheFetched) {
+    customFontDataCacheFetched = true
+    asyncFetchFontData()
+  }
+  return customFontDataCache || undefined
+}
+
+export function setCustomFontData(
+  customFontData: Device['customFontData'],
+): Promise<void> {
+  if (customFontDataCache === customFontData) return Promise.resolve()
   customFontDataCache = customFontData
+  for (const listener of customFontDataListeners) {
+    listener(customFontData)
+  }
+  return new Promise<void>((resolve, reject) => {
+    if (IS_WEB) {
+      const request = indexedDB.open('bs-idb-fonts', 1)
+      request.onerror = () => reject(new Error('DB Error'))
+      request.onsuccess = () => {
+        const db = request.result
+        const tx = db.transaction('fonts', 'readwrite')
+        tx.objectStore('fonts').put({id: 0, data: customFontData})
+        tx.oncomplete = () => {
+          db.close()
+          resolve()
+        }
+        tx.onabort = tx.onerror = () => {
+          db.close()
+          reject(new Error('DB Error'))
+        }
+      }
+      request.onupgradeneeded = () => {
+        const db = request.result
+        db.createObjectStore('fonts', {keyPath: 'id'})
+      }
+    } else {
+      resolve()
+    }
+  })
 }
 
 /*
@@ -139,7 +206,11 @@ export function applyFonts(
             decoded.copy(resized, 0, 0, customFontDataCache[1])
             decoded = resized
           }
+          if (oldCustomFontUrl) {
+            URL.revokeObjectURL(oldCustomFontUrl)
+          }
           const url = URL.createObjectURL(new Blob([new Uint8Array(decoded)]))
+          oldCustomFontUrl = url
           styleElement.dataset.hash = customFontDataCache[2]
           styleElement.textContent = `@font-face{font-family:"BsIdbCustomFont";src:url(${url})}`
         }
@@ -152,6 +223,19 @@ export function applyFonts(
      */
     style.letterSpacing = 0.25
   }
+}
+
+export function useCustomFontData(): Device['customFontData'] | undefined {
+  const [customFontData, setCustomFontData] = useState<
+    Device['customFontData'] | undefined
+  >(getCustomFontData())
+  useEffect(() => {
+    customFontDataListeners.add(setCustomFontData)
+    return () => {
+      customFontDataListeners.delete(setCustomFontData)
+    }
+  }, [])
+  return customFontData
 }
 
 /**

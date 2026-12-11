@@ -9,6 +9,7 @@ import {
   setCustomFontData as persistCustomFontData,
   setFontFamily as persistFontFamily,
   setFontScale as persistFontScale,
+  useCustomFontData,
 } from '#/alf/fonts'
 import {themes} from '#/alf/themes'
 import {
@@ -49,7 +50,9 @@ export type Alf = {
     customFontData: Device['customFontData']
     setFontScale: (fontScale: Exclude<Device['fontScale'], undefined>) => void
     setFontFamily: (fontFamily: Device['fontFamily']) => void
-    setCustomFontData: (customFontData: Device['customFontData']) => void
+    setCustomFontData: (
+      customFontData: Device['customFontData'],
+    ) => Promise<void>
   }
   /**
    * Feature flags or other gated options
@@ -71,7 +74,7 @@ export const Context = createContext<Alf>({
     customFontData: getCustomFontData(),
     setFontScale: () => {},
     setFontFamily: () => {},
-    setCustomFontData: () => {},
+    setCustomFontData: async () => {},
   },
   flags: {},
 })
@@ -99,18 +102,12 @@ export function ThemeProvider({
     },
     [setFontScale],
   )
-  const [customFontData, setCustomFontData] = useState<
-    Alf['fonts']['customFontData']
-  >(() => getCustomFontData())
+  const customFontData = useCustomFontData()
   const setCustomFontDataAndPersist = useCallback<
     Alf['fonts']['setCustomFontData']
-  >(
-    cd => {
-      setCustomFontData(cd)
-      persistCustomFontData(cd)
-    },
-    [setCustomFontData],
-  )
+  >(async cd => {
+    await persistCustomFontData(cd)
+  }, [])
   const [fontFamily, setFontFamily] = useState<Alf['fonts']['family']>(() =>
     getFontFamily(),
   )
@@ -119,7 +116,7 @@ export function ThemeProvider({
       setFontFamily(ff)
       persistFontFamily(ff)
       if (ff !== 'customFont') {
-        setCustomFontDataAndPersist(undefined)
+        void setCustomFontDataAndPersist(undefined)
       }
     },
     [setFontFamily],
