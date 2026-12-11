@@ -1,5 +1,6 @@
 use chrono::Utc;
 use open_campus_server::{
+    admin,
     config::Config,
     db::Db,
     invite::{
@@ -20,6 +21,9 @@ const DEFAULT_ACTOR: &str = "script";
 const USAGE: &str = "\
 Usage:
   open-campus-server
+  open-campus-server admin list
+  open-campus-server admin add <did> [--note <text>] [--actor <text>]
+  open-campus-server admin remove <did> [--actor <text>]
   open-campus-server trusted-verifier list
   open-campus-server trusted-verifier add <did> [--note <text>] [--actor <text>]
   open-campus-server trusted-verifier remove <did> [--actor <text>]
@@ -29,8 +33,23 @@ Usage:
 
 #[derive(Debug, PartialEq, Eq)]
 enum CliCmd {
+    Admin(AdminCmd),
     TrustedVerifier(TrustedVerifierCmd),
     Invites(InvitesCmd),
+}
+
+#[derive(Debug, PartialEq, Eq)]
+enum AdminCmd {
+    List,
+    Add {
+        did: String,
+        note: Option<String>,
+        actor: String,
+    },
+    Remove {
+        did: String,
+        actor: String,
+    },
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -157,6 +176,7 @@ fn run_cli(args: &[String]) -> ExitCode {
     };
 
     let result = match cmd {
+        CliCmd::Admin(sub) => run_admin(&db, sub),
         CliCmd::TrustedVerifier(sub) => run_trusted_verifier(&db, sub),
         CliCmd::Invites(sub) => run_invites(&db, &cfg, sub),
     };
@@ -178,9 +198,35 @@ fn parse_cli(args: &[String]) -> Result<CliCmd, String> {
     };
     let rest = &args[1..];
     match first {
+        "admin" => parse_admin(rest).map(CliCmd::Admin),
         "trusted-verifier" => parse_trusted_verifier(rest).map(CliCmd::TrustedVerifier),
         "invites" => parse_invites(rest).map(CliCmd::Invites),
         other => Err(format!("unknown subcommand: {other}")),
+    }
+}
+
+fn parse_admin(args: &[String]) -> Result<AdminCmd, String> {
+    let Some(action) = args.first().map(String::as_str) else {
+        return Err("missing admin subcommand".into());
+    };
+    let rest = &args[1..];
+
+    match action {
+        "list" => {
+            if let Some(extra) = rest.first() {
+                return Err(format!("unexpected argument for list: {extra}"));
+            }
+            Ok(AdminCmd::List)
+        }
+        "add" => {
+            let (did, note, actor) = parse_did_args(rest, true, "add")?;
+            Ok(AdminCmd::Add { did, note, actor })
+        }
+        "remove" => {
+            let (did, _, actor) = parse_did_args(rest, false, "remove")?;
+            Ok(AdminCmd::Remove { did, actor })
+        }
+        other => Err(format!("unknown admin subcommand: {other}")),
     }
 }
 
@@ -432,6 +478,32 @@ fn sanitize_tsv(value: &str) -> String {
     value.replace(['\t', '\r', '\n'], " ")
 }
 
+fn run_admin(db: &Db, cmd: AdminCmd) -> Result<String, String> {
+    match cmd {
+        AdminCmd::List => {
+            let rows = admin::list_admins(db)?;
+            let mut out = String::from("did\thandle\tnote\tcreated_at\tcreated_by\n");
+            for row in rows {
+                let note = sanitize_tsv(row.note.as_deref().unwrap_or(""));
+                let created_by = sanitize_tsv(row.created_by.as_deref().unwrap_or(""));
+                out.push_str(&format!(
+                    "{}\t{}\t{}\t{}\t{}\n",
+                    row.did, row.handle, note, row.created_at, created_by
+                ));
+            }
+            Ok(out)
+        }
+        AdminCmd::Add { did, note, actor } => {
+            let handle = admin::add_admin(db, &did, note.as_deref(), &actor)?;
+            Ok(format!("Added admin: {did} ({handle})\n"))
+        }
+        AdminCmd::Remove { did, actor } => {
+            admin::remove_admin(db, &did, &actor)?;
+            Ok(format!("Removed admin: {did}\n"))
+        }
+    }
+}
+
 fn run_trusted_verifier(db: &Db, cmd: TrustedVerifierCmd) -> Result<String, String> {
     match cmd {
         TrustedVerifierCmd::List => db.with_conn(|conn| {
@@ -657,6 +729,41 @@ mod tests {
 
     fn args(items: &[&str]) -> Vec<String> {
         items.iter().map(|s| (*s).to_owned()).collect()
+    }
+
+    #[test]
+    fn parses_admin_cli() {
+        assert_eq!(
+            parse_cli(&args(&["admin", "list"])).unwrap(),
+            CliCmd::Admin(AdminCmd::List)
+        );
+        assert_eq!(
+            parse_cli(&args(&[
+                "admin",
+                "add",
+                "did:plc:alice",
+                "--note",
+                "ops lead",
+                "--actor=script:alice"
+            ]))
+            .unwrap(),
+            CliCmd::Admin(AdminCmd::Add {
+                did: "did:plc:alice".into(),
+                note: Some("ops lead".into()),
+                actor: "script:alice".into(),
+            })
+        );
+        assert_eq!(
+            parse_cli(&args(&["admin", "remove", "did:plc:alice"])).unwrap(),
+            CliCmd::Admin(AdminCmd::Remove {
+                did: "did:plc:alice".into(),
+                actor: "script".into(),
+            })
+        );
+        assert!(parse_cli(&args(&["admin"])).is_err());
+        assert!(parse_cli(&args(&["admin", "list", "extra"])).is_err());
+        assert!(parse_cli(&args(&["admin", "add"])).is_err());
+        assert!(parse_cli(&args(&["admin", "remove", "did:plc:a", "--note", "x"])).is_err());
     }
 
     #[test]
