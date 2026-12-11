@@ -9,6 +9,9 @@ import Animated, {
 import {msg} from '@lingui/core/macro'
 import {useLingui} from '@lingui/react'
 import {Trans} from '@lingui/react/macro'
+import {encode as encodeBase85} from 'base85'
+import {Buffer} from 'buffer'
+import {sha256} from 'js-sha256'
 
 import {
   type CommonNavigatorParams,
@@ -39,6 +42,7 @@ import {TextSize_Stroke2_Corner0_Rounded as TextSize} from '#/components/icons/T
 import {TitleCase_Stroke2_Corner0_Rounded as Aa} from '#/components/icons/TitleCase'
 import * as Layout from '#/components/Layout'
 import {Text} from '#/components/Typography'
+import {IS_WEB} from '#/env'
 import * as SettingsList from './components/SettingsList'
 
 type Props = NativeStackScreenProps<CommonNavigatorParams, 'AppearanceSettings'>
@@ -74,6 +78,13 @@ export function AppearanceSettingsScreen({}: Props) {
   const onChangeFontScale = useCallback(
     (value: Alf['fonts']['scale']) => {
       fonts.setFontScale(value)
+    },
+    [fonts],
+  )
+
+  const onChangeCustomFontData = useCallback(
+    (value: Alf['fonts']['customFontData']) => {
+      fonts.setCustomFontData(value)
     },
     [fonts],
   )
@@ -149,23 +160,83 @@ export function AppearanceSettingsScreen({}: Props) {
                   msg`For the best experience, we recommend using the theme font.`,
                 )}
                 icon={Aa}
-                items={[
-                  {
-                    label: _(msg`System`),
-                    name: 'system',
-                  },
-                  {
-                    label: _(msg`Theme`),
-                    name: 'theme',
-                  },
-                  {
-                    label: _(msg`Custom Font`),
-                    name: 'customFont',
-                  },
-                ]}
+                items={
+                  IS_WEB
+                    ? [
+                        {
+                          label: _(msg`System`),
+                          name: 'system',
+                        },
+                        {
+                          label: _(msg`Theme`),
+                          name: 'theme',
+                        },
+                        {
+                          label: _(msg`Custom Font`),
+                          name: 'customFont',
+                        },
+                      ]
+                    : [
+                        {
+                          label: _(msg`System`),
+                          name: 'system',
+                        },
+                        {
+                          label: _(msg`Theme`),
+                          name: 'theme',
+                        },
+                      ]
+                }
                 value={fonts.family}
                 onChange={onChangeFontFamily}
               />
+
+              {IS_WEB && fonts.family === 'customFont' && (
+                <SettingsList.PressableItem
+                  label={_(msg`Select custom font file`)}
+                  onPress={() => {
+                    if (IS_WEB) {
+                      const input = document.createElement('input')
+                      input.type = 'file'
+                      input.style.opacity = '0'
+                      input.style.position = 'fixed'
+                      document.body.appendChild(input)
+                      input.addEventListener('change', () => {
+                        if (input.files && input.files.length) {
+                          const file = input.files[0]
+                          const reader = new FileReader()
+                          reader.addEventListener('load', () => {
+                            const hash = sha256(reader.result as ArrayBuffer)
+                            let result = Buffer.from(
+                              reader.result as ArrayBuffer,
+                            )
+                            const originalSize = result.length
+                            if (originalSize % 4 !== 0) {
+                              const resized = Buffer.alloc(
+                                Math.floor(originalSize / 4) * 4 + 4,
+                              )
+                              result.copy(resized)
+                              result = resized
+                            }
+                            const encoded = encodeBase85(result, 'z85')
+                            onChangeCustomFontData([
+                              encoded,
+                              originalSize,
+                              hash,
+                            ])
+                          })
+                          reader.readAsArrayBuffer(file)
+                        }
+                      })
+                      input.click()
+                      setTimeout(() => input.remove(), 1000)
+                    }
+                  }}>
+                  <SettingsList.ItemText>
+                    <Trans>Select custom font file</Trans>
+                  </SettingsList.ItemText>
+                </SettingsList.PressableItem>
+              )}
 
               <AppearanceToggleButtonGroup
                 title={_(msg`Font size`)}

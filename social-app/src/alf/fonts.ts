@@ -1,4 +1,6 @@
 import {type FontVariant, type TextStyle} from 'react-native'
+import {decode as decodeBase85} from 'base85'
+import {Buffer} from 'buffer'
 
 import {IS_ANDROID, IS_WEB} from '#/env'
 import {type Device, device} from '#/storage'
@@ -6,6 +8,8 @@ import {type Device, device} from '#/storage'
 export type MutableTextStyle = {-readonly [K in keyof TextStyle]: TextStyle[K]}
 
 const WEB_FONT_FAMILIES = `system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif, "Apple Color Emoji", "Segoe UI Emoji"`
+let fontStyleElement: unknown = null
+let customFontDataCache: Device['customFontData'] | undefined
 
 const factor = 0.0625 // 1 - (15/16)
 const fontScaleMultipliers: Record<Device['fontScale'], number> = {
@@ -37,11 +41,12 @@ export function setFontFamily(fontFamily: Device['fontFamily']) {
 }
 
 export function getCustomFontData() {
-  return device.get(['customFontData']) || undefined
+  return (customFontDataCache = device.get(['customFontData']) || undefined)
 }
 
 export function setCustomFontData(customFontData: Device['customFontData']) {
   device.set(['customFontData'], customFontData)
+  customFontDataCache = customFontData
 }
 
 /*
@@ -109,6 +114,35 @@ export function applyFonts(
       // apply custom font only on web
       if (fontFamily === 'customFont') {
         style.fontFamily = 'BsIdbCustomFont, ' + style.fontFamily
+      }
+      let styleElement = fontStyleElement as HTMLStyleElement | null
+      if (styleElement === null) {
+        styleElement = document.createElement('style')
+        document.head.appendChild(styleElement)
+        fontStyleElement = styleElement
+      }
+      if (customFontDataCache == null && styleElement.dataset.hash) {
+        styleElement.dataset.hash = ''
+        styleElement.textContent = ''
+      }
+      if (
+        customFontDataCache != null &&
+        styleElement.dataset.hash !== customFontDataCache[2]
+      ) {
+        let decoded = decodeBase85(customFontDataCache[0], 'z85')
+        if (!decoded) {
+          styleElement.dataset.hash = ''
+          styleElement.textContent = ''
+        } else {
+          if (decoded.length !== customFontDataCache[1]) {
+            const resized = Buffer.alloc(customFontDataCache[1])
+            decoded.copy(resized, 0, 0, customFontDataCache[1])
+            decoded = resized
+          }
+          const url = URL.createObjectURL(new Blob([new Uint8Array(decoded)]))
+          styleElement.dataset.hash = customFontDataCache[2]
+          styleElement.textContent = `@font-face{font-family:"BsIdbCustomFont";src:url(${url})}`
+        }
       }
     }
 

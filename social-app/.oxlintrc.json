@@ -360,7 +360,7 @@
           "warn",
           "prefer-inline"
         ],
-        "import/no-nodejs-modules": "error",
+        "import/no-nodejs-modules": ["error", { "allow": ["buffer"] }],
         "typescript/consistent-type-imports": [
           "warn",
           {
