@@ -2,8 +2,8 @@ use crate::{
     admin::{AdminEntry, auth::AdminSession, list_admins_conn},
     invite::{
         AdminInviteRow, AdminIssueOptions, AdminIssuedInvite, AdminListFilter, AdminListStatus,
-        AdminRevokeTarget, INVITE_TTL_DAYS, InviteOrigin, InviteStatus, admin_issue, admin_list,
-        admin_revoke,
+        AdminRevokeTarget, INVITE_TTL_DAYS, InviteOrigin, InviteStatus, admin_issue_tx, admin_list,
+        admin_revoke_tx,
     },
     state::AppState,
     xrpc::{
@@ -26,7 +26,7 @@ use axum::{
     routing::{get, post},
 };
 use chrono::Utc;
-use rusqlite::params;
+use rusqlite::{TransactionBehavior, params};
 use serde::Deserialize;
 use serde_json::json;
 
@@ -960,6 +960,15 @@ struct InvitesTemplate<'a> {
     flash_error: Option<String>,
 }
 
+#[derive(Template)]
+#[template(path = "admin/partials/invites_panel.html")]
+struct InvitesPanelTemplate {
+    invites: Vec<InviteRowView>,
+    issued_codes: Vec<AdminIssuedInvite>,
+    flash_ok: Option<String>,
+    flash_error: Option<String>,
+}
+
 fn invite_status_str(status: AdminListStatus) -> &'static str {
     match status {
         AdminListStatus::All => "all",
@@ -1031,9 +1040,10 @@ struct InviteIssueForm {
 async fn invites_issue_submit(
     State(state): State<AppState>,
     Extension(session): Extension<AdminSession>,
+    headers: HeaderMap,
     Form(form): Form<InviteIssueForm>,
 ) -> Response {
-    let db = state.db.clone();
+    let htmx = is_htmx(&headers);
     let cfg = state.config.clone();
     let actor_did = session.did.clone();
     let did = form
@@ -1051,83 +1061,106 @@ async fn invites_issue_submit(
     let count = form.count.unwrap_or(1);
     let ttl_days = form.ttl_days.unwrap_or(INVITE_TTL_DAYS);
 
-    let issue_res = tokio::task::spawn_blocking(move || {
-        admin_issue(
-            &db,
-            &cfg,
-            AdminIssueOptions {
-                did,
-                count,
-                ttl_days,
-                note,
-                actor: actor_did,
-            },
-        )
-    })
-    .await
-    .map_err(|e| e.to_string())
-    .and_then(|r| r);
+    let issue_res = state
+        .db
+        .write(move |conn| {
+            let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
+            let issued = admin_issue_tx(
+                &tx,
+                &cfg,
+                AdminIssueOptions {
+                    did,
+                    count,
+                    ttl_days,
+                    note,
+                    actor: actor_did.clone(),
+                },
+            )
+            .map_err(crate::xrpc::XrpcError::bad_request)?;
 
-    match issue_res {
-        Ok(issued) => {
-            let count_issued = issued.codes.len();
             let target = issued
                 .inviter_did
                 .clone()
                 .unwrap_or_else(|| "admin".to_string());
             let details = json!({
-                "count": count_issued,
+                "count": issued.codes.len(),
                 "period": issued.period,
                 "expiresAt": issued.expires_at,
                 "prefixes": issued.codes.iter().map(|c| c.prefix.as_str()).collect::<Vec<_>>(),
             })
             .to_string();
-            let actor = session.did.clone();
             let now = Utc::now().to_rfc3339();
-            let _ = state
-                .db
-                .write(move |conn| {
-                    conn.execute(
-                        "INSERT INTO moderation_audit_log (actor, action, target, report_id, details_json, created_at)
-                         VALUES (?1, 'inviteIssue', ?2, NULL, ?3, ?4)",
-                        params![actor, target, details, now],
-                    )?;
-                    Ok(())
-                })
-                .await;
+            tx.execute(
+                "INSERT INTO moderation_audit_log (actor, action, target, report_id, details_json, created_at)
+                 VALUES (?1, 'inviteIssue', ?2, NULL, ?3, ?4)",
+                params![actor_did, target, details, now],
+            )?;
 
+            tx.commit()?;
+            Ok(issued)
+        })
+        .await;
+
+    match issue_res {
+        Ok(issued) => {
+            let count_issued = issued.codes.len();
             let invites = load_invite_rows(&state, AdminListStatus::All, None)
                 .await
                 .unwrap_or_default();
-            render_template(
-                StatusCode::OK,
-                InvitesTemplate {
-                    nav: "invites",
-                    admin_handle: &session.handle,
-                    status: "all",
-                    invites,
-                    issued_codes: issued.codes,
-                    flash_ok: Some(format!("已签发 {count_issued} 个邀请码。")),
-                    flash_error: None,
-                },
-            )
+            let flash_ok = Some(format!("已签发 {count_issued} 个邀请码。"));
+            if htmx {
+                render_template(
+                    StatusCode::OK,
+                    InvitesPanelTemplate {
+                        invites,
+                        issued_codes: issued.codes,
+                        flash_ok,
+                        flash_error: None,
+                    },
+                )
+            } else {
+                render_template(
+                    StatusCode::OK,
+                    InvitesTemplate {
+                        nav: "invites",
+                        admin_handle: &session.handle,
+                        status: "all",
+                        invites,
+                        issued_codes: issued.codes,
+                        flash_ok,
+                        flash_error: None,
+                    },
+                )
+            }
         }
-        Err(msg) => {
+        Err(err) => {
             let invites = load_invite_rows(&state, AdminListStatus::All, None)
                 .await
                 .unwrap_or_default();
-            render_template(
-                StatusCode::BAD_REQUEST,
-                InvitesTemplate {
-                    nav: "invites",
-                    admin_handle: &session.handle,
-                    status: "all",
-                    invites,
-                    issued_codes: vec![],
-                    flash_ok: None,
-                    flash_error: Some(msg),
-                },
-            )
+            if htmx {
+                render_template(
+                    err.status,
+                    InvitesPanelTemplate {
+                        invites,
+                        issued_codes: vec![],
+                        flash_ok: None,
+                        flash_error: Some(err.message),
+                    },
+                )
+            } else {
+                render_template(
+                    err.status,
+                    InvitesTemplate {
+                        nav: "invites",
+                        admin_handle: &session.handle,
+                        status: "all",
+                        invites,
+                        issued_codes: vec![],
+                        flash_ok: None,
+                        flash_error: Some(err.message),
+                    },
+                )
+            }
         }
     }
 }
@@ -1144,7 +1177,6 @@ async fn invites_revoke_submit(
     Extension(session): Extension<AdminSession>,
     Form(form): Form<InviteRevokeForm>,
 ) -> Response {
-    let db = state.db.clone();
     let actor_did = session.did.clone();
     let invite_id = form.id.trim().to_owned();
     let target_id = invite_id.clone();
@@ -1156,41 +1188,39 @@ async fn invites_revoke_submit(
         .map(str::to_owned);
     let audit_reason = reason.clone();
 
-    let revoke_res = tokio::task::spawn_blocking(move || {
-        admin_revoke(&db, AdminRevokeTarget::ById(invite_id), reason, &actor_did)
-    })
-    .await
-    .map_err(|e| e.to_string())
-    .and_then(|r| r);
+    let revoke_res = state
+        .db
+        .write(move |conn| {
+            let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
+            let revoked =
+                admin_revoke_tx(&tx, AdminRevokeTarget::ById(invite_id), reason, &actor_did)
+                    .map_err(crate::xrpc::XrpcError::bad_request)?;
 
-    match revoke_res {
-        Ok(revoked) => {
-            let actor = session.did.clone();
             let details = json!({
                 "revoked": revoked,
                 "reason": audit_reason,
             })
             .to_string();
             let now = Utc::now().to_rfc3339();
-            let _ = state
-                .db
-                .write(move |conn| {
-                    conn.execute(
-                        "INSERT INTO moderation_audit_log (actor, action, target, report_id, details_json, created_at)
-                         VALUES (?1, 'inviteRevoke', ?2, NULL, ?3, ?4)",
-                        params![actor, target_id, details, now],
-                    )?;
-                    Ok(())
-                })
-                .await;
-            Redirect::to("/admin/ui/invites").into_response()
-        }
-        Err(msg) => {
+            tx.execute(
+                "INSERT INTO moderation_audit_log (actor, action, target, report_id, details_json, created_at)
+                 VALUES (?1, 'inviteRevoke', ?2, NULL, ?3, ?4)",
+                params![actor_did, target_id, details, now],
+            )?;
+
+            tx.commit()?;
+            Ok(revoked)
+        })
+        .await;
+
+    match revoke_res {
+        Ok(_) => Redirect::to("/admin/ui/invites").into_response(),
+        Err(err) => {
             let invites = load_invite_rows(&state, AdminListStatus::All, None)
                 .await
                 .unwrap_or_default();
             render_template(
-                StatusCode::BAD_REQUEST,
+                err.status,
                 InvitesTemplate {
                     nav: "invites",
                     admin_handle: &session.handle,
@@ -1198,7 +1228,7 @@ async fn invites_revoke_submit(
                     invites,
                     issued_codes: vec![],
                     flash_ok: None,
-                    flash_error: Some(msg),
+                    flash_error: Some(err.message),
                 },
             )
         }

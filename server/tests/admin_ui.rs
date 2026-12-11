@@ -253,8 +253,10 @@ async fn overview_sync_status_and_htmx_partial_escape_html_and_use_no_cdn() {
     assert!(!csp.contains("unsafe-inline"));
     assert!(!csp.contains("unsafe-eval"));
 
-    // Self-hosted htmx only; no external CDN and no inline <script>.
+    // Self-hosted htmx only; no external CDN, no inline <script>, strict htmx-config (no style settling).
     assert!(page.body.contains("/admin/ui/static/htmx-2.0.4.min.js"));
+    assert!(page.body.contains("attributesToSettle"));
+    assert!(page.body.contains("allowScriptTags"));
     assert!(!page.body.contains("unpkg.com"));
     assert!(!page.body.contains("cdn."));
     assert!(!page.body.contains("<script>"));
@@ -686,6 +688,7 @@ async fn appeals_audit_share_notices_invites_and_readonly_admins_work_end_to_end
         Request::builder()
             .method(Method::POST)
             .uri("/admin/ui/invites/issue")
+            .header("hx-request", "true")
             .header(header::ORIGIN, PUBLIC_URL)
             .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
             .header(header::COOKIE, &cookie_header)
@@ -694,6 +697,7 @@ async fn appeals_audit_share_notices_invites_and_readonly_admins_work_end_to_end
     )
     .await;
     assert_eq!(issue_resp.status, StatusCode::OK);
+    assert!(!issue_resp.body.contains("<!doctype html>"));
     assert!(issue_resp.body.contains("已签发 2 个邀请码"));
     assert!(issue_resp.body.contains("OC-"));
 
@@ -797,4 +801,123 @@ async fn appeals_audit_share_notices_invites_and_readonly_admins_work_end_to_end
     )
     .await;
     assert_eq!(admins_post.status, StatusCode::METHOD_NOT_ALLOWED);
+}
+
+#[tokio::test]
+async fn invite_issue_and_revoke_roll_back_atomically_when_audit_insert_fails() {
+    let fx = setup().await;
+    let cookie_header = format!("{ADMIN_COOKIE_NAME}={}", fx.admin_cookie);
+
+    // Block inserts into moderation_audit_log to prove invite issue rolls back completely.
+    fx.db.with_conn(|conn| {
+        conn.execute_batch(
+            "CREATE TRIGGER block_mod_audit BEFORE INSERT ON moderation_audit_log
+             BEGIN SELECT RAISE(ABORT, 'audit unavailable'); END;",
+        )
+        .unwrap();
+    });
+
+    let failed_issue = send(
+        &fx.app,
+        Request::builder()
+            .method(Method::POST)
+            .uri("/admin/ui/invites/issue")
+            .header("hx-request", "true")
+            .header(header::ORIGIN, PUBLIC_URL)
+            .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
+            .header(header::COOKIE, &cookie_header)
+            .body(Body::from("count=2&ttl_days=30&note=should-rollback"))
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(failed_issue.status, StatusCode::INTERNAL_SERVER_ERROR);
+
+    let (codes_after_fail, invite_audits_after_fail): (i64, i64) = fx.db.with_conn(|conn| {
+        (
+            conn.query_row("SELECT COUNT(*) FROM invite_codes", [], |r| r.get(0))
+                .unwrap(),
+            conn.query_row("SELECT COUNT(*) FROM invite_audit_log", [], |r| r.get(0))
+                .unwrap(),
+        )
+    });
+    assert_eq!(
+        codes_after_fail, 0,
+        "invite_codes must roll back when audit fails"
+    );
+    assert_eq!(
+        invite_audits_after_fail, 0,
+        "invite_audit_log must roll back when audit fails"
+    );
+
+    // Drop trigger, issue 1 invite cleanly, then re-enable trigger and verify revoke rolls back.
+    fx.db.with_conn(|conn| {
+        conn.execute_batch("DROP TRIGGER block_mod_audit;").unwrap();
+    });
+    let ok_issue = send(
+        &fx.app,
+        Request::builder()
+            .method(Method::POST)
+            .uri("/admin/ui/invites/issue")
+            .header("hx-request", "true")
+            .header(header::ORIGIN, PUBLIC_URL)
+            .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
+            .header(header::COOKIE, &cookie_header)
+            .body(Body::from("count=1&ttl_days=30"))
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(ok_issue.status, StatusCode::OK);
+    let invite_id: String = fx.db.with_conn(|conn| {
+        conn.query_row("SELECT id FROM invite_codes LIMIT 1", [], |r| r.get(0))
+            .unwrap()
+    });
+
+    fx.db.with_conn(|conn| {
+        conn.execute_batch(
+            "CREATE TRIGGER block_mod_audit BEFORE INSERT ON moderation_audit_log
+             BEGIN SELECT RAISE(ABORT, 'audit unavailable'); END;",
+        )
+        .unwrap();
+    });
+    let failed_revoke = send(
+        &fx.app,
+        Request::builder()
+            .method(Method::POST)
+            .uri("/admin/ui/invites/revoke")
+            .header(header::ORIGIN, PUBLIC_URL)
+            .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
+            .header(header::COOKIE, &cookie_header)
+            .body(Body::from(format!(
+                "id={}&reason=should-rollback",
+                urlencoding::encode(&invite_id)
+            )))
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(failed_revoke.status, StatusCode::INTERNAL_SERVER_ERROR);
+
+    let (revoked_at, revoke_audits): (Option<String>, i64) = fx.db.with_conn(|conn| {
+        (
+            conn.query_row(
+                "SELECT revoked_at FROM invite_codes WHERE id = ?1",
+                [&invite_id],
+                |r| r.get(0),
+            )
+            .unwrap(),
+            conn.query_row(
+                "SELECT COUNT(*) FROM invite_audit_log WHERE action = 'revoke'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap(),
+        )
+    });
+    assert!(
+        revoked_at.is_none(),
+        "invite revoke must roll back when moderation_audit_log insert fails"
+    );
+    assert_eq!(
+        revoke_audits, 0,
+        "invite_audit_log revoke entry must roll back when moderation_audit_log insert fails"
+    );
 }
