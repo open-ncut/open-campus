@@ -445,7 +445,16 @@ fn verify_markdown(mut entry: impl Read, posts: &BTreeMap<String, PackedPost>) -
 
 fn hash_reader(reader: &mut impl Read) -> Result<(u64, [u8; 32])> {
     let mut hasher = Sha256::new();
-    let size = io::copy(reader, &mut hasher)?;
+    let mut buf = [0u8; 8192];
+    let mut size = 0u64;
+    loop {
+        let read = reader.read(&mut buf)?;
+        if read == 0 {
+            break;
+        }
+        hasher.update(&buf[..read]);
+        size += read as u64;
+    }
     Ok((size, hasher.finalize().into()))
 }
 
