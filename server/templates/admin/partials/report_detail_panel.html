@@ -1,0 +1,204 @@
+<div id="report-detail-panel">
+  {% if let Some(msg) = flash_ok %}
+  <div class="alert alert-ok" role="status">{{ msg }}</div>
+  {% endif %}
+  {% if let Some(msg) = flash_error %}
+  <div class="alert alert-error" role="alert">{{ msg }}</div>
+  {% endif %}
+
+  <section class="card">
+    <h2>举报 #{{ detail.id }}</h2>
+    <dl class="kv-list">
+      <dt>状态</dt>
+      <dd>
+        <span class="badge {% if detail.status == "open" %}badge-open{% else if detail.status == "resolved" %}badge-resolved{% endif %}">
+          {{ detail.status }}
+        </span>
+      </dd>
+      <dt>举报人</dt>
+      <dd class="mono">{{ detail.reported_by }}</dd>
+      <dt>创建时间</dt>
+      <dd class="mono">{{ detail.created_at }}</dd>
+      <dt>对象类型</dt>
+      <dd>{{ detail.subject_kind }}</dd>
+      <dt>目标</dt>
+      <dd class="mono">{{ detail.subject_target }}</dd>
+      {% if let Some(cid) = detail.subject_cid %}
+      <dt>CID</dt>
+      <dd class="mono">{{ cid }}</dd>
+      {% endif %}
+      <dt>举报原因</dt>
+      <dd>{{ detail.reason_type }}</dd>
+      {% if let Some(reason) = detail.reason %}
+      <dt>补充说明</dt>
+      <dd>{{ reason }}</dd>
+      {% endif %}
+      <dt>当前生效标签</dt>
+      <dd>
+        {% if detail.active_labels.is_empty() %}
+        <span class="muted">无</span>
+        {% else %}
+        {% for label in detail.active_labels %}
+        <span class="badge">{{ label }}</span>
+        {% endfor %}
+        {% endif %}
+      </dd>
+      {% if let Some(resolved_by) = detail.resolved_by %}
+      <dt>处理人</dt>
+      <dd class="mono">{{ resolved_by }}</dd>
+      {% endif %}
+      {% if let Some(resolved_at) = detail.resolved_at %}
+      <dt>处理时间</dt>
+      <dd class="mono">{{ resolved_at }}</dd>
+      {% endif %}
+      {% if let Some(note) = detail.resolution_note %}
+      <dt>处理备注</dt>
+      <dd>{{ note }}</dd>
+      {% endif %}
+    </dl>
+
+    {% if detail.is_post_subject %}
+    <div class="post-box">
+      {% if let Some(post) = detail.post_preview %}
+      <div class="muted">帖子作者：{{ post.author_handle }} (<span class="mono">{{ post.author_did }}</span>) · {{ post.created_at }}</div>
+      <pre>{{ post.text }}</pre>
+      {% else %}
+      <div class="muted">对应帖子已不存在或已下架。</div>
+      {% endif %}
+    </div>
+    {% endif %}
+  </section>
+
+  <section class="card">
+    <h2>处理操作</h2>
+    <div class="action-grid">
+      {% if detail.can_label %}
+      {% if detail.status == "open" %}
+      <form
+        class="action-box"
+        method="post"
+        action="/admin/ui/reports/{{ detail.id }}/action"
+        hx-post="/admin/ui/reports/{{ detail.id }}/action"
+        hx-target="#report-detail-panel"
+        hx-swap="outerHTML"
+      >
+        <h3>添加标签并解决</h3>
+        <input type="hidden" name="action" value="emitLabel">
+        <div class="field">
+          <label for="emit-label-select">标签</label>
+          <select id="emit-label-select" name="label">
+            <option value="spam">spam（垃圾信息）</option>
+            <option value="scam">scam（诈骗风险）</option>
+            <option value="expired">expired（信息已过期）</option>
+            <option value="takedown">takedown（内容下架）</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="emit-label-note">处理备注</label>
+          <input id="emit-label-note" type="text" name="note" placeholder="可选">
+        </div>
+        <button type="submit" class="btn-primary">添加标签并解决</button>
+      </form>
+      {% endif %}
+
+      <form
+        class="action-box"
+        method="post"
+        action="/admin/ui/reports/{{ detail.id }}/action"
+        hx-post="/admin/ui/reports/{{ detail.id }}/action"
+        hx-target="#report-detail-panel"
+        hx-swap="outerHTML"
+      >
+        <h3>移除标签</h3>
+        <input type="hidden" name="action" value="negateLabel">
+        <div class="field">
+          <label for="negate-label-select">标签</label>
+          <select id="negate-label-select" name="label">
+            <option value="spam">spam（垃圾信息）</option>
+            <option value="scam">scam（诈骗风险）</option>
+            <option value="expired">expired（信息已过期）</option>
+            <option value="takedown">takedown（内容下架）</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="negate-label-note">操作备注</label>
+          <input id="negate-label-note" type="text" name="note" placeholder="可选">
+        </div>
+        <button type="submit">移除标签</button>
+      </form>
+      {% endif %}
+
+      {% if detail.is_post_subject && detail.status == "open" %}
+      <form
+        class="action-box"
+        method="post"
+        action="/admin/ui/reports/{{ detail.id }}/action"
+        hx-post="/admin/ui/reports/{{ detail.id }}/action"
+        hx-target="#report-detail-panel"
+        hx-swap="outerHTML"
+      >
+        <h3>下架帖子并解决</h3>
+        <input type="hidden" name="action" value="takedownPost">
+        <div class="field">
+          <label for="takedown-note">下架说明</label>
+          <input id="takedown-note" type="text" name="note" placeholder="可选">
+        </div>
+        <button type="submit" class="btn-danger">下架帖子</button>
+      </form>
+      {% endif %}
+
+      {% if detail.status == "open" %}
+      <form
+        class="action-box"
+        method="post"
+        action="/admin/ui/reports/{{ detail.id }}/action"
+        hx-post="/admin/ui/reports/{{ detail.id }}/action"
+        hx-target="#report-detail-panel"
+        hx-swap="outerHTML"
+      >
+        <h3>驳回举报</h3>
+        <input type="hidden" name="action" value="dismissReport">
+        <div class="field">
+          <label for="dismiss-note">驳回理由</label>
+          <input id="dismiss-note" type="text" name="note" placeholder="可选">
+        </div>
+        <button type="submit">驳回举报</button>
+      </form>
+      {% endif %}
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>关联审计记录</h2>
+    {% if detail.audit_entries.is_empty() %}
+    <p class="muted">暂无关联审计记录。</p>
+    {% else %}
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>ID</th>
+            <th>时间</th>
+            <th>操作人</th>
+            <th>动作</th>
+            <th>目标</th>
+            <th>详情</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for entry in detail.audit_entries %}
+          <tr>
+            <td>#{{ entry.id }}</td>
+            <td class="mono">{{ entry.created_at }}</td>
+            <td class="mono">{{ entry.actor }}</td>
+            <td>{{ entry.action }}</td>
+            <td class="mono">{{ entry.target }}</td>
+            <td class="mono">{{ entry.details_text }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% endif %}
+  </section>
+</div>

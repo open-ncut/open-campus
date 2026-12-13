@@ -442,8 +442,8 @@ pub struct AdminIssueResult {
     pub codes: Vec<AdminIssuedInvite>,
 }
 
-pub fn admin_issue(
-    db: &Db,
+pub fn admin_issue_tx(
+    tx: &Transaction<'_>,
     config: &Config,
     opts: AdminIssueOptions,
 ) -> Result<AdminIssueResult, String> {
@@ -479,72 +479,78 @@ pub fn admin_issue(
     let created_at = now.to_rfc3339();
     let expires_at = (now + Duration::days(opts.ttl_days)).to_rfc3339();
 
-    let codes = db.with_conn_mut(|conn| -> Result<Vec<AdminIssuedInvite>, String> {
-        let tx = conn
-            .transaction_with_behavior(TransactionBehavior::Immediate)
-            .map_err(|e| e.to_string())?;
+    if let Some(ref did) = inviter_did
+        && ActiveLocalDid::lookup(tx, did)
+            .map_err(|e| e.to_string())?
+            .is_none()
+    {
+        return Err(format!(
+            "target user DID not found or is not an active local account: {did}"
+        ));
+    }
 
-        if let Some(ref did) = inviter_did
-            && ActiveLocalDid::lookup(&tx, did)
-                .map_err(|e| e.to_string())?
-                .is_none()
-        {
-            return Err(format!(
-                "target user DID not found or is not an active local account: {did}"
-            ));
-        }
-
-        let mut issued = Vec::with_capacity(opts.count);
-        for _ in 0..opts.count {
-            let id = Uuid::new_v4().to_string();
-            let (code, prefix) = InviteToken::generate();
-            let code_hash = InviteToken::hash(config, &code)
-                .ok_or_else(|| "generated invite code failed normalization".to_string())?;
-            tx.execute(
-                "INSERT INTO invite_codes (
-                    id, code_hash, code_prefix, inviter_did, period,
-                    created_at, expires_at, admin_issued, note
-                 ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, 1, ?8)",
-                params![
-                    id,
-                    code_hash,
-                    prefix,
-                    inviter_did,
-                    period,
-                    created_at,
-                    expires_at,
-                    note,
-                ],
-            )
-            .map_err(|e| e.to_string())?;
-            insert_audit_log(
-                &tx,
-                "issue",
-                &id,
-                "admin_cli",
-                Some(&actor),
-                inviter_did.as_deref(),
-                note.as_deref(),
-                &created_at,
-            )
-            .map_err(|e| e.to_string())?;
-            issued.push(AdminIssuedInvite {
+    let mut codes = Vec::with_capacity(opts.count);
+    for _ in 0..opts.count {
+        let id = Uuid::new_v4().to_string();
+        let (code, prefix) = InviteToken::generate();
+        let code_hash = InviteToken::hash(config, &code)
+            .ok_or_else(|| "generated invite code failed normalization".to_string())?;
+        tx.execute(
+            "INSERT INTO invite_codes (
+                id, code_hash, code_prefix, inviter_did, period,
+                created_at, expires_at, admin_issued, note
+             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, 1, ?8)",
+            params![
                 id,
-                code,
+                code_hash,
                 prefix,
-                expires_at: expires_at.clone(),
-            });
-        }
-
-        tx.commit().map_err(|e| e.to_string())?;
-        Ok(issued)
-    })?;
+                inviter_did,
+                period,
+                created_at,
+                expires_at,
+                note,
+            ],
+        )
+        .map_err(|e| e.to_string())?;
+        insert_audit_log(
+            tx,
+            "issue",
+            &id,
+            "admin_cli",
+            Some(&actor),
+            inviter_did.as_deref(),
+            note.as_deref(),
+            &created_at,
+        )
+        .map_err(|e| e.to_string())?;
+        codes.push(AdminIssuedInvite {
+            id,
+            code,
+            prefix,
+            expires_at: expires_at.clone(),
+        });
+    }
 
     Ok(AdminIssueResult {
         period,
         expires_at,
         inviter_did,
         codes,
+    })
+}
+
+pub fn admin_issue(
+    db: &Db,
+    config: &Config,
+    opts: AdminIssueOptions,
+) -> Result<AdminIssueResult, String> {
+    db.with_conn_mut(|conn| {
+        let tx = conn
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(|e| e.to_string())?;
+        let res = admin_issue_tx(&tx, config, opts)?;
+        tx.commit().map_err(|e| e.to_string())?;
+        Ok(res)
     })
 }
 
@@ -679,8 +685,8 @@ pub enum AdminRevokeTarget {
     ByDid(String),
 }
 
-pub fn admin_revoke(
-    db: &Db,
+pub fn admin_revoke_tx(
+    tx: &Transaction<'_>,
     target: AdminRevokeTarget,
     reason: Option<String>,
     actor: &str,
@@ -698,91 +704,100 @@ pub fn admin_revoke(
     let now = Utc::now();
     let now_str = now.to_rfc3339();
 
+    let to_revoke: Vec<InviteRecord> = match &target {
+        AdminRevokeTarget::ById(id) => {
+            let rec = load_record_by_id(tx, id.trim())
+                .map_err(|e| e.to_string())?
+                .ok_or_else(|| format!("invite code not found: {id}"))?;
+            match rec.state(now) {
+                InviteState::Active => vec![rec],
+                InviteState::Used { .. } => {
+                    return Err(format!("invite code {id} is already used"));
+                }
+                InviteState::Revoked { .. } => {
+                    return Err(format!("invite code {id} is already revoked"));
+                }
+                InviteState::Expired { .. } => {
+                    return Err(format!("invite code {id} is already expired"));
+                }
+            }
+        }
+        AdminRevokeTarget::ByPrefix(raw_prefix) => {
+            let prefix = raw_prefix.trim().to_ascii_uppercase();
+            let mut stmt = tx
+                .prepare(&format!("{INVITE_SELECT} WHERE code_prefix = ?1"))
+                .map_err(|e| e.to_string())?;
+            let matches: Vec<InviteRecord> = stmt
+                .query_map(params![prefix], record_from_row)
+                .map_err(|e| e.to_string())?
+                .collect::<rusqlite::Result<_>>()
+                .map_err(|e| e.to_string())?;
+            let active: Vec<InviteRecord> = matches
+                .into_iter()
+                .filter(|rec| matches!(rec.state(now), InviteState::Active))
+                .collect();
+            if active.is_empty() {
+                return Err(format!("no active invite code found with prefix: {prefix}"));
+            }
+            if active.len() > 1 {
+                return Err(format!(
+                    "multiple active invite codes match prefix {prefix}; specify --id instead"
+                ));
+            }
+            active
+        }
+        AdminRevokeTarget::ByDid(did) => {
+            let did = did.trim();
+            let mut stmt = tx
+                .prepare(&format!(
+                    "{INVITE_SELECT}
+                     WHERE inviter_did = ?1 AND used_at IS NULL AND revoked_at IS NULL"
+                ))
+                .map_err(|e| e.to_string())?;
+            let rows: Vec<InviteRecord> = stmt
+                .query_map(params![did], record_from_row)
+                .map_err(|e| e.to_string())?
+                .collect::<rusqlite::Result<_>>()
+                .map_err(|e| e.to_string())?;
+            rows.into_iter()
+                .filter(|rec| matches!(rec.state(now), InviteState::Active))
+                .collect()
+        }
+    };
+
+    let mut revoked = 0usize;
+    for rec in to_revoke {
+        if revoke_one(
+            tx,
+            &rec.id,
+            actor,
+            "admin_cli",
+            actor,
+            rec.inviter_did.as_deref(),
+            &reason,
+            &now_str,
+            None,
+        )
+        .map_err(|e| e.to_string())?
+        {
+            revoked += 1;
+        }
+    }
+
+    Ok(revoked)
+}
+
+pub fn admin_revoke(
+    db: &Db,
+    target: AdminRevokeTarget,
+    reason: Option<String>,
+    actor: &str,
+) -> Result<usize, String> {
     db.with_conn_mut(|conn| {
         let tx = conn
             .transaction_with_behavior(TransactionBehavior::Immediate)
             .map_err(|e| e.to_string())?;
-
-        let to_revoke: Vec<InviteRecord> = match &target {
-            AdminRevokeTarget::ById(id) => {
-                let rec = load_record_by_id(&tx, id.trim())
-                    .map_err(|e| e.to_string())?
-                    .ok_or_else(|| format!("invite code not found: {id}"))?;
-                match rec.state(now) {
-                    InviteState::Active => vec![rec],
-                    InviteState::Used { .. } => {
-                        return Err(format!("invite code {id} is already used"));
-                    }
-                    InviteState::Revoked { .. } => {
-                        return Err(format!("invite code {id} is already revoked"));
-                    }
-                    InviteState::Expired { .. } => {
-                        return Err(format!("invite code {id} is already expired"));
-                    }
-                }
-            }
-            AdminRevokeTarget::ByPrefix(raw_prefix) => {
-                let prefix = raw_prefix.trim().to_ascii_uppercase();
-                let mut stmt = tx
-                    .prepare(&format!("{INVITE_SELECT} WHERE code_prefix = ?1"))
-                    .map_err(|e| e.to_string())?;
-                let matches: Vec<InviteRecord> = stmt
-                    .query_map(params![prefix], record_from_row)
-                    .map_err(|e| e.to_string())?
-                    .collect::<rusqlite::Result<_>>()
-                    .map_err(|e| e.to_string())?;
-                let active: Vec<InviteRecord> = matches
-                    .into_iter()
-                    .filter(|rec| matches!(rec.state(now), InviteState::Active))
-                    .collect();
-                if active.is_empty() {
-                    return Err(format!("no active invite code found with prefix: {prefix}"));
-                }
-                if active.len() > 1 {
-                    return Err(format!(
-                        "multiple active invite codes match prefix {prefix}; specify --id instead"
-                    ));
-                }
-                active
-            }
-            AdminRevokeTarget::ByDid(did) => {
-                let did = did.trim();
-                let mut stmt = tx
-                    .prepare(&format!(
-                        "{INVITE_SELECT}
-                         WHERE inviter_did = ?1 AND used_at IS NULL AND revoked_at IS NULL"
-                    ))
-                    .map_err(|e| e.to_string())?;
-                let rows: Vec<InviteRecord> = stmt
-                    .query_map(params![did], record_from_row)
-                    .map_err(|e| e.to_string())?
-                    .collect::<rusqlite::Result<_>>()
-                    .map_err(|e| e.to_string())?;
-                rows.into_iter()
-                    .filter(|rec| matches!(rec.state(now), InviteState::Active))
-                    .collect()
-            }
-        };
-
-        let mut revoked = 0usize;
-        for rec in to_revoke {
-            if revoke_one(
-                &tx,
-                &rec.id,
-                actor,
-                "admin_cli",
-                actor,
-                rec.inviter_did.as_deref(),
-                &reason,
-                &now_str,
-                None,
-            )
-            .map_err(|e| e.to_string())?
-            {
-                revoked += 1;
-            }
-        }
-
+        let revoked = admin_revoke_tx(&tx, target, reason, actor)?;
         tx.commit().map_err(|e| e.to_string())?;
         Ok(revoked)
     })

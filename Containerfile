@@ -10,6 +10,7 @@ RUN mkdir -p server/src crates/campus-sync/src crates/dlxy-reader/src crates/xym
              crates/dlxy-reader/src/lib.rs crates/xym-reader/src/lib.rs \
     && cargo fetch --locked
 COPY server/src ./server/src
+COPY server/templates ./server/templates
 COPY crates ./crates
 RUN cargo build --release --locked --offline --bin open-campus-server --bin campus-sync
 

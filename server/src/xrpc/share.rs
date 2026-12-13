@@ -18,7 +18,7 @@ use axum::{
 use chrono::{Duration, Utc};
 use rand_core::{OsRng, RngCore};
 use rusqlite::{OptionalExtension, params};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::{collections::HashMap, net::SocketAddr};
 
@@ -260,21 +260,71 @@ pub struct ShareStatsQuery {
     pub days: Option<i64>,
 }
 
-pub async fn share_stats(
-    State(state): State<AppState>,
-    Query(query): Query<ShareStatsQuery>,
-) -> XrpcResult<Json<Value>> {
-    let days = query.days.unwrap_or(30).clamp(1, 365);
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ShareFunnel {
+    pub post_views: i64,
+    pub cards: i64,
+    pub scans: i64,
+    pub signups: i64,
+    pub card_per_view: Option<f64>,
+    pub scan_per_card: Option<f64>,
+    pub signup_per_scan: Option<f64>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ShareDailyRow {
+    pub day: String,
+    pub post_views: i64,
+    pub cards: i64,
+    pub scans: i64,
+    pub signups: i64,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ShareTopCard {
+    pub card_id: String,
+    pub post_uri: String,
+    pub author_did: String,
+    pub created_at: String,
+    pub scans: i64,
+    pub signups: i64,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ShareStats {
+    pub days: i64,
+    pub from: String,
+    pub to: String,
+    pub funnel: ShareFunnel,
+    pub daily: Vec<ShareDailyRow>,
+    pub top_cards: Vec<ShareTopCard>,
+}
+
+pub(crate) async fn load_share_stats_for_days(
+    state: &AppState,
+    days: Option<i64>,
+) -> XrpcResult<ShareStats> {
+    let days = days.unwrap_or(30).clamp(1, 365);
     let today = Utc::now().date_naive();
     let from_date = today - Duration::days(days - 1);
     let from = from_date.format("%Y-%m-%d").to_string();
     let to = today.format("%Y-%m-%d").to_string();
 
-    let stats = state
+    state
         .db
         .read(move |conn| Ok(load_share_stats(conn, &from, &to, days)?))
-        .await?;
-    Ok(Json(stats))
+        .await
+}
+
+pub async fn share_stats(
+    State(state): State<AppState>,
+    Query(query): Query<ShareStatsQuery>,
+) -> XrpcResult<Json<ShareStats>> {
+    Ok(Json(load_share_stats_for_days(&state, query.days).await?))
 }
 
 #[derive(Default)]
@@ -290,7 +340,7 @@ fn load_share_stats(
     from: &str,
     to: &str,
     days: i64,
-) -> rusqlite::Result<Value> {
+) -> rusqlite::Result<ShareStats> {
     let post_views = count_by_day(
         conn,
         "SELECT day, COUNT(*) FROM post_views
@@ -338,13 +388,13 @@ fn load_share_stats(
         totals.cards += counts.cards;
         totals.scans += counts.scans;
         totals.signups += counts.signups;
-        daily.push(json!({
-            "day": day,
-            "postViews": counts.post_views,
-            "cards": counts.cards,
-            "scans": counts.scans,
-            "signups": counts.signups,
-        }));
+        daily.push(ShareDailyRow {
+            day,
+            post_views: counts.post_views,
+            cards: counts.cards,
+            scans: counts.scans,
+            signups: counts.signups,
+        });
         date += Duration::days(1);
     }
 
@@ -359,33 +409,33 @@ fn load_share_stats(
     )?;
     let top_cards = stmt
         .query_map(params![from, to], |row| {
-            Ok(json!({
-                "cardId": row.get::<_, String>(0)?,
-                "postUri": row.get::<_, String>(1)?,
-                "authorDid": row.get::<_, String>(2)?,
-                "createdAt": row.get::<_, String>(3)?,
-                "scans": row.get::<_, i64>(4)?,
-                "signups": row.get::<_, i64>(5)?,
-            }))
+            Ok(ShareTopCard {
+                card_id: row.get(0)?,
+                post_uri: row.get(1)?,
+                author_did: row.get(2)?,
+                created_at: row.get(3)?,
+                scans: row.get(4)?,
+                signups: row.get(5)?,
+            })
         })?
         .collect::<rusqlite::Result<Vec<_>>>()?;
 
-    Ok(json!({
-        "days": days,
-        "from": from,
-        "to": to,
-        "funnel": {
-            "postViews": totals.post_views,
-            "cards": totals.cards,
-            "scans": totals.scans,
-            "signups": totals.signups,
-            "cardPerView": ratio(totals.cards, totals.post_views),
-            "scanPerCard": ratio(totals.scans, totals.cards),
-            "signupPerScan": ratio(totals.signups, totals.scans),
+    Ok(ShareStats {
+        days,
+        from: from.to_owned(),
+        to: to.to_owned(),
+        funnel: ShareFunnel {
+            post_views: totals.post_views,
+            cards: totals.cards,
+            scans: totals.scans,
+            signups: totals.signups,
+            card_per_view: ratio(totals.cards, totals.post_views),
+            scan_per_card: ratio(totals.scans, totals.cards),
+            signup_per_scan: ratio(totals.signups, totals.scans),
         },
-        "daily": daily,
-        "topCards": top_cards,
-    }))
+        daily,
+        top_cards,
+    })
 }
 
 fn count_by_day(
@@ -406,10 +456,10 @@ fn count_by_day(
     Ok(counts)
 }
 
-fn ratio(numerator: i64, denominator: i64) -> Value {
+fn ratio(numerator: i64, denominator: i64) -> Option<f64> {
     if denominator == 0 {
-        Value::Null
+        None
     } else {
-        json!(((numerator as f64 / denominator as f64) * 10_000.0).round() / 10_000.0)
+        Some(((numerator as f64 / denominator as f64) * 10_000.0).round() / 10_000.0)
     }
 }

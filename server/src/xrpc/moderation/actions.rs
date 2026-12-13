@@ -16,7 +16,8 @@ use serde_json::{Value, json};
 
 use super::inbox;
 
-const ADMIN: &str = "admin";
+const TOKEN_AUDIT_ACTOR: &str = "token";
+const LEGACY_TOKEN_RESOLVER: &str = "admin";
 
 #[derive(Deserialize)]
 #[serde(tag = "action")]
@@ -73,8 +74,8 @@ pub(crate) enum Action {
 #[derive(Deserialize)]
 pub(crate) struct ReportLink {
     #[serde(alias = "reportId")]
-    report_id: Option<i64>,
-    note: Option<String>,
+    pub(crate) report_id: Option<i64>,
+    pub(crate) note: Option<String>,
 }
 
 #[derive(Serialize, Default)]
@@ -111,7 +112,12 @@ fn label_target(conn: &Connection, target: String, label: &str) -> XrpcResult<St
     Ok(try_resolve_at_uri(conn, &target)?)
 }
 
-fn remove_post(conn: &Connection, uri: &str, now: &str) -> XrpcResult<(String, String)> {
+fn remove_post(
+    conn: &Connection,
+    uri: &str,
+    actor: &str,
+    now: &str,
+) -> XrpcResult<(String, String)> {
     if record_uri::collection(uri)? != "app.bsky.feed.post" {
         return Err(XrpcError::bad_request("Expected a post URI"));
     }
@@ -122,7 +128,7 @@ fn remove_post(conn: &Connection, uri: &str, now: &str) -> XrpcResult<(String, S
          SELECT external_id, 'moderation_takedown', ?2, ?3 FROM posts
          WHERE uri = ?1 AND external_id IS NOT NULL
          ON CONFLICT(external_id) DO NOTHING",
-        params![uri, ADMIN, now],
+        params![uri, actor, now],
     )?;
     if conn.execute("DELETE FROM posts WHERE uri = ?1", [&uri])? == 0 {
         return Err(XrpcError::not_found("Post not found"));
@@ -135,7 +141,13 @@ fn remove_post(conn: &Connection, uri: &str, now: &str) -> XrpcResult<(String, S
 }
 
 impl Action {
-    fn apply(self, conn: &Connection, cfg: &Config, now: &str) -> XrpcResult<Outcome> {
+    fn apply(
+        self,
+        conn: &Connection,
+        cfg: &Config,
+        audit_actor: &str,
+        now: &str,
+    ) -> XrpcResult<Outcome> {
         let mut details = Details::default();
         let mut changed = true;
         let (action, target, report, status) = match self {
@@ -164,7 +176,7 @@ impl Action {
                 ("negateLabel", target, report, None)
             }
             Self::TakedownPost { uri, report } => {
-                let (uri, cid) = remove_post(conn, &uri, now)?;
+                let (uri, cid) = remove_post(conn, &uri, audit_actor, now)?;
                 details.cid = Some(cid);
                 ("takedownPost", uri, report, Some("resolved"))
             }
@@ -183,7 +195,7 @@ impl Action {
                 note,
             } => {
                 let (target, resolved) =
-                    inbox::resolve_appeal(conn, cfg, action_id, approved, now)?;
+                    inbox::resolve_appeal(conn, cfg, action_id, approved, now, audit_actor)?;
                 changed = resolved;
                 details.action_id = Some(action_id);
                 (
@@ -230,7 +242,13 @@ impl Action {
 }
 
 impl Outcome {
-    fn record(mut self, conn: &Connection, now: &str) -> XrpcResult<()> {
+    fn record(
+        mut self,
+        conn: &Connection,
+        audit_actor: &str,
+        report_resolver: &str,
+        now: &str,
+    ) -> XrpcResult<()> {
         if !self.changed && matches!(self.action, "approveAppeal" | "denyAppeal") {
             return Ok(());
         }
@@ -240,7 +258,7 @@ impl Outcome {
                     "UPDATE moderation_reports
                      SET status = ?1, resolution_note = ?2, resolved_by = ?3, resolved_at = ?4
                      WHERE id = ?5 AND status = 'open'",
-                    params![status, self.report.note, ADMIN, now, id],
+                    params![status, self.report.note, report_resolver, now, id],
                 )?;
                 if updated == 0 {
                     return Err(XrpcError::bad_request(
@@ -265,7 +283,14 @@ impl Outcome {
         let id = conn.query_row(
             "INSERT INTO moderation_audit_log(actor, action, target, report_id, details_json, created_at)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6) RETURNING id",
-            params![ADMIN, self.action, self.target, self.report.report_id, details, now],
+            params![
+                audit_actor,
+                self.action,
+                self.target,
+                self.report.report_id,
+                details,
+                now
+            ],
             |row| row.get(0),
         )?;
         if self.changed {
@@ -283,20 +308,37 @@ impl Outcome {
     }
 }
 
-pub(crate) async fn take_action(
-    State(state): State<AppState>,
-    body: Result<Json<Action>, JsonRejection>,
-) -> XrpcResult<Json<Value>> {
-    let Json(action) = body.map_err(|e| XrpcError::bad_request(e.body_text()))?;
+pub(crate) async fn execute_action(
+    state: &AppState,
+    action: Action,
+    audit_actor: &str,
+    report_resolver: &str,
+) -> XrpcResult<()> {
     let config = state.config.clone();
+    let audit_actor = audit_actor.to_owned();
+    let report_resolver = report_resolver.to_owned();
     state
         .db
         .write(move |conn| {
             let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
             let now = Utc::now().to_rfc3339();
-            action.apply(&tx, &config, &now)?.record(&tx, &now)?;
+            action.apply(&tx, &config, &audit_actor, &now)?.record(
+                &tx,
+                &audit_actor,
+                &report_resolver,
+                &now,
+            )?;
             tx.commit()?;
-            Ok(Json(json!({})))
+            Ok(())
         })
         .await
+}
+
+pub(crate) async fn take_action(
+    State(state): State<AppState>,
+    body: Result<Json<Action>, JsonRejection>,
+) -> XrpcResult<Json<Value>> {
+    let Json(action) = body.map_err(|e| XrpcError::bad_request(e.body_text()))?;
+    execute_action(&state, action, TOKEN_AUDIT_ACTOR, LEGACY_TOKEN_RESOLVER).await?;
+    Ok(Json(json!({})))
 }

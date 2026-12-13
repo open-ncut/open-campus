@@ -49,6 +49,12 @@ html="$(curl --fail --silent --show-error "$base/")"
 curl --fail --silent --show-error --output /dev/null "$base${BASH_REMATCH[1]}"
 [[ "$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' \
   --request POST "$base/internal/push/lease")" == 404 ]]
+[[ "$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' \
+  "$base/admin")" == 404 ]]
+[[ "$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' \
+  "$base/admin/ui/login")" == 404 ]]
+[[ "$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' \
+  "$base/admin/moderation/reports")" == 404 ]]
 [[ "$(podman run --rm --network "container:$edge" --entrypoint curl \
   "localhost/open-campus-server:$tag" --silent --show-error --output /dev/null \
   --write-out '%{http_code}' --request POST http://127.0.0.1:3000/internal/push/lease)" == 401 ]]

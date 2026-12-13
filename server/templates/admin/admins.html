@@ -1,0 +1,44 @@
+{% extends "admin/base.html" %}
+
+{% block title %}管理员名单 - Open Campus 管理后台{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <h1>管理员名单（只读）</h1>
+</div>
+
+<div class="alert">
+  管理员增删仅允许通过服务器命令行执行（<code>./scripts/admin.sh add|remove|list</code>），网页后台不提供修改入口。
+</div>
+
+<section class="card">
+  {% if admins.is_empty() %}
+  <p class="muted">当前没有配置管理员。</p>
+  {% else %}
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Handle</th>
+          <th>DID</th>
+          <th>备注</th>
+          <th>添加时间</th>
+          <th>操作来源</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for entry in admins %}
+        <tr>
+          <td>{{ entry.handle }}</td>
+          <td class="mono">{{ entry.did }}</td>
+          <td>{{ entry.note.as_deref().unwrap_or("—") }}</td>
+          <td class="mono">{{ entry.created_at }}</td>
+          <td class="mono">{{ entry.created_by.as_deref().unwrap_or("—") }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% endif %}
+</section>
+{% endblock %}

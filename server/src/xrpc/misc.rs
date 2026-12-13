@@ -13,21 +13,51 @@ use axum::{
     response::Response,
 };
 use rusqlite::{OptionalExtension, params};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tower_http::services::ServeFile;
 
-struct SyncStateRow {
-    last_post_id: Option<String>,
-    posts_synced: i64,
-    last_synced_at: Option<String>,
-    last_error: Option<String>,
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SyncChannelStatus {
+    pub source: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub last_post_id: Option<String>,
+    pub posts_synced: i64,
+    pub last_synced_at: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub last_error: Option<String>,
 }
 
-async fn sync_status_value(state: &AppState, source: &str) -> XrpcResult<Value> {
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SyncSourceStatus {
+    pub source_key: String,
+    pub driver: String,
+    pub school_id: i64,
+    pub school_name: String,
+    pub feed_rkey: String,
+    pub enabled: bool,
+    pub pinned: bool,
+    pub last_post_id: Option<String>,
+    pub posts_synced: i64,
+    pub last_synced_at: Option<String>,
+    pub last_error: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AllSyncStatus {
+    pub dlxy: SyncChannelStatus,
+    pub xym: SyncChannelStatus,
+    pub sources: Vec<SyncSourceStatus>,
+}
+
+async fn load_sync_channel(state: &AppState, source: &str) -> XrpcResult<SyncChannelStatus> {
     let source = source.to_owned();
+    let fallback_source = source.clone();
     let status_source = source.clone();
-    let row: Option<SyncStateRow> = state
+    let row = state
         .db
         .read(move |conn| {
             let row = conn
@@ -35,7 +65,8 @@ async fn sync_status_value(state: &AppState, source: &str) -> XrpcResult<Value> 
                     "SELECT last_post_id, posts_synced, last_synced_at, last_error FROM sync_state WHERE source = ?1",
                     params![source],
                     |r| {
-                        Ok(SyncStateRow {
+                        Ok(SyncChannelStatus {
+                            source: status_source.clone(),
                             last_post_id: r.get(0)?,
                             posts_synced: r.get(1)?,
                             last_synced_at: r.get(2)?,
@@ -49,24 +80,17 @@ async fn sync_status_value(state: &AppState, source: &str) -> XrpcResult<Value> 
             Ok(row)
         })
         .await?;
-    Ok(match row {
-        Some(r) => json!({
-            "source": status_source,
-            "lastPostId": r.last_post_id,
-            "postsSynced": r.posts_synced,
-            "lastSyncedAt": r.last_synced_at,
-            "lastError": r.last_error
-        }),
-        None => json!({
-            "source": status_source,
-            "postsSynced": 0,
-            "lastSyncedAt": null
-        }),
-    })
+    Ok(row.unwrap_or(SyncChannelStatus {
+        source: fallback_source,
+        last_post_id: None,
+        posts_synced: 0,
+        last_synced_at: None,
+        last_error: None,
+    }))
 }
 
-pub async fn all_sync_status(State(state): State<AppState>) -> XrpcResult<Json<Value>> {
-    let sources: Vec<Value> = state
+pub(crate) async fn load_all_sync_status(state: &AppState) -> XrpcResult<AllSyncStatus> {
+    let sources: Vec<SyncSourceStatus> = state
         .db
         .read(|conn| {
             let mut stmt = match conn.prepare(
@@ -82,19 +106,19 @@ pub async fn all_sync_status(State(state): State<AppState>) -> XrpcResult<Json<V
             };
             let sources = stmt
                 .query_map([], |r| {
-                    Ok(json!({
-                        "sourceKey": r.get::<_, String>(0)?,
-                        "driver": r.get::<_, String>(1)?,
-                        "schoolId": r.get::<_, i64>(2)?,
-                        "schoolName": r.get::<_, String>(3)?,
-                        "feedRkey": r.get::<_, String>(4)?,
-                        "enabled": r.get::<_, i64>(5)? != 0,
-                        "pinned": r.get::<_, i64>(6)? != 0,
-                        "lastPostId": r.get::<_, Option<String>>(7)?,
-                        "postsSynced": r.get::<_, i64>(8)?,
-                        "lastSyncedAt": r.get::<_, Option<String>>(9)?,
-                        "lastError": r.get::<_, Option<String>>(10)?,
-                    }))
+                    Ok(SyncSourceStatus {
+                        source_key: r.get(0)?,
+                        driver: r.get(1)?,
+                        school_id: r.get(2)?,
+                        school_name: r.get(3)?,
+                        feed_rkey: r.get(4)?,
+                        enabled: r.get::<_, i64>(5)? != 0,
+                        pinned: r.get::<_, i64>(6)? != 0,
+                        last_post_id: r.get(7)?,
+                        posts_synced: r.get(8)?,
+                        last_synced_at: r.get(9)?,
+                        last_error: r.get(10)?,
+                    })
                 })
                 .ok()
                 .map(|it| it.filter_map(Result::ok).collect())
@@ -102,11 +126,15 @@ pub async fn all_sync_status(State(state): State<AppState>) -> XrpcResult<Json<V
             Ok(sources)
         })
         .await?;
-    Ok(Json(json!({
-        "dlxy": sync_status_value(&state, "dlxy").await?,
-        "xym": sync_status_value(&state, "xym").await?,
-        "sources": sources,
-    })))
+    Ok(AllSyncStatus {
+        dlxy: load_sync_channel(state, "dlxy").await?,
+        xym: load_sync_channel(state, "xym").await?,
+        sources,
+    })
+}
+
+pub async fn all_sync_status(State(state): State<AppState>) -> XrpcResult<Json<AllSyncStatus>> {
+    Ok(Json(load_all_sync_status(&state).await?))
 }
 
 pub async fn serve_blob_path(

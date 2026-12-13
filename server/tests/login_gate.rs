@@ -272,6 +272,9 @@ fn allowlist_exact_matches_and_rejects_prefix_traps() {
         &Method::POST,
         "/admin/moderation/actions"
     ));
+    assert!(anonymous_allowed(&Method::GET, "/admin/ui/"));
+    assert!(anonymous_allowed(&Method::GET, "/admin/ui/login"));
+    assert!(anonymous_allowed(&Method::POST, "/admin/ui/login"));
     assert!(anonymous_allowed(&Method::POST, "/internal/push/lease"));
     assert!(anonymous_allowed(&Method::GET, "/blobs/bafkrei123456"));
 

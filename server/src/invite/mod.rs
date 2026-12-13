@@ -11,7 +11,8 @@ pub use model::{
 };
 pub use store::{
     AdminInviteRow, AdminIssueOptions, AdminIssueResult, AdminIssuedInvite, AdminListFilter,
-    AdminListStatus, AdminRevokeTarget, admin_issue, admin_list, admin_revoke, create_user_invite,
-    get_user_status, on_user_deleted, revoke_user_invite, validate_code,
+    AdminListStatus, AdminRevokeTarget, admin_issue, admin_issue_tx, admin_list, admin_revoke,
+    admin_revoke_tx, create_user_invite, get_user_status, on_user_deleted, revoke_user_invite,
+    validate_code,
 };
 pub use token::InviteToken;

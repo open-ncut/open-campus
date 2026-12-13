@@ -1,0 +1,54 @@
+{% extends "admin/base.html" %}
+
+{% block title %}审计日志 - Open Campus 管理后台{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <h1>审计日志</h1>
+  <nav class="tabs" aria-label="显示条数">
+    <a class="tab {% if limit == 50 %}active{% endif %}" href="/admin/ui/audit?limit=50">最近 50 条</a>
+    <a class="tab {% if limit == 100 %}active{% endif %}" href="/admin/ui/audit?limit=100">最近 100 条</a>
+  </nav>
+</div>
+
+<section class="card">
+  {% if entries.is_empty() %}
+  <p class="muted">暂无审计记录。</p>
+  {% else %}
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>ID</th>
+          <th>时间</th>
+          <th>操作人</th>
+          <th>动作</th>
+          <th>目标</th>
+          <th>关联举报</th>
+          <th>详情</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for entry in entries %}
+        <tr>
+          <td>#{{ entry.id }}</td>
+          <td class="mono">{{ entry.created_at }}</td>
+          <td class="mono">{{ entry.actor }}</td>
+          <td><span class="badge">{{ entry.action }}</span></td>
+          <td class="mono">{{ entry.target }}</td>
+          <td>
+            {% if let Some(rid) = entry.report_id %}
+            <a href="/admin/ui/reports/{{ rid }}">#{{ rid }}</a>
+            {% else %}
+            <span class="muted">—</span>
+            {% endif %}
+          </td>
+          <td class="mono">{{ entry.details_text }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% endif %}
+</section>
+{% endblock %}

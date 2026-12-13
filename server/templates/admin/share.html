@@ -1,0 +1,98 @@
+{% extends "admin/base.html" %}
+
+{% block title %}分享统计 - Open Campus 管理后台{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <h1>分享统计（{{ stats.from }} 至 {{ stats.to }}）</h1>
+  <nav class="tabs" aria-label="时间范围">
+    <a class="tab {% if stats.days == 7 %}active{% endif %}" href="/admin/ui/share?days=7">近 7 天</a>
+    <a class="tab {% if stats.days == 30 %}active{% endif %}" href="/admin/ui/share?days=30">近 30 天</a>
+    <a class="tab {% if stats.days == 90 %}active{% endif %}" href="/admin/ui/share?days=90">近 90 天</a>
+  </nav>
+</div>
+
+<div class="grid-4">
+  <div class="card">
+    <div class="stat-label">帖子浏览</div>
+    <div class="stat-value">{{ stats.funnel.post_views }}</div>
+  </div>
+  <div class="card">
+    <div class="stat-label">生成分享卡</div>
+    <div class="stat-value">{{ stats.funnel.cards }}</div>
+    <div class="muted">卡/浏览：{{ card_per_view }}</div>
+  </div>
+  <div class="card">
+    <div class="stat-label">扫码次数</div>
+    <div class="stat-value">{{ stats.funnel.scans }}</div>
+    <div class="muted">扫/卡：{{ scan_per_card }}</div>
+  </div>
+  <div class="card">
+    <div class="stat-label">注册转化</div>
+    <div class="stat-value">{{ stats.funnel.signups }}</div>
+    <div class="muted">注/扫：{{ signup_per_scan }}</div>
+  </div>
+</div>
+
+<section class="card">
+  <h2>按日明细</h2>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>日期</th>
+          <th>浏览</th>
+          <th>分享卡</th>
+          <th>扫码</th>
+          <th>注册</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for row in stats.daily %}
+        <tr>
+          <td class="mono">{{ row.day }}</td>
+          <td>{{ row.post_views }}</td>
+          <td>{{ row.cards }}</td>
+          <td>{{ row.scans }}</td>
+          <td>{{ row.signups }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section class="card">
+  <h2>近期分享卡（最多 50 条）</h2>
+  {% if stats.top_cards.is_empty() %}
+  <p class="muted">该时间段内没有生成分享卡。</p>
+  {% else %}
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Card ID</th>
+          <th>帖子 URI</th>
+          <th>作者 DID</th>
+          <th>扫码</th>
+          <th>注册</th>
+          <th>创建时间</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for card in stats.top_cards %}
+        <tr>
+          <td class="mono">{{ card.card_id }}</td>
+          <td class="mono">{{ card.post_uri }}</td>
+          <td class="mono">{{ card.author_did }}</td>
+          <td>{{ card.scans }}</td>
+          <td>{{ card.signups }}</td>
+          <td class="mono">{{ card.created_at }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% endif %}
+</section>
+{% endblock %}

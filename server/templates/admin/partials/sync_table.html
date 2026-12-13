@@ -1,0 +1,92 @@
+<div class="grid-2">
+  <section class="card">
+    <h2>哆啦校圈 (dlxy)</h2>
+    <dl class="kv-list">
+      <dt>已同步帖子</dt>
+      <dd>{{ sync.dlxy.posts_synced }}</dd>
+      <dt>最近同步时间</dt>
+      <dd>{{ sync.dlxy.last_synced_at.as_deref().unwrap_or("—") }}</dd>
+      <dt>最后帖子 ID</dt>
+      <dd class="mono">{{ sync.dlxy.last_post_id.as_deref().unwrap_or("—") }}</dd>
+      <dt>最近错误</dt>
+      <dd>
+        {% if let Some(err) = sync.dlxy.last_error %}
+        <span class="badge badge-error">{{ err }}</span>
+        {% else %}
+        <span class="muted">无</span>
+        {% endif %}
+      </dd>
+    </dl>
+  </section>
+
+  <section class="card">
+    <h2>校园喵 (xym)</h2>
+    <dl class="kv-list">
+      <dt>已同步帖子</dt>
+      <dd>{{ sync.xym.posts_synced }}</dd>
+      <dt>最近同步时间</dt>
+      <dd>{{ sync.xym.last_synced_at.as_deref().unwrap_or("—") }}</dd>
+      <dt>最后帖子 ID</dt>
+      <dd class="mono">{{ sync.xym.last_post_id.as_deref().unwrap_or("—") }}</dd>
+      <dt>最近错误</dt>
+      <dd>
+        {% if let Some(err) = sync.xym.last_error %}
+        <span class="badge badge-error">{{ err }}</span>
+        {% else %}
+        <span class="muted">无</span>
+        {% endif %}
+      </dd>
+    </dl>
+  </section>
+</div>
+
+<section class="card">
+  <h2>同步源列表</h2>
+  {% if sync.sources.is_empty() %}
+  <p class="muted">暂无已配置的同步源记录。</p>
+  {% else %}
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Source Key</th>
+          <th>驱动</th>
+          <th>学校</th>
+          <th>状态</th>
+          <th>已同步</th>
+          <th>最近同步</th>
+          <th>最近错误</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for src in sync.sources %}
+        <tr>
+          <td class="mono">{{ src.source_key }}</td>
+          <td>{{ src.driver }}</td>
+          <td>{{ src.school_name }} (#{{ src.school_id }})</td>
+          <td>
+            {% if src.enabled %}
+            <span class="badge badge-ok">启用</span>
+            {% else %}
+            <span class="badge">停用</span>
+            {% endif %}
+            {% if src.pinned %}
+            <span class="badge">置顶</span>
+            {% endif %}
+          </td>
+          <td>{{ src.posts_synced }}</td>
+          <td class="mono">{{ src.last_synced_at.as_deref().unwrap_or("—") }}</td>
+          <td>
+            {% if let Some(err) = src.last_error %}
+            <span class="badge badge-error">{{ err }}</span>
+            {% else %}
+            <span class="muted">—</span>
+            {% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% endif %}
+</section>

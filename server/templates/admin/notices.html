@@ -1,0 +1,46 @@
+{% extends "admin/base.html" %}
+
+{% block title %}发送系统通知 - Open Campus 管理后台{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <h1>发送系统通知</h1>
+</div>
+
+{% include "admin/partials/notice_result.html" %}
+
+<section class="card">
+  <form
+    method="post"
+    action="/admin/ui/notices"
+    hx-post="/admin/ui/notices"
+    hx-target="#notice-result"
+    hx-swap="outerHTML"
+  >
+    <div class="field">
+      <label for="notice-title">标题（最多 120 字）</label>
+      <input id="notice-title" type="text" name="title" maxlength="120" value="{{ form_title }}" required>
+    </div>
+    <div class="field">
+      <label for="notice-level">级别</label>
+      <select id="notice-level" name="level">
+        <option value="info" {% if form_level == "info" %}selected{% endif %}>info（普通通知）</option>
+        <option value="warning" {% if form_level == "warning" %}selected{% endif %}>warning（重要提醒）</option>
+      </select>
+    </div>
+    <div class="field">
+      <label for="notice-url">跳转链接（可选，仅支持 https://）</label>
+      <input id="notice-url" type="url" name="url" placeholder="https://..." value="{{ form_url }}">
+    </div>
+    <div class="field">
+      <label for="notice-body">正文（最多 2000 字）</label>
+      <textarea id="notice-body" name="body" maxlength="2000" required>{{ form_body }}</textarea>
+    </div>
+    <div class="field">
+      <label for="notice-recipients">指定接收人 DID（可选，每行一个或用逗号分隔；留空则发给全部活跃用户）</label>
+      <textarea id="notice-recipients" name="recipients" placeholder="留空表示全站活跃用户">{{ form_recipients }}</textarea>
+    </div>
+    <button type="submit" class="btn-primary">发送通知</button>
+  </form>
+</section>
+{% endblock %}

@@ -67,6 +67,10 @@ const MIGRATIONS: &[Migration] = &[
         version: 15,
         apply: upgrade_invite_codes_v2,
     },
+    Migration {
+        version: 16,
+        apply: |conn| conn.execute_batch(include_str!("admins.sql")),
+    },
 ];
 
 pub(super) fn run(conn: &mut Connection) -> Result<()> {
@@ -235,7 +239,7 @@ mod tests {
         apply_migrations(&mut conn, MIGRATIONS)?;
 
         let version: i32 = conn.pragma_query_value(None, "user_version", |row| row.get(0))?;
-        assert_eq!(version, 15);
+        assert_eq!(version, 16);
 
         let table_count: i64 = conn.query_row(
             "SELECT COUNT(*) FROM sqlite_schema
@@ -299,7 +303,7 @@ mod tests {
         apply_migrations(&mut conn, MIGRATIONS)?;
 
         let version: i32 = conn.pragma_query_value(None, "user_version", |row| row.get(0))?;
-        assert_eq!(version, 15);
+        assert_eq!(version, 16);
 
         let has_invited_by: bool = conn.query_row(
             "SELECT EXISTS(SELECT 1 FROM pragma_table_info('users') WHERE name = 'invited_by_did')",
@@ -343,7 +347,7 @@ mod tests {
         apply_migrations(&mut conn, MIGRATIONS)?;
 
         let version: i32 = conn.pragma_query_value(None, "user_version", |row| row.get(0))?;
-        assert_eq!(version, 15);
+        assert_eq!(version, 16);
 
         for col in ["revoked_by", "revoke_reason", "note"] {
             let exists: bool = conn.query_row(
@@ -367,6 +371,29 @@ mod tests {
             |row| row.get(0),
         )?;
         assert!(has_v2_index);
+
+        Ok(())
+    }
+
+    #[test]
+    fn admins_migration_creates_table_idempotently() -> Result<()> {
+        let mut conn = Connection::open_in_memory()?;
+        apply_migrations(&mut conn, &MIGRATIONS[..15])?;
+        let before: i32 = conn.pragma_query_value(None, "user_version", |row| row.get(0))?;
+        assert_eq!(before, 15);
+
+        apply_migrations(&mut conn, MIGRATIONS)?;
+        apply_migrations(&mut conn, MIGRATIONS)?;
+
+        let after: i32 = conn.pragma_query_value(None, "user_version", |row| row.get(0))?;
+        assert_eq!(after, 16);
+
+        let has_table: bool = conn.query_row(
+            "SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = 'admins')",
+            [],
+            |row| row.get(0),
+        )?;
+        assert!(has_table);
 
         Ok(())
     }
