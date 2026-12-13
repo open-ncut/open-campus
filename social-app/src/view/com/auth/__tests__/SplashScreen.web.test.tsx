@@ -14,11 +14,16 @@ const i18n = setupI18n({locale: 'en', messages: {en: {}}})
 
 let mockRightNavVisible = true
 let mockGtPhone = true
+let mockInviteCodeRequired = true
 const mockPostAppClipMessage = jest.fn()
 
 jest.mock('#/env', () => ({
   IS_WEB: true,
   OPEN_CAMPUS_CLOSED: true,
+}))
+
+jest.mock('#/state/queries/service', () => ({
+  useInviteCodeRequired: () => mockInviteCodeRequired,
 }))
 
 jest.mock('#/lib/haptics', () => ({
@@ -190,6 +195,7 @@ describe('SplashScreen.web', () => {
   beforeEach(() => {
     mockRightNavVisible = true
     mockGtPhone = true
+    mockInviteCodeRequired = true
     mockPostAppClipMessage.mockReset()
     Object.defineProperty(window, 'location', {
       configurable: true,

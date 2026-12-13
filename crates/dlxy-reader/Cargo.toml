@@ -4,6 +4,10 @@ version = "0.1.0"
 edition = "2024"
 description = "Rust client library for reading campus wall posts"
 
+[[example]]
+name = "dlxy-tui"
+path = "examples/tui.rs"
+
 [dependencies]
 aes = "0.8"
 base64 = "0.22"

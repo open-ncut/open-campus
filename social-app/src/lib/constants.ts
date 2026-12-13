@@ -49,7 +49,7 @@ export const FEEDBACK_FORM_URL = OPEN_CAMPUS_CLOSED
 /** Open the public page without leaving an in-progress account form. */
 export function getOpenCampusWebUrl(path: string) {
   const origin =
-    IS_WEB && typeof window !== 'undefined'
+    IS_WEB && typeof window !== 'undefined' && window.location?.origin
       ? window.location.origin
       : OPEN_CAMPUS_SERVICE
   return new URL(path, origin).href
