@@ -182,7 +182,7 @@ export function PollEmbed({
   )
 
   return (
-    <View style={[a.mt_sm, a.gap_md, style]}>
+    <View style={[a.mt_sm, a.gap_sm, style]}>
       <PollOptionsView
         view={view}
         optionImages={optionImages}

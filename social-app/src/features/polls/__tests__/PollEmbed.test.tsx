@@ -85,9 +85,12 @@ jest.mock('#/components/Toast', () => ({
   show: (...args: unknown[]) => mockToastShow(...args),
 }))
 
-jest.mock('#/components/icons/Check', () => ({
-  Check_Stroke2_Corner0_Rounded: (props: Record<string, unknown>) =>
-    mockCreateElement('MockCheckIcon', {testID: 'pollCheckIcon', ...props}),
+jest.mock('#/components/icons/Circle', () => ({
+  CircleCheck_Stroke2_Corner0_Rounded: (props: Record<string, unknown>) =>
+    mockCreateElement('MockCircleCheckIcon', {
+      testID: 'pollCheckIcon',
+      ...props,
+    }),
 }))
 
 jest.mock('#/components/Typography', () => ({
@@ -100,6 +103,7 @@ jest.mock('#/alf', () => {
     rounded_full: {borderRadius: 999},
     rounded_md: {borderRadius: 12},
     rounded_sm: {borderRadius: 8},
+    rounded_xs: {borderRadius: 4},
   }
   const atoms = new Proxy(atomsMap, {
     get: (target, prop: string) => target[prop] ?? {},
@@ -107,16 +111,24 @@ jest.mock('#/alf', () => {
   const paletteMap: Record<string, string> = {
     black: '#000000',
     white: '#ffffff',
+    contrast_100: '#dce2ea',
+    contrast_200: '#313f54',
     primary_500: '#1083fe',
   }
   const palette = new Proxy(paletteMap, {
     get: (target, prop: string) => target[prop] ?? '#000000',
   })
+  const themeAtomsMap: Record<string, object> = {
+    text: {color: '#000000'},
+    border_contrast_low: {borderColor: '#d4dbe4'},
+  }
   const theme = {
     scheme: 'light',
     name: 'light',
     palette,
-    atoms: new Proxy({}, {get: () => ({})}),
+    atoms: new Proxy(themeAtomsMap, {
+      get: (target, prop: string) => target[prop] ?? {},
+    }),
   }
   return {
     atoms,
@@ -248,7 +260,53 @@ describe('PollEmbed', () => {
     )
   })
 
-  it('renders result rows with 36x36 thumbnails, percentages, and winner styling after voting or closing', () => {
+  it('renders compact borderless result bars for text-only polls', () => {
+    renderPoll(
+      makePollEmbed({
+        options: [
+          {text: 'Better', votes: 26},
+          {text: 'Worse', votes: 36},
+          {text: 'No difference', votes: 38},
+        ],
+        totalVotes: 100,
+        showResults: true,
+        isClosed: true,
+        viewerVote: 1,
+      }),
+    )
+
+    const row0 = screen.getByTestId('pollResultRow-0')
+    const row0Style = StyleSheet.flatten(row0.props.style) as ViewStyle
+    expect(row0Style.minHeight).toBe(34)
+    expect(row0Style.borderRadius).toBe(4)
+    expect(row0Style.borderWidth).toBeUndefined()
+
+    const bar0Style = StyleSheet.flatten(
+      screen.getByTestId('pollResultBar-0').props.style,
+    ) as ViewStyle
+    const bar2Style = StyleSheet.flatten(
+      screen.getByTestId('pollResultBar-2').props.style,
+    ) as ViewStyle
+    expect(bar0Style.borderRadius).toBe(4)
+    expect(bar0Style.backgroundColor).toBe('#dce2ea')
+    expect(bar2Style.backgroundColor).toBe('#1083fe@0.34')
+
+    expect(screen.getByTestId('pollCheckIcon')).toBeTruthy()
+    expect(screen.getByText('26%')).toBeTruthy()
+    expect(screen.getByText('36%')).toBeTruthy()
+    expect(screen.getByText('38%')).toBeTruthy()
+
+    const winnerTextStyle = StyleSheet.flatten(
+      screen.getByText('No difference').props.style,
+    ) as TextStyle
+    const loserTextStyle = StyleSheet.flatten(
+      screen.getByText('Better').props.style,
+    ) as TextStyle
+    expect(winnerTextStyle.fontWeight).toBe('700')
+    expect(loserTextStyle.fontWeight).toBeUndefined()
+  })
+
+  it('renders image result cards with flush 60px thumbnails, selected border, percentages, and winner styling', () => {
     renderPoll(
       makePollEmbed({
         options: [
@@ -274,15 +332,20 @@ describe('PollEmbed', () => {
 
     const row0 = screen.getByTestId('pollResultRow-0')
     const row0Style = StyleSheet.flatten(row0.props.style) as ViewStyle
-    expect(row0Style.minHeight).toBe(56)
+    expect(row0Style.minHeight).toBe(60)
+    expect(row0Style.borderRadius).toBe(8)
     expect(row0.props.accessibilityLabel).toBe('Canteen 1: 60%, 12 votes')
+
+    const row1 = screen.getByTestId('pollResultRow-1')
+    const row1Style = StyleSheet.flatten(row1.props.style) as ViewStyle
+    expect(row1Style.borderColor).toBe('#1083fe')
 
     const thumb0 = screen.getByTestId('pollResultThumb-0')
     expect(thumb0.props.source).toEqual({uri: LOCAL_BLOB_A})
     expect(thumb0.props.contentFit).toBe('cover')
     const thumb0Style = StyleSheet.flatten(thumb0.props.style) as ViewStyle
-    expect(thumb0Style.width).toBe(36)
-    expect(thumb0Style.height).toBe(36)
+    expect(thumb0Style.width).toBe(60)
+    expect(thumb0Style.minHeight).toBe(60)
 
     expect(screen.getByTestId('pollResultThumb-1')).toBeTruthy()
     expect(screen.getByTestId('pollCheckIcon')).toBeTruthy()
