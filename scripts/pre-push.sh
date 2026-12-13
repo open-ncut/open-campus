@@ -8,7 +8,7 @@ if [ "${SKIP_CI:-0}" = "1" ]; then
   exit 0
 fi
 
-ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+ROOT="$(git rev-parse --show-toplevel)"
 cd "$ROOT"
 
 if command -v ccache >/dev/null 2>&1; then
