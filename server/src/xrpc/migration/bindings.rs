@@ -2,7 +2,10 @@ use super::{validate_external_uid, validate_platform};
 use crate::auth::{AuthViewer, require_primary_session_did};
 use crate::labels::{emit_label, migrated_label_for_platform, negate_label};
 use crate::state::AppState;
-use crate::xrpc::{XrpcError, XrpcResult};
+use crate::xrpc::{
+    XrpcError, XrpcResult,
+    post_cleanup::{SuppressionReason, clear_user_opt_out_suppression, suppress_external_item},
+};
 use axum::{Json, extract::State, http::HeaderMap};
 use chrono::Utc;
 use rusqlite::{OptionalExtension, params};
@@ -122,16 +125,15 @@ pub async fn update_sync_mode(
                 )?;
                 let user_key = format!("{platform}:user:{external_uid}");
                 if mode == "opt_out" {
-                    tx.execute(
-                        "INSERT OR REPLACE INTO suppressed_external_items (external_id, reason, actor_did, created_at)
-                         VALUES (?1, 'user_opted_out', ?2, ?3)",
-                        params![user_key, viewer_did, now],
+                    suppress_external_item(
+                        &tx,
+                        &user_key,
+                        SuppressionReason::UserOptedOut,
+                        &viewer_did,
+                        &now,
                     )?;
                 } else {
-                    tx.execute(
-                        "DELETE FROM suppressed_external_items WHERE external_id = ?1 AND actor_did = ?2",
-                        params![user_key, viewer_did],
-                    )?;
+                    clear_user_opt_out_suppression(&tx, &user_key, &viewer_did)?;
                 }
             }
             if let Some(show_badge) = body.show_heritage_badge {

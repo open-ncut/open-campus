@@ -1,6 +1,9 @@
-use super::{LABEL_ANON_MIRROR, emit_label, is_external_item_suppressed, mirror_label};
+use super::{
+    LABEL_ANON_MIRROR, emit_label, is_external_item_suppressed, mirror_label_for_platform,
+};
 use crate::config::StorageConfig;
 use crate::store::plc::create_plc_identity_at;
+use campus_core::labels::{anon_mirror_bio_for_platform, auto_mirror_bio_for_platform};
 use rusqlite::{Connection, OptionalExtension, params};
 use sha2::{Digest, Sha256};
 
@@ -47,11 +50,7 @@ pub(super) fn resolve_external_actor(
             return ActorOutcome::Skip;
         };
 
-        let bio = match platform {
-            "dlxy" => "来自哆啦校圈的匿名内容镜像",
-            "xym" => "来自校园喵「校园社区」的匿名内容镜像",
-            _ => "旧平台匿名内容镜像",
-        };
+        let bio = anon_mirror_bio_for_platform(platform);
         if conn
             .execute(
                 "INSERT INTO users (
@@ -197,11 +196,7 @@ pub(super) fn resolve_external_actor(
     let Ok(plc) = create_plc_identity_at(conn, storage, &handle, now) else {
         return ActorOutcome::Skip;
     };
-    let bio = match platform {
-        "dlxy" => "来自哆啦校圈的自动同步镜像账号 · 原账号本人可认领迁移或一键下架",
-        "xym" => "来自校园喵「校园社区」的自动同步镜像账号 · 原账号本人可认领迁移或一键下架",
-        _ => "来自旧平台的自动同步镜像账号",
-    };
+    let bio = auto_mirror_bio_for_platform(platform);
 
     if conn
         .execute(
@@ -239,7 +234,14 @@ pub(super) fn resolve_external_actor(
             event_created_at,
         ],
     );
-    emit_label(conn, storage, &plc.did, None, mirror_label(platform), now);
+    emit_label(
+        conn,
+        storage,
+        &plc.did,
+        None,
+        mirror_label_for_platform(platform),
+        now,
+    );
 
     ActorOutcome::Actor {
         did: plc.did,

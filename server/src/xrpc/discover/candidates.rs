@@ -1,5 +1,6 @@
 use super::Candidate;
 use crate::{
+    account_state::active_local_user_sql,
     config::Config,
     views::{POST_SELECT_COLS, PostRow, row_to_post, visibility::VISIBLE_AUTHOR},
     xrpc::pagination::{sql_limit, sql_usize},
@@ -13,22 +14,25 @@ const RECENT_ORIGINAL: TimeDelta = TimeDelta::days(7);
 const RECENT_SYNC: TimeDelta = TimeDelta::hours(48);
 const MAX_EXTERNAL_ENGAGEMENT: i64 = 30;
 
-const ELIGIBLE: &str = "
-    p.reply_parent_uri IS NULL
-    AND NOT EXISTS (SELECT 1 FROM moderation_inbox_removed_posts WHERE uri = p.uri)
-    AND (
-        (p.source = 'local' AND p.external_id IS NULL AND author.is_external = 0
-            AND author.account_type = 'active' AND author.lifecycle_state = 'active')
-        OR (p.source IN ('dlxy', 'xym') AND (
-            (p.source_key IS NOT NULL AND s.enabled = 1 AND s.driver = p.source
-                AND s.school_id = CASE p.source WHEN 'dlxy' THEN :dlxy ELSE :xym END
-                AND (p.school_id IS NULL OR p.school_id = s.school_id))
-            OR (p.source_key IS NULL
-                AND p.school_id = CASE p.source WHEN 'dlxy' THEN :dlxy ELSE :xym END
-                AND COALESCE((SELECT max(legacy.enabled) FROM sync_sources legacy
-                    WHERE legacy.driver = p.source AND legacy.school_id = p.school_id), 1) = 1)
-        ))
-    )";
+fn eligible_sql() -> String {
+    let active_author = active_local_user_sql("author");
+    format!(
+        "p.reply_parent_uri IS NULL
+        AND NOT EXISTS (SELECT 1 FROM moderation_inbox_removed_posts WHERE uri = p.uri)
+        AND (
+            (p.source = 'local' AND p.external_id IS NULL AND {active_author})
+            OR (p.source IN ('dlxy', 'xym') AND (
+                (p.source_key IS NOT NULL AND s.enabled = 1 AND s.driver = p.source
+                    AND s.school_id = CASE p.source WHEN 'dlxy' THEN :dlxy ELSE :xym END
+                    AND (p.school_id IS NULL OR p.school_id = s.school_id))
+                OR (p.source_key IS NULL
+                    AND p.school_id = CASE p.source WHEN 'dlxy' THEN :dlxy ELSE :xym END
+                    AND COALESCE((SELECT max(legacy.enabled) FROM sync_sources legacy
+                        WHERE legacy.driver = p.source AND legacy.school_id = p.school_id), 1) = 1)
+            ))
+        )"
+    )
+}
 
 const SOURCE_JOINS: &str = "JOIN users author ON author.did = p.author_did
     LEFT JOIN sync_sources s ON s.source_key = p.source_key";
@@ -40,12 +44,14 @@ const HAS_MEDIA: &str = "CASE WHEN json_valid(p.images_json)
         ELSE 0 END";
 
 static CANDIDATES_SQL: LazyLock<String> = LazyLock::new(|| {
+    let eligible = eligible_sql();
+    let active_u = active_local_user_sql("u");
     format!(
         "WITH candidates AS MATERIALIZED (
             SELECT p.uri, p.author_did, p.created_at, p.source, p.text, p.facets_json,
                 ({HAS_MEDIA}) AS has_media, p.external_like_count
             FROM posts p {SOURCE_JOINS}
-            WHERE p.created_at >= :coarse_since AND {ELIGIBLE} AND {VISIBLE_AUTHOR}
+            WHERE p.created_at >= :coarse_since AND {eligible} AND {VISIBLE_AUTHOR}
                 AND julianday(p.created_at) BETWEEN
                     julianday(CASE WHEN p.source = 'local' THEN :older_since ELSE :sync_since END)
                     AND julianday(:anchor)
@@ -68,7 +74,7 @@ static CANDIDATES_SQL: LazyLock<String> = LazyLock::new(|| {
             SELECT actions.post_uri, u.did, max(actions.weight) AS weight
             FROM actions JOIN candidates c ON c.uri = actions.post_uri
                 JOIN users u ON u.did = actions.did
-            WHERE u.is_external = 0 AND u.account_type = 'active' AND u.lifecycle_state = 'active'
+            WHERE {active_u}
                 AND u.did != c.author_did
             GROUP BY actions.post_uri, u.did
          ),
@@ -203,10 +209,11 @@ impl HistoryKey {
 }
 
 static HISTORY_SQL: LazyLock<String> = LazyLock::new(|| {
+    let eligible = eligible_sql();
     format!(
         "SELECT p.uri, p.created_at, p.text, p.facets_json, ({HAS_MEDIA})
          FROM posts p {SOURCE_JOINS}
-         WHERE p.source = 'local' AND {ELIGIBLE} AND {VISIBLE_AUTHOR}
+         WHERE p.source = 'local' AND {eligible} AND {VISIBLE_AUTHOR}
             AND (p.created_at, p.uri) < (:created_at, :uri)
          ORDER BY p.created_at DESC, p.uri DESC LIMIT :limit"
     )
@@ -301,13 +308,14 @@ fn has_unlinked_words(text: &str) -> bool {
 }
 
 static VISIBLE_PAGE_SQL: LazyLock<String> = LazyLock::new(|| {
+    let eligible = eligible_sql();
     format!(
         "WITH page AS (
             SELECT p.uri, ordered.key AS position
             FROM json_each(:uris) ordered
             JOIN posts p ON p.uri = ordered.value
             {SOURCE_JOINS}
-            WHERE {ELIGIBLE} AND {VISIBLE_AUTHOR}
+            WHERE {eligible} AND {VISIBLE_AUTHOR}
                 AND (p.source = 'local' OR julianday(p.created_at) >= julianday(:sync_since))
             ORDER BY ordered.key LIMIT :limit
          )

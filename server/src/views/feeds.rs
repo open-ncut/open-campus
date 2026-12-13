@@ -1,4 +1,8 @@
 use crate::config::Config;
+use campus_core::feeds::{
+    FEED_ALL, FEED_CAMPUS_WALL, FEED_DISCOVER, FEED_HOT_24H, FEED_LOCAL, FEED_XYM,
+    is_builtin_feed_rkey,
+};
 use rusqlite::Connection;
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -11,39 +15,39 @@ struct FeedGeneratorSpec {
 
 const FEED_GENERATOR_SPECS: &[FeedGeneratorSpec] = &[
     FeedGeneratorSpec {
-        rkey: "discover",
+        rkey: FEED_DISCOVER,
         display_name: "发现",
         description: "发现本校的新鲜动态和站内原创",
     },
     FeedGeneratorSpec {
-        rkey: "all",
+        rkey: FEED_ALL,
         display_name: "全部动态",
         description: "站内原创、哆啦校圈与校园喵的全部最新动态",
     },
     FeedGeneratorSpec {
-        rkey: "campus-wall",
+        rkey: FEED_CAMPUS_WALL,
         display_name: "哆啦校圈 (dlxy)",
         description: "来自哆啦校圈的实时同步内容",
     },
     FeedGeneratorSpec {
-        rkey: "xym",
+        rkey: FEED_XYM,
         display_name: "校园喵 (xym)",
         description: "来自校园喵「校园社区」的实时同步内容",
     },
     FeedGeneratorSpec {
-        rkey: "hot-24h",
+        rkey: FEED_HOT_24H,
         display_name: "今日校园热门",
         description: "近 24 小时校园高互动动态",
     },
     FeedGeneratorSpec {
-        rkey: "local",
+        rkey: FEED_LOCAL,
         display_name: "站内原创",
         description: "Open Campus 本地注册用户的原创帖子",
     },
 ];
 
 pub(crate) fn is_builtin_feed(key: &str) -> bool {
-    FEED_GENERATOR_SPECS.iter().any(|spec| spec.rkey == key)
+    is_builtin_feed_rkey(key)
 }
 
 #[derive(Debug, Clone, Serialize)]

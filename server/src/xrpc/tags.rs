@@ -1,3 +1,4 @@
+use campus_core::tags::extract_inline_tags;
 use serde_json::Value;
 use std::collections::HashMap;
 
@@ -34,39 +35,10 @@ pub(super) fn post_tags(text: &str, facets: Option<&str>) -> HashMap<String, Str
         }
     }
     // Use text fallback outside facets so a tag with spaces is indexed only under its full name.
-    let mut consumed = 0;
-    for (start, marker) in text.match_indices(['#', '＃']) {
-        if start < consumed
-            || covered.iter().any(|range| range.contains(&start))
-            || in_url(&text[..start])
-        {
-            continue;
+    for tag in extract_inline_tags(text) {
+        if !covered.iter().any(|range| range.contains(&tag.byte_start)) {
+            add(tag.name);
         }
-        let name_start = start + marker.len();
-        let tail = &text[name_start..];
-        let name_end = tail
-            .find(|c: char| !(c.is_alphanumeric() || c == '_' || c == '-'))
-            .unwrap_or(tail.len());
-        let name = &tail[..name_end];
-        if name.chars().count() > 64 || !name.chars().any(char::is_alphanumeric) {
-            continue;
-        }
-        consumed = name_start + name_end;
-        if text[consumed..].starts_with(marker) {
-            consumed += marker.len();
-        }
-        add(name);
     }
     tags
-}
-
-fn in_url(before_marker: &str) -> bool {
-    let token = before_marker
-        .rsplit(|ch: char| ch.is_whitespace() || "，。；！？、".contains(ch))
-        .next()
-        .unwrap_or_default();
-    token.contains("://")
-        || token
-            .trim_start_matches(['(', '[', '（'])
-            .starts_with("www.")
 }

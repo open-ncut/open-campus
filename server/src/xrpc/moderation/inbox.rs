@@ -27,6 +27,67 @@ pub(crate) use notices::{AppealEntry, AppealStatus, list_appeals, load_appeals};
 pub(super) use notices::{capture_post, project_action, resolve_appeal};
 pub(super) use reports::notify_report_resolved;
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum PublicModerationAction {
+    LabelApplied,
+    LabelRemoved,
+    ContentRemoved,
+    ContentRestored,
+}
+
+impl PublicModerationAction {
+    pub(super) const AUDIT_TO_PUBLIC_CASE_SQL: &'static str = "CASE action \
+        WHEN 'emitLabel' THEN 'labelApplied' \
+        WHEN 'negateLabel' THEN 'labelRemoved' \
+        WHEN 'takedownPost' THEN 'contentRemoved' \
+        WHEN 'restorePost' THEN 'contentRestored' END";
+
+    pub(super) fn from_audit_action(audit_action: &str) -> Option<Self> {
+        match audit_action {
+            "emitLabel" => Some(Self::LabelApplied),
+            "negateLabel" => Some(Self::LabelRemoved),
+            "takedownPost" => Some(Self::ContentRemoved),
+            "restorePost" => Some(Self::ContentRestored),
+            _ => None,
+        }
+    }
+
+    pub(super) fn from_public_str(raw: &str) -> Option<Self> {
+        match raw {
+            "labelApplied" => Some(Self::LabelApplied),
+            "labelRemoved" => Some(Self::LabelRemoved),
+            "contentRemoved" => Some(Self::ContentRemoved),
+            "contentRestored" => Some(Self::ContentRestored),
+            _ => None,
+        }
+    }
+
+    pub(super) const fn as_str(self) -> &'static str {
+        match self {
+            Self::LabelApplied => "labelApplied",
+            Self::LabelRemoved => "labelRemoved",
+            Self::ContentRemoved => "contentRemoved",
+            Self::ContentRestored => "contentRestored",
+        }
+    }
+
+    pub(super) const fn scope(self) -> &'static str {
+        match self {
+            Self::LabelApplied | Self::LabelRemoved => "labelOnly",
+            Self::ContentRemoved | Self::ContentRestored => "app",
+        }
+    }
+
+    pub(super) fn scope_for_public_str(raw: Option<&str>) -> &'static str {
+        raw.and_then(Self::from_public_str)
+            .map_or("app", Self::scope)
+    }
+
+    pub(super) const fn is_reversal(self) -> bool {
+        matches!(self, Self::LabelRemoved | Self::ContentRestored)
+    }
+}
+
 pub(crate) fn routes(state: &AppState) -> Router<AppState> {
     let writes = Router::new()
         .route(

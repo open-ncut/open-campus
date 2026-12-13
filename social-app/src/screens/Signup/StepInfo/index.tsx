@@ -30,10 +30,10 @@ import {
 } from '#/ageAssurance/util'
 import {useAnalytics} from '#/analytics'
 import {IS_NATIVE} from '#/env'
-import {validateInvite} from '#/features/invites/api'
 import {
-  formatInviteError,
-  formatInviteInvalidReason,
+  getEmptyInviteCodeError,
+  MIN_ACCOUNT_PASSWORD_LENGTH,
+  prevalidateInviteCode,
 } from '#/features/invites/errors'
 import {
   useDeviceGeolocationApi,
@@ -124,12 +124,15 @@ export function StepInfo({
       return
     }
 
-    if (state.serviceDescription?.inviteCodeRequired && !inviteCode.trim()) {
-      return dispatch({
-        type: 'setError',
-        value: l`Please enter your invite code.`,
-        field: 'invite-code',
-      })
+    if (state.serviceDescription?.inviteCodeRequired) {
+      const emptyInviteError = getEmptyInviteCodeError(i18n, inviteCode)
+      if (emptyInviteError) {
+        return dispatch({
+          type: 'setError',
+          value: emptyInviteError,
+          field: 'invite-code',
+        })
+      }
     }
     if (!email) {
       return dispatch({
@@ -165,7 +168,7 @@ export function StepInfo({
         field: 'password',
       })
     }
-    if (password.length < 8) {
+    if (password.length < MIN_ACCOUNT_PASSWORD_LENGTH) {
       return dispatch({
         type: 'setError',
         value: l`Your password must be at least 8 characters long.`,
@@ -183,28 +186,17 @@ export function StepInfo({
     if (state.serviceDescription?.inviteCodeRequired) {
       dispatch({type: 'setIsLoading', value: true})
       try {
-        const validation = await validateInvite(inviteCode.trim(), {
+        const inviteError = await prevalidateInviteCode(i18n, inviteCode, {
           serviceUrl: state.serviceUrl,
         })
-        if (!validation.valid) {
+        if (inviteError) {
           dispatch({
             type: 'setError',
-            value: formatInviteInvalidReason(i18n, validation.reason),
+            value: inviteError,
             field: 'invite-code',
           })
           return
         }
-      } catch (err) {
-        dispatch({
-          type: 'setError',
-          value: formatInviteError(
-            i18n,
-            err,
-            l`Unable to validate this invite code right now. Check your connection and try again.`,
-          ),
-          field: 'invite-code',
-        })
-        return
       } finally {
         dispatch({type: 'setIsLoading', value: false})
       }
@@ -314,7 +306,10 @@ export function StepInfo({
                 inputRef={passwordInputRef}
                 onChangeText={value => {
                   dispatch({type: 'setPassword', value})
-                  if (state.errorField === 'password' && value.length >= 8) {
+                  if (
+                    state.errorField === 'password' &&
+                    value.length >= MIN_ACCOUNT_PASSWORD_LENGTH
+                  ) {
                     dispatch({type: 'clearError'})
                   }
                 }}
@@ -326,7 +321,7 @@ export function StepInfo({
                 onSubmitEditing={native(() =>
                   birthdateInputRef.current?.focus(),
                 )}
-                passwordRules="minlength: 8;"
+                passwordRules={`minlength: ${MIN_ACCOUNT_PASSWORD_LENGTH};`}
               />
             </View>
             <View>

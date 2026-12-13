@@ -188,8 +188,9 @@ fn v2_database_upgrades_without_reinstalling_search_or_losing_bookmarks() {
     let path = std::env::temp_dir().join(format!("moderation-v2-{}.sqlite", uuid::Uuid::new_v4()));
     let conn = Connection::open(&path).unwrap();
     for sql in [
-        include_str!("../src/db/schema.sql"),
-        include_str!("../src/db/v2_bookmarks.sql"),
+        campus_core::db::CORE_SCHEMA_SQL,
+        campus_core::db::SYNC_SCHEMA_SQL,
+        campus_core::db::BOOKMARKS_SCHEMA_SQL,
         include_str!("../src/db/posts_fts.sql"),
     ] {
         conn.execute_batch(sql).unwrap();

@@ -23,7 +23,7 @@ const PERCENT_MIN_WIDTH = 48
 const PERCENT_GAP = 12
 const LABEL_LINE_HEIGHT = 20
 
-export type PollOptionImage = {uri: string; key: string}
+type PollOptionImage = {uri: string; key: string}
 
 export function PollOptionsView({
   view,

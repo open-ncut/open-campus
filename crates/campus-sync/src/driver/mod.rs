@@ -73,7 +73,6 @@ pub struct FetchBatch {
 
 /// Pluggable read-only campus source driver (rclone-style backend abstraction).
 pub trait SourceDriver: Send + Sync {
-    fn kind(&self) -> DriverKind;
     fn fetch_batch(&self, source: &SourceConfig, opts: &FetchOptions) -> Result<FetchBatch>;
     fn fetch_post_comments(
         &self,

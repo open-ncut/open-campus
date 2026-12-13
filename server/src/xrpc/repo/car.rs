@@ -3,6 +3,7 @@ mod restore;
 mod verify;
 
 use super::{ListQuery, list_records_in, records};
+use crate::account_state::ACTIVE_LOCAL_USER_SQL;
 use crate::xrpc::{XrpcError, XrpcResult};
 use crate::{cid::next_tid, config::Config, plc::decrypt_key_material, state::AppState};
 use atrium_api::types::string::Did;
@@ -64,7 +65,7 @@ async fn get_repo(
             let rev = next_tid()
                 .parse()
                 .map_err(|_| XrpcError::internal("Could not generate a repository revision"))?;
-            let records = collect_records(conn, did.as_str())?;
+            let records = collect_records(conn, &cfg.public_url, did.as_str())?;
             Ok((did, key, rev, records, slot))
         })
         .await?;
@@ -87,9 +88,10 @@ async fn get_repo(
 fn account_signing_key(conn: &Connection, cfg: &Config, did: &str) -> XrpcResult<SigningKey> {
     let encrypted: Vec<u8> = conn
         .query_row(
-            "SELECT signing_key_enc FROM users
-         WHERE did = ?1 AND account_type = 'active' AND lifecycle_state = 'active'
-           AND merged_into_did IS NULL AND signing_key_enc IS NOT NULL",
+            &format!(
+                "SELECT signing_key_enc FROM users
+                 WHERE did = ?1 AND {ACTIVE_LOCAL_USER_SQL} AND signing_key_enc IS NOT NULL"
+            ),
             [did],
             |row| row.get(0),
         )
@@ -112,7 +114,7 @@ fn account_signing_key(conn: &Connection, cfg: &Config, did: &str) -> XrpcResult
 
 type ArchiveRecords = Vec<(String, Vec<u8>)>;
 
-fn collect_records(conn: &Connection, did: &str) -> XrpcResult<ArchiveRecords> {
+fn collect_records(conn: &Connection, public_url: &str, did: &str) -> XrpcResult<ArchiveRecords> {
     let mut records = Vec::new();
     let mut total_bytes = 0;
     for collection in records::collections(conn, did)? {
@@ -121,6 +123,7 @@ fn collect_records(conn: &Connection, did: &str) -> XrpcResult<ArchiveRecords> {
         loop {
             let page = list_records_in(
                 conn,
+                public_url,
                 ListQuery {
                     repo: did.to_owned(),
                     collection: collection.clone(),

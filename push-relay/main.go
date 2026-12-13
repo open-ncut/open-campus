@@ -71,8 +71,8 @@ func run() error {
 		return errors.New("OPEN_CAMPUS_PUSH_BACKEND must be a loopback HTTP origin")
 	}
 	token := os.Getenv("OPEN_CAMPUS_PUSH_WORKER_TOKEN")
-	if len(token) < 32 || strings.ContainsAny(token, " \t\r\n") {
-		return errors.New("invalid OPEN_CAMPUS_PUSH_WORKER_TOKEN")
+	if !validWorkerToken(token) {
+		return errors.New("OPEN_CAMPUS_PUSH_WORKER_TOKEN must have at least 32 printable ASCII bytes without spaces")
 	}
 	appID := os.Getenv("OPEN_CAMPUS_PUSH_APP_ID")
 	if appID == "" {
@@ -114,6 +114,18 @@ func loopbackBackend(raw string) bool {
 	}
 	ip := net.ParseIP(parsed.Hostname())
 	return ip != nil && ip.IsLoopback()
+}
+
+func validWorkerToken(token string) bool {
+	if len(token) < 32 {
+		return false
+	}
+	for i := 0; i < len(token); i++ {
+		if b := token[i]; b < 0x21 || b > 0x7e {
+			return false
+		}
+	}
+	return true
 }
 
 func validIdentifier(value string) bool {

@@ -3,7 +3,6 @@ import {View} from 'react-native'
 import Animated from 'react-native-reanimated'
 import {msg, plural} from '@lingui/core/macro'
 import {useLingui} from '@lingui/react'
-import {Trans} from '@lingui/react/macro'
 import {useNavigationState} from '@react-navigation/native'
 
 import {useHideBottomBarBorder} from '#/lib/hooks/useHideBottomBarBorder'
@@ -15,17 +14,14 @@ import {useHomeBadge} from '#/state/home-badge'
 import {useUnreadMessageCount} from '#/state/queries/messages/list-conversations'
 import {useUnreadNotifications} from '#/state/queries/notifications/unread'
 import {useProfileQuery} from '#/state/queries/profile'
-import {useInviteCodeRequired} from '#/state/queries/service'
 import {useSession} from '#/state/session'
-import {useLoggedOutViewControls} from '#/state/shell/logged-out'
 import {useShellLayout} from '#/state/shell/shell-layout'
-import {useCloseAllActiveElements} from '#/state/util'
 import {Link} from '#/view/com/util/Link'
 import {UserAvatar} from '#/view/com/util/UserAvatar'
-import {Logo} from '#/view/icons/Logo'
-import {Logotype} from '#/view/icons/Logotype'
 import {atoms as a, useTheme} from '#/alf'
-import {Button, ButtonText} from '#/components/Button'
+import {CampusBrandLockup} from '#/components/auth/CampusBrandLockup'
+import {LoggedOutAuthButtons} from '#/components/auth/LoggedOutAuthButtons'
+import {useLoggedOutAuthActions} from '#/components/auth/useLoggedOutAuthActions'
 import {useDialogControl} from '#/components/Dialog'
 import {SwitchAccountDialog} from '#/components/dialogs/SwitchAccount'
 import {
@@ -47,22 +43,16 @@ import {
 import {Text} from '#/components/Typography'
 import {useAgeAssurance} from '#/ageAssurance'
 import {useAnalytics} from '#/analytics'
-import {OPEN_CAMPUS_CLOSED} from '#/env'
 import {isFollowingV2HomeDotEnabled} from '#/features/followingV2/eligibility'
 import {styles} from './BottomBarStyles'
 
 type NavItemValue = 'home' | 'search' | 'chat' | 'notifications' | 'profile'
 
 export function BottomBarWeb() {
-  const {_} = useLingui()
   const {hasSession, currentAccount} = useSession()
-  const inviteCodeRequired = useInviteCodeRequired(
-    OPEN_CAMPUS_CLOSED && !hasSession,
-  )
   const t = useTheme()
   const footerMinimalShellTransform = useMinimalShellFooterTransform()
-  const {requestSwitchToAccount} = useLoggedOutViewControls()
-  const closeAllActiveElements = useCloseAllActiveElements()
+  const {showSignIn, showCreateAccount} = useLoggedOutAuthActions()
   const {footerHeight} = useShellLayout()
   const hideBorder = useHideBottomBarBorder()
   const accountSwitchControl = useDialogControl()
@@ -75,17 +65,6 @@ export function BottomBarWeb() {
   const ax = useAnalytics()
   const aa = useAgeAssurance()
   const isLabeler = profile?.associated?.labeler
-
-  const showSignIn = useCallback(() => {
-    closeAllActiveElements()
-    requestSwitchToAccount({requestedAccount: 'none'})
-  }, [requestSwitchToAccount, closeAllActiveElements])
-
-  const showCreateAccount = useCallback(() => {
-    closeAllActiveElements()
-    requestSwitchToAccount({requestedAccount: 'new'})
-    // setShowLoggedOut(true)
-  }, [requestSwitchToAccount, closeAllActiveElements])
 
   const onLongPressProfile = useCallback(() => {
     accountSwitchControl.open()
@@ -240,74 +219,20 @@ export function BottomBarWeb() {
                   paddingRight: 6,
                 },
               ]}>
-              <View style={[a.flex_row, a.align_center, a.gap_md]}>
-                <Logo allowVariants={false} width={32} />
-                {OPEN_CAMPUS_CLOSED ? (
-                  <Text style={[a.text_lg, a.font_bold, t.atoms.text]}>
-                    Open Campus
-                  </Text>
-                ) : (
-                  <View style={{paddingTop: 4}}>
-                    <Logotype width={80} fill={t.atoms.text.color} />
-                  </View>
-                )}
-              </View>
+              <CampusBrandLockup
+                logoWidth={32}
+                logotypeWidth={80}
+                logotypeTopOffset={4}
+                style={[a.gap_md]}
+              />
 
-              <View style={[a.flex_row, a.flex_wrap, a.gap_sm]}>
-                {OPEN_CAMPUS_CLOSED ? (
-                  <>
-                    <Button
-                      onPress={showSignIn}
-                      label={_(msg`Sign in`)}
-                      size="small"
-                      color="primary">
-                      <ButtonText>
-                        <Trans>Sign in</Trans>
-                      </ButtonText>
-                    </Button>
-                    <Button
-                      onPress={showCreateAccount}
-                      label={
-                        inviteCodeRequired
-                          ? _(msg`Create account with invite`)
-                          : _(msg`Create account`)
-                      }
-                      size="small"
-                      color="secondary">
-                      <ButtonText>
-                        {inviteCodeRequired ? (
-                          <Trans>Create account with invite</Trans>
-                        ) : (
-                          <Trans>Create account</Trans>
-                        )}
-                      </ButtonText>
-                    </Button>
-                  </>
-                ) : (
-                  <>
-                    <Button
-                      onPress={showCreateAccount}
-                      label={_(msg`Create account`)}
-                      size="small"
-                      variant="solid"
-                      color="primary">
-                      <ButtonText>
-                        <Trans>Create account</Trans>
-                      </ButtonText>
-                    </Button>
-                    <Button
-                      onPress={showSignIn}
-                      label={_(msg`Sign in`)}
-                      size="small"
-                      variant="solid"
-                      color="secondary">
-                      <ButtonText>
-                        <Trans>Sign in</Trans>
-                      </ButtonText>
-                    </Button>
-                  </>
-                )}
-              </View>
+              <LoggedOutAuthButtons
+                hasSession={hasSession}
+                layout="row"
+                size="small"
+                onPressSignin={showSignIn}
+                onPressCreateAccount={showCreateAccount}
+              />
             </View>
           </>
         )}

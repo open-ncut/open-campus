@@ -8,7 +8,7 @@
 
 export const SHARE_CARD_TTL_MS = 30 * 24 * 60 * 60 * 1000
 export const SHARE_CARD_STORAGE_KEY = 'shareCardAttribution'
-export const SHARE_CARD_MARKERS_KEY = 'shareCardDailyMarkers'
+const SHARE_CARD_MARKERS_KEY = 'shareCardDailyMarkers'
 
 /**
  * New cards use eight unprefixed base62 characters. Legacy cards used
@@ -16,13 +16,13 @@ export const SHARE_CARD_MARKERS_KEY = 'shareCardDailyMarkers'
  */
 const SHARE_CARD_ID_RE = /^(?:[A-Za-z0-9]{8}|sc_[A-Za-z0-9]{1,56})$/
 
-export type ShareAttributionStore = {
+type ShareAttributionStore = {
   get(key: string): string | null | undefined
   set(key: string, value: string): void
   remove(key: string): void
 }
 
-export type ShareAttribution = {
+type ShareAttribution = {
   setShareCardId(cardId: string): void
   getShareCardId(): string | undefined
   clearShareCardId(): void

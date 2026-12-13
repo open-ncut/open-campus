@@ -17,7 +17,10 @@ import {
   FeedTuner,
   type ValidFeedPostNumbering,
 } from '#/lib/api/feed-manip'
-import {shouldHideFeedItem} from '#/lib/content-filters'
+import {
+  getSyncedFilterFetchLimit,
+  shouldHideFeedItem,
+} from '#/lib/content-filters'
 import {cleanError} from '#/lib/strings/errors'
 import {useModerationOpts} from '#/state/preferences/moderation-opts'
 import {STALE} from '#/state/queries'
@@ -136,7 +139,7 @@ export function useFeedPreviews(
   const userInterests = aggregateUserInterests(preferences)
   const moderationOpts = useModerationOpts()
   const enabled = feeds.length > 0 && isEnabled && !contentFilterLoading
-  const fetchLimit = contentFilterPref?.hideUnfollowedSynced ? LIMIT * 2 : LIMIT
+  const fetchLimit = getSyncedFilterFetchLimit(LIMIT, contentFilterPref)
 
   const processedPageCache = useRef(
     new Map<

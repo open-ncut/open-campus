@@ -261,15 +261,7 @@ fn search_domain(value: &str) -> XrpcResult<String> {
 }
 
 fn tag(value: &str) -> XrpcResult<String> {
-    let tag = value
-        .trim()
-        .trim_start_matches(['#', '＃'])
-        .trim_start()
-        .to_lowercase();
-    if tag.is_empty() {
-        return Err(bad_query("Empty search tag"));
-    }
-    Ok(tag)
+    campus_core::tags::normalize_tag(value).ok_or_else(|| bad_query("Empty search tag"))
 }
 
 fn flag(value: &str) -> XrpcResult<bool> {

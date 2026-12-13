@@ -20,9 +20,6 @@ import {guessLanguage} from './utils'
 export * from './types'
 export * from './utils'
 
-/**
- * Unified backend translation hook for Web, iOS, and Android.
- */
 export function useTranslate({key}: TranslationOptions) {
   const context = useContext(Context)
   if (!context) {

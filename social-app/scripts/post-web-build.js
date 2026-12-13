@@ -1,6 +1,7 @@
 /* oxlint-disable import/no-nodejs-modules, typescript/no-unsafe-call, typescript/no-unsafe-member-access -- Node build script operates on untyped build output. */
 const path = require('node:path')
 const fs = require('node:fs')
+const crypto = require('node:crypto')
 const {execFileSync} = require('node:child_process')
 
 const projectRoot = path.join(__dirname, '..')
@@ -88,9 +89,27 @@ if (!interRegular || !interItalic) {
 
 const interFontPath = '/assets/assets/fonts/inter/'
 /*
+ * Content-hash theme-init.js and serve it via /static/ so it gets `expires 1y`
+ * without violating `script-src 'self'` (no inline scripts).
+ */
+const themeInitSrc = path.join(distDir, 'theme-init.js')
+let hashedThemeInitUrl = '/theme-init.js'
+if (fs.existsSync(themeInitSrc)) {
+  const themeInitBuf = fs.readFileSync(themeInitSrc)
+  const themeHash = crypto
+    .createHash('sha256')
+    .update(themeInitBuf)
+    .digest('hex')
+    .slice(0, 16)
+  const hashedThemeName = `theme-init.${themeHash}.js`
+  fs.writeFileSync(path.join(distDir, hashedThemeName), themeInitBuf)
+  hashedThemeInitUrl = `/static/${hashedThemeName}`
+}
+
+/*
  * The static index.html references the fonts by their unhashed names, but
  * Metro emits them content-hashed. Rewrite dist/index.html in place so the
- * font preload and @font-face URLs resolve when serving dist/ directly.
+ * font preload, @font-face URLs, and hashed theme bootstrap resolve cleanly.
  */
 const fixedIndexHtml = indexHtml
   .replaceAll(
@@ -101,6 +120,7 @@ const fixedIndexHtml = indexHtml
     '/assets/assets/fonts/inter/InterVariable-Italic.woff2',
     `${interFontPath}${interItalic}`,
   )
+  .replace('src="/theme-init.js"', `src="${hashedThemeInitUrl}"`)
 
 /*
  * Development keeps loopback in the CSP so `expo start --web` can reach the

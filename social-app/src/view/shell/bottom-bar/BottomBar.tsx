@@ -23,16 +23,13 @@ import {useUnreadMessageCount} from '#/state/queries/messages/list-conversations
 import {useUpdateAllRead} from '#/state/queries/messages/update-all-read'
 import {useUnreadNotifications} from '#/state/queries/notifications/unread'
 import {useProfileQuery} from '#/state/queries/profile'
-import {useInviteCodeRequired} from '#/state/queries/service'
 import {useSession} from '#/state/session'
-import {useLoggedOutViewControls} from '#/state/shell/logged-out'
 import {useShellLayout} from '#/state/shell/shell-layout'
-import {useCloseAllActiveElements} from '#/state/util'
 import {UserAvatar} from '#/view/com/util/UserAvatar'
-import {Logo} from '#/view/icons/Logo'
-import {Logotype} from '#/view/icons/Logotype'
 import {atoms as a, useTheme} from '#/alf'
-import {Button, ButtonText} from '#/components/Button'
+import {CampusBrandLockup} from '#/components/auth/CampusBrandLockup'
+import {LoggedOutAuthButtons} from '#/components/auth/LoggedOutAuthButtons'
+import {useLoggedOutAuthActions} from '#/components/auth/useLoggedOutAuthActions'
 import {useDialogControl} from '#/components/Dialog'
 import {SwitchAccountDialog} from '#/components/dialogs/SwitchAccount'
 import {
@@ -58,7 +55,6 @@ import * as Toast from '#/components/Toast'
 import {Text} from '#/components/Typography'
 import {useAgeAssurance} from '#/ageAssurance'
 import {useAnalytics} from '#/analytics'
-import {OPEN_CAMPUS_CLOSED} from '#/env'
 import {isFollowingV2HomeDotEnabled} from '#/features/followingV2/eligibility'
 import {useActorStatus} from '#/features/liveNow'
 import {useDemoMode} from '#/storage/hooks/demo-mode'
@@ -66,9 +62,6 @@ import {styles} from './BottomBarStyles'
 
 export function BottomBar({navigation}: BottomTabBarProps) {
   const {hasSession, currentAccount} = useSession()
-  const inviteCodeRequired = useInviteCodeRequired(
-    OPEN_CAMPUS_CLOSED && !hasSession,
-  )
   const t = useTheme()
   const {t: l} = useLingui()
   const ax = useAnalytics()
@@ -82,25 +75,13 @@ export function BottomBar({navigation}: BottomTabBarProps) {
   const aa = useAgeAssurance()
   const footerMinimalShellTransform = useMinimalShellFooterTransform()
   const {data: profile} = useProfileQuery({did: currentAccount?.did})
-  const {requestSwitchToAccount} = useLoggedOutViewControls()
-  const closeAllActiveElements = useCloseAllActiveElements()
+  const {showSignIn, showCreateAccount} = useLoggedOutAuthActions()
   const dedupe = useDedupe()
   const accountSwitchControl = useDialogControl()
   const messagesMenuControl = Menu.useMenuControl()
   const haptics = useHaptics()
   const hideBorder = useHideBottomBarBorder()
   const iconWidth = 28
-
-  const showSignIn = useCallback(() => {
-    closeAllActiveElements()
-    requestSwitchToAccount({requestedAccount: 'none'})
-  }, [requestSwitchToAccount, closeAllActiveElements])
-
-  const showCreateAccount = useCallback(() => {
-    closeAllActiveElements()
-    requestSwitchToAccount({requestedAccount: 'new'})
-    // setShowLoggedOut(true)
-  }, [requestSwitchToAccount, closeAllActiveElements])
 
   const onPressTab = useCallback(
     (tab: SharedNavTab) => {
@@ -346,73 +327,19 @@ export function BottomBar({navigation}: BottomTabBarProps) {
                 paddingRight: 6,
                 gap: 8,
               }}>
-              <View
-                style={{flexDirection: 'row', alignItems: 'center', gap: 8}}>
-                <Logo allowVariants={false} width={28} />
-                {OPEN_CAMPUS_CLOSED ? (
-                  <Text style={[a.text_lg, a.font_bold, t.atoms.text]}>
-                    Open Campus
-                  </Text>
-                ) : (
-                  <View style={{paddingTop: 4}}>
-                    <Logotype width={80} fill={t.atoms.text.color} />
-                  </View>
-                )}
-              </View>
+              <CampusBrandLockup
+                logoWidth={28}
+                logotypeWidth={80}
+                logotypeTopOffset={4}
+              />
 
-              <View style={[a.flex_row, a.flex_wrap, a.gap_sm]}>
-                {OPEN_CAMPUS_CLOSED ? (
-                  <>
-                    <Button
-                      onPress={showSignIn}
-                      label={l`Sign in`}
-                      size="small"
-                      color="primary">
-                      <ButtonText>
-                        <Trans>Sign in</Trans>
-                      </ButtonText>
-                    </Button>
-                    <Button
-                      onPress={showCreateAccount}
-                      label={
-                        inviteCodeRequired
-                          ? l`Create account with invite`
-                          : l`Create account`
-                      }
-                      size="small"
-                      color="secondary">
-                      <ButtonText>
-                        {inviteCodeRequired ? (
-                          <Trans>Create account with invite</Trans>
-                        ) : (
-                          <Trans>Create account</Trans>
-                        )}
-                      </ButtonText>
-                    </Button>
-                  </>
-                ) : (
-                  <>
-                    <Button
-                      onPress={showCreateAccount}
-                      label={l`Create account`}
-                      size="small"
-                      color="primary">
-                      <ButtonText>
-                        <Trans>Create account</Trans>
-                      </ButtonText>
-                    </Button>
-                    <Button
-                      onPress={showSignIn}
-                      label={l`Sign in`}
-                      size="small"
-                      color="secondary">
-                      <ButtonText>
-                        <Trans>Sign in</Trans>
-                      </ButtonText>
-                    </Button>
-                  </>
-                )}
-              </View>
+              <LoggedOutAuthButtons
+                hasSession={hasSession}
+                layout="row"
+                size="small"
+                onPressSignin={showSignIn}
+                onPressCreateAccount={showCreateAccount}
+              />
             </View>
           </>
         )}

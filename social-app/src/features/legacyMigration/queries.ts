@@ -23,11 +23,11 @@ import {
 export const LEGACY_BINDINGS_RQKEY_ROOT = 'legacy-bindings'
 export const LEGACY_SHADOWS_RQKEY_ROOT = 'legacy-shadows'
 
-export function legacyBindingsQueryKey(did?: string) {
+function legacyBindingsQueryKey(did?: string) {
   return createQueryKey(LEGACY_BINDINGS_RQKEY_ROOT, {did: did ?? ''})
 }
 
-export function legacyShadowsQueryKey(
+function legacyShadowsQueryKey(
   platform: 'all' | LegacyPlatform,
   q: string,
 ) {

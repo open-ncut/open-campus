@@ -161,7 +161,7 @@ pub(in crate::xrpc) fn list_records_page<T>(
     ))
 }
 
-pub(super) fn list(conn: &Connection, query: ListQuery) -> XrpcResult<Value> {
+pub(super) fn list(conn: &Connection, public_url: &str, query: ListQuery) -> XrpcResult<Value> {
     list_records_page(
         conn,
         query,
@@ -200,6 +200,7 @@ pub(super) fn list(conn: &Connection, query: ListQuery) -> XrpcResult<Value> {
         |ctx, rkey| {
             read_record(
                 conn,
+                public_url,
                 &GetRecordQuery {
                     repo: ctx.owner_did.clone(),
                     collection: ctx.collection.clone(),

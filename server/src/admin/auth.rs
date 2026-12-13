@@ -1,13 +1,20 @@
 use crate::{
-    admin::ui::{self, LoginTemplate, render_template},
+    account_state::ensure_active_local_user_handle,
+    admin::{
+        is_admin,
+        ui::{self, LoginTemplate, render_template},
+    },
     auth::{
         ADMIN_COOKIE_NAME, Claims, SCOPE_ADMIN, admin_clear_cookie_header, admin_set_cookie_header,
-        decode_any_token, extract_cookie_values, issue_admin_token, normalize_handle,
-        revoke_session, verify_password, verify_token,
+        decode_any_token, extract_cookie_values, issue_admin_token, load_session_state,
+        revoke_session, verify_main_password_token, verify_password,
     },
     security::{limit_auth_session, verify_same_origin},
     state::AppState,
-    xrpc::{XrpcError, XrpcResult, server::verify_login_factor},
+    xrpc::{
+        XrpcError, XrpcResult,
+        server::{LoginAccount, lookup_login_account, verify_login_factor},
+    },
 };
 use axum::{
     Form, Router,
@@ -17,7 +24,6 @@ use axum::{
     response::{IntoResponse, Redirect, Response},
     routing::{get, post},
 };
-use rusqlite::{OptionalExtension, params};
 use serde::Deserialize;
 
 const ADMIN_CSP: &str = "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' blob: data:; font-src 'self'; connect-src 'self'; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'";
@@ -38,11 +44,7 @@ pub(crate) struct AdminLoginForm {
 }
 
 struct AdminLoginCandidate {
-    did: String,
-    email: Option<String>,
-    email_auth_factor: bool,
-    version: u64,
-    password_hash: String,
+    account: LoginAccount,
     is_admin: bool,
 }
 
@@ -140,9 +142,7 @@ pub(crate) async fn authenticate_admin_cookie(
         if verified_claims.len() >= MAX_VERIFIED_CANDIDATES {
             break;
         }
-        if let Some(claims) = verify_token(token, secret, SCOPE_ADMIN)
-            && !claims.app_password
-        {
+        if let Some(claims) = verify_main_password_token(token, secret, SCOPE_ADMIN) {
             verified_claims.push(claims);
         }
     }
@@ -155,43 +155,14 @@ pub(crate) async fn authenticate_admin_cookie(
         .db
         .read(move |conn| -> XrpcResult<Option<AdminSession>> {
             for claims in verified_claims {
-                let row: Option<(String, i64, String, String, i64, bool)> = conn
-                    .query_row(
-                        "SELECT u.handle,
-                                u.is_external,
-                                u.account_type,
-                                u.lifecycle_state,
-                                COALESCE(s.version, 0),
-                                EXISTS(SELECT 1 FROM admins a WHERE a.did = u.did)
-                         FROM users u
-                         LEFT JOIN account_session_versions s ON s.user_did = u.did
-                         WHERE u.did = ?1",
-                        params![&claims.sub],
-                        |r| {
-                            Ok((
-                                r.get(0)?,
-                                r.get(1)?,
-                                r.get(2)?,
-                                r.get(3)?,
-                                r.get(4)?,
-                                r.get(5)?,
-                            ))
-                        },
-                    )
-                    .optional()?;
-
-                let Some((handle, is_external, account_type, lifecycle_state, version, is_admin)) =
-                    row
-                else {
-                    continue;
-                };
-
-                if is_external == 0
-                    && account_type == "active"
-                    && lifecycle_state == "active"
-                    && i64::try_from(claims.session_version).ok() == Some(version)
-                    && is_admin
+                let (lifecycle_state, valid) = load_session_state(conn, &claims)?;
+                if !valid
+                    || lifecycle_state.as_deref() != Some("active")
+                    || !is_admin(conn, &claims.sub)?
                 {
+                    continue;
+                }
+                if let Ok(handle) = ensure_active_local_user_handle(conn, &claims.sub, "admin") {
                     return Ok(Some(AdminSession {
                         did: claims.sub.clone(),
                         handle,
@@ -267,42 +238,21 @@ async fn login_submit(
     Form(input): Form<AdminLoginForm>,
 ) -> Response {
     let raw_identifier = input.identifier.trim().to_owned();
-    let identifier = raw_identifier.trim_start_matches('@').to_ascii_lowercase();
-    let normalized = normalize_handle(&identifier, &state.config.domain);
+    let domain = state.config.domain.clone();
+    let identifier_for_db = raw_identifier.clone();
 
     let candidate = match state
         .db
         .read(move |conn| -> XrpcResult<Option<AdminLoginCandidate>> {
-            let direct_match = "lower(u.handle) IN (?1, ?2) OR lower(u.email) = ?1 OR u.did = ?1";
-            let query = format!(
-                "SELECT u.did, u.email, u.email_auth_factor, COALESCE(s.version, 0),
-                        u.password_hash, EXISTS(SELECT 1 FROM admins a WHERE a.did = u.did)
-                 FROM users u
-                 LEFT JOIN account_session_versions s ON s.user_did = u.did
-                 WHERE u.is_external = 0
-                   AND u.account_type = 'active'
-                   AND u.lifecycle_state = 'active'
-                   AND u.password_hash IS NOT NULL
-                   AND ({direct_match} OR EXISTS (
-                       SELECT 1 FROM handle_aliases WHERE did = u.did AND lower(old_handle) IN (?1, ?2)
-                   ))
-                 ORDER BY ({direct_match}) DESC LIMIT 1"
-            );
-            conn.query_row(&query, params![identifier, normalized], |row| {
-                let version: i64 = row.get(3)?;
-                let version = u64::try_from(version)
-                    .map_err(|_| rusqlite::Error::IntegralValueOutOfRange(3, version))?;
-                Ok(AdminLoginCandidate {
-                    did: row.get(0)?,
-                    email: row.get(1)?,
-                    email_auth_factor: row.get(2)?,
-                    version,
-                    password_hash: row.get(4)?,
-                    is_admin: row.get(5)?,
-                })
-            })
-            .optional()
-            .map_err(XrpcError::from)
+            let Some(account) = lookup_login_account(conn, &domain, &identifier_for_db, false)?
+            else {
+                return Ok(None);
+            };
+            let admin_flag = is_admin(conn, &account.did)?;
+            Ok(Some(AdminLoginCandidate {
+                account,
+                is_admin: admin_flag,
+            }))
         })
         .await
     {
@@ -322,7 +272,7 @@ async fn login_submit(
 
     // Only verify against the account's primary password hash. App Passwords
     // (including privileged ones) are never checked or accepted for admin login.
-    let hash = candidate.password_hash.clone();
+    let hash = candidate.account.password_hash.clone();
     let password = input.password;
     let verified = match state
         .password_task(move || Ok(verify_password(&password, &hash)))
@@ -354,14 +304,14 @@ async fn login_submit(
         );
     }
 
-    if candidate.email_auth_factor {
-        let Some(email) = candidate.email.as_deref() else {
+    if candidate.account.email_auth_factor {
+        let Some(email) = candidate.account.email.as_deref() else {
             return XrpcError::internal("Two-factor authentication requires an email address")
                 .into_response();
         };
         if let Err(err) = verify_login_factor(
             &state,
-            &candidate.did,
+            &candidate.account.did,
             email,
             input.auth_factor_token.as_deref(),
         )
@@ -378,8 +328,11 @@ async fn login_submit(
         }
     }
 
-    let token = match issue_admin_token(&candidate.did, &state.config.jwt_secret, candidate.version)
-    {
+    let token = match issue_admin_token(
+        &candidate.account.did,
+        &state.config.jwt_secret,
+        candidate.account.version,
+    ) {
         Ok(t) => t,
         Err(err) => return XrpcError::internal(err).into_response(),
     };

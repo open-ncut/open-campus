@@ -14,6 +14,9 @@ For Open Campus custom features, UI style, and interaction contracts, always fol
 | Type safety (`ios`/`android`/`web`) & lint (`oxlint` + import sort) | `pnpm typecheck` & `just lint-web` |
 | UI changes verified via Jest + real browser screenshots | `just test-web` + Playwright screenshots |
 
+- 提交被 `pre-commit` 文件大小钩子拒了，照报错按功能拆成几个小文件再提交（禁止 `--no-verify` 绕过）。
+- 写新函数、新组件、新业务规则前，先搜项目里（`crates/campus-core`、`server/src/`、`social-app/src/features/`）有没有现成的。
+
 ## Project Overview
 
 Bluesky Social is a cross-platform social media application built with React Native and Expo. It runs on iOS, Android, and Web, connecting to the AT Protocol (atproto) decentralized social network.

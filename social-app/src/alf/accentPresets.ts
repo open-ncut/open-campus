@@ -21,7 +21,7 @@ export type AccentId = (typeof ACCENT_IDS)[number]
 
 export const DEFAULT_ACCENT: AccentId = 'blue'
 
-export type AccentPreset = {
+type AccentPreset = {
   id: AccentId
   anchor: string
 }
@@ -42,9 +42,6 @@ export function isAccentId(value: unknown): value is AccentId {
   )
 }
 
-/**
- * Resolves a stored preference value, falling back to the default preset.
- */
 export function resolveAccent(value: unknown): AccentId {
   return isAccentId(value) ? value : DEFAULT_ACCENT
 }

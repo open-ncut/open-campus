@@ -1,8 +1,8 @@
 import {type Client} from '@atproto/lex'
 
+import {CustomFeedAPI} from '#/lib/api/feed/custom'
 import {DISCOVER_FEED_URI} from '#/lib/constants'
 import {type app} from '#/lexicons'
-import {CustomFeedAPI} from './custom'
 import {FollowingFeedAPI} from './following'
 import {type FeedAPI, type FeedAPIResponse, type FeedSource} from './types'
 
@@ -53,6 +53,7 @@ export class HomeFeedAPI implements FeedAPI {
       client,
       feedParams: {feed: DISCOVER_FEED_URI},
       userInterests,
+      includeDeviceSessionHeaders: false,
     })
   }
 

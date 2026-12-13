@@ -423,11 +423,26 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "776dfebd015e2d8732c684a2c71003674ccb49457b539b9e82151ba38e96dd7c"
 
 [[package]]
+name = "campus-core"
+version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "chrono",
+ "hex",
+ "ring",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+]
+
+[[package]]
 name = "campus-sync"
 version = "0.1.0"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
+ "campus-core",
  "chrono",
  "clap",
  "dlxy-reader",
@@ -1851,6 +1866,7 @@ dependencies = [
  "atrium-repo",
  "axum",
  "base64 0.23.1",
+ "campus-core",
  "chrono",
  "dlxy-reader",
  "hex",

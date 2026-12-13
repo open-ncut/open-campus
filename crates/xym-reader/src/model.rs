@@ -4,12 +4,10 @@ use serde::{Deserialize, Serialize};
 /// Author name used when the API omits or blanks a username.
 pub const DEFAULT_AUTHOR: &str = "匿名同学";
 
-/// A Campus Cat (校园喵) post.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Post {
     /// Numeric API id, stored as a string for parity with `dlxy-reader`.
     pub id: String,
-    /// School that owns the post.
     #[serde(default)]
     pub school_id: u64,
     pub author: String,
@@ -85,12 +83,10 @@ pub struct Topic {
     /// Campus Cat has no explicit order; kept as `0` for schema parity.
     #[serde(default)]
     pub order: i64,
-    /// Number of posts currently carrying this tag.
     #[serde(default)]
     pub related_num: u64,
 }
 
-/// A school entry from `/school`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct School {
     pub id: u64,
@@ -124,7 +120,6 @@ pub struct Plate {
     pub order_num: i64,
 }
 
-/// One hot search word.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct HotWord {
     pub word: String,
@@ -132,7 +127,6 @@ pub struct HotWord {
     pub hot: u64,
 }
 
-/// Hot search words plus the school they belong to.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SearchHot {
     #[serde(default)]
@@ -141,23 +135,21 @@ pub struct SearchHot {
     pub school: Option<School>,
 }
 
-/// One timeline page.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct TimelinePage {
     pub posts: Vec<Post>,
-    /// Page number to request next, when more posts may exist.
     #[serde(default)]
     pub next_page: Option<usize>,
     #[serde(default)]
     pub warnings: Vec<String>,
 }
 
-/// Progress updates emitted by [`crate::XymClient::fetch_timeline_with_progress`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FetchProgress {
-    /// Fetching a timeline page.
-    FetchingPage { page: usize, total_pages: usize },
-    /// Fetching comments for one post on the current timeline page.
+    FetchingPage {
+        page: usize,
+        total_pages: usize,
+    },
     FetchingComments {
         page: usize,
         total_pages: usize,
@@ -165,7 +157,6 @@ pub enum FetchProgress {
         comment_post_index: usize,
         comment_post_total: usize,
     },
-    /// Finished a timeline page.
     PageCompleted {
         page: usize,
         total_pages: usize,
@@ -186,7 +177,6 @@ pub(crate) fn non_empty_trimmed(raw: Option<&str>) -> Option<String> {
         .map(ToOwned::to_owned)
 }
 
-/// Trims leading and trailing whitespace in place without reallocating.
 pub(crate) fn trim_in_place(s: &mut String) {
     s.truncate(s.trim_end().len());
     let leading = s.len() - s.trim_start().len();

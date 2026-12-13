@@ -4,23 +4,18 @@ import {msg} from '@lingui/core/macro'
 import {type CampusXrpcClient, campusXrpcFetch} from '#/lib/campus-xrpc'
 import {formatDateTime} from '#/lib/strings/time'
 import {
-  extractShadowHintFromProfile,
+  getLegacyPlatformLabel,
   type LegacyPlatform,
-  type ShadowProfileHint,
 } from '#/features/shared/externalMirror'
 
-export {
-  extractShadowHintFromProfile,
-  type LegacyPlatform,
-  type ShadowProfileHint,
-}
+export {getLegacyPlatformLabel, type LegacyPlatform}
 
 export type MigrationAction =
   'claim_upgrade' | 'claim_merge' | 'claim_separate' | 'opt_out'
 
 export type SyncMode = 'mirror_to_owner' | 'paused' | 'opt_out'
 
-export interface SuggestedPost {
+interface SuggestedPost {
   postId: string
   preview: string
   authorName: string
@@ -87,9 +82,7 @@ export interface VerifyAndApplyResult {
 }
 
 export function platformLabel(i18n: I18n, platform: LegacyPlatform): string {
-  return platform === 'dlxy'
-    ? i18n._(msg`Dora Campus`)
-    : i18n._(msg`Campus Meow`)
+  return getLegacyPlatformLabel(i18n, platform)
 }
 
 export function syncModeLabel(i18n: I18n, mode: SyncMode): string {

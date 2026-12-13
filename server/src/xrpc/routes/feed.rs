@@ -7,7 +7,6 @@ use axum::{
 
 pub(super) fn routes() -> Router<AppState> {
     Router::new()
-        // app.bsky.feed.*
         .route("/xrpc/app.bsky.feed.getTimeline", get(feed::get_timeline))
         .route("/xrpc/app.bsky.feed.getFeed", get(feed::get_feed))
         .route(

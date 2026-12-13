@@ -1,46 +1,7 @@
 use crate::state::AppState;
 use axum::{Json, extract::State, http::StatusCode, response::IntoResponse};
-use rusqlite::Connection;
+use campus_core::db::{SyncHealthSummary, load_sync_health_summary};
 use serde::Serialize;
-
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-struct SyncHealth {
-    enabled_sources: i64,
-    stale_sources: i64,
-    failing_sources: i64,
-    latest_synced_at: Option<String>,
-}
-
-impl SyncHealth {
-    fn load(conn: &Connection, stale_minutes: i64) -> rusqlite::Result<Self> {
-        conn.query_row("SELECT 1", [], |_| Ok(()))?;
-        conn.query_row(
-            "WITH enabled AS (
-                SELECT st.last_synced_at, st.last_error,
-                       (SELECT status FROM sync_runs WHERE source_key = s.source_key
-                        ORDER BY id DESC LIMIT 1) AS latest_status
-                FROM sync_sources s LEFT JOIN sync_state st ON st.source = s.source_key
-                WHERE s.enabled = 1
-             )
-             SELECT count(*),
-                    count(*) FILTER (WHERE julianday(last_synced_at) IS NULL OR
-                        julianday(last_synced_at) < julianday('now') - ?1 / 1440.0),
-                    count(*) FILTER (WHERE length(last_error) > 0 OR latest_status != 'ok'),
-                    (SELECT last_synced_at FROM enabled ORDER BY julianday(last_synced_at) DESC LIMIT 1)
-             FROM enabled",
-            [stale_minutes],
-            |row| {
-                Ok(Self {
-                    enabled_sources: row.get(0)?,
-                    stale_sources: row.get(1)?,
-                    failing_sources: row.get(2)?,
-                    latest_synced_at: row.get(3)?,
-                })
-            },
-        )
-    }
-}
 
 #[derive(Serialize)]
 struct Health {
@@ -48,13 +9,14 @@ struct Health {
     service: &'static str,
     db: &'static str,
     #[serde(skip_serializing_if = "Option::is_none")]
-    sync: Option<SyncHealth>,
+    sync: Option<SyncHealthSummary>,
 }
 
 pub async fn health(State(state): State<AppState>) -> impl IntoResponse {
+    let stale_minutes = state.config.sync_stale_minutes;
     let report = state
         .db
-        .read(move |conn| Ok(SyncHealth::load(conn, state.config.sync_stale_minutes)?))
+        .read(move |conn| Ok(load_sync_health_summary(conn, stale_minutes)?))
         .await;
     let (http, status, db, sync) = match report {
         Ok(sync) => {

@@ -2,10 +2,22 @@ import {describe, expect, it, jest} from '@jest/globals'
 import {setupI18n} from '@lingui/core'
 
 import {CampusXrpcError} from '#/lib/campus-xrpc'
+import {type ValidateInviteResponse} from '#/features/invites/api'
 import {
+  formatInvalidInviteCodeError,
   formatInviteError,
   formatInviteInvalidReason,
+  MIN_ACCOUNT_PASSWORD_LENGTH,
+  prevalidateInviteCode,
 } from '#/features/invites/errors'
+
+const mockValidateInvite =
+  jest.fn<(code: string, options?: unknown) => Promise<ValidateInviteResponse>>()
+
+jest.mock('#/features/invites/api', () => ({
+  validateInvite: (code: string, options?: unknown) =>
+    mockValidateInvite(code, options),
+}))
 
 jest.mock('#/state/session/network', () => ({
   networkAwareFetch: jest.fn(),
@@ -71,6 +83,42 @@ describe('invite error formatters', () => {
 
     expect(formatInviteError(i18n, new Error('raw'), 'fallback')).toBe(
       'fallback',
+    )
+    expect(formatInviteError(i18n, new Error('raw'))).toBe(
+      'Unable to validate this invite code right now. Check your connection and try again.',
+    )
+    expect(
+      formatInviteError(
+        i18n,
+        new CampusXrpcError('invalid', 'InvalidInviteCode', 400),
+      ),
+    ).toBe(formatInvalidInviteCodeError(i18n))
+    expect(MIN_ACCOUNT_PASSWORD_LENGTH).toBe(8)
+  })
+
+  it('prevalidates empty, invalid, valid, and network-failed invite codes', async () => {
+    mockValidateInvite.mockReset()
+    await expect(prevalidateInviteCode(i18n, '   ')).resolves.toBe(
+      'Please enter your invite code.',
+    )
+    expect(mockValidateInvite).not.toHaveBeenCalled()
+
+    mockValidateInvite.mockResolvedValueOnce({valid: false, reason: 'used'})
+    await expect(
+      prevalidateInviteCode(i18n, ' OC-USED-0000 ', {
+        serviceUrl: 'https://campus.example',
+      }),
+    ).resolves.toBe('This invite code has already been used.')
+    expect(mockValidateInvite).toHaveBeenCalledWith('OC-USED-0000', {
+      serviceUrl: 'https://campus.example',
+    })
+
+    mockValidateInvite.mockResolvedValueOnce({valid: true})
+    await expect(prevalidateInviteCode(i18n, 'OC-OK-1111')).resolves.toBeNull()
+
+    mockValidateInvite.mockRejectedValueOnce(new Error('offline'))
+    await expect(prevalidateInviteCode(i18n, 'OC-NET-2222')).resolves.toBe(
+      'Unable to validate this invite code right now. Check your connection and try again.',
     )
   })
 })

@@ -237,25 +237,19 @@ pub(crate) async fn dispatch_system_notice(
             let is_all = matches!(target, TargetRecipients::AllActive);
             let recipients = match target {
                 TargetRecipients::AllActive => {
-                    let mut stmt = tx.prepare(
+                    let mut stmt = tx.prepare(&format!(
                         "SELECT did FROM users
-                         WHERE account_type = 'active' AND lifecycle_state = 'active'
+                         WHERE {}
                          ORDER BY did",
-                    )?;
+                        crate::account_state::ACTIVE_LOCAL_USER_SQL
+                    ))?;
                     stmt.query_map([], |row| row.get::<_, String>(0))?
                         .collect::<rusqlite::Result<Vec<_>>>()?
                 }
                 TargetRecipients::Explicit(requested) => {
-                    let mut check = tx.prepare(
-                        "SELECT EXISTS(
-                             SELECT 1 FROM users
-                             WHERE did = ?1 AND account_type = 'active' AND lifecycle_state = 'active'
-                         )",
-                    )?;
                     let mut invalid = Vec::new();
                     for did in &requested {
-                        let active: bool = check.query_row([did], |row| row.get(0))?;
-                        if !active {
+                        if !crate::account_state::is_active_local_user(&tx, did)? {
                             invalid.push(did.as_str());
                         }
                     }

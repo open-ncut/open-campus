@@ -125,8 +125,9 @@ fn moderation_queue_upgrade_preserves_existing_delivery_leases() {
     let path = std::env::temp_dir().join(format!("push-v8-{}.sqlite", uuid::Uuid::new_v4()));
     let conn = Connection::open(&path).unwrap();
     for schema in [
-        include_str!("../src/db/schema.sql"),
-        include_str!("../src/db/v2_bookmarks.sql"),
+        campus_core::db::CORE_SCHEMA_SQL,
+        campus_core::db::SYNC_SCHEMA_SQL,
+        campus_core::db::BOOKMARKS_SCHEMA_SQL,
         include_str!("../src/db/posts_fts.sql"),
         include_str!("../src/db/v3_moderation.sql"),
         include_str!("../src/db/local_social.sql"),

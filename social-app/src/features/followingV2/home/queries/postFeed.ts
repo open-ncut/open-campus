@@ -17,6 +17,7 @@ import {
 } from '@tanstack/react-query'
 
 import {AuthorFeedAPI} from '#/lib/api/feed/author'
+import {CustomFeedAPI} from '#/lib/api/feed/custom'
 import {DemoFeedAPI} from '#/lib/api/feed/demo'
 import {LikesFeedAPI} from '#/lib/api/feed/likes'
 import {PostListFeedAPI} from '#/lib/api/feed/posts'
@@ -27,7 +28,10 @@ import {
   type FeedViewPostsSlice,
 } from '#/lib/api/feed-manip'
 import {DISCOVER_FEED_URI} from '#/lib/constants'
-import {shouldHideFeedItem} from '#/lib/content-filters'
+import {
+  getSyncedFilterFetchLimit,
+  shouldHideFeedItem,
+} from '#/lib/content-filters'
 import {useNonReactiveCallback} from '#/lib/hooks/useNonReactiveCallback'
 import {isNetworkError} from '#/lib/strings/errors'
 import {logger} from '#/logger'
@@ -38,7 +42,10 @@ import {
   type ContentFilterPref,
   useContentFilterPrefQuery,
 } from '#/state/queries/content-filters'
-import {hasDiscoverContinuation} from '#/state/queries/discover-feed'
+import {
+  hasDiscoverContinuation,
+  isCampusDiscoverFeed,
+} from '#/state/queries/discover-feed'
 import {RQKEY_ROOT} from '#/state/queries/post-feed'
 import {usePreferencesQuery} from '#/state/queries/preferences'
 import {DEFAULT_LOGGED_OUT_PREFERENCES} from '#/state/queries/preferences/const'
@@ -46,7 +53,6 @@ import {hasReachedPageFillLimit, useAutoPagination} from '#/state/queries/util'
 import {useAppviewClient, useSession} from '#/state/session'
 import * as userActionHistory from '#/state/userActionHistory'
 import {KnownError} from '#/view/com/posts/PostFeedErrorMessage'
-import {CustomFeedAPI} from '#/features/followingV2/home/api/custom'
 import {FollowingFeedAPI} from '#/features/followingV2/home/api/following'
 import {ListFeedAPI} from '#/features/followingV2/home/api/list'
 import {
@@ -349,7 +355,8 @@ export function usePostFeedQuery(
     feedDesc.startsWith('author|') &&
     feedDesc.endsWith('|posts_and_replies_only') &&
     hasReachedPageFillLimit(query.data?.pages, MIN_POSTS)
-  const isRankedDiscover = isDiscover && hasDiscoverContinuation(query.data)
+  const isRankedDiscover =
+    isCampusDiscoverFeed(feedDesc) && hasDiscoverContinuation(query.data)
   const paginatedQuery = {
     ...query,
     isPageFillLimited,
@@ -478,9 +485,7 @@ export function usePostFeedFetcher(feedDesc: FeedDescriptor) {
    * unwanted content, we may over-fetch here to try and fill pages by
    * `MIN_POSTS`. But if you're doing this, ask @why if it's ok first.
    */
-  const fetchLimit = contentFilterPref?.hideUnfollowedSynced
-    ? MIN_POSTS * 2
-    : MIN_POSTS
+  const fetchLimit = getSyncedFilterFetchLimit(MIN_POSTS, contentFilterPref)
 
   const createFeedApi = () =>
     createApi({
@@ -1284,6 +1289,7 @@ function createApi({
       client,
       feedParams: {feed: feed as AtUriString},
       userInterests,
+      includeDeviceSessionHeaders: false,
     })
   } else if (feedDesc.startsWith('list')) {
     const [__, list] = feedDesc.split('|')

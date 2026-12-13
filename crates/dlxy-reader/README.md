@@ -1,14 +1,12 @@
 # dlxy-reader
 
-[![CI](https://github.com/open-ncut/dlxy-reader/actions/workflows/ci.yml/badge.svg)](https://github.com/open-ncut/dlxy-reader/actions/workflows/ci.yml)
+读取哆啦校圈帖子的 Rust 只读库（单仓 `crates/dlxy-reader`）。支持拉时间线、帖子详情、评论、话题和热榜，正文会自动解密。
 
-读取哆啦校圈帖子的 Rust 只读库。支持拉时间线、帖子详情、评论、话题和热榜，正文会自动解密。
-
-## 添加依赖
+## Workspace 内引用
 
 ```toml
 [dependencies]
-dlxy-reader = { git = "https://github.com/open-ncut/dlxy-reader.git", branch = "main" }
+dlxy-reader = { path = "../dlxy-reader" }
 ```
 
 ## 快速上手
@@ -32,6 +30,10 @@ fn main() -> dlxy_reader::Result<()> {
 
 ## 演示与开发
 
-运行内置终端阅读器：`just demo --pages 2 --with-comments`
+在 `open-campus/` 根目录运行内置终端阅读器：
 
-常用命令：`just test` 测试 、`just check` 格式与检查 、`just build` 构建 。
+```bash
+cargo run -p dlxy-reader --example dlxy-tui -- --pages 2 --with-comments
+```
+
+常用命令：`just quick dlxy-reader`（检查）、`cargo test -p dlxy-reader`（测试）。

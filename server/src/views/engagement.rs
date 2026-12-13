@@ -1,22 +1,22 @@
+use campus_core::db::{
+    ENGAGEMENT_SCORE_SQL, HOT_ENGAGEMENT_SCORE_SQL, LIKES_COUNT_SQL, REPLIES_COUNT_SQL,
+    REPOSTS_COUNT_SQL,
+};
 use rusqlite::{Connection, params};
 use serde_json::{Value, json};
 use std::sync::LazyLock;
 
-const LIKES: &str = "(SELECT count(*) FROM likes WHERE post_uri = p.uri)";
-const REPOSTS: &str = "(SELECT count(*) FROM reposts WHERE post_uri = p.uri)";
-const REPLIES: &str = "(SELECT count(*) FROM posts WHERE reply_parent_uri = p.uri)";
-
-pub(crate) fn score_sql() -> String {
-    format!("p.external_like_count + {LIKES} + {REPOSTS} + {REPLIES}")
+pub(crate) const fn score_sql() -> &'static str {
+    ENGAGEMENT_SCORE_SQL
 }
 
-pub(crate) fn discovery_score_sql() -> String {
-    format!("p.external_like_count + {LIKES} + 2 * {REPOSTS} + 2 * {REPLIES}")
+pub(crate) const fn discovery_score_sql() -> &'static str {
+    HOT_ENGAGEMENT_SCORE_SQL
 }
 
 static POST_COUNTS: LazyLock<String> = LazyLock::new(|| {
     format!(
-        "SELECT {LIKES}, {REPOSTS}, {REPLIES},
+        "SELECT {LIKES_COUNT_SQL}, {REPOSTS_COUNT_SQL}, {REPLIES_COUNT_SQL},
         (SELECT count(*) FROM bookmarks WHERE post_uri = p.uri),
         (SELECT uri FROM likes WHERE user_did = ?2 AND post_uri = p.uri),
         (SELECT uri FROM reposts WHERE user_did = ?2 AND post_uri = p.uri),

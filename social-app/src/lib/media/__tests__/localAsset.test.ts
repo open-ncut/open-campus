@@ -1,4 +1,4 @@
-import {isLocalAssetUrl, resolveLocalAssetUrl} from '#/lib/media/localAsset'
+import {resolveLocalAssetUrl} from '#/lib/media/localAsset'
 
 const CID = 'bafkreibq3lmclwphfiidatqr3jkvwrrxpcj3k27kb2zyx4gd4wngevqmta'
 const LOCAL_BLOB = `http://localhost:3000/blobs/${CID}`
@@ -15,7 +15,7 @@ describe('localAsset', () => {
     'data:video/mp4;base64,AAAA',
     'https://img.xiaoyuancat.com/image/24420586-8654-447e-8c21-385c8939b00c.jpg',
   ])('accepts local asset %s', value => {
-    expect(isLocalAssetUrl(value)).toBe(true)
+    expect(resolveLocalAssetUrl(value)).toBeDefined()
   })
 
   it.each([
@@ -41,7 +41,7 @@ describe('localAsset', () => {
     '',
     undefined,
   ])('rejects non-local asset %s', value => {
-    expect(isLocalAssetUrl(value)).toBe(false)
+    expect(resolveLocalAssetUrl(value)).toBeUndefined()
   })
 
   it('rebases accepted blob references onto the configured service', () => {

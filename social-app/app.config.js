@@ -1,6 +1,7 @@
 // @ts-check
 const pkg = require('./package.json')
 const {getNativeQueries} = require('./src/components/ShareDialog/catalog.ts')
+const {resolveOpenCampusClosed} = require('./src/env/openCampusClosed')
 
 /**
  * @param {import('@expo/config-types').ExpoConfig} _config
@@ -24,16 +25,11 @@ module.exports = function (_config) {
   const IS_E2E = process.env.EXPO_PUBLIC_ENV === 'e2e'
   const IS_DEV = !IS_TESTFLIGHT && !IS_PRODUCTION
 
-  const openCampusClosedRequested = !['false', '0'].includes(
-    process.env.EXPO_PUBLIC_OPEN_CAMPUS_CLOSED ?? '',
-  )
-  if ((IS_PRODUCTION || IS_TESTFLIGHT) && !openCampusClosedRequested) {
-    throw new Error(
-      'EXPO_PUBLIC_OPEN_CAMPUS_CLOSED cannot be disabled in production or TestFlight builds',
-    )
-  }
-  const openCampusClosed =
-    IS_PRODUCTION || IS_TESTFLIGHT || openCampusClosedRequested
+  const openCampusClosed = resolveOpenCampusClosed({
+    envValue: process.env.EXPO_PUBLIC_OPEN_CAMPUS_CLOSED,
+    isReleaseBuild: IS_PRODUCTION || IS_TESTFLIGHT,
+    strict: true,
+  })
   const openCampusService = process.env.EXPO_PUBLIC_OPEN_CAMPUS_SERVICE
   const openCampusUrl =
     openCampusClosed && openCampusService

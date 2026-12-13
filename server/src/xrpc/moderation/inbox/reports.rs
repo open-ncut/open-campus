@@ -1,4 +1,4 @@
-use super::{ListQuery, viewer};
+use super::{ListQuery, PublicModerationAction, viewer};
 use crate::{
     state::AppState,
     xrpc::{
@@ -16,12 +16,15 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 const READ: &str = "(r.resolved_at IS NULL OR COALESCE(julianday(s.reports_seen_at) >= julianday(r.resolved_at), 0))";
-const ACTION: &str = "(SELECT CASE action WHEN 'emitLabel' THEN 'labelApplied'
-    WHEN 'takedownPost' THEN 'contentRemoved' WHEN 'restorePost' THEN 'contentRestored'
-    WHEN 'negateLabel' THEN 'labelRemoved' END FROM moderation_audit_log
-    WHERE report_id = r.id AND (action IN ('emitLabel', 'takedownPost', 'restorePost')
-    OR (action = 'negateLabel' AND json_extract(details_json, '$.appealedActionId') IS NOT NULL))
-    ORDER BY id DESC LIMIT 1)";
+fn last_action_sql() -> String {
+    format!(
+        "(SELECT {} FROM moderation_audit_log
+          WHERE report_id = r.id AND (action IN ('emitLabel', 'takedownPost', 'restorePost')
+          OR (action = 'negateLabel' AND json_extract(details_json, '$.appealedActionId') IS NOT NULL))
+          ORDER BY id DESC LIMIT 1)",
+        PublicModerationAction::AUDIT_TO_PUBLIC_CASE_SQL
+    )
+}
 
 type PublicReport = (i64, String, Value, Option<Value>);
 
@@ -47,10 +50,7 @@ fn report(row: &Row<'_>, src: &str) -> rusqlite::Result<PublicReport> {
         view["lastActionTaken"] = json!(action);
     }
     let resolution = resolved.as_ref().map(|resolved| {
-        let scope = match action.as_deref() {
-            Some("labelApplied" | "labelRemoved") => "labelOnly",
-            _ => "app",
-        };
+        let scope = PublicModerationAction::scope_for_public_str(action.as_deref());
         let mut value = json!({"resolvedAt": resolved, "scope":scope,
             "outcome": if status == "dismissed" {"noAction"} else if action.is_some() {"actionTaken"} else {"other"}});
         if let Some(action) = action.filter(|_| status == "resolved") {
@@ -74,8 +74,9 @@ pub(super) async fn list(
         let direction = query.direction();
         let comparison = query.comparison();
         let (at, id) = query.cursor()?;
+        let action_col = last_action_sql();
         let mut stmt = conn.prepare(&format!(
-            "SELECT r.*, {sort} AS sort_at, {READ} AS is_read, {ACTION} AS last_action
+            "SELECT r.*, {sort} AS sort_at, {READ} AS is_read, {action_col} AS last_action
              FROM moderation_reports r LEFT JOIN moderation_inbox_settings s ON s.did = r.reporter_did
              WHERE r.reporter_did = :did
              AND CASE :filter WHEN 'pending' THEN r.resolved_at IS NULL WHEN 'resolved' THEN r.resolved_at IS NOT NULL
@@ -108,8 +109,9 @@ pub(super) async fn detail(
     let did = viewer(&state, &headers, query.did.as_deref())?;
     let src = state.config.labeler_did();
     state.db.read(move |conn| {
+        let action_col = last_action_sql();
         let (_, _, report, resolution) = conn.query_row(
-            &format!("SELECT r.*, r.created_at AS sort_at, {READ} AS is_read, {ACTION} AS last_action
+            &format!("SELECT r.*, r.created_at AS sort_at, {READ} AS is_read, {action_col} AS last_action
                       FROM moderation_reports r LEFT JOIN moderation_inbox_settings s ON s.did = r.reporter_did
                       WHERE r.reporter_did = ?1 AND r.id = ?2"),
             params![did, query.id], |row| report(row, &src),

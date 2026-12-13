@@ -39,6 +39,12 @@ const canRegisterPush =
 export const canEnableNativePush =
   IS_NATIVE && (!OPEN_CAMPUS_CLOSED || canRegisterPush)
 
+export const DEFAULT_PUSH_APP_ID = 'xyz.blueskyweb.app'
+
+export function resolvePushAppId(): string {
+  return applicationId ?? DEFAULT_PUSH_APP_ID
+}
+
 function pushServiceDid(service?: string) {
   if (OPEN_CAMPUS_CLOSED) return OPEN_CAMPUS_DID
   return service?.includes('staging')
@@ -68,7 +74,7 @@ async function _registerPushToken({
       serviceDid: pushServiceDid(currentAccount.service),
       platform: Platform.OS,
       token: token.data,
-      appId: applicationId ?? 'xyz.blueskyweb.app',
+      appId: resolvePushAppId(),
       ageRestricted: extra.ageRestricted ?? false,
     }
 
@@ -372,7 +378,7 @@ export async function unregisterPushToken(clients: TemporaryPushClient[]) {
             serviceDid: pushServiceDid(service),
             platform: Platform.OS,
             token: token.data,
-            appId: applicationId ?? 'xyz.blueskyweb.app',
+            appId: resolvePushAppId(),
           },
           {
             service: NOTIF_SERVICE,

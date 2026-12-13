@@ -164,10 +164,7 @@ fn build_verification_state(conn: &Connection, did: &str) -> Option<Value> {
 /// so normal browsing stays visually clean without mutating stored user data.
 pub fn sanitize_profile_description(desc: Option<&str>) -> Option<String> {
     let raw = desc?;
-    let trimmed = raw.trim();
-    if trimmed.starts_with("来自")
-        && (trimmed.contains("自动同步镜像账号") || trimmed.contains("原账号本人可认领迁移"))
-    {
+    if campus_core::labels::is_auto_mirror_description(raw) {
         return None;
     }
     Some(raw.to_owned())

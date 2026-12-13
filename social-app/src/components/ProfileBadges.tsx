@@ -5,14 +5,11 @@ import {useProfileShadow} from '#/state/cache/profile-shadow'
 import {atoms as a, useAlf, type ViewStyleProp} from '#/alf'
 import {useNativeFontScale} from '#/alf/util/dimensions'
 import {BotBadge, BotBadgeButton, isBotAccount} from '#/components/BotBadge'
-import {
-  isExternalMirrorAccount,
-  MirrorBadge,
-  MirrorBadgeButton,
-} from '#/components/MirrorBadge'
+import {MirrorBadge, MirrorBadgeButton} from '#/components/MirrorBadge'
 import {useSimpleVerificationState} from '#/components/verification'
 import {VerificationCheck} from '#/components/verification/VerificationCheck'
 import {VerificationCheckButton} from '#/components/verification/VerificationCheckButton'
+import {isExternalMirrorAccount} from '#/features/shared/externalMirror'
 import type * as bsky from '#/types/bsky'
 import {BetaBadge, BetaBadgeButton, useIsBetaBadgeVisible} from './BetaBadge'
 

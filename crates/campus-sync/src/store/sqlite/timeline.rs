@@ -40,10 +40,6 @@ impl EventRules {
         let mut ids = BTreeSet::new();
         let mut rule_uris = BTreeSet::new();
         let mut posts = BTreeMap::new();
-        // The server rewrites previous redirect targets on each rehome.
-        let mut resolve = conn.prepare(
-            "SELECT coalesce((SELECT new_uri FROM uri_redirects WHERE old_uri = ?1), ?1)",
-        )?;
         for (index, event) in self.events.iter().enumerate() {
             ensure!(
                 !event.id.is_empty()
@@ -79,7 +75,7 @@ impl EventRules {
                     rule_uris.insert(uri),
                     "post {uri} is assigned more than once"
                 );
-                let canonical: String = resolve.query_row([uri], |row| row.get(0))?;
+                let canonical = campus_core::db::try_resolve_at_uri(conn, uri)?;
                 if let Some(previous) = posts.insert(canonical.clone(), index) {
                     ensure!(
                         previous == index,

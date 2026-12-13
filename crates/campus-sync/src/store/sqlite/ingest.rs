@@ -11,15 +11,13 @@ use crate::driver::{UnifiedComment, UnifiedPost};
 use crate::media::LocalizedMedia;
 use crate::store::cid::cid_from_bytes;
 use anyhow::Result;
+use campus_core::labels::{
+    LABEL_ANON_MIRROR, emit_label as core_emit_label, mirror_label_for_platform,
+    synced_post_label_for_platform,
+};
 use chrono::{DateTime, Duration, Utc};
 use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
 use std::collections::HashMap;
-
-const LABEL_MIRROR_DLXY: &str = "mirror-dlxy";
-const LABEL_MIRROR_XYM: &str = "mirror-xym";
-const LABEL_ANON_MIRROR: &str = "anon-mirror";
-const LABEL_SYNCED_DLXY: &str = "synced-dlxy";
-const LABEL_SYNCED_XYM: &str = "synced-xym";
 
 impl SqliteStore {
     pub fn ingest_posts(
@@ -131,7 +129,7 @@ impl SqliteStore {
                     Ok(canonical) => {
                         stats.posts_upserted += 1;
                         if author_is_claimed
-                            && let Some(lbl) = synced_post_label(platform)
+                            && let Some(lbl) = synced_post_label_for_platform(platform)
                         {
                             emit_label(&tx, &storage, &canonical.0, Some(&canonical.1), lbl, now);
                         }
@@ -247,7 +245,7 @@ impl SqliteStore {
                     ) {
                         stats.comments_upserted += 1;
                         if c_author_is_claimed
-                            && let Some(lbl) = synced_post_label(platform)
+                            && let Some(lbl) = synced_post_label_for_platform(platform)
                         {
                             emit_label(&tx, &storage, &canonical_c.0, Some(&canonical_c.1), lbl, now);
                         }
@@ -435,22 +433,6 @@ fn is_external_item_suppressed(conn: &Connection, external_id: &str) -> bool {
     .is_some()
 }
 
-fn mirror_label(platform: &str) -> &'static str {
-    match platform {
-        "dlxy" => LABEL_MIRROR_DLXY,
-        "xym" => LABEL_MIRROR_XYM,
-        _ => LABEL_ANON_MIRROR,
-    }
-}
-
-fn synced_post_label(platform: &str) -> Option<&'static str> {
-    match platform {
-        "dlxy" => Some(LABEL_SYNCED_DLXY),
-        "xym" => Some(LABEL_SYNCED_XYM),
-        _ => None,
-    }
-}
-
 fn emit_label(
     conn: &Connection,
     storage: &StorageConfig,
@@ -459,20 +441,5 @@ fn emit_label(
     val: &str,
     now: &str,
 ) {
-    let src = storage.labeler_did();
-    let already_active: bool = conn
-        .query_row(
-            "SELECT neg FROM labels WHERE src_did = ?1 AND uri = ?2 AND val = ?3 ORDER BY seq DESC LIMIT 1",
-            params![src, uri, val],
-            |r| r.get::<_, i64>(0),
-        )
-        .is_ok_and(|neg| neg == 0);
-    if already_active {
-        return;
-    }
-    let _ = conn.execute(
-        "INSERT INTO labels (src_did, uri, cid, val, neg, created_at)
-         VALUES (?1, ?2, ?3, ?4, 0, ?5)",
-        params![src, uri, cid, val, now],
-    );
+    let _ = core_emit_label(conn, &storage.labeler_did(), uri, cid, val, now);
 }

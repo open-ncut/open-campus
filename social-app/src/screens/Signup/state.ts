@@ -12,6 +12,10 @@ import {useSessionApi} from '#/state/session'
 import {useOnboardingDispatch} from '#/state/shell'
 import {type AnalyticsContextType, useAnalytics} from '#/analytics'
 import {
+  formatInvalidInviteCodeError,
+  MIN_ACCOUNT_PASSWORD_LENGTH,
+} from '#/features/invites/errors'
+import {
   clearPendingInviteCode,
   peekPendingInviteCode,
 } from '#/features/invites/pending-invite'
@@ -285,7 +289,7 @@ function classifyExpectedSignupError(e: unknown): string | undefined {
 
 export function useSubmitSignup() {
   const ax = useAnalytics()
-  const {t: l} = useLingui()
+  const {t: l, i18n} = useLingui()
   const {createAccount} = useSessionApi()
   const onboardingDispatch = useOnboardingDispatch()
 
@@ -312,6 +316,14 @@ export function useSubmitSignup() {
         return dispatch({
           type: 'setError',
           value: l`Please choose your password.`,
+          field: 'password',
+        })
+      }
+      if (state.password.length < MIN_ACCOUNT_PASSWORD_LENGTH) {
+        dispatch({type: 'setStep', value: SignupStep.INFO})
+        return dispatch({
+          type: 'setError',
+          value: l`Your password must be at least 8 characters long.`,
           field: 'password',
         })
       }
@@ -391,7 +403,7 @@ export function useSubmitSignup() {
         ) {
           dispatch({
             type: 'setError',
-            value: l`Invite code not accepted. Check that you input it correctly and try again.`,
+            value: formatInvalidInviteCodeError(i18n),
             field: 'invite-code',
           })
           dispatch({type: 'setStep', value: SignupStep.INFO})
@@ -426,6 +438,6 @@ export function useSubmitSignup() {
       }
       dispatch({type: 'setIsLoading', value: false})
     },
-    [l, ax, createAccount, onboardingDispatch],
+    [l, i18n, ax, createAccount, onboardingDispatch],
   )
 }

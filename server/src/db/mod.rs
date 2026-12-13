@@ -20,7 +20,6 @@ pub fn rehome_user_data_tx(
         return Ok(0);
     }
 
-    // 1. Collect all posts authored by `from_did`.
     let owned_posts: Vec<(String, String)> = {
         let mut stmt = tx
             .prepare("SELECT uri, rkey FROM posts WHERE author_did = ?1")
@@ -58,7 +57,6 @@ pub fn rehome_user_data_tx(
         )
         .map_err(|e| e.to_string())?;
 
-        // Update likes & reposts pointing to this post.
         tx.execute(
             "UPDATE likes SET post_uri = ?1 WHERE post_uri = ?2",
             params![new_uri, old_uri],
@@ -85,7 +83,6 @@ pub fn rehome_user_data_tx(
         tx.execute("DELETE FROM bookmarks WHERE post_uri = ?1", [old_uri])
             .map_err(|e| format!("deduplicate redirected bookmarks for {old_uri}: {e}"))?;
 
-        // Update notifications & labels referencing this post URI.
         tx.execute(
             "UPDATE notifications SET reason_subject = ?1 WHERE reason_subject = ?2",
             params![new_uri, old_uri],
@@ -118,7 +115,6 @@ pub fn rehome_user_data_tx(
         moved_posts += 1;
     }
 
-    // 2. Migrate followers (`followee_did = from_did -> to_did`), deduplicating existing follows & self-follows.
     tx.execute(
         "DELETE FROM follows
          WHERE followee_did = ?1
@@ -156,7 +152,6 @@ pub fn rehome_user_data_tx(
         .map_err(|e| e.to_string())?;
     }
 
-    // 3. Migrate incoming & outgoing notifications.
     tx.execute(
         "UPDATE notifications SET recipient_did = ?1 WHERE recipient_did = ?2 AND author_did != ?1",
         params![to_did, from_did],
@@ -173,7 +168,6 @@ pub fn rehome_user_data_tx(
     )
     .map_err(|e| e.to_string())?;
 
-    // 4. Migrate blobs uploaded by `from_did` if any.
     tx.execute(
         "UPDATE blobs SET uploader_did = ?1 WHERE uploader_did = ?2",
         params![to_did, from_did],

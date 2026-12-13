@@ -1,4 +1,7 @@
-import {OPEN_CAMPUS_SERVICE} from '#/lib/constants'
+import {
+  getOpenCampusServiceOrigin,
+  OPEN_CAMPUS_SERVICE,
+} from '#/lib/constants'
 import {IS_NATIVE} from '#/env'
 
 let blobAccessToken: string | undefined
@@ -24,20 +27,11 @@ export function subscribeBlobAccessToken(listener: () => void): () => void {
   }
 }
 
-function getServiceOrigin(): string | undefined {
-  try {
-    const origin = new URL(OPEN_CAMPUS_SERVICE).origin
-    return origin && origin !== 'null' ? origin : undefined
-  } catch {
-    return undefined
-  }
-}
-
 export function isLocalBlobUri(uri: string): boolean {
   if (!uri || !uri.trim()) {
     return false
   }
-  const serviceOrigin = getServiceOrigin()
+  const serviceOrigin = getOpenCampusServiceOrigin()
   if (!serviceOrigin) {
     return false
   }
@@ -54,7 +48,7 @@ type BlobAuthSourceObject = {
   headers?: Record<string, string>
 }
 
-export type WithBlobAuthResult<T> = T extends string
+type WithBlobAuthResult<T> = T extends string
   ? string | {uri: string; headers: Record<string, string>}
   : T extends readonly (infer U)[]
     ? Array<

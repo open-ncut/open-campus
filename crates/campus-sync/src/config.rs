@@ -1,131 +1,20 @@
+mod schools;
+
+pub use campus_core::plc::{DEFAULT_JWT_SECRET, derive_kek_from_secret};
+pub use schools::{BUILTIN_XYM_SCHOOLS, BuiltinSchool};
+
 use anyhow::{Context, Result, bail};
+use campus_core::feeds::{
+    DEFAULT_DLXY_SCHOOL_ID, DEFAULT_XYM_SCHOOL_ID, FEED_CAMPUS_WALL, FEED_XYM,
+    is_reserved_system_feed_rkey,
+};
 use serde::{Deserialize, Serialize};
-use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, HashSet};
 use std::fmt;
 use std::path::{Path, PathBuf};
 use std::str::FromStr;
 
-pub const DEFAULT_JWT_SECRET: &str = "open-campus-dev-secret-change-in-production";
 pub const DEFAULT_CONFIG_FILE: &str = "sources.toml";
-
-/// Built-in metadata for known Campus Cat (校园喵) schools, verified from `/api/v1/school`.
-#[derive(Debug, Clone, Copy)]
-pub struct BuiltinSchool {
-    pub key: &'static str,
-    pub school_id: u64,
-    pub name: &'static str,
-    pub aliases: &'static str,
-    pub logo_url: &'static str,
-}
-
-pub const BUILTIN_XYM_SCHOOLS: &[BuiltinSchool] = &[
-    BuiltinSchool {
-        key: "ncut-xym",
-        school_id: 3,
-        name: "北方工业大学",
-        aliases: "北方工大 / NCUT",
-        logo_url: "https://img.xiaoyuancat.com/image/dece4294-9712-4b36-a174-864fbf334c3c.jpg",
-    },
-    BuiltinSchool {
-        key: "bjut-xym",
-        school_id: 1,
-        name: "北京工业大学",
-        aliases: "北工大 / BJUT",
-        logo_url: "https://img.xiaoyuancat.com/image/2024/3/czxmd557706g6sa7uy9zv.png",
-    },
-    BuiltinSchool {
-        key: "blcu-xym",
-        school_id: 2,
-        name: "北京语言大学",
-        aliases: "北语 / BLCU",
-        logo_url: "https://img.xiaoyuancat.com/image/477abbbe-236e-4ff5-838e-97d11bbe204b.png",
-    },
-    BuiltinSchool {
-        key: "cugb-xym",
-        school_id: 4,
-        name: "中国地质大学（北京）",
-        aliases: "地大 / CUGB",
-        logo_url: "https://img.xiaoyuancat.com/image/9b4b9db1-0981-447f-aa6a-8c1f0dde8f2b.jpg",
-    },
-    BuiltinSchool {
-        key: "bfsu-xym",
-        school_id: 5,
-        name: "北京外国语大学",
-        aliases: "北外 / BFSU",
-        logo_url: "https://img.xiaoyuancat.com/image/32e1b97b-0b72-4633-8569-0f82f705c658.jpg",
-    },
-    BuiltinSchool {
-        key: "bjfu-xym",
-        school_id: 6,
-        name: "北京林业大学",
-        aliases: "北林 / BJFU",
-        logo_url: "https://img.xiaoyuancat.com/image/4f6a4078-9565-4373-88a1-262713524e6e.png",
-    },
-    BuiltinSchool {
-        key: "hebut-xym",
-        school_id: 7,
-        name: "河北工业大学",
-        aliases: "河工大 / HEBUT",
-        logo_url: "https://img.xiaoyuancat.com/image/13290029-821d-43ca-9901-d7e097f914e5.jpg",
-    },
-    BuiltinSchool {
-        key: "ruc-xym",
-        school_id: 9,
-        name: "中国人民大学",
-        aliases: "人大 / RUC",
-        logo_url: "https://img.xiaoyuancat.com/image/9bc6a306-b8d7-4d5f-90a8-8358cbfae71a.jpg",
-    },
-    BuiltinSchool {
-        key: "bjtu-xym",
-        school_id: 10,
-        name: "北京交通大学",
-        aliases: "北交大 / BJTU",
-        logo_url: "https://img.xiaoyuancat.com/image/10adfaef-c574-47f6-9e62-915bb8caff82.jpg",
-    },
-    BuiltinSchool {
-        key: "buaa-xym",
-        school_id: 11,
-        name: "北京航空航天大学",
-        aliases: "北航 / BUAA",
-        logo_url: "https://img.xiaoyuancat.com/image/3b3f7a31-6860-4e8e-8b81-3a3fb1d6c85c.jpg",
-    },
-    BuiltinSchool {
-        key: "ustb-xym",
-        school_id: 12,
-        name: "北京科技大学",
-        aliases: "北科大 / USTB",
-        logo_url: "https://img.xiaoyuancat.com/image/d75b551d-f63e-40e3-a6d4-373f606cb0eb.jpg",
-    },
-    BuiltinSchool {
-        key: "cnu-xym",
-        school_id: 13,
-        name: "首都师范大学",
-        aliases: "首师大 / CNU",
-        logo_url: "https://img.xiaoyuancat.com/image/0647460c-a2d1-4d03-b6dd-025c8ada48ae.jpg",
-    },
-    BuiltinSchool {
-        key: "bnu-xym",
-        school_id: 14,
-        name: "北京师范大学",
-        aliases: "北师大 / BNU",
-        logo_url: "https://img.xiaoyuancat.com/image/7a73564b-d4bd-45fd-b457-28d83ca429e1.jpg",
-    },
-    BuiltinSchool {
-        key: "bupt-xym",
-        school_id: 15,
-        name: "北京邮电大学",
-        aliases: "北邮 / BUPT",
-        logo_url: "https://img.xiaoyuancat.com/image/53c3b476-332b-4816-a6f8-95355ea843c4.jpg",
-    },
-    BuiltinSchool {
-        key: "cumtb-xym",
-        school_id: 16,
-        name: "中国矿业大学（北京）",
-        aliases: "矿大 / CUMTB",
-        logo_url: "https://img.xiaoyuancat.com/image/1035bb1c-e9ab-4e97-8141-7b260b361537.jpg",
-    },
-];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -226,52 +115,13 @@ impl StorageConfig {
 
     #[must_use]
     pub fn labeler_did(&self) -> String {
-        format!("did:web:labeler.{}", self.domain)
+        campus_core::plc::labeler_did(&self.domain)
     }
 
     #[must_use]
     pub fn derive_kek(&self) -> [u8; 32] {
         derive_kek_from_secret(&self.effective_key_secret())
     }
-}
-
-/// Derive the PLC key-encryption key from the site secret. This is a contract
-/// with open-campus-server; both crates pin the same vector in tests.
-#[must_use]
-pub fn derive_kek_from_secret(secret: &str) -> [u8; 32] {
-    hmac_sha256(secret.as_bytes(), b"open-campus:plc-kek:v1")
-}
-
-fn hmac_sha256(key: &[u8], data: &[u8]) -> [u8; 32] {
-    const BLOCK_SIZE: usize = 64;
-    let mut key_block = [0u8; BLOCK_SIZE];
-    if key.len() > BLOCK_SIZE {
-        let hashed = Sha256::digest(key);
-        key_block[..32].copy_from_slice(&hashed);
-    } else {
-        key_block[..key.len()].copy_from_slice(key);
-    }
-
-    let mut ipad = [0x36u8; BLOCK_SIZE];
-    let mut opad = [0x5cu8; BLOCK_SIZE];
-    for i in 0..BLOCK_SIZE {
-        ipad[i] ^= key_block[i];
-        opad[i] ^= key_block[i];
-    }
-
-    let mut inner = Sha256::new();
-    inner.update(ipad);
-    inner.update(data);
-    let inner_digest = inner.finalize();
-
-    let mut outer = Sha256::new();
-    outer.update(opad);
-    outer.update(inner_digest);
-    let outer_digest = outer.finalize();
-
-    let mut out = [0u8; 32];
-    out.copy_from_slice(&outer_digest);
-    out
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -400,11 +250,11 @@ impl Default for AppConfig {
             "ncut-dlxy".to_owned(),
             SourceConfig {
                 driver: DriverKind::Dlxy,
-                school_id: dlxy_reader::DEFAULT_SCHOOL_ID,
+                school_id: DEFAULT_DLXY_SCHOOL_ID,
                 school_name: "北方工业大学".to_owned(),
                 display_name: "哆啦校圈 (北方工业大学)".to_owned(),
                 description: "来自哆啦校圈「北方工业大学」的实时同步内容".to_owned(),
-                feed_rkey: "campus-wall".to_owned(),
+                feed_rkey: FEED_CAMPUS_WALL.to_owned(),
                 enabled: true,
                 pinned: true,
                 interval_secs: Some(300),
@@ -418,9 +268,9 @@ impl Default for AppConfig {
         );
 
         for school in BUILTIN_XYM_SCHOOLS {
-            let is_ncut = school.school_id == xym_reader::DEFAULT_SCHOOL_ID;
+            let is_ncut = school.school_id == DEFAULT_XYM_SCHOOL_ID;
             let feed_rkey = if is_ncut {
-                "xym".to_owned()
+                FEED_XYM.to_owned()
             } else {
                 format!("xym-{}", school.school_id)
             };
@@ -515,7 +365,7 @@ impl AppConfig {
             if src.feed_rkey.trim().is_empty() {
                 bail!("source '{key}' has empty feed_rkey");
             }
-            if matches!(src.feed_rkey.as_str(), "all" | "local" | "hot-24h") {
+            if is_reserved_system_feed_rkey(&src.feed_rkey) {
                 bail!("source '{key}' uses reserved feed_rkey '{}'", src.feed_rkey);
             }
             if !seen_rkeys.insert(src.feed_rkey.as_str()) {
@@ -624,7 +474,7 @@ mod tests {
     #[test]
     fn rejects_reserved_or_duplicate_feed_rkeys() {
         let mut cfg = AppConfig::default();
-        for reserved in ["all", "local", "hot-24h"] {
+        for reserved in ["discover", "all", "local", "hot-24h"] {
             cfg.sources.get_mut("bupt-xym").unwrap().feed_rkey = reserved.to_owned();
             assert!(cfg.validate().is_err());
         }

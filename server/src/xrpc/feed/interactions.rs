@@ -1,7 +1,7 @@
 use super::parse_cursor;
 use crate::auth::OptionalViewer;
 use crate::state::AppState;
-use crate::views::visibility::{blocked_post, visible_to_viewer};
+use crate::views::visibility::{VISIBLE_AUTHOR, blocked_post, visible_to_viewer};
 use crate::views::{
     POST_SELECT_COLS, build_feed_view_post, build_post_view, build_profile_basic, get_post_by_uri,
     get_user_by_actor, resolve_at_uri, row_to_post, row_to_user,
@@ -13,7 +13,7 @@ use axum::{
     Json,
     extract::{Query, RawQuery, State},
 };
-use rusqlite::params;
+use rusqlite::{named_params, params};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -155,18 +155,24 @@ pub async fn get_actor_likes(
             let sql = format!(
                 "SELECT {POST_SELECT_COLS}, l.created_at FROM likes l
                  JOIN posts p ON p.uri = l.post_uri
-                 WHERE l.user_did = ?1
-                   AND (?2 IS NULL OR l.created_at < ?2 OR (?3 IS NOT NULL AND l.created_at = ?2 AND l.post_uri < ?3))
-                   AND (?5 IS NOT NULL OR p.source = 'local')
+                 WHERE l.user_did = :user_did
+                   AND (:cursor_ts IS NULL OR l.created_at < :cursor_ts OR (:cursor_uri IS NOT NULL AND l.created_at = :cursor_ts AND l.post_uri < :cursor_uri))
+                   AND {VISIBLE_AUTHOR}
                  ORDER BY l.created_at DESC, l.post_uri DESC
-                 LIMIT ?4"
+                 LIMIT :limit"
             );
             let mut raw_rows: Vec<(crate::views::PostRow, String)> = conn
                 .prepare(&sql)
                 .ok()
                 .and_then(|mut stmt| {
                     stmt.query_map(
-                        params![user.did, cursor_ts, cursor_uri, fetch_limit, viewer.as_deref()],
+                        named_params! {
+                            ":user_did": user.did,
+                            ":cursor_ts": cursor_ts,
+                            ":cursor_uri": cursor_uri,
+                            ":limit": fetch_limit,
+                            ":viewer": viewer.as_deref(),
+                        },
                         |row| {
                             let post = row_to_post(row)?;
                             let liked_at: String = row.get(15)?;

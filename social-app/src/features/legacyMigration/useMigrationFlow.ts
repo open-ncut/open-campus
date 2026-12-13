@@ -36,7 +36,7 @@ import {
   type VerifyErrorField,
 } from './validation'
 
-export type MigrationStep = 'account' | 'action' | 'verify'
+type MigrationStep = 'account' | 'action' | 'verify'
 
 export const STEP_INDEX: Record<MigrationStep, number> = {
   account: 0,

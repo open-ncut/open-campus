@@ -3,7 +3,10 @@ use super::{
     archive_too_large, codec, run_in_worker, verify,
 };
 use crate::{
-    auth::{SCOPE_ACCESS, extract_bearer, verify_token},
+    auth::{
+        SCOPE_ACCESS, extract_bearer, load_session_state, require_main_password_claims,
+        verify_main_password_token,
+    },
     config::Config,
     state::AppState,
     views::try_resolve_at_uri,
@@ -35,9 +38,8 @@ pub(super) async fn import_repo(
     let token = extract_bearer(request.headers())
         .ok_or_else(|| XrpcError::unauthorized("Sign in with your main account password"))?
         .to_owned();
-    let claims = verify_token(&token, &state.config.jwt_secret, SCOPE_ACCESS)
-        .filter(|claims| !claims.app_password)
-        .ok_or_else(|| XrpcError::unauthorized("Sign in with your main account password"))?;
+    let claims = require_main_password_claims(request.headers(), &state.config.jwt_secret)
+        .map_err(|_| XrpcError::unauthorized("Sign in with your main account password"))?;
     let did = claims
         .sub
         .parse::<Did>()
@@ -97,13 +99,10 @@ pub(super) async fn import_repo(
             let _slot = slot;
             let tx = conn.transaction()?;
             let did = did.as_str();
-            let current_version = tx.query_row(
-                "SELECT COALESCE((SELECT version FROM account_session_versions WHERE user_did = ?1), 0)",
-                [did],
-                |row| row.get::<_, i64>(0),
-            )?;
-            if verify_token(&token, &cfg.jwt_secret, SCOPE_ACCESS).is_none()
-                || i64::try_from(claims.session_version).ok() != Some(current_version)
+            let (lifecycle_state, valid) = load_session_state(&tx, &claims)?;
+            if verify_main_password_token(&token, &cfg.jwt_secret, SCOPE_ACCESS).is_none()
+                || !valid
+                || lifecycle_state.as_deref() != Some("active")
             {
                 return Err(XrpcError::unauthorized("Session has expired"));
             }
@@ -151,7 +150,7 @@ fn restore_records(
         query.collection.push_str(collection);
         query.rkey.clear();
         query.rkey.push_str(rkey);
-        match read_record(conn, &query) {
+        match read_record(conn, &cfg.public_url, &query) {
             Ok(existing) => {
                 let existing = &existing["value"];
                 if codec::encode_record(existing)? == bytes {
@@ -180,7 +179,7 @@ fn restore_records(
                 None,
             )?;
         }
-        let saved = read_record(conn, &query)?;
+        let saved = read_record(conn, &cfg.public_url, &query)?;
         if codec::encode_record(&saved["value"])? != bytes {
             return Err(XrpcError::bad_request_with_code(
                 "InvalidRepo",

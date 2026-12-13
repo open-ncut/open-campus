@@ -258,11 +258,7 @@ fn payload(
     conn: &Connection,
     job: &Candidate,
 ) -> rusqlite::Result<Option<BTreeMap<&'static str, String>>> {
-    let active: bool = conn.query_row(
-        "SELECT EXISTS(SELECT 1 FROM users WHERE did = ?1 AND lifecycle_state = 'active' AND account_type = 'active')",
-        [&job.did], |r| r.get(0),
-    )?;
-    if !active {
+    if !crate::account_state::is_active_local_user(conn, &job.did)? {
         return Ok(None);
     }
 
@@ -340,10 +336,11 @@ fn payload(
     let Some(seq) = job.message.filter(|_| !job.age_restricted) else {
         return Ok(None);
     };
-    let message = conn.prepare_cached(
+    let active_sender = crate::account_state::active_local_user_sql("sender");
+    let message = conn.prepare_cached(&format!(
         "SELECT x.convo_id, x.sender_did FROM chat_messages x
          JOIN chat_members m ON m.convo_id = x.convo_id AND m.did = ?1
-         JOIN users sender ON sender.did = x.sender_did AND sender.lifecycle_state = 'active'
+         JOIN users sender ON sender.did = x.sender_did AND {active_sender}
          LEFT JOIN chat_notification_preferences p ON p.did = m.did
          LEFT JOIN chat_hidden_messages hidden ON hidden.viewer_did = m.did AND hidden.message_seq = x.seq
          WHERE x.seq = ?2 AND x.body IS NOT NULL AND hidden.message_seq IS NULL
@@ -351,7 +348,7 @@ fn payload(
            AND COALESCE(json_extract(p.value, CASE m.status WHEN 'request' THEN '$.chatRequest.push' ELSE '$.chat.push' END), 1)
            AND (COALESCE(json_extract(p.value, CASE m.status WHEN 'request' THEN '$.chatRequest.include' ELSE '$.chat.include' END), 'all') = 'all'
                 OR EXISTS(SELECT 1 FROM follows WHERE follower_did = m.did AND followee_did = x.sender_did))"
-    )?.query_row(params![job.did, seq], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))).optional()?;
+    ))?.query_row(params![job.did, seq], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))).optional()?;
     let Some((convo_id, sender)) = message else {
         return Ok(None);
     };

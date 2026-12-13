@@ -1,64 +1,18 @@
 use crate::config::Config;
+pub use campus_core::labels::{
+    LABEL_ANON_MIRROR, LABEL_MIGRATED_DLXY, LABEL_MIGRATED_XYM, LABEL_MIRROR_DLXY,
+    LABEL_MIRROR_XYM, LABEL_SYNCED, LABEL_SYNCED_DLXY, LABEL_SYNCED_XYM,
+    migrated_label_for_platform, mirror_label_for_platform,
+};
 use chrono::Utc;
 use rusqlite::{Connection, params};
 use serde_json::{Value, json};
 use std::collections::HashMap;
 
-pub const LABEL_MIRROR_DLXY: &str = "mirror-dlxy";
-pub const LABEL_MIRROR_XYM: &str = "mirror-xym";
-pub const LABEL_ANON_MIRROR: &str = "anon-mirror";
-pub const LABEL_MIGRATED_DLXY: &str = "migrated-dlxy";
-pub const LABEL_MIGRATED_XYM: &str = "migrated-xym";
-pub const LABEL_SYNCED: &str = "synced";
-pub const LABEL_SYNCED_DLXY: &str = "synced-dlxy";
-pub const LABEL_SYNCED_XYM: &str = "synced-xym";
-
 pub const LABEL_SPAM: &str = "spam";
 pub const LABEL_SCAM: &str = "scam";
 pub const LABEL_EXPIRED: &str = "expired";
 pub const LABEL_TAKEDOWN: &str = "takedown";
-
-pub fn mirror_label_for_platform(platform: &str) -> &'static str {
-    match platform {
-        "dlxy" => LABEL_MIRROR_DLXY,
-        "xym" => LABEL_MIRROR_XYM,
-        _ => LABEL_ANON_MIRROR,
-    }
-}
-
-pub fn migrated_label_for_platform(platform: &str) -> Option<&'static str> {
-    match platform {
-        "dlxy" => Some(LABEL_MIGRATED_DLXY),
-        "xym" => Some(LABEL_MIGRATED_XYM),
-        _ => None,
-    }
-}
-
-/// Append a label transition only when it changes the latest state.
-fn set_label(
-    conn: &Connection,
-    cfg: &Config,
-    uri: &str,
-    cid: Option<&str>,
-    val: &str,
-    negate: bool,
-) -> rusqlite::Result<()> {
-    conn.execute(
-        "INSERT INTO labels (src_did, uri, cid, val, neg, created_at)
-         SELECT ?1, ?2, ?3, ?4, ?5, ?6 WHERE ?5 <> COALESCE((
-            SELECT neg FROM labels WHERE src_did = ?1 AND uri = ?2 AND val = ?4
-            ORDER BY seq DESC LIMIT 1), 1)",
-        params![
-            cfg.labeler_did(),
-            uri,
-            cid,
-            val,
-            negate,
-            Utc::now().to_rfc3339()
-        ],
-    )?;
-    Ok(())
-}
 
 pub fn emit_label(
     conn: &Connection,
@@ -67,11 +21,13 @@ pub fn emit_label(
     cid: Option<&str>,
     val: &str,
 ) -> rusqlite::Result<()> {
-    set_label(conn, cfg, uri, cid, val, false)
+    let now = Utc::now().to_rfc3339();
+    campus_core::labels::emit_label(conn, &cfg.labeler_did(), uri, cid, val, &now).map(|_| ())
 }
 
 pub fn negate_label(conn: &Connection, cfg: &Config, uri: &str, val: &str) -> rusqlite::Result<()> {
-    set_label(conn, cfg, uri, None, val, true)
+    let now = Utc::now().to_rfc3339();
+    campus_core::labels::negate_label(conn, &cfg.labeler_did(), uri, val, &now).map(|_| ())
 }
 
 /// Return currently active ATProto `com.atproto.label.defs#label` entries for a URI/DID.

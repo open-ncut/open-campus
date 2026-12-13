@@ -42,10 +42,6 @@ fn map_comment(c: xym_reader::Comment) -> UnifiedComment {
 }
 
 impl SourceDriver for XymDriver {
-    fn kind(&self) -> DriverKind {
-        DriverKind::Xym
-    }
-
     fn fetch_batch(&self, source: &SourceConfig, opts: &FetchOptions) -> Result<FetchBatch> {
         let sync_cfg = SyncConfig {
             school_id: source.school_id,

@@ -3,15 +3,17 @@ mod identity;
 mod sessions;
 
 pub(crate) use account::verify_login_factor;
+pub(in crate::xrpc) use account::{normalize_email, validate_password};
 pub use identity::{ResolveHandleQuery, resolve_handle};
 pub(super) use identity::{handle_taken, local_did_doc, verified_handle};
 pub use sessions::{
     CreateSessionInput, create_session, delete_session, get_session, refresh_session,
 };
+pub(crate) use sessions::{LoginAccount, lookup_login_account};
 
 use crate::auth::{
     AuthViewer, blob_set_cookie_header, hash_password, issue_tokens, normalize_handle,
-    require_primary_session_did, validate_handle,
+    require_main_password_session_did, require_primary_session_did, validate_handle,
 };
 use crate::invite::AdmissionGate;
 use crate::plc::{
@@ -156,11 +158,7 @@ pub async fn create_account(
 ) -> XrpcResult<Response> {
     let handle = normalize_handle(&body.handle, &state.config.domain);
     validate_handle(&handle, &state.config.domain).map_err(XrpcError::bad_request)?;
-    let password = body
-        .password
-        .as_deref()
-        .filter(|p| p.len() >= 8)
-        .ok_or_else(|| XrpcError::bad_request("Password must be at least 8 characters"))?;
+    let password = validate_password(body.password.as_deref())?;
     let email = body
         .email
         .as_deref()
@@ -169,7 +167,7 @@ pub async fn create_account(
         .ok_or_else(|| {
             XrpcError::bad_request_with_code("InvalidEmail", "An email address is required")
         })?;
-    let email = account::normalize_email(email)?;
+    let email = normalize_email(email)?;
 
     let checked_admission =
         AdmissionGate::preflight(&state.db, &state.config, body.invite_code.as_deref()).await?;
@@ -185,7 +183,7 @@ pub async fn create_account(
         .share_card_id
         .as_deref()
         .map(str::trim)
-        .filter(|id| !id.is_empty() && id.len() <= 64 && !id.chars().any(char::is_whitespace))
+        .filter(|id| crate::xrpc::share::is_valid_card_id(id))
         .map(ToOwned::to_owned);
 
     let config = state.config.clone();
@@ -461,7 +459,7 @@ pub async fn create_app_password(
     headers: HeaderMap,
     Json(body): Json<CreateAppPasswordInput>,
 ) -> XrpcResult<Json<Value>> {
-    let viewer_did = require_primary_session_did(&headers, &state.config.jwt_secret)
+    let viewer_did = require_main_password_session_did(&headers, &state.config.jwt_secret)
         .map_err(XrpcError::unauthorized)?;
     let name = body.name.trim().to_owned();
     if name.is_empty() || name.len() > 64 {
@@ -507,7 +505,7 @@ pub async fn list_app_passwords(
     State(state): State<AppState>,
     headers: HeaderMap,
 ) -> XrpcResult<Json<Value>> {
-    let viewer_did = require_primary_session_did(&headers, &state.config.jwt_secret)
+    let viewer_did = require_main_password_session_did(&headers, &state.config.jwt_secret)
         .map_err(XrpcError::unauthorized)?;
     state
         .db
@@ -544,7 +542,7 @@ pub async fn revoke_app_password(
     headers: HeaderMap,
     Json(body): Json<RevokeAppPasswordInput>,
 ) -> XrpcResult<Json<Value>> {
-    let viewer_did = require_primary_session_did(&headers, &state.config.jwt_secret)
+    let viewer_did = require_main_password_session_did(&headers, &state.config.jwt_secret)
         .map_err(XrpcError::unauthorized)?;
     let now = Utc::now().to_rfc3339();
     state

@@ -2,7 +2,6 @@ use campus_sync::config::{AppConfig, DriverKind, StorageConfig};
 use campus_sync::driver::{UnifiedComment, UnifiedPost};
 use campus_sync::engine::{SyncEngine, SyncRunOptions};
 use campus_sync::store::SqliteStore;
-use campus_sync::store::cid::cid_from_bytes;
 use chrono::Utc;
 use rusqlite::Connection;
 use serde_json::Value;
@@ -49,10 +48,10 @@ fn install_server_fts(conn: &Connection) {
 }
 
 fn install_server_schema(conn: &Connection) {
+    campus_core::db::install_base_schema(conn).expect("base schema failed");
+    campus_core::db::install_bookmarks_schema(conn).expect("bookmarks schema failed");
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../server/src/db");
     for migration in [
-        "schema.sql",
-        "v2_bookmarks.sql",
         "posts_fts.sql",
         "v3_moderation.sql",
         "local_social.sql",
@@ -62,6 +61,12 @@ fn install_server_schema(conn: &Connection) {
         "push.sql",
         "moderation_inbox.sql",
         "video.sql",
+        "polls.sql",
+        "verification.sql",
+        "share_cards.sql",
+        "invite_codes.sql",
+        "invite_codes_v2.sql",
+        "admins.sql",
     ] {
         let path = root.join(migration);
         let sql = fs::read_to_string(&path).unwrap_or_else(|error| {
@@ -72,31 +77,6 @@ fn install_server_schema(conn: &Connection) {
         });
         conn.execute_batch(&sql)
             .unwrap_or_else(|error| panic!("server migration {migration} failed: {error}"));
-    }
-}
-
-#[test]
-fn cid_contract_matches_open_campus_server() {
-    let vectors = [
-        (
-            b"".as_slice(),
-            "bafkreihdwdcefgh4dqkjv67uzcmw7ojee6xedzdetojuzjevtenxquvyku",
-        ),
-        (
-            b"hello".as_slice(),
-            "bafkreibm6jg3ux5qumhcn2b3flc3tyu6dmlb4xa7u5bf44yegnrjhc4yeq",
-        ),
-        (
-            b"open-campus".as_slice(),
-            "bafkreicj2kkqqwmvta3hkqlbwqxhjqql2yhwhzlksdg2ygnej77po7ur7q",
-        ),
-        (
-            b"at://did:web:campus.local/app.bsky.feed.post/abc".as_slice(),
-            "bafkreigbzyxtl6zjiu2xzzdyft74ngefalvjpksljof4khy4tkpdcybrva",
-        ),
-    ];
-    for (input, expected) in vectors {
-        assert_eq!(cid_from_bytes(input), expected);
     }
 }
 

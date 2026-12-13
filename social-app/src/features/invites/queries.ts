@@ -20,7 +20,7 @@ export function inviteStatusQueryKey(did?: string) {
   return createQueryKey('invite-codes', {did: did ?? ''})
 }
 
-export function validateInviteQueryKey(code: string) {
+function validateInviteQueryKey(code: string) {
   return createQueryKey('invite-validate', {code})
 }
 

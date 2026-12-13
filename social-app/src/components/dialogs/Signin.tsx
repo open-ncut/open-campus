@@ -1,16 +1,12 @@
-import {useCallback} from 'react'
 import {View} from 'react-native'
 import {msg} from '@lingui/core/macro'
 import {useLingui} from '@lingui/react'
 import {Trans} from '@lingui/react/macro'
 
-import {useInviteCodeRequired} from '#/state/queries/service'
-import {useLoggedOutViewControls} from '#/state/shell/logged-out'
-import {useCloseAllActiveElements} from '#/state/util'
-import {Logo} from '#/view/icons/Logo'
-import {Logotype} from '#/view/icons/Logotype'
 import {atoms as a, useBreakpoints, useTheme, web} from '#/alf'
-import {Button, ButtonText} from '#/components/Button'
+import {CampusBrandLockup} from '#/components/auth/CampusBrandLockup'
+import {LoggedOutAuthButtons} from '#/components/auth/LoggedOutAuthButtons'
+import {useLoggedOutAuthActions} from '#/components/auth/useLoggedOutAuthActions'
 import * as Dialog from '#/components/Dialog'
 import {useGlobalDialogsControlContext} from '#/components/dialogs/Context'
 import {Text} from '#/components/Typography'
@@ -30,19 +26,7 @@ function SigninDialogInner({}: {control: Dialog.DialogOuterProps['control']}) {
   const t = useTheme()
   const {_} = useLingui()
   const {gtMobile} = useBreakpoints()
-  const {requestSwitchToAccount} = useLoggedOutViewControls()
-  const closeAllActiveElements = useCloseAllActiveElements()
-  const inviteCodeRequired = useInviteCodeRequired(OPEN_CAMPUS_CLOSED)
-
-  const showSignIn = useCallback(() => {
-    closeAllActiveElements()
-    requestSwitchToAccount({requestedAccount: 'none'})
-  }, [requestSwitchToAccount, closeAllActiveElements])
-
-  const showCreateAccount = useCallback(() => {
-    closeAllActiveElements()
-    requestSwitchToAccount({requestedAccount: 'new'})
-  }, [requestSwitchToAccount, closeAllActiveElements])
+  const {showSignIn, showCreateAccount} = useLoggedOutAuthActions()
 
   return (
     <Dialog.ScrollableInner
@@ -53,25 +37,13 @@ function SigninDialogInner({}: {control: Dialog.DialogOuterProps['control']}) {
       }
       style={[a.w_full, gtMobile && web({width: 'auto', maxWidth: 420})]}>
       <View style={[!IS_NATIVE && a.p_2xl]}>
-        <View
-          style={[
-            a.flex_row,
-            a.align_center,
-            a.justify_center,
-            a.gap_sm,
-            a.pb_lg,
-          ]}>
-          <Logo allowVariants={false} width={36} />
-          {OPEN_CAMPUS_CLOSED ? (
-            <Text style={[a.text_2xl, a.font_bold, t.atoms.text]}>
-              Open Campus
-            </Text>
-          ) : (
-            <View style={{paddingTop: 6}}>
-              <Logotype width={120} fill={t.atoms.text.color} />
-            </View>
-          )}
-        </View>
+        <CampusBrandLockup
+          logoWidth={36}
+          logotypeWidth={120}
+          logotypeTopOffset={6}
+          textStyle={[a.text_2xl]}
+          style={[a.justify_center, a.pb_lg]}
+        />
 
         <Text
           style={[
@@ -90,63 +62,13 @@ function SigninDialogInner({}: {control: Dialog.DialogOuterProps['control']}) {
           </Trans>
         </Text>
 
-        <View style={[a.flex_col, a.gap_md]}>
-          {OPEN_CAMPUS_CLOSED ? (
-            <>
-              <Button
-                color="primary"
-                size="large"
-                onPress={showSignIn}
-                label={_(msg`Sign in`)}>
-                <ButtonText>
-                  <Trans>Sign in</Trans>
-                </ButtonText>
-              </Button>
-
-              <Button
-                color="secondary"
-                size="large"
-                onPress={showCreateAccount}
-                label={
-                  inviteCodeRequired
-                    ? _(msg`Create account with invite`)
-                    : _(msg`Create account`)
-                }>
-                <ButtonText>
-                  {inviteCodeRequired ? (
-                    <Trans>Create account with invite</Trans>
-                  ) : (
-                    <Trans>Create account</Trans>
-                  )}
-                </ButtonText>
-              </Button>
-            </>
-          ) : (
-            <>
-              <Button
-                variant="solid"
-                color="primary"
-                size="large"
-                onPress={showCreateAccount}
-                label={_(msg`Create an account`)}>
-                <ButtonText>
-                  <Trans>Create an account</Trans>
-                </ButtonText>
-              </Button>
-
-              <Button
-                variant="solid"
-                color="secondary"
-                size="large"
-                onPress={showSignIn}
-                label={_(msg`Sign in`)}>
-                <ButtonText>
-                  <Trans>Sign in</Trans>
-                </ButtonText>
-              </Button>
-            </>
-          )}
-        </View>
+        <LoggedOutAuthButtons
+          layout="column"
+          size="large"
+          openCreateLabelVariant="an-account"
+          onPressSignin={showSignIn}
+          onPressCreateAccount={showCreateAccount}
+        />
 
         {IS_NATIVE && <View style={{height: 10}} />}
       </View>

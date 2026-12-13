@@ -2,12 +2,14 @@
 resolver = "3"
 members = [
     "server",
+    "crates/campus-core",
     "crates/campus-sync",
     "crates/dlxy-reader",
     "crates/xym-reader",
 ]
 
 [workspace.dependencies]
+campus-core = { path = "crates/campus-core" }
 dlxy-reader = { path = "crates/dlxy-reader" }
 xym-reader = { path = "crates/xym-reader" }
 

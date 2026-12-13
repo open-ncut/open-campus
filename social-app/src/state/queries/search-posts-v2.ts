@@ -8,7 +8,10 @@ import {
   useInfiniteQuery,
 } from '@tanstack/react-query'
 
-import {shouldHideSyncedPost} from '#/lib/content-filters'
+import {
+  getSyncedFilterFetchLimit,
+  shouldHideSyncedPost,
+} from '#/lib/content-filters'
 import {useModerationOpts} from '#/state/preferences/moderation-opts'
 import {useContentFilterPrefQuery} from '#/state/queries/content-filters'
 import {useAppviewClient} from '#/state/session'
@@ -101,7 +104,7 @@ export function useSearchPostsV2Query({
       return await client.call(app.bsky.feed.searchPostsV2, {
         ...builtFilters,
         query: finalQuery,
-        limit: contentFilterPref?.hideUnfollowedSynced ? 40 : 25,
+        limit: getSyncedFilterFetchLimit(25, contentFilterPref, 40),
         cursor: pageParam,
         /*
          * v2 calls the recency sort 'recent'; the rest of the app still uses

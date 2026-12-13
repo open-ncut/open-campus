@@ -74,93 +74,10 @@ import {
 } from '#/state/shell/reminders'
 import {useShellLayout} from '#/state/shell/shell-layout'
 import {useCloseAllActiveElements} from '#/state/util'
-import {CommunityGuidelinesScreen} from '#/view/screens/CommunityGuidelines'
-import {CopyrightPolicyScreen} from '#/view/screens/CopyrightPolicy'
-import {DebugModScreen} from '#/view/screens/DebugMod'
-import {FeedsScreen} from '#/view/screens/Feeds'
-import {ListsScreen} from '#/view/screens/Lists'
-import {ModerationBlockedAccounts} from '#/view/screens/ModerationBlockedAccounts'
-import {ModerationModlistsScreen} from '#/view/screens/ModerationModlists'
-import {ModerationMutedAccounts} from '#/view/screens/ModerationMutedAccounts'
-import {NotFoundScreen} from '#/view/screens/NotFound'
-import {PostThreadScreen} from '#/view/screens/PostThread'
-import {PrivacyPolicyScreen} from '#/view/screens/PrivacyPolicy'
-import {ProfileScreen} from '#/view/screens/Profile'
-import {StorybookScreen} from '#/view/screens/Storybook'
-import {SupportScreen} from '#/view/screens/Support'
-import {TermsOfServiceScreen} from '#/view/screens/TermsOfService'
 import {BottomBar} from '#/view/shell/bottom-bar/BottomBar'
 import {createNativeStackNavigatorWithAuth} from '#/view/shell/createNativeStackNavigatorWithAuth'
 import {DesktopLeftNav} from '#/view/shell/desktop/LeftNav'
 import {getNativeTabBarVisibility} from '#/view/shell/nativeTabBarVisibility'
-import {AtmosphereScreen} from '#/screens/Atmosphere'
-import {AtmosphereActivityListScreen} from '#/screens/Atmosphere/ActivityList'
-import {BookmarksScreen} from '#/screens/Bookmarks'
-import {CustomFeedScreen} from '#/screens/CustomFeed'
-import {CustomFeedLikedByScreen} from '#/screens/CustomFeed/CustomFeedLikedBy'
-import {SharedPreferencesTesterScreen} from '#/screens/E2E/SharedPreferencesTesterScreen'
-import {FindContactsFlowScreen} from '#/screens/FindContactsFlowScreen'
-import HashtagScreen from '#/screens/Hashtag'
-import {InviteCodesScreen} from '#/screens/InviteCodes'
-import {InviteLandingScreen} from '#/screens/InviteLanding'
-import {LogScreen} from '#/screens/Log'
-import {MessagesScreen} from '#/screens/Messages/ChatList'
-import {renderMessagesSplitViewLayout} from '#/screens/Messages/components/splitView/MessagesSplitViewLayout'
-import {MessagesConversationScreen} from '#/screens/Messages/Conversation'
-import {MessagesConversationSettingsScreen} from '#/screens/Messages/ConversationSettings'
-import {MessagesInboxScreen} from '#/screens/Messages/Inbox'
-import {MessagesJoinRequestsScreen} from '#/screens/Messages/JoinRequests'
-import {MessagesSettingsScreen} from '#/screens/Messages/Settings'
-import {ModerationScreen} from '#/screens/Moderation'
-import {Screen as ModerationVerificationSettings} from '#/screens/Moderation/VerificationSettings'
-import {ModerationInboxScreen} from '#/screens/ModerationInbox'
-import {ModerationInboxNoticeDetailsScreen} from '#/screens/ModerationInbox/Notice'
-import {ModerationInboxReportDetailsScreen} from '#/screens/ModerationInbox/Report'
-import {ModerationInboxSettingsScreen} from '#/screens/ModerationInbox/Settings'
-import {Screen as ModerationInteractionSettings} from '#/screens/ModerationInteractionSettings'
-import {NotificationsScreen} from '#/screens/Notifications'
-import {NotificationsActivityListScreen} from '#/screens/Notifications/ActivityList'
-import {PostLikedByScreen} from '#/screens/Post/PostLikedBy'
-import {PostQuotesScreen} from '#/screens/Post/PostQuotes'
-import {PostRepostedByScreen} from '#/screens/Post/PostRepostedBy'
-import {ProfileKnownFollowersScreen} from '#/screens/Profile/KnownFollowers'
-import {ProfileFollowersScreen} from '#/screens/Profile/ProfileFollowers'
-import {ProfileFollowsScreen} from '#/screens/Profile/ProfileFollows'
-import {ProfileLabelerLikedByScreen} from '#/screens/Profile/ProfileLabelerLikedBy'
-import {ProfileSearchScreen} from '#/screens/Profile/ProfileSearch'
-import {ProfileListScreen} from '#/screens/ProfileList'
-import {SavedFeeds} from '#/screens/SavedFeeds'
-import {SearchScreen} from '#/screens/Search'
-import {AboutSettingsScreen} from '#/screens/Settings/AboutSettings'
-import {AccessibilitySettingsScreen} from '#/screens/Settings/AccessibilitySettings'
-import {AccountSettingsScreen} from '#/screens/Settings/AccountSettings'
-import {ActivityPrivacySettingsScreen} from '#/screens/Settings/ActivityPrivacySettings'
-import {AppearanceSettingsScreen} from '#/screens/Settings/AppearanceSettings'
-import {AppIconSettingsScreen} from '#/screens/Settings/AppIconSettings'
-import {AppPasswordsScreen} from '#/screens/Settings/AppPasswords'
-import {AutomationLabelSettingsScreen} from '#/screens/Settings/AutomationLabelSettings'
-import {BetaFeaturesSettingsScreen} from '#/screens/Settings/BetaFeaturesSettings'
-import {ContentAndMediaSettingsScreen} from '#/screens/Settings/ContentAndMediaSettings'
-import {ContentFiltersSettingsScreen} from '#/screens/Settings/ContentFilters'
-import {FindContactsSettingsScreen} from '#/screens/Settings/FindContactsSettings'
-import {FollowingFeedPreferencesScreen} from '#/screens/Settings/FollowingFeedPreferences'
-import {InterestsSettingsScreen} from '#/screens/Settings/InterestsSettings'
-import {LanguageSettingsScreen} from '#/screens/Settings/LanguageSettings'
-import {LegacyMigrationSettingsScreen} from '#/screens/Settings/LegacyMigrationSettings'
-import {LegacyNotificationSettingsScreen} from '#/screens/Settings/LegacyNotificationSettings'
-import {NotificationSettingsScreen} from '#/screens/Settings/NotificationSettings'
-import {ActivityNotificationSettingsScreen} from '#/screens/Settings/NotificationSettings/ActivityNotificationSettings'
-import {PrivacyAndSecuritySettingsScreen} from '#/screens/Settings/PrivacyAndSecuritySettings'
-import {SettingsScreen} from '#/screens/Settings/Settings'
-import {ThreadPreferencesScreen} from '#/screens/Settings/ThreadPreferences'
-import {ShortLinkScreen} from '#/screens/ShortLink'
-import {
-  StarterPackScreen,
-  StarterPackScreenShort,
-} from '#/screens/StarterPack/StarterPackScreen'
-import {Wizard} from '#/screens/StarterPack/Wizard'
-import TopicScreen from '#/screens/Topic'
-import {VideoFeed} from '#/screens/VideoFeed'
 import {type Theme, useBreakpoints, useTheme} from '#/alf'
 import {
   EmailDialogScreenID,
@@ -169,8 +86,91 @@ import {
 import {useAnalytics} from '#/analytics'
 import {setNavigationMetadata} from '#/analytics/metadata'
 import {IS_LIQUID_GLASS, IS_NATIVE, IS_WEB} from '#/env'
-import {HomeScreen} from '#/features/followingV2/home'
-import {InviteScannerScreen} from '#/features/inviteFriends'
+import {
+  AboutSettingsScreen,
+  AccessibilitySettingsScreen,
+  AccountSettingsScreen,
+  ActivityNotificationSettingsScreen,
+  ActivityPrivacySettingsScreen,
+  AppearanceSettingsScreen,
+  AppIconSettingsScreen,
+  AppPasswordsScreen,
+  AtmosphereActivityListScreen,
+  AtmosphereScreen,
+  AutomationLabelSettingsScreen,
+  BetaFeaturesSettingsScreen,
+  BookmarksScreen,
+  CommunityGuidelinesScreen,
+  ContentAndMediaSettingsScreen,
+  ContentFiltersSettingsScreen,
+  CopyrightPolicyScreen,
+  CustomFeedLikedByScreen,
+  CustomFeedScreen,
+  DebugModScreen,
+  FeedsScreen,
+  FindContactsFlowScreen,
+  FindContactsSettingsScreen,
+  FollowingFeedPreferencesScreen,
+  HashtagScreen,
+  HomeScreen,
+  InterestsSettingsScreen,
+  InviteCodesScreen,
+  InviteLandingScreen,
+  InviteScannerScreen,
+  LanguageSettingsScreen,
+  LegacyMigrationSettingsScreen,
+  LegacyNotificationSettingsScreen,
+  ListsScreen,
+  LogScreen,
+  MessagesConversationScreen,
+  MessagesConversationSettingsScreen,
+  MessagesInboxScreen,
+  MessagesJoinRequestsScreen,
+  MessagesScreen,
+  MessagesSettingsScreen,
+  ModerationBlockedAccounts,
+  ModerationInboxNoticeDetailsScreen,
+  ModerationInboxReportDetailsScreen,
+  ModerationInboxScreen,
+  ModerationInboxSettingsScreen,
+  ModerationInteractionSettings,
+  ModerationModlistsScreen,
+  ModerationMutedAccounts,
+  ModerationScreen,
+  ModerationVerificationSettings,
+  NotFoundScreen,
+  NotificationsActivityListScreen,
+  NotificationSettingsScreen,
+  NotificationsScreen,
+  PostLikedByScreen,
+  PostQuotesScreen,
+  PostRepostedByScreen,
+  PostThreadScreen,
+  PrivacyAndSecuritySettingsScreen,
+  PrivacyPolicyScreen,
+  ProfileFollowersScreen,
+  ProfileFollowsScreen,
+  ProfileKnownFollowersScreen,
+  ProfileLabelerLikedByScreen,
+  ProfileListScreen,
+  ProfileScreen,
+  ProfileSearchScreen,
+  renderMessagesSplitViewLayout,
+  SavedFeeds,
+  SearchScreen,
+  SettingsScreen,
+  SharedPreferencesTesterScreen,
+  ShortLinkScreen,
+  StarterPackScreen,
+  StarterPackScreenShort,
+  StorybookScreen,
+  SupportScreen,
+  TermsOfServiceScreen,
+  ThreadPreferencesScreen,
+  TopicScreen,
+  VideoFeed,
+  Wizard,
+} from '#/navigationScreens'
 import {router} from '#/routes'
 
 const navigationRef = createNavigationContainerRef<RootNavigatorParams>()

@@ -1,6 +1,7 @@
 import {describe, expect, it} from '@jest/globals'
 
 import {
+  getSyncedFilterFetchLimit,
   hasSyncedLabel,
   isRepostedByFollowedUser,
   shouldHideFeedItem,
@@ -131,6 +132,15 @@ describe('content-filters', () => {
 
       expect(isRepostedByFollowedUser(item)).toBe(false)
       expect(shouldHideFeedItem(item, HIDE_PREF)).toBe(true)
+    })
+  })
+
+  describe('getSyncedFilterFetchLimit', () => {
+    it('overfetches only when hideUnfollowedSynced is true', () => {
+      expect(getSyncedFilterFetchLimit(30, undefined)).toBe(30)
+      expect(getSyncedFilterFetchLimit(30, SHOW_PREF)).toBe(30)
+      expect(getSyncedFilterFetchLimit(30, HIDE_PREF)).toBe(60)
+      expect(getSyncedFilterFetchLimit(25, HIDE_PREF, 40)).toBe(40)
     })
   })
 })

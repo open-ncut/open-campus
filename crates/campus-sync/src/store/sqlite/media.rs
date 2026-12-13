@@ -435,21 +435,7 @@ pub(super) fn external_media_url(raw: &str, storage: &StorageConfig) -> Option<S
 }
 
 pub(super) fn local_blob_cid(raw: &str, storage: &StorageConfig) -> Option<String> {
-    let raw = raw.trim();
-    let raw = raw.split(['?', '#']).next().unwrap_or(raw);
-    if raw.len() == 59 && raw.starts_with("bafkrei") {
-        return Some(raw.to_owned());
-    }
-    if let Some(cid) = raw.strip_prefix("cid:") {
-        return (!cid.is_empty()).then(|| cid.to_owned());
-    }
-    if let Some(cid) = raw.strip_prefix("/blobs/") {
-        return (!cid.is_empty()).then(|| cid.to_owned());
-    }
-    let prefix = format!("{}/blobs/", storage.public_url.trim_end_matches('/'));
-    raw.strip_prefix(&prefix)
-        .filter(|cid| !cid.is_empty())
-        .map(ToOwned::to_owned)
+    campus_core::cid::extract_local_blob_cid(raw, &storage.public_url).map(ToOwned::to_owned)
 }
 
 pub(super) fn resolve_post_image(

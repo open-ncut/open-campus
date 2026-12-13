@@ -12,7 +12,7 @@ import {Loader} from '#/components/Loader'
 import {Text} from '#/components/Typography'
 
 export const OUTER_PADDING = 40
-export const WINDOW_RADIUS = 10
+const WINDOW_RADIUS = 10
 export const WINDOW_BORDER_WIDTH = 1
 export const CONTENT_PADDING = 24
 export const ACTIONBAR_HEIGHT = 64
@@ -55,7 +55,7 @@ export const DARK_PALETTE = {
   qrInk: '#FFFFFF',
 }
 
-export type ShareCardPalette = typeof LIGHT_PALETTE
+type ShareCardPalette = typeof LIGHT_PALETTE
 
 export const CARD_FONT_FAMILY = Platform.select({
   web: 'Cantarell, "Adwaita Sans", system-ui, sans-serif',
@@ -75,10 +75,6 @@ function splitShareLink(url: string): {prefix: string; suffix: string} {
   }
 }
 
-/**
- * Renders the floating GNOME-style window frame, soft outer shadow mat,
- * and persistent QR action bar footer around share card content.
- */
 export function ShareCardFrame({
   palette,
   cardWidth,

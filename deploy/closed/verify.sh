@@ -42,8 +42,7 @@ if ! grep -q '^OPEN_CAMPUS_KEY_SECRET=' "$dir/server.env.example" ||
 fi
 
 echo "==> campus-sync has its own egress policy"
-if grep -qE '^IPAddress(Deny|Allow)=' "$dir/campus-sync.service" 2>/dev/null ||
-  grep -qE '^IPAddress(Deny|Allow)=' "$dir/systemd/campus-sync.service"; then
+if grep -qE '^IPAddress(Deny|Allow)=' "$dir/systemd/campus-sync.service"; then
   echo "error: campus-sync must not inherit open-campus's egress restrictions" >&2
   exit 1
 fi

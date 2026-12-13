@@ -151,17 +151,12 @@ fn blob_ref_from_cid(conn: &rusqlite::Connection, cid: &str) -> Value {
     })
 }
 
-pub(super) fn blob_ref_from_url(conn: &rusqlite::Connection, url: &str) -> Option<Value> {
-    let cid = if let Some(cid) = url.strip_prefix("cid:") {
-        cid
-    } else {
-        let (_, rest) = url.rsplit_once("/blobs/")?;
-        rest
-    };
-    let cid = cid.split(['?', '#']).next().unwrap_or(cid);
-    if cid.is_empty() || !crate::cid::is_valid_cid_v1_raw(cid) {
-        return None;
-    }
+pub(super) fn blob_ref_from_url(
+    conn: &rusqlite::Connection,
+    public_url: &str,
+    url: &str,
+) -> Option<Value> {
+    let cid = campus_core::cid::extract_local_blob_cid(url, public_url)?;
     Some(blob_ref_from_cid(conn, cid))
 }
 

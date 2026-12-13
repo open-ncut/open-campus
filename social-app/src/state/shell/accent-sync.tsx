@@ -65,9 +65,6 @@ export function useAccentSync() {
   }, [client, did, setAccent, pushAccent])
 }
 
-/**
- * Applies an accent locally and pushes it to the account when signed in.
- */
 export function useSetAccentSynced() {
   const client = usePdsClient()
   const {setAccent} = useSetThemePrefs()

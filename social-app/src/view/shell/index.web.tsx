@@ -1,4 +1,11 @@
-import {useCallback, useEffect, useLayoutEffect, useState} from 'react'
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useState,
+} from 'react'
 import {StyleSheet, TouchableWithoutFeedback, View} from 'react-native'
 import {msg} from '@lingui/core/macro'
 import {useLingui} from '@lingui/react'
@@ -11,8 +18,6 @@ import {useSession} from '#/state/session'
 import {useIsDrawerOpen, useSetDrawerOpen} from '#/state/shell'
 import {useCloseAllActiveElements} from '#/state/util'
 import {ErrorBoundary} from '#/view/com/util/ErrorBoundary'
-import {Deactivated} from '#/screens/Deactivated'
-import {Takendown} from '#/screens/Takendown'
 import {atoms as a, select, useBreakpoints, useTheme} from '#/alf'
 import {AgeAssuranceRedirectDialog} from '#/components/ageAssurance/AgeAssuranceRedirectDialog'
 import {EmailDialog} from '#/components/dialogs/EmailDialog'
@@ -28,15 +33,34 @@ import {
   usePolicyUpdateContext,
 } from '#/components/PolicyUpdateOverlay'
 import {Outlet as PortalOutlet} from '#/components/Portal'
-import {WelcomeModal} from '#/components/WelcomeModal'
 import {useAgeAssurance} from '#/ageAssurance'
-import {DataUnavailableScreen} from '#/ageAssurance/components/DataUnavailableScreen'
-import {NoAccessScreen} from '#/ageAssurance/components/NoAccessScreen'
 import {RedirectOverlay} from '#/ageAssurance/components/RedirectOverlay'
 import {PassiveAnalytics} from '#/analytics/PassiveAnalytics'
 import {FlatNavigator, RoutesContainer} from '#/Navigation'
 import {Composer} from './Composer'
-import {DrawerContent} from './Drawer'
+
+const LazyDeactivated = lazy(() =>
+  import('#/screens/Deactivated').then(m => ({default: m.Deactivated})),
+)
+const LazyTakendown = lazy(() =>
+  import('#/screens/Takendown').then(m => ({default: m.Takendown})),
+)
+const LazyWelcomeModal = lazy(() =>
+  import('#/components/WelcomeModal').then(m => ({default: m.WelcomeModal})),
+)
+const LazyDataUnavailableScreen = lazy(() =>
+  import('#/ageAssurance/components/DataUnavailableScreen').then(m => ({
+    default: m.DataUnavailableScreen,
+  })),
+)
+const LazyNoAccessScreen = lazy(() =>
+  import('#/ageAssurance/components/NoAccessScreen').then(m => ({
+    default: m.NoAccessScreen,
+  })),
+)
+const LazyDrawerContent = lazy(() =>
+  import('./Drawer').then(m => ({default: m.DrawerContent})),
+)
 
 function ShellInner() {
   const navigator = useNavigation<NavigationProp>()
@@ -75,7 +99,9 @@ function ShellInner() {
       <GlobalReportDialog />
 
       {welcomeModalControl.isOpen && (
-        <WelcomeModal control={welcomeModalControl} />
+        <Suspense fallback={null}>
+          <LazyWelcomeModal control={welcomeModalControl} />
+        </Suspense>
       )}
 
       {/* Until policy update has been completed by the user, don't render anything that is portaled */}
@@ -146,7 +172,9 @@ function DrawerLayout({children}: {children: React.ReactNode}) {
                   styles.drawerContainer,
                   showDrawer ? a.slide_in_left : a.slide_out_left,
                 ]}>
-                <DrawerContent />
+                <Suspense fallback={null}>
+                  <LazyDrawerContent />
+                </Suspense>
               </View>
             </View>
           </TouchableWithoutFeedback>
@@ -163,15 +191,23 @@ export function Shell() {
   return (
     <View style={[a.util_screen_outer, t.atoms.bg]}>
       {currentAccount?.status === 'takendown' ? (
-        <Takendown />
+        <Suspense fallback={null}>
+          <LazyTakendown />
+        </Suspense>
       ) : currentAccount?.status === 'deactivated' ? (
-        <Deactivated />
+        <Suspense fallback={null}>
+          <LazyDeactivated />
+        </Suspense>
       ) : (
         <>
           {aa.state.error === 'account-data' ? (
-            <DataUnavailableScreen />
+            <Suspense fallback={null}>
+              <LazyDataUnavailableScreen />
+            </Suspense>
           ) : aa.state.access === aa.Access.None ? (
-            <NoAccessScreen />
+            <Suspense fallback={null}>
+              <LazyNoAccessScreen />
+            </Suspense>
           ) : (
             <RoutesContainer>
               <ShellInner />

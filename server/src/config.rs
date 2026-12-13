@@ -1,14 +1,12 @@
 mod feeds;
+#[cfg(test)]
+mod tests;
 
+pub use campus_core::feeds::{DEFAULT_DLXY_SCHOOL_ID, DEFAULT_XYM_SCHOOL_ID};
+pub use campus_core::plc::{DEFAULT_JWT_SECRET, derive_kek_from_secret};
 pub(crate) use feeds::{FeedSort, FeedSpec};
-use ring::hmac;
 use std::{collections::BTreeMap, path::PathBuf, str::FromStr, sync::Arc};
 
-pub const DEFAULT_JWT_SECRET: &str = "open-campus-dev-secret-change-in-production";
-/// Default Dora Campus Circle (哆啦校圈) school id: North China University of Technology (北方工业大学).
-pub const DEFAULT_DLXY_SCHOOL_ID: u64 = 12;
-/// Default Campus Cat (校园喵) school id: North China University of Technology (北方工业大学).
-pub const DEFAULT_XYM_SCHOOL_ID: u64 = 3;
 /// Default author DID for admin-sent system notices (official Open Campus account).
 pub const DEFAULT_SYSTEM_NOTICE_AUTHOR_DID: &str = "did:plc:vcwy72su266i5wui6gcaq5ru";
 
@@ -332,7 +330,7 @@ impl Config {
     }
 
     pub fn labeler_did(&self) -> String {
-        format!("did:web:labeler.{}", self.domain)
+        campus_core::plc::labeler_did(&self.domain)
     }
 
     pub fn derive_kek(&self) -> [u8; 32] {
@@ -345,187 +343,7 @@ impl Config {
 
     /// Resolve a stored media reference to a local blob URL.
     pub fn local_asset_url(&self, raw: &str) -> Option<String> {
-        let trimmed = raw.trim();
-        if trimmed.is_empty() {
-            return None;
-        }
-        let no_query = trimmed.split(['?', '#']).next().unwrap_or(trimmed);
-        if crate::cid::is_valid_cid_v1_raw(no_query) {
-            return Some(self.blob_url(no_query));
-        }
-        if let Some(cid) = no_query.strip_prefix("cid:") {
-            return crate::cid::is_valid_cid_v1_raw(cid).then(|| self.blob_url(cid));
-        }
-        if let Some(cid) = no_query.strip_prefix("/blobs/") {
-            return crate::cid::is_valid_cid_v1_raw(cid).then(|| self.blob_url(cid));
-        }
-        let prefix = format!("{}/blobs/", self.public_url);
-        if let Some(cid) = no_query.strip_prefix(&prefix) {
-            return crate::cid::is_valid_cid_v1_raw(cid).then(|| self.blob_url(cid));
-        }
-        None
-    }
-}
-
-/// Derive the PLC key-encryption key from the site secret. This is a contract
-/// with campus-sync; both crates pin the same vector in tests.
-pub fn derive_kek_from_secret(secret: &str) -> [u8; 32] {
-    let key = hmac::Key::new(hmac::HMAC_SHA256, secret.as_bytes());
-    let tag = hmac::sign(&key, b"open-campus:plc-kek:v1");
-    let mut out = [0u8; 32];
-    out.copy_from_slice(tag.as_ref());
-    out
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn kek_contract_matches_campus_sync() {
-        assert_eq!(
-            hex::encode(derive_kek_from_secret("test-key-secret")),
-            "4a57e42f211e1a0cea7f22b4c6a7bf2695bdad3943f74dfecbc823d6a4bca870"
-        );
-    }
-
-    #[test]
-    fn local_asset_url_only_accepts_cids_and_own_blobs() {
-        let cfg = Config::from_env();
-        let cid = crate::cid::cid_from_bytes(b"asset-policy-test");
-        assert_eq!(cfg.local_asset_url(&cid), Some(cfg.blob_url(&cid)));
-        assert_eq!(
-            cfg.local_asset_url(&format!("cid:{cid}")),
-            Some(cfg.blob_url(&cid))
-        );
-        assert_eq!(
-            cfg.local_asset_url(&format!("/blobs/{cid}")),
-            Some(cfg.blob_url(&cid))
-        );
-        for external in [
-            "https://img.xiaoyuancat.com/image/abc.jpg",
-            "https://file.dolacc.com/avatar.jpg",
-            "https://cdn.bsky.app/img/avatar/plain/did/x",
-            "http://img.xiaoyuancat.com/image/abc.jpg",
-            "https://evil.img.xiaoyuancat.com/image/abc.jpg",
-            "https://img.xiaoyuancat.com:8443/image/abc.jpg",
-            "https://user@img.xiaoyuancat.com/image/abc.jpg",
-            "https://img.xiaoyuancat.com/image/abc.jpg?token=1",
-            "https://img.xiaoyuancat.com/image/../secret.jpg",
-            "http://localhost:3000/proxy/image?url=https%3A%2F%2Fevil.example%2Fx.jpg",
-            "file:///etc/passwd",
-        ] {
-            assert!(
-                cfg.local_asset_url(external).is_none(),
-                "external asset must be rejected: {external}"
-            );
-        }
-    }
-
-    #[test]
-    fn default_school_ids_target_ncut() {
-        assert_eq!(DEFAULT_DLXY_SCHOOL_ID, 12);
-        assert_eq!(DEFAULT_XYM_SCHOOL_ID, 3);
-        let cfg = Config::from_env();
-        if std::env::var_os("OPEN_CAMPUS_DLXY_SCHOOL_ID").is_none() {
-            assert_eq!(cfg.dlxy_school_id, DEFAULT_DLXY_SCHOOL_ID);
-        }
-        if std::env::var_os("OPEN_CAMPUS_XYM_SCHOOL_ID").is_none() {
-            assert_eq!(cfg.xym_school_id, DEFAULT_XYM_SCHOOL_ID);
-        }
-        if std::env::var_os("OPEN_CAMPUS_SYSTEM_NOTICE_AUTHOR_DID").is_none() {
-            assert_eq!(
-                cfg.system_notice_author_did,
-                DEFAULT_SYSTEM_NOTICE_AUTHOR_DID
-            );
-        }
-    }
-
-    #[test]
-    fn require_login_parsing_is_case_insensitive_and_safe() {
-        assert_eq!(RequireLogin::default(), RequireLogin::Off);
-        assert_eq!(RequireLogin::parse(""), RequireLogin::Off);
-        assert_eq!(RequireLogin::parse("off"), RequireLogin::Off);
-        assert_eq!(RequireLogin::parse("OFF"), RequireLogin::Off);
-        assert_eq!(RequireLogin::parse("shadow"), RequireLogin::On);
-        assert_eq!(RequireLogin::parse("Shadow"), RequireLogin::On);
-        assert_eq!(RequireLogin::parse("on"), RequireLogin::On);
-        assert_eq!(RequireLogin::parse("ON"), RequireLogin::On);
-        assert_eq!(RequireLogin::parse("invalid-mode"), RequireLogin::Off);
-        let cfg = Config::from_env();
-        if std::env::var_os("OPEN_CAMPUS_REQUIRE_LOGIN").is_none() {
-            assert_eq!(cfg.require_login, RequireLogin::Off);
-        }
-    }
-
-    #[test]
-    fn invite_required_parsing_is_case_insensitive_and_defaults_false() {
-        for truthy in ["on", "ON", " On ", "true", "TRUE", "True", "1", " 1 "] {
-            assert!(
-                parse_enabled_flag(truthy),
-                "expected {truthy:?} to parse as enabled"
-            );
-        }
-        for falsy in ["", " ", "off", "false", "0", "yes", "2", "invalid"] {
-            assert!(
-                !parse_enabled_flag(falsy),
-                "expected {falsy:?} to parse as disabled"
-            );
-        }
-        let cfg = Config::from_env();
-        if std::env::var_os("OPEN_CAMPUS_INVITE_REQUIRED").is_none() {
-            assert!(!cfg.invite_required);
-        }
-    }
-
-    #[test]
-    fn translate_config_redacts_token_and_defaults_none() {
-        let cfg = Config::from_env();
-        if std::env::var_os("OPEN_CAMPUS_TRANSLATE_URL").is_none() {
-            assert!(cfg.translate.is_none());
-        }
-        let translate = TranslateConfig {
-            url: "http://127.0.0.1:8081/translate".into(),
-            token: Some("super-secret-token".into()),
-            curl: PathBuf::from("curl"),
-        };
-        let debug = format!("{translate:?}");
-        assert!(!debug.contains("super-secret-token"), "{debug}");
-        assert!(debug.contains("<redacted>"), "{debug}");
-    }
-
-    #[test]
-    fn validate_security_requires_loopback_admin_origin() {
-        let mut cfg = Config::from_env();
-        cfg.is_production = false;
-        cfg.public_url = "http://localhost:3000".to_string();
-
-        for valid in [
-            "http://localhost:8443",
-            "http://127.0.0.1:8443",
-            "http://[::1]:8443",
-            "https://localhost:8443",
-        ] {
-            cfg.admin_origin = Some(valid.to_string());
-            assert!(
-                cfg.validate_security().is_ok(),
-                "expected loopback origin {valid} to be accepted"
-            );
-        }
-
-        for invalid in [
-            "https://evil.example",
-            "https://campus.example.edu",
-            "http://10.0.0.5:8443",
-            "http://localhost:8443/admin/ui",
-            "http://localhost:8443?foo=1",
-            "not-a-url",
-        ] {
-            cfg.admin_origin = Some(invalid.to_string());
-            assert!(
-                cfg.validate_security().is_err(),
-                "expected non-loopback or invalid origin {invalid} to fail validate_security"
-            );
-        }
+        campus_core::cid::extract_local_blob_cid(raw, &self.public_url)
+            .map(|cid| self.blob_url(cid))
     }
 }

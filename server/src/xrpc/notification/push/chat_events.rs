@@ -41,15 +41,15 @@ pub(super) fn payload(
     event: i64,
     recipient: &str,
 ) -> rusqlite::Result<Option<BTreeMap<&'static str, String>>> {
-    let eligible = conn.prepare_cached(
+    let active_actor = crate::account_state::active_local_user_sql("actor");
+    let eligible = conn.prepare_cached(&format!(
         "WITH entry AS (
             SELECT e.seq, e.convo_id, e.message_seq, e.detail, p.reason, p.actor_did,
                    m.status, m.visible_after, prefs.value AS prefs,
                    CASE WHEN m.status = 'request' OR (m.status IS NULL AND p.request_channel)
                         THEN '$.chatRequest' ELSE '$.chat' END AS channel
             FROM chat_push_events p JOIN chat_events e ON e.seq = p.event_seq
-            JOIN users actor ON actor.did = p.actor_did
-                AND actor.lifecycle_state = 'active' AND actor.account_type = 'active'
+            JOIN users actor ON actor.did = p.actor_did AND {active_actor}
             LEFT JOIN chat_members m ON m.convo_id = e.convo_id AND m.did = p.recipient_did
                 AND m.status IN ('request', 'accepted')
             LEFT JOIN chat_notification_preferences prefs ON prefs.did = p.recipient_did
@@ -81,7 +81,7 @@ pub(super) fn payload(
            WHERE next.viewer_did = ?2 AND e.convo_id = entry.convo_id AND e.seq > entry.seq
               AND e.kind IN ('logBeginConvo', 'logOutgoingJoinRequest')
          ))",
-    )?.query_row(params![event, recipient], |row| {
+    ))?.query_row(params![event, recipient], |row| {
         Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?, row.get::<_, Option<i64>>(2)?,
             row.get::<_, String>(3)?))
     }).optional()?;

@@ -1,7 +1,7 @@
 /**
  * Landing-screen artwork, generated from `assets/illustrations-neutral/reading.svg`
- * (Open Doodles, CC0). `NativeSplashScreen` replaces the black line art and the
- * pink accent at runtime so the illustration follows the theme accent.
+ * (Open Doodles, CC0). `CampusAuthShell` replaces the `#000000` line art and
+ * `#FF5678` accent at runtime so the illustration follows the active theme.
  */
 export const SPLASH_ART_SVG = String.raw`<svg viewBox="0 0 1024 768" version="1.1" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
     <!-- Generator: Sketch 57.1 (83088) - https://sketch.com -->

@@ -1,3 +1,4 @@
+import {lazy, Suspense, useRef} from 'react'
 import {StyleSheet, View} from 'react-native'
 import * as DismissableLayer from '@radix-ui/react-dismissable-layer'
 import * as FocusGuards from '@radix-ui/react-focus-guards'
@@ -6,10 +7,15 @@ import {RemoveScrollBar} from 'react-remove-scroll-bar'
 
 import {useA11y} from '#/state/a11y'
 import {type ComposerOpts, useComposerState} from '#/state/shell/composer'
-import {ComposePost, useComposerCancelRef} from '#/view/com/composer/Composer'
 import {atoms as a, flatten, useBreakpoints, useTheme} from '#/alf'
 
 const BOTTOM_BAR_HEIGHT = 61
+
+const LazyComposePost = lazy(() =>
+  import('#/view/com/composer/Composer').then(m => ({
+    default: m.ComposePost,
+  })),
+)
 
 export function Composer() {
   const state = useComposerState()
@@ -28,7 +34,7 @@ export function Composer() {
 }
 
 function Inner({state}: {state: ComposerOpts}) {
-  const ref = useComposerCancelRef()
+  const ref = useRef<{onPressCancel: () => void}>(null)
   const t = useTheme()
   const {gtMobile} = useBreakpoints()
   const {reduceMotionEnabled} = useA11y()
@@ -64,18 +70,20 @@ function Inner({state}: {state: ComposerOpts}) {
               {animationFillMode: 'backwards'},
             ],
           ]}>
-          <ComposePost
-            cancelRef={ref}
-            replyTo={state.replyTo}
-            quote={state.quote}
-            quoteUri={state.quoteUri}
-            onPost={state.onPost}
-            onPostSuccess={state.onPostSuccess}
-            mention={state.mention}
-            text={state.text}
-            imageUris={state.imageUris}
-            openGallery={state.openGallery}
-          />
+          <Suspense fallback={null}>
+            <LazyComposePost
+              cancelRef={ref}
+              replyTo={state.replyTo}
+              quote={state.quote}
+              quoteUri={state.quoteUri}
+              onPost={state.onPost}
+              onPostSuccess={state.onPostSuccess}
+              mention={state.mention}
+              text={state.text}
+              imageUris={state.imageUris}
+              openGallery={state.openGallery}
+            />
+          </Suspense>
         </View>
       </DismissableLayer.DismissableLayer>
     </FocusScope.FocusScope>

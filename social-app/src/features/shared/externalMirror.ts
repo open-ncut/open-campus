@@ -1,9 +1,12 @@
+import {type I18n} from '@lingui/core'
+import {msg} from '@lingui/core/macro'
+
 import {type com} from '#/lexicons'
 
 export type LegacyPlatform = 'dlxy' | 'xym'
-export type MirrorPlatform = LegacyPlatform | 'external'
+type MirrorPlatform = LegacyPlatform | 'external'
 
-export interface ShadowProfileHint {
+interface ShadowProfileHint {
   platform: LegacyPlatform
   externalUid: string
   shadowDid: string
@@ -14,6 +17,23 @@ export const SYNCED_LABEL = 'synced'
 
 const MIRROR_HANDLE_RE = /^(?:u\d+|anon-[^.]+)\.(dlxy|xym)\./i
 const SHADOW_UID_HANDLE_RE = /^u(\d+)\.(dlxy|xym)\./i
+
+const LEGACY_PLATFORM_FALLBACK_LABELS: Record<LegacyPlatform, string> = {
+  dlxy: 'Dora Campus',
+  xym: 'Campus Meow',
+}
+
+export function getLegacyPlatformLabel(
+  i18n: I18n | undefined,
+  platform: LegacyPlatform,
+): string {
+  if (!i18n) {
+    return LEGACY_PLATFORM_FALLBACK_LABELS[platform]
+  }
+  return platform === 'dlxy'
+    ? i18n._(msg`Dora Campus`)
+    : i18n._(msg`Campus Meow`)
+}
 
 function hasMigratedLabel(labels: readonly com.atproto.label.defs.Label[]) {
   return labels.some(l => l.val === 'migrated-dlxy' || l.val === 'migrated-xym')
@@ -69,19 +89,11 @@ export function extractShadowHintFromProfile(
     labels?: com.atproto.label.defs.Label[]
   } | null,
 ): ShadowProfileHint | null {
-  if (!profile) {
+  const mirrorPlatform = getMirrorPlatform(profile)
+  if (!profile || (mirrorPlatform !== 'dlxy' && mirrorPlatform !== 'xym')) {
     return null
   }
-  const labels = profile.labels ?? []
-  if (hasMigratedLabel(labels)) {
-    return null
-  }
-  const hasMirrorDlxy = labels.some(l => l.val === 'mirror-dlxy')
-  const hasMirrorXym = labels.some(l => l.val === 'mirror-xym')
   const match = SHADOW_UID_HANDLE_RE.exec(profile.handle || '')
-  if (!match && !hasMirrorDlxy && !hasMirrorXym) {
-    return null
-  }
   if (!match) {
     return null
   }
@@ -98,27 +110,4 @@ export function hasSyncedLabel(post: {
   labels?: com.atproto.label.defs.Label[]
 }): boolean {
   return Boolean(post.labels?.some(label => label.val === SYNCED_LABEL))
-}
-
-export function getPostSourcePlatform(post: {
-  labels?: com.atproto.label.defs.Label[]
-  author: {
-    handle?: string
-    labels?: com.atproto.label.defs.Label[]
-  }
-}): LegacyPlatform | null {
-  const postLabels = post.labels ?? []
-  if (postLabels.some(label => label.val === 'synced-dlxy')) {
-    return 'dlxy'
-  }
-  if (postLabels.some(label => label.val === 'synced-xym')) {
-    return 'xym'
-  }
-
-  if (hasMigratedLabel(post.author.labels ?? [])) {
-    return null
-  }
-
-  const mirror = getMirrorPlatform(post.author)
-  return mirror === 'dlxy' || mirror === 'xym' ? mirror : null
 }

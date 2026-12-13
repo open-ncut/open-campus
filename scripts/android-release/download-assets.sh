@@ -6,6 +6,9 @@ mkdir -p "$asset_cache/doodles"
 
 while read -r checksum name; do
   file="$asset_cache/doodles/$name.svg"
+  if [ -f "$file" ] && printf '%s  %s\n' "$checksum" "$file" | sha256sum --check --status 2>/dev/null; then
+    continue
+  fi
   curl --fail --silent --show-error --location --retry 3 \
     "https://opendoodles.s3-us-west-1.amazonaws.com/$name.svg" --output "$file"
   printf '%s  %s\n' "$checksum" "$file" | sha256sum --check

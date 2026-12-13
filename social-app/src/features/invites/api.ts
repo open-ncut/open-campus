@@ -1,7 +1,7 @@
 import {type CampusXrpcClient, campusXrpcFetch} from '#/lib/campus-xrpc'
 
-export type InviteCodeOrigin = 'user' | 'admin'
-export type InviteCodeServerStatus = 'active' | 'used' | 'revoked' | 'expired'
+type InviteCodeOrigin = 'user' | 'admin'
+type InviteCodeServerStatus = 'active' | 'used' | 'revoked' | 'expired'
 
 export type InviteCodeSummary = {
   id: string
@@ -36,7 +36,7 @@ export type RevokeInviteResponse = {
   ok: boolean
 }
 
-export type ValidateInviteReason = 'invalid' | 'used' | 'revoked' | 'expired'
+type ValidateInviteReason = 'invalid' | 'used' | 'revoked' | 'expired'
 
 export type ValidateInviteResponse = {
   valid: boolean

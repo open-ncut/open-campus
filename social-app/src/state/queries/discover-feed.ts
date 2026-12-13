@@ -5,10 +5,39 @@ import {
   type QueryKey,
 } from '@tanstack/react-query'
 
+import {DISCOVER_FEED_URI} from '#/lib/constants'
 import {getErrorName} from '#/lib/xrpc-error'
+import {IS_WEB, OPEN_CAMPUS_CLOSED} from '#/env'
 
 type DiscoverPage = {cursor?: string; discoverRefresh?: true}
 type DiscoverData = InfiniteData<DiscoverPage, {cursor?: string} | undefined>
+
+export function isCampusDiscoverFeed(feedOrDesc?: string): boolean {
+  if (!OPEN_CAMPUS_CLOSED || !feedOrDesc) {
+    return false
+  }
+  return (
+    feedOrDesc === DISCOVER_FEED_URI ||
+    feedOrDesc === `feedgen|${DISCOVER_FEED_URI}`
+  )
+}
+
+export function isDiscoverCursorExpired(
+  error: unknown,
+  isCampusDiscover = true,
+): boolean {
+  return isCampusDiscover && getErrorName(error) === 'InvalidDiscoverCursor'
+}
+
+export function shouldShowCampusDiscoverRefresh({
+  isScrolledDown,
+  hasNew,
+}: {
+  isScrolledDown: boolean
+  hasNew: boolean
+}): boolean {
+  return IS_WEB || isScrolledDown || hasNew
+}
 
 export function hasDiscoverContinuation(data: DiscoverData | undefined) {
   const cursor = data?.pages.at(-1)?.cursor ?? data?.pageParams.at(-1)?.cursor
@@ -41,7 +70,7 @@ export async function advanceDiscoverFeed(
   const data = state?.data
   if (!state || !data || !hasDiscoverContinuation(data)) return
 
-  if (getErrorName(state.error) === 'InvalidDiscoverCursor') return
+  if (isDiscoverCursorExpired(state.error)) return
   if (state.fetchStatus !== 'idle' && !state.fetchMeta?.fetchMore) return 'busy'
 
   if (!data.pages.at(-1)?.cursor) {
@@ -52,7 +81,7 @@ export async function advanceDiscoverFeed(
   }
 
   const {data: result, error} = await fetchNextPage({cancelRefetch: false})
-  if (getErrorName(error) === 'InvalidDiscoverCursor') return
+  if (isDiscoverCursorExpired(error)) return
   if (error) return 'failed'
 
   const cursor = result?.pages.at(-1)?.cursor

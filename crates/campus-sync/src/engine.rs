@@ -2,7 +2,7 @@ use crate::config::{AppConfig, SourceConfig};
 use crate::driver::{FetchBatch, FetchOptions, UnifiedPost, driver_for};
 use crate::media::{LocalizedMedia, MediaBatchStats, MediaLocalizer};
 use crate::rate_limit::DriverRateLimiter;
-use crate::store::{BackfillReport, IngestStats, SqliteStore};
+use crate::store::{BackfillReport, SqliteStore};
 use anyhow::Result;
 use chrono::Utc;
 use serde::Serialize;
@@ -874,9 +874,6 @@ fn compute_next_last_post_id(posts: &[UnifiedPost], prev: Option<&str>) -> Optio
     best.map(|n| n.to_string())
         .or_else(|| prev.map(ToOwned::to_owned))
 }
-
-#[allow(dead_code)]
-fn _assert_ingest_stats_used(_: &IngestStats) {}
 
 #[cfg(test)]
 mod tests {

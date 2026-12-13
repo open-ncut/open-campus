@@ -67,16 +67,8 @@ struct DraftPage {
     cursor: Option<String>,
 }
 
-fn valid_id(id: &str) -> bool {
-    id.len() == 13
-        && id.as_bytes()[0] <= b'b'
-        && id
-            .bytes()
-            .all(|byte| b"234567abcdefghijklmnopqrstuvwxyz".contains(&byte))
-}
-
 fn validate_id(id: &str) -> XrpcResult<()> {
-    if valid_id(id) {
+    if crate::cid::is_valid_tid(id) {
         Ok(())
     } else {
         Err(XrpcError::bad_request("Invalid draft ID"))
@@ -151,7 +143,8 @@ async fn get_drafts(
                     cursor
                         .split_once('|')
                         .filter(|(time, id)| {
-                            DateTime::parse_from_rfc3339(time).is_ok() && valid_id(id)
+                            DateTime::parse_from_rfc3339(time).is_ok()
+                                && crate::cid::is_valid_tid(id)
                         })
                         .ok_or_else(|| XrpcError::bad_request("Invalid draft cursor"))
                 })

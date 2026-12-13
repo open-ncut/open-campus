@@ -3,6 +3,7 @@ import {type Client} from '@atproto/lex'
 import {type AtUriString} from '@atproto/syntax'
 import {useInfiniteQuery} from '@tanstack/react-query'
 
+import {CustomFeedAPI} from '#/lib/api/feed/custom'
 import {aggregateUserInterests} from '#/lib/api/feed/utils'
 import {FeedTuner} from '#/lib/api/feed-manip'
 import {feedUriToHref} from '#/lib/strings/url-helpers'
@@ -13,7 +14,6 @@ import {useContentFilterPrefQuery} from '#/state/queries/content-filters'
 import {RQKEY_ROOT} from '#/state/queries/post-feed'
 import {usePreferencesQuery} from '#/state/queries/preferences'
 import {useAppviewClient} from '#/state/session'
-import {CustomFeedAPI} from '#/features/followingV2/home/api/custom'
 import {type ReasonFeedSource} from '#/features/followingV2/home/api/types'
 import {pagesInSampleOrder} from '#/features/followingV2/home/mixSamples'
 import {
@@ -200,6 +200,7 @@ async function fetchSamples({
           client,
           feedParams: {feed: feed as AtUriString},
           userInterests,
+          includeDeviceSessionHeaders: false,
         })
         const res = await api.fetch({cursor, limit: POSTS_PER_FEED})
         const source: ReasonFeedSource = {

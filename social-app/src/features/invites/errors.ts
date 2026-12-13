@@ -1,7 +1,24 @@
+import {LexError} from '@atproto/lex'
 import {type I18n} from '@lingui/core'
 import {msg} from '@lingui/core/macro'
 
-import {CampusXrpcError} from '#/lib/campus-xrpc'
+import {type CampusXrpcClient, CampusXrpcError} from '#/lib/campus-xrpc'
+import {validateInvite} from './api'
+
+export const MIN_ACCOUNT_PASSWORD_LENGTH = 8
+
+export function getEmptyInviteCodeError(
+  i18n: I18n,
+  inviteCode: string,
+): string | null {
+  return inviteCode.trim()
+    ? null
+    : i18n._(msg`Please enter your invite code.`)
+}
+
+export function formatInvalidInviteCodeError(i18n: I18n): string {
+  return i18n._(msg`Invalid invite code or it has expired.`)
+}
 
 export function formatInviteInvalidReason(i18n: I18n, reason?: string): string {
   switch (reason) {
@@ -19,7 +36,7 @@ export function formatInviteInvalidReason(i18n: I18n, reason?: string): string {
 export function formatInviteError(
   i18n: I18n,
   err: unknown,
-  fallback: string,
+  fallback?: string,
 ): string {
   if (err instanceof CampusXrpcError) {
     if (err.status === 429 || err.code === 'RateLimitExceeded') {
@@ -39,7 +56,7 @@ export function formatInviteError(
       case 'InviteCannotRevoke':
         return i18n._(msg`This invite code cannot be revoked.`)
       case 'InvalidInviteCode':
-        return i18n._(msg`Invalid invite code or it has expired.`)
+        return formatInvalidInviteCodeError(i18n)
       default:
         break
     }
@@ -47,5 +64,33 @@ export function formatInviteError(
       return err.message
     }
   }
-  return fallback
+  if (err instanceof LexError && err.error === 'InvalidInviteCode') {
+    return formatInvalidInviteCodeError(i18n)
+  }
+  return (
+    fallback ??
+    i18n._(
+      msg`Unable to validate this invite code right now. Check your connection and try again.`,
+    )
+  )
+}
+
+export async function prevalidateInviteCode(
+  i18n: I18n,
+  inviteCode: string,
+  options?: {client?: CampusXrpcClient; serviceUrl?: string},
+): Promise<string | null> {
+  const emptyError = getEmptyInviteCodeError(i18n, inviteCode)
+  if (emptyError) {
+    return emptyError
+  }
+  try {
+    const check = await validateInvite(inviteCode.trim(), options)
+    if (!check.valid) {
+      return formatInviteInvalidReason(i18n, check.reason)
+    }
+    return null
+  } catch (err) {
+    return formatInviteError(i18n, err)
+  }
 }

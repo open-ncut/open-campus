@@ -4,7 +4,7 @@ import {extname, join, resolve} from 'node:path'
 
 const [appPath, galleryPath] = process.argv.slice(2)
 if (!appPath || !galleryPath) {
-  throw new Error('Usage: node prepare-android-assets.mjs <social-app> <asset-cache>')
+  throw new Error('Usage: node prepare-assets.mjs <social-app> <asset-cache>')
 }
 
 const app = resolve(appPath)

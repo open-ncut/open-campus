@@ -3,20 +3,18 @@ import {type Service} from '@atproto/lex'
 import {type DidString} from '@atproto/syntax'
 import {api} from '@bsky/sdk'
 
+import {IS_WEB, OPEN_CAMPUS_CLOSED} from '#/env'
 import {
   BLUESKY_PROXY_DID,
   CHAT_PROXY_DID,
-  IS_WEB,
   MOD_PROXY_DID,
-  OPEN_CAMPUS_CLOSED,
-} from '#/env'
+  OPEN_CAMPUS_DID,
+  OPEN_CAMPUS_PLC_DIRECTORY_URL,
+  OPEN_CAMPUS_SERVICE,
+} from '#/env/common'
 import {type app} from '#/lexicons'
 
-export const OPEN_CAMPUS_SERVICE: string =
-  process.env.EXPO_PUBLIC_OPEN_CAMPUS_SERVICE || 'http://localhost:3000'
-export const OPEN_CAMPUS_DID: DidString =
-  (process.env.EXPO_PUBLIC_OPEN_CAMPUS_DID as DidString | undefined) ||
-  'did:web:campus.local'
+export {OPEN_CAMPUS_DID, OPEN_CAMPUS_PLC_DIRECTORY_URL, OPEN_CAMPUS_SERVICE}
 /**
  * The local moderation service DID. The server publishes it as
  * `did:web:labeler.<domain>`; keep the client subscribed to it so labels from
@@ -27,10 +25,6 @@ export const OPEN_CAMPUS_LABELER_DID: DidString =
   (OPEN_CAMPUS_DID.startsWith('did:web:')
     ? `did:web:labeler.${OPEN_CAMPUS_DID.slice('did:web:'.length)}`
     : 'did:web:labeler.campus.local')
-export const OPEN_CAMPUS_PLC_DIRECTORY_URL: string = (
-  (process.env.EXPO_PUBLIC_PLC_DIRECTORY_URL as string | undefined) ||
-  `${OPEN_CAMPUS_SERVICE}/plc`
-).replace(/\/+$/, '')
 
 export const LOCAL_DEV_SERVICE = OPEN_CAMPUS_SERVICE
 export const STAGING_SERVICE = OPEN_CAMPUS_SERVICE
@@ -46,18 +40,33 @@ export const FEEDBACK_FORM_URL = OPEN_CAMPUS_CLOSED
   ? HELP_DESK_URL
   : `${HELP_DESK_URL}/requests/new`
 
+export function getOpenCampusServiceOrigin(): string | undefined {
+  try {
+    const origin = new URL(OPEN_CAMPUS_SERVICE).origin
+    return origin && origin !== 'null' ? origin : undefined
+  } catch {
+    return undefined
+  }
+}
+
+export function getOpenCampusWebOrigin(): string {
+  if (IS_WEB && typeof window !== 'undefined') {
+    const origin = window.location?.origin
+    if (origin && origin !== 'null') {
+      return origin
+    }
+  }
+  return getOpenCampusServiceOrigin() ?? OPEN_CAMPUS_SERVICE
+}
+
 /** Open the public page without leaving an in-progress account form. */
 export function getOpenCampusWebUrl(path: string) {
-  const origin =
-    IS_WEB && typeof window !== 'undefined' && window.location?.origin
-      ? window.location.origin
-      : OPEN_CAMPUS_SERVICE
-  return new URL(path, origin).href
+  return new URL(path, getOpenCampusWebOrigin()).href
 }
 /*
- * Chat always goes through the local open-campus service. The local server does
- * not implement chat XRPC today, so these calls fail locally instead of
- * silently reaching an external chat host.
+ * Chat (DMs and group chats) is served directly by the local Open Campus
+ * server's `chat.bsky.*` XRPC implementation, so messages never leave the
+ * local service.
  */
 export const CHAT_SERVICE = OPEN_CAMPUS_SERVICE
 export const BSKY_DOWNLOAD_URL = OPEN_CAMPUS_CLOSED
@@ -213,11 +222,6 @@ export const DISCOVER_SAVED_FEED = {
   value: DISCOVER_FEED_URI,
   pinned: true,
 }
-export const CAMPUS_WALL_SAVED_FEED = {
-  type: 'feed',
-  value: CAMPUS_WALL_FEED_URI,
-  pinned: true,
-}
 export const TIMELINE_SAVED_FEED = {
   type: 'timeline',
   value: 'following',
@@ -239,9 +243,9 @@ export const KNOWN_SHUTDOWN_FEEDS = [
 ]
 
 /*
- * GIF search and video upload are disabled in closed mode. The constants stay
- * local so no code path can reach a third-party GIF or video service; the
- * feature entry points are also gated.
+ * GIF search is disabled in closed mode (its UI entry points are gated, and
+ * `GIF_SERVICE` stays local so no code path can reach a third-party GIF host).
+ * Video upload is served locally by Open Campus via `VIDEO_SERVICE` below.
  */
 export const GIF_SERVICE = OPEN_CAMPUS_SERVICE
 

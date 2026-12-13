@@ -11,7 +11,7 @@ root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 app="$root/social-app"
 
 if [[ ! -d "$app/src" ]]; then
-  echo "error: social-app submodule is not initialized" >&2
+  echo "error: missing social-app/src directory" >&2
   exit 1
 fi
 

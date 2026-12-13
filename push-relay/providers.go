@@ -170,7 +170,7 @@ func (p *apns) send(ctx context.Context, client *http.Client, j job) delivery {
 		"alert":           map[string]string{"title": title(j), "body": body(j)},
 		"mutable-content": 1,
 	}
-	if !strings.HasPrefix(j.Data["reason"], "chat-") {
+	if !isChatReason(j.Data["reason"]) {
 		aps["sound"] = "default"
 	}
 	payload["aps"] = aps
@@ -289,6 +289,10 @@ func (p *fcm) send(ctx context.Context, client *http.Client, j job) delivery {
 	return retryDelivery(response)
 }
 
+func isChatReason(reason string) bool {
+	return strings.HasPrefix(reason, "chat-")
+}
+
 func title(j job) string {
 	if value := strings.TrimSpace(j.Data["title"]); value != "" {
 		return value
@@ -300,7 +304,7 @@ func body(j job) string {
 	if value := strings.TrimSpace(j.Data["body"]); value != "" {
 		return value
 	}
-	if reason := j.Data["reason"]; reason == "chat-message" || reason == "chat-reaction" {
+	if isChatReason(j.Data["reason"]) {
 		return "你有一条新消息"
 	}
 	return "你有一条新通知"

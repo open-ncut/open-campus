@@ -15,7 +15,6 @@ pub(super) fn routes() -> Router<AppState> {
         )
         .route("/plc/{did}", get(server::serve_plc_did_doc))
         .route("/plc/{did}/log", get(server::serve_plc_log))
-        // com.atproto.server.* & identity.*
         .route(
             "/xrpc/com.atproto.server.describeServer",
             get(server::describe_server),
@@ -64,7 +63,6 @@ pub(super) fn routes() -> Router<AppState> {
             "/xrpc/com.atproto.server.revokeAppPassword",
             post(server::revoke_app_password),
         )
-        // org.openncut.migration.* (dual-platform warm-start claim / merge / opt-out)
         .route(
             "/xrpc/org.openncut.migration.searchShadow",
             get(migration::search_shadow),

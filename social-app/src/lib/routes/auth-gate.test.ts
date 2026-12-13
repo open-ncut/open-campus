@@ -7,9 +7,7 @@ import {
   isGuestOnlyRoute,
   isPublicInfoRoute,
   normalizeReturnPath,
-  peekPendingReturnPath,
   PUBLIC_ALWAYS_ROUTES,
-  PUBLIC_INFO_ROUTES,
   setPendingReturnPath,
 } from '#/lib/routes/auth-gate'
 
@@ -34,7 +32,6 @@ describe('isPublicInfoRoute', () => {
 
     expect(PUBLIC_ALWAYS_ROUTES.size).toBe(6)
     expect(GUEST_ONLY_ROUTES.size).toBe(1)
-    expect(PUBLIC_INFO_ROUTES.size).toBe(7)
   })
 
   it('blocks content, auth, and unknown routes', () => {
@@ -143,22 +140,17 @@ describe('pending return path store', () => {
 
   it('stores and consumes a blocked deep link once', () => {
     setPendingReturnPath('/profile/alice/post/3kabc')
-    expect(peekPendingReturnPath()).toBe('/profile/alice/post/3kabc')
-
     expect(consumePendingReturnPath()).toBe('/profile/alice/post/3kabc')
-    expect(peekPendingReturnPath()).toBeNull()
     expect(consumePendingReturnPath()).toBeNull()
   })
 
   it('clears the pending path on logout or when navigating back to Home', () => {
     setPendingReturnPath('/search?q=campus')
-    expect(peekPendingReturnPath()).toBe('/search?q=campus')
-
     clearPendingReturnPath()
-    expect(peekPendingReturnPath()).toBeNull()
+    expect(consumePendingReturnPath()).toBeNull()
 
     setPendingReturnPath('/profile/bob')
     setPendingReturnPath('/')
-    expect(peekPendingReturnPath()).toBeNull()
+    expect(consumePendingReturnPath()).toBeNull()
   })
 })

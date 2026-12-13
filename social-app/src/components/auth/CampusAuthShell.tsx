@@ -4,9 +4,6 @@ import {Trans, useLingui} from '@lingui/react/macro'
 
 import {useLoggedOutViewControls} from '#/state/shell/logged-out'
 import {SPLASH_ART_SVG} from '#/view/com/auth/splashArt'
-import {Logo} from '#/view/icons/Logo'
-import {Logotype} from '#/view/icons/Logotype'
-import {useLogoVariant} from '#/view/icons/useLogoVariant'
 import {
   atoms as a,
   useBreakpoints,
@@ -15,10 +12,10 @@ import {
   web,
 } from '#/alf'
 import {AppLanguageDropdown} from '#/components/AppLanguageDropdown'
+import {CampusBrandLockup} from '#/components/auth/CampusBrandLockup'
 import {TimesLarge_Stroke2_Corner0_Rounded as TimesIcon} from '#/components/icons/Times'
 import * as Layout from '#/components/Layout'
 import {InlineLinkText} from '#/components/Link'
-import {Text} from '#/components/Typography'
 import {IS_WEB, OPEN_CAMPUS_CLOSED} from '#/env'
 
 /**
@@ -41,8 +38,6 @@ export function CampusAuthShell({
   const t = useTheme()
   const {gtPhone} = useBreakpoints()
   const {rightNavVisible} = useLayoutBreakpoints()
-  const logoVariant = useLogoVariant()
-  const kawaii = logoVariant === 'kawaii'
   const isDesktop = IS_WEB && rightNavVisible
 
   const body = (
@@ -61,20 +56,14 @@ export function CampusAuthShell({
         keyboardShouldPersistTaps="handled">
         <View style={[a.w_full, a.mx_auto, a.gap_xl, {maxWidth: 440}]}>
           {showBrandHeader && (
-            <View style={[a.flex_row, a.align_center, a.gap_md]}>
-              <Logo
-                width={kawaii ? 96 : isDesktop ? 44 : 38}
-                fill={t.palette.primary_500}
-              />
-              {!kawaii &&
-                (OPEN_CAMPUS_CLOSED ? (
-                  <Text style={[a.text_xl, a.font_bold, t.atoms.text]}>
-                    Open Campus
-                  </Text>
-                ) : (
-                  <Logotype width={116} fill={t.atoms.text.color} />
-                ))}
-            </View>
+            <CampusBrandLockup
+              allowVariants
+              logoWidth={isDesktop ? 44 : 38}
+              logoFill={t.palette.primary_500}
+              logotypeWidth={116}
+              textStyle={[a.text_xl]}
+              style={[a.gap_md]}
+            />
           )}
           {children}
         </View>

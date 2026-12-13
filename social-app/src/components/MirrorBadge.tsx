@@ -10,13 +10,12 @@ import {SquareArrowTopRight_Stroke2_Corner0_Rounded as ExternalLinkIcon} from '#
 import {Text} from '#/components/Typography'
 import {
   extractShadowHintFromProfile,
+  getLegacyPlatformLabel,
   getMirrorPlatform,
   isExternalMirrorAccount,
 } from '#/features/shared/externalMirror'
 import {navigate} from '#/Navigation'
 import type * as bsky from '#/types/bsky'
-
-export {isExternalMirrorAccount}
 
 export function MirrorBadge({
   profile,
@@ -48,7 +47,7 @@ export function MirrorBadgeButton({
   hitSlop: Insets
 }) {
   const t = useTheme()
-  const {t: l} = useLingui()
+  const {t: l, i18n} = useLingui()
   const haptics = useHaptics()
   const {currentAccount} = useSession()
   const control = Dialog.useDialogControl()
@@ -61,11 +60,9 @@ export function MirrorBadgeButton({
   const shadowHint = extractShadowHintFromProfile(profile)
   const isSelf = profile.did === currentAccount?.did
   const description =
-    platform === 'dlxy'
-      ? l`Content on this account is synced from Dora Campus.`
-      : platform === 'xym'
-        ? l`Content on this account is synced from Campus Meow.`
-        : l`Content on this account is synced from an external platform.`
+    platform === 'dlxy' || platform === 'xym'
+      ? l`Content on this account is synced from ${getLegacyPlatformLabel(i18n, platform)}.`
+      : l`Content on this account is synced from an external platform.`
 
   return (
     <>

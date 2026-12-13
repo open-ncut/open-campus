@@ -101,11 +101,9 @@ fn normalize_local_images(images: &mut Value, storage: &StorageConfig) {
 }
 
 fn resolve_post_uris(conn: &Connection, requested: &[String]) -> Result<BTreeSet<String>> {
-    let mut query = conn
-        .prepare("SELECT COALESCE((SELECT new_uri FROM uri_redirects WHERE old_uri = ?1), ?1)")?;
     requested
         .iter()
-        .map(|uri| Ok(query.query_row([uri], |row| row.get(0))?))
+        .map(|uri| Ok(campus_core::db::try_resolve_at_uri(conn, uri)?))
         .collect()
 }
 

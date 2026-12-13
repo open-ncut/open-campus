@@ -12,6 +12,8 @@ pub use profile::{
     ProfileView, build_profile_basic, build_profile_detailed, sanitize_profile_description,
 };
 
+pub use campus_core::db::resolve_at_uri;
+pub(crate) use campus_core::db::try_resolve_at_uri;
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -84,81 +86,17 @@ pub fn actor_is_external(conn: &Connection, did: &str) -> rusqlite::Result<bool>
     .map(|value: Option<bool>| value.unwrap_or(false))
 }
 
-fn resolve_merged(
-    conn: &Connection,
-    user: UserRow,
-    merged_into: Option<String>,
-) -> rusqlite::Result<UserRow> {
-    if let Some(target_did) = merged_into
-        && target_did != user.did
-        && let Some(canonical) = conn
-            .query_row(
-                "SELECT did, handle, email, display_name, description, avatar_url, banner_url, created_at
-                 FROM users WHERE did = ?1 AND lifecycle_state <> 'deactivated'",
-                params![target_did],
-                row_to_user,
-            )
-            .optional()?
-    {
-        return Ok(canonical);
-    }
-    Ok(user)
-}
-
 pub fn get_user_by_actor(conn: &Connection, actor: &str) -> rusqlite::Result<Option<UserRow>> {
-    // 1. Direct lookup on `users` by DID or handle.
-    if let Some((user, merged_into)) = conn
-        .query_row(
-            "SELECT did, handle, email, display_name, description, avatar_url, banner_url, created_at, merged_into_did
-             FROM users WHERE (did = ?1 OR lower(handle) = lower(?1)) AND lifecycle_state <> 'deactivated' ",
-            params![actor],
-            |row| Ok((row_to_user(row)?, row.get::<_, Option<String>>(8)?)),
-        )
-        .optional()?
-    {
-        return resolve_merged(conn, user, merged_into).map(Some);
-    }
-
-    // 2. Fallback: historical handle alias.
-    if let Some(did) = conn
-        .query_row(
-            "SELECT did FROM handle_aliases WHERE lower(old_handle) = lower(?1)",
-            params![actor],
-            |r| r.get::<_, String>(0),
-        )
-        .optional()?
-    {
-        return get_user_by_actor_direct(conn, &did);
-    }
-
-    // 3. Fallback: merged / migrated DID alias.
-    if let Some(canonical_did) = conn
-        .query_row(
-            "SELECT canonical_did FROM did_aliases WHERE old_did = ?1",
-            params![actor],
-            |r| r.get::<_, String>(0),
-        )
-        .optional()?
-    {
-        return get_user_by_actor_direct(conn, &canonical_did);
-    }
-
-    Ok(None)
-}
-
-fn get_user_by_actor_direct(conn: &Connection, did: &str) -> rusqlite::Result<Option<UserRow>> {
-    let Some((user, merged_into)) = conn
-        .query_row(
-            "SELECT did, handle, email, display_name, description, avatar_url, banner_url, created_at, merged_into_did
-             FROM users WHERE did = ?1 AND lifecycle_state <> 'deactivated'",
-            params![did],
-            |row| Ok((row_to_user(row)?, row.get::<_, Option<String>>(8)?)),
-        )
-        .optional()?
-    else {
+    let Some(did) = campus_core::db::resolve_actor_did(conn, actor)? else {
         return Ok(None);
     };
-    resolve_merged(conn, user, merged_into).map(Some)
+    conn.query_row(
+        "SELECT did, handle, email, display_name, description, avatar_url, banner_url, created_at
+         FROM users WHERE did = ?1 AND lifecycle_state <> 'deactivated'",
+        params![did],
+        row_to_user,
+    )
+    .optional()
 }
 
 pub fn row_to_user(row: &rusqlite::Row<'_>) -> rusqlite::Result<UserRow> {
@@ -237,32 +175,6 @@ pub fn image_dimensions(conn: &Connection, img: &StoredImage) -> Option<(u32, u3
         (Some(w), Some(h)) if w > 0 && h > 0 => Some((w as u32, h as u32)),
         _ => None,
     })
-}
-
-pub fn resolve_at_uri(conn: &Connection, uri: &str) -> String {
-    try_resolve_at_uri(conn, uri).unwrap_or_else(|_| uri.to_owned())
-}
-
-pub(crate) fn try_resolve_at_uri(conn: &Connection, uri: &str) -> rusqlite::Result<String> {
-    let redirect = |candidate: &str| {
-        conn.query_row(
-            "SELECT new_uri FROM uri_redirects WHERE old_uri = ?1",
-            [candidate],
-            |row| row.get::<_, String>(0),
-        )
-        .optional()
-    };
-    if let Some(target) = redirect(uri)? {
-        return Ok(target);
-    }
-    if let Some((actor, tail)) = uri.strip_prefix("at://").and_then(|s| s.split_once('/'))
-        && let Some(user) = get_user_by_actor(conn, actor)?
-        && user.did != actor
-    {
-        let candidate = format!("at://{}/{tail}", user.did);
-        return Ok(redirect(&candidate)?.unwrap_or(candidate));
-    }
-    Ok(uri.to_owned())
 }
 
 pub fn get_post_by_uri(conn: &Connection, uri: &str) -> rusqlite::Result<Option<PostRow>> {

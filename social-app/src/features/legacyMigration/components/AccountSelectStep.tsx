@@ -12,7 +12,11 @@ import * as SegmentedControl from '#/components/forms/SegmentedControl'
 import {BaseRadio} from '#/components/forms/Toggle'
 import {Loader} from '#/components/Loader'
 import {Text} from '#/components/Typography'
-import {type LegacyPlatform, platformLabel, type ShadowCandidate} from '../api'
+import {
+  getLegacyPlatformLabel,
+  type LegacyPlatform,
+} from '#/features/shared/externalMirror'
+import {type ShadowCandidate} from '../api'
 
 export type PlatformFilter = 'all' | LegacyPlatform
 
@@ -50,6 +54,8 @@ export function AccountSelectStep({
   const t = useTheme()
   const {t: l, i18n} = useLingui()
   const haptics = useHaptics()
+  const dlxyLabel = getLegacyPlatformLabel(i18n, 'dlxy')
+  const xymLabel = getLegacyPlatformLabel(i18n, 'xym')
 
   return (
     <View style={[a.w_full, a.gap_sm]}>
@@ -67,15 +73,11 @@ export function AccountSelectStep({
             <Trans>All</Trans>
           </SegmentedControl.ItemText>
         </SegmentedControl.Item>
-        <SegmentedControl.Item value="dlxy" label={l`Dora Campus`}>
-          <SegmentedControl.ItemText>
-            <Trans>Dora Campus</Trans>
-          </SegmentedControl.ItemText>
+        <SegmentedControl.Item value="dlxy" label={dlxyLabel}>
+          <SegmentedControl.ItemText>{dlxyLabel}</SegmentedControl.ItemText>
         </SegmentedControl.Item>
-        <SegmentedControl.Item value="xym" label={l`Campus Meow`}>
-          <SegmentedControl.ItemText>
-            <Trans>Campus Meow</Trans>
-          </SegmentedControl.ItemText>
+        <SegmentedControl.Item value="xym" label={xymLabel}>
+          <SegmentedControl.ItemText>{xymLabel}</SegmentedControl.ItemText>
         </SegmentedControl.Item>
       </SegmentedControl.Root>
 
@@ -132,7 +134,7 @@ export function AccountSelectStep({
               const isSelected =
                 selectedShadow?.platform === item.platform &&
                 selectedShadow?.externalUid === item.externalUid
-              const platform = platformLabel(i18n, item.platform)
+              const platform = getLegacyPlatformLabel(i18n, item.platform)
               const postsLabel = i18n._(
                 plural(item.postsCount, {one: '# post', other: '# posts'}),
               )

@@ -2,9 +2,10 @@ use super::auxiliary;
 use crate::auth::{AuthViewer, OptionalViewer};
 use crate::config::Config;
 use crate::state::AppState;
+use crate::views::visibility::{actor_visible_to_viewer, visible_user_sql};
 use crate::views::{
-    actor_is_external, build_profile_basic, build_profile_detailed, default_preferences,
-    get_user_by_actor, row_to_user,
+    build_profile_basic, build_profile_detailed, default_preferences, get_user_by_actor,
+    row_to_user,
 };
 use crate::xrpc::{XrpcError, XrpcResult};
 use axum::{
@@ -34,7 +35,7 @@ pub async fn get_profile(
             let Some(user) = get_user_by_actor(conn, &q.actor).ok().flatten() else {
                 return Ok(None);
             };
-            if viewer.is_none() && actor_is_external(conn, &user.did).unwrap_or(false) {
+            if !actor_visible_to_viewer(conn, viewer.as_deref(), &user.did).unwrap_or(false) {
                 return Ok(None);
             }
             Ok(Some(build_profile_detailed(
@@ -66,7 +67,8 @@ pub async fn get_profiles(
                 .iter()
                 .filter_map(|a| {
                     let user = get_user_by_actor(conn, a).ok()??;
-                    if viewer.is_none() && actor_is_external(conn, &user.did).unwrap_or(false) {
+                    if !actor_visible_to_viewer(conn, viewer.as_deref(), &user.did).unwrap_or(false)
+                    {
                         return None;
                     }
                     Some(build_profile_detailed(
@@ -195,16 +197,17 @@ pub async fn search_actors(
     let actors: Vec<crate::views::ProfileView> = state
         .db
         .read(move |conn| {
-            let mut stmt = match conn.prepare(
+            let visible_user = visible_user_sql("", "?3");
+            let mut stmt = match conn.prepare(&format!(
                 "SELECT did, handle, email, display_name, description, avatar_url, banner_url, created_at
                  FROM users
                  WHERE account_type != 'anonymous_mirror'
                    AND lifecycle_state IN ('active', 'shadow')
-                   AND (?3 IS NOT NULL OR is_external = 0)
+                   AND {visible_user}
                    AND (handle LIKE ?1 ESCAPE '\\' OR display_name LIKE ?1 ESCAPE '\\')
                  ORDER BY (lifecycle_state = 'active') DESC, created_at DESC
-                 LIMIT ?2",
-            ) {
+                 LIMIT ?2"
+            )) {
                 Ok(s) => s,
                 Err(_) => return Ok(vec![]),
             };
@@ -239,16 +242,17 @@ pub async fn get_suggestions(
     let actors: Vec<crate::views::ProfileView> = state
         .db
         .read(move |conn| {
-            let mut stmt = match conn.prepare(
+            let visible_user = visible_user_sql("", "?1");
+            let mut stmt = match conn.prepare(&format!(
                 "SELECT did, handle, email, display_name, description, avatar_url, banner_url, created_at
                  FROM users
                  WHERE account_type != 'anonymous_mirror'
                    AND lifecycle_state IN ('active', 'shadow')
-                   AND (?1 IS NOT NULL OR is_external = 0)
+                   AND {visible_user}
                    AND (?1 IS NULL OR did != ?1)
                  ORDER BY (lifecycle_state = 'active') DESC, created_at DESC
-                 LIMIT ?2",
-            ) {
+                 LIMIT ?2"
+            )) {
                 Ok(s) => s,
                 Err(_) => return Ok(vec![]),
             };

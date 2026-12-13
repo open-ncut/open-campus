@@ -1,39 +1,37 @@
 # Open Campus
 
-[![CI](https://github.com/open-ncut/open-campus/actions/workflows/ci.yml/badge.svg)](https://github.com/open-ncut/open-campus/actions/workflows/ci.yml)
+基于 [Bluesky `social-app`](https://github.com/bluesky-social/social-app) 定制的封闭式校园社交平台（全站登录可见、邀请制准入、媒体本地化、API 无外网隔离）。
 
-基于 [Bluesky](https://github.com/bluesky-social/social-app) 的轻量校园社交软件（单仓管理：`server/` 后端、`social-app/` 前端、`crates/campus-sync` 多校同步器、`crates/dlxy-reader` 与 `crates/xym-reader` 采集库、`push-relay/` 推送中继）。
+## 目录结构
 
-## 特性
-
-- 多校信息流：支持哆啦校圈、校园喵，可随时增减学校。
-- 媒体封闭：外部图片只存本地 Blob，运行时不访问外部图床。
-- 出网隔离：生产部署用 systemd（可选 nftables）限制出网，可直接验证。
-- 账号找回：注册邮箱接收验证码重置密码，重置后旧会话失效。
-- 一键开发：`just dev` 同时启动后端和 Web。
+- `server/`：Rust 后端（兼容 ATProto 的 XRPC 服务、SQLite、内嵌 `/admin/ui/` 管理后台）
+- `social-app/`：Expo Web / iOS / Android 客户端
+- `crates/`：`campus-core`（共享协议与基础库）、`campus-sync`（多校同步与图片本地化）、`dlxy-reader`（哆啦校圈）、`xym-reader`（校园喵）
+- `push-relay/`：Go APNs / FCM 独立推送中继
+- `deploy/`：容器化（[`deploy/podman/`](deploy/podman/README.md)）与原生 systemd（[`deploy/closed/`](deploy/closed/README.md)）部署配置
 
 ## 快速开始
 
+环境要求：Rust stable、Node.js `24.22.1`（`.nvmrc`）、pnpm `12.16.1`、`just`、Python 3（可选 `ffmpeg` 视频转码、`go 1.26` 推送中继）。
+
 ```bash
-git clone https://github.com/open-ncut/open-campus.git
-cd open-campus
-just dev
+just dev                        # 启动后端 (:3000) + Web (:8081)，首次自动安装依赖与 pre-push 钩子
+just sync --pages 1             # 拉取 1 页校园动态与图片到本地 SQLite + server/data/blobs
+just admin add <did>            # 将本地账号设为管理员，访问 http://localhost:3000/admin/ui/login
+just quick                      # 快速检查（默认 server，可选 web / rust / campus-core / campus-sync / push-relay）
+just ci                         # 提交前完整本地门禁（封闭检查 + Lint/Clippy + 单测 + 隔离冒烟）
 ```
 
-后端在 `http://localhost:3000`，前端在 `http://localhost:8081`；端口可用 `OPEN_CAMPUS_PORT`、`OPEN_CAMPUS_WEB_PORT` 覆盖。运行 `just` 查看全部命令。
+运行 `just` 查看常用命令。
+
+## 服务器部署
+
+- **Podman + Caddy（推荐）**：见 [`deploy/podman/README.md`](deploy/podman/README.md)（配合上层工作区 `just bootstrap` 可对新服务器一键初始化并直传上线）。
+- **原生 systemd + nginx**：见 [`deploy/closed/README.md`](deploy/closed/README.md)。
 
 ## 文档
 
-- [封闭模式](docs/closed-mode.md)：媒体与前端如何隔断外网。
-- [全站登录可见](docs/decisions-login-required-sitewide.md)：匿名零内容、ATProto 读关闭、Blob 会话鉴权与邀请制。
-- [本地开发](docs/development.md)：常用命令、调试接口和环境变量。
-- [可信认证者运维](docs/trusted-verifier.md)：`trusted_verifiers` 名单管理、审计查询与事故清场。
-- [网页管理后台运维](docs/admin-console.md)：管理员名单管理、后台登录与使用（决策见[网页管理后台决策记录](docs/decisions-admin-console.md)）。
-- [PWA 安装](docs/pwa.md)：主屏幕安装、图标生成与真机验收。
-- [发布流程](docs/release.md)：Android APK 与容器镜像的版本约定、发布步骤和安全要求。
-- [生产部署](deploy/closed/README.md)：systemd + nginx 安装与验证。
-- [Podman 打包](deploy/podman/README.md)：GHCR 发布规则、本地构建与容器启动方式。
-
-## 参与贡献
-
-参与贡献前请先阅读[贡献指南](CONTRIBUTING.md)，了解环境要求、提交规范与分支约定。日常开发用 `just check-server` 或 `just lint-web` 检查当前模块，提交前运行 `just ci`。发现安全问题请按[安全说明](https://github.com/open-ncut/.github/blob/main/SECURITY.md)私下上报，不要发公开 Issue。
+- [本地开发与环境变量](docs/development.md)
+- [账号治理与后台运维](docs/ops.md)（邀请码、网页管理后台 SSH 隧道、可信认证者）
+- [版本与发布流程](docs/release.md)（Android 离线签名与服务端预发/生产发布）
+- [参与贡献与封闭红线](CONTRIBUTING.md)

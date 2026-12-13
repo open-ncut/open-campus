@@ -6,6 +6,7 @@ description = "rclone-style multi-school campus feed sync tool with SQLite WAL p
 license = "MIT"
 
 [dependencies]
+campus-core.workspace = true
 dlxy-reader.workspace = true
 xym-reader.workspace = true
 

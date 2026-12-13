@@ -6,6 +6,7 @@ use super::{BlobVerifyReport, PruneReport, SourceStatusRow, SqliteStore, SyncRun
 use crate::config::AppConfig;
 use crate::store::cid::cid_from_bytes;
 use anyhow::Result;
+use campus_core::db::POST_MATCHES_SYNC_SOURCE_SQL;
 use chrono::{Duration, Utc};
 use rusqlite::{OptionalExtension, TransactionBehavior, params};
 use std::collections::HashMap;
@@ -46,9 +47,11 @@ impl SqliteStore {
                     .unwrap_or_else(|| {
                         let count: i64 = conn
                             .query_row(
-                                "SELECT COUNT(*) FROM posts
-                                 WHERE reply_parent_uri IS NULL
-                                   AND (source_key = ?1 OR (source = ?2 AND school_id = ?3))",
+                                &format!(
+                                    "SELECT COUNT(*) FROM posts p
+                                     WHERE p.reply_parent_uri IS NULL
+                                       AND {POST_MATCHES_SYNC_SOURCE_SQL}"
+                                ),
                                 params![key, src.driver.as_str(), src.school_id as i64],
                                 |r| r.get(0),
                             )

@@ -1,4 +1,7 @@
-import {OPEN_CAMPUS_SERVICE} from '#/lib/constants'
+import {
+  getOpenCampusServiceOrigin,
+  OPEN_CAMPUS_SERVICE,
+} from '#/lib/constants'
 import {IS_WEB} from '#/env'
 
 /**
@@ -7,13 +10,7 @@ import {IS_WEB} from '#/env'
  */
 const CID_RE = /^bafkrei[a-z2-7]{51}[aeimquy4]$/
 
-const SERVICE_ORIGIN = (() => {
-  try {
-    return new URL(OPEN_CAMPUS_SERVICE).origin
-  } catch {
-    return ''
-  }
-})()
+const SERVICE_ORIGIN = getOpenCampusServiceOrigin() ?? ''
 
 /**
  * The page origin in web builds. Production may build with a different
@@ -122,11 +119,4 @@ export function resolveLocalAssetUrl(
   }
 
   return resolveFallbackExternalImageUrl(raw)
-}
-
-/**
- * Whether `value` is a media URL the closed client may load automatically.
- */
-export function isLocalAssetUrl(value: string | null | undefined): boolean {
-  return resolveLocalAssetUrl(value) !== undefined
 }

@@ -1,10 +1,10 @@
 pub mod auth;
 pub mod ui;
 
-use crate::{db::Db, state::AppState};
+use crate::{account_state::ensure_active_local_user_handle, db::Db, state::AppState};
 use axum::Router;
 use chrono::Utc;
-use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
+use rusqlite::{Connection, TransactionBehavior, params};
 use serde_json::json;
 
 pub fn ui_routes(state: &AppState) -> Router<AppState> {
@@ -60,23 +60,7 @@ pub fn add_admin(db: &Db, did: &str, note: Option<&str>, actor: &str) -> Result<
             .transaction_with_behavior(TransactionBehavior::Immediate)
             .map_err(|e| e.to_string())?;
 
-        let user: Option<(String, i64, String)> = tx
-            .query_row(
-                "SELECT handle, is_external, account_type FROM users WHERE did = ?1",
-                params![did],
-                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
-            )
-            .optional()
-            .map_err(|e| e.to_string())?;
-
-        let Some((handle, is_external, account_type)) = user else {
-            return Err(format!("user not found: {did}"));
-        };
-        if is_external != 0 || account_type != "active" {
-            return Err(format!(
-                "cannot add external or non-local user as admin: {did} ({handle})"
-            ));
-        }
+        let handle = ensure_active_local_user_handle(&tx, did, "admin")?;
 
         let now = Utc::now().to_rfc3339();
         tx.execute(

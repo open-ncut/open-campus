@@ -1,7 +1,7 @@
 import {type CampusXrpcClient, campusXrpcFetch} from '#/lib/campus-xrpc'
 import {logger} from '#/logger'
 
-export type CreateShareCardResponse = {
+type CreateShareCardResponse = {
   cardId: string
   postUri: string
   sharePath: string
@@ -9,7 +9,7 @@ export type CreateShareCardResponse = {
   shortPath?: string
 }
 
-export type ResolveShareCardResponse = {
+type ResolveShareCardResponse = {
   cardId: string
   sharePath: string
   shortPath?: string
@@ -31,9 +31,6 @@ export async function createShareCard(
   })
 }
 
-/**
- * Expands `/s/{cardId}` back to the canonical post share path.
- */
 export function resolveShareCard(
   cardId: string,
   options?: {

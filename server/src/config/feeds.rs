@@ -110,10 +110,8 @@ impl FeedSpec {
             return Err(format!("feed {:?} needs positive school IDs", self.key));
         }
         if let Some(tag) = &mut self.tag {
-            *tag = tag.trim().trim_start_matches('#').to_lowercase();
-            if tag.is_empty() {
-                return Err(format!("feed {:?} has an empty tag", self.key));
-            }
+            *tag = campus_core::tags::normalize_tag(tag)
+                .ok_or_else(|| format!("feed {:?} has an empty tag", self.key))?;
         }
         Ok(())
     }

@@ -1,5 +1,16 @@
+mod cookies;
+mod handle;
+mod revocation;
+
+pub use cookies::{
+    admin_clear_cookie_header, admin_set_cookie_header, blob_clear_cookie_header, blob_cookie_name,
+    blob_set_cookie_header, extract_cookie_values,
+};
+pub use handle::{is_reserved_handle, normalize_handle, validate_handle, validate_handle_syntax};
+pub use revocation::{load_revoked_tokens, revoke_session, try_revoke_jti};
+
 use crate::{
-    config::{Config, RequireLogin},
+    config::RequireLogin,
     state::AppState,
     xrpc::{XrpcError, XrpcResult},
 };
@@ -9,15 +20,14 @@ use argon2::{
 };
 use axum::{
     extract::{FromRequestParts, Request, State},
-    http::{HeaderMap, HeaderValue, Method, header, request::Parts},
+    http::{HeaderMap, Method, header, request::Parts},
     middleware::Next,
     response::Response,
 };
 use chrono::{Duration, Utc};
 use jsonwebtoken::{DecodingKey, EncodingKey, Header, Validation, decode, encode};
+use revocation::is_claims_revoked;
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
-use std::sync::{OnceLock, RwLock};
 use uuid::Uuid;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -50,125 +60,6 @@ pub const ADMIN_SESSION_TTL_SECS: i64 = 2 * 60 * 60;
 pub const BLOB_COOKIE_NAME_PROD: &str = "__Host-oc_blob";
 pub const BLOB_COOKIE_NAME_DEV: &str = "oc_blob";
 pub const ADMIN_COOKIE_NAME: &str = "oc_admin";
-
-static REVOKED_JTIS: OnceLock<RwLock<HashMap<String, usize>>> = OnceLock::new();
-
-fn revoked_jtis() -> &'static RwLock<HashMap<String, usize>> {
-    REVOKED_JTIS.get_or_init(|| RwLock::new(HashMap::new()))
-}
-
-pub fn load_revoked_tokens(conn: &rusqlite::Connection) {
-    let now = Utc::now().timestamp().max(0) as usize;
-    let _ = conn.execute(
-        "DELETE FROM revoked_tokens WHERE exp <= ?1",
-        rusqlite::params![now as i64],
-    );
-    let Ok(mut stmt) = conn.prepare("SELECT jti, exp FROM revoked_tokens WHERE exp > ?1") else {
-        return;
-    };
-    let Ok(rows) = stmt.query_map(rusqlite::params![now as i64], |r| {
-        let jti: String = r.get(0)?;
-        let exp: i64 = r.get(1)?;
-        Ok((jti, exp.max(0) as usize))
-    }) else {
-        return;
-    };
-    if let Ok(mut map) = revoked_jtis().write() {
-        for (jti, exp) in rows.flatten() {
-            map.insert(jti, exp);
-        }
-    }
-}
-
-fn sid_revocation_key(sid: &str) -> String {
-    format!("sid:{sid}")
-}
-
-fn persist_revocations(db: &crate::db::Db, entries: &[(&str, usize)], now: usize) {
-    db.with_conn(|conn| {
-        let _ = conn.execute(
-            "DELETE FROM revoked_tokens WHERE exp <= ?1",
-            rusqlite::params![now as i64],
-        );
-        for (key, exp) in entries {
-            let _ = conn.execute(
-                "INSERT OR REPLACE INTO revoked_tokens (jti, exp) VALUES (?1, ?2)",
-                rusqlite::params![key, *exp as i64],
-            );
-        }
-    });
-}
-
-pub fn try_revoke_jti(db: &crate::db::Db, claims: &Claims) -> bool {
-    if claims.jti.is_empty() {
-        return false;
-    }
-    let now = Utc::now().timestamp().max(0) as usize;
-    let newly_revoked = if let Ok(mut map) = revoked_jtis().write() {
-        if map.len() > 256 {
-            map.retain(|_, exp| *exp > now);
-        }
-        if map.contains_key(&claims.jti)
-            || (!claims.sid.is_empty() && map.contains_key(&sid_revocation_key(&claims.sid)))
-        {
-            false
-        } else {
-            map.insert(claims.jti.clone(), claims.exp);
-            true
-        }
-    } else {
-        return false;
-    };
-
-    if newly_revoked {
-        persist_revocations(db, &[(&claims.jti, claims.exp)], now);
-    }
-    newly_revoked
-}
-
-pub fn revoke_session(db: &crate::db::Db, claims: &Claims) {
-    let now = Utc::now().timestamp().max(0) as usize;
-    let sid_exp = claims
-        .exp
-        .max((Utc::now() + Duration::days(30)).timestamp().max(0) as usize);
-    let sid_key = (!claims.sid.is_empty()).then(|| sid_revocation_key(&claims.sid));
-
-    if let Ok(mut map) = revoked_jtis().write() {
-        if map.len() > 256 {
-            map.retain(|_, exp| *exp > now);
-        }
-        if !claims.jti.is_empty() {
-            map.insert(claims.jti.clone(), claims.exp);
-        }
-        if let Some(ref key) = sid_key {
-            map.insert(key.clone(), sid_exp);
-        }
-    }
-
-    let mut entries: Vec<(&str, usize)> = Vec::with_capacity(2);
-    if !claims.jti.is_empty() {
-        entries.push((&claims.jti, claims.exp));
-    }
-    if let Some(ref key) = sid_key {
-        entries.push((key.as_str(), sid_exp));
-    }
-    if !entries.is_empty() {
-        persist_revocations(db, &entries, now);
-    }
-}
-
-fn is_claims_revoked(claims: &Claims) -> bool {
-    let Ok(map) = revoked_jtis().read() else {
-        return false;
-    };
-    if !claims.jti.is_empty() && map.contains_key(&claims.jti) {
-        return true;
-    }
-    if !claims.sid.is_empty() && map.contains_key(&sid_revocation_key(&claims.sid)) {
-        return true;
-    }
-    false
-}
 
 pub fn hash_password(password: &str) -> Result<String, String> {
     let salt = SaltString::generate(&mut OsRng);
@@ -267,10 +158,6 @@ fn is_safe_single_segment(rest: &str) -> bool {
 }
 
 /// Returns `true` when `method` + `path` may bypass the site-wide viewer login gate.
-///
-/// Only explicit functional endpoints (auth, identity, health, migration claims)
-/// and self-authenticated surfaces (`/admin/*`, `/internal/*`) are allowlisted.
-/// All content XRPC methods and unknown paths are denied by default.
 pub fn anonymous_allowed(method: &Method, path: &str) -> bool {
     if *method == Method::GET && path == "/health" {
         return true;
@@ -283,16 +170,12 @@ pub fn anonymous_allowed(method: &Method, path: &str) -> bool {
     {
         return true;
     }
-    // Admin and internal routes enforce their own authentication middlewares.
     if path == "/admin/ui/"
         || path.strip_prefix("/admin/").is_some_and(is_safe_subpath)
         || path.strip_prefix("/internal/").is_some_and(is_safe_subpath)
     {
         return true;
     }
-    // `/blobs/{cid}` is allowlisted here because `serve_blob_inner` enforces
-    // blob cookie and Bearer authentication directly (avoiding duplicate cookie
-    // parsing in the login-gate middleware).
     if *method == Method::GET
         && path
             .strip_prefix("/blobs/")
@@ -336,12 +219,7 @@ pub fn anonymous_allowed(method: &Method, path: &str) -> bool {
     false
 }
 
-/// Returns the video service-token scope accepted by the login gate for `method` + `path`,
-/// if any.
-///
-/// Only video endpoints that already verify a scoped video service token via
-/// `video::service_owner` are listed here. All other endpoints require an access token
-/// (or must be explicitly allowlisted in [`anonymous_allowed`]).
+/// Returns the video service-token scope accepted by the login gate for `method` + `path`, if any.
 pub fn video_service_token_scope(method: &Method, path: &str) -> Option<&'static str> {
     let nsid = path.strip_prefix("/xrpc/")?;
     match *method {
@@ -391,19 +269,33 @@ pub(crate) async fn require_login(
     }
 }
 
-fn load_session_state(
+/// Load current account lifecycle state and check whether `claims` remain valid
+/// (matching `account_session_versions`, active `app_passwords`, and non-merged/non-opted-out lifecycle).
+pub(crate) fn load_session_state(
     conn: &rusqlite::Connection,
     claims: &Claims,
 ) -> rusqlite::Result<(Option<String>, bool)> {
-    let (lifecycle_state, version, password_active): (Option<String>, i64, bool) = conn.query_row(
+    let (lifecycle_state, merged_into_did, version, password_active): (
+        Option<String>,
+        Option<String>,
+        i64,
+        bool,
+    ) = conn.query_row(
         "SELECT (SELECT lifecycle_state FROM users WHERE did = ?1),
+                (SELECT merged_into_did FROM users WHERE did = ?1),
                 COALESCE((SELECT version FROM account_session_versions WHERE user_did = ?1), 0),
                 ?2 IS NULL OR EXISTS(SELECT 1 FROM app_passwords
                     WHERE id = ?2 AND user_did = ?1 AND revoked_at IS NULL)",
         rusqlite::params![claims.sub, claims.app_password_id],
-        |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+        |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
     )?;
-    let valid = i64::try_from(claims.session_version).ok() == Some(version) && password_active;
+    let lifecycle_blocked = lifecycle_state
+        .as_deref()
+        .is_some_and(|state| matches!(state, "merged" | "opted_out"))
+        || merged_into_did.is_some();
+    let valid = !lifecycle_blocked
+        && i64::try_from(claims.session_version).ok() == Some(version)
+        && password_active;
     Ok((lifecycle_state, valid))
 }
 
@@ -465,6 +357,15 @@ pub fn verify_token(token: &str, secret: &str, expected_scope: &str) -> Option<C
     Some(data.claims)
 }
 
+/// Verify a JWT for `expected_scope` and strictly reject any App Password token (even privileged ones).
+pub fn verify_main_password_token(
+    token: &str,
+    secret: &str,
+    expected_scope: &str,
+) -> Option<Claims> {
+    verify_token(token, secret, expected_scope).filter(|claims| !claims.app_password)
+}
+
 pub fn decode_any_token(token: &str, secret: &str) -> Option<Claims> {
     decode::<Claims>(
         token,
@@ -481,70 +382,6 @@ pub fn extract_bearer(headers: &HeaderMap) -> Option<&str> {
         .to_str()
         .ok()?
         .strip_prefix("Bearer ")
-}
-
-pub fn blob_cookie_name(config: &Config) -> &'static str {
-    if config.is_production {
-        BLOB_COOKIE_NAME_PROD
-    } else {
-        BLOB_COOKIE_NAME_DEV
-    }
-}
-
-fn format_blob_cookie(config: &Config, value: &str, max_age: i64) -> String {
-    let name = blob_cookie_name(config);
-    let secure = if config.is_production { "; Secure" } else { "" };
-    format!("{name}={value}; Path=/; HttpOnly{secure}; SameSite=Lax; Max-Age={max_age}")
-}
-
-pub fn blob_set_cookie_header(config: &Config, access_jwt: &str) -> Result<HeaderValue, String> {
-    let raw = format_blob_cookie(config, access_jwt, ACCESS_TOKEN_TTL_SECS);
-    HeaderValue::from_str(&raw).map_err(|e| format!("invalid blob cookie header: {e}"))
-}
-
-pub fn blob_clear_cookie_header(config: &Config) -> HeaderValue {
-    let raw = format_blob_cookie(config, "", 0);
-    HeaderValue::from_str(&raw).expect("clear blob cookie header is valid ASCII")
-}
-
-fn format_admin_cookie(config: &Config, value: &str, max_age: i64) -> String {
-    let secure = if config.is_production { "; Secure" } else { "" };
-    format!(
-        "{ADMIN_COOKIE_NAME}={value}; Path=/admin; HttpOnly{secure}; SameSite=Strict; Max-Age={max_age}"
-    )
-}
-
-pub fn admin_set_cookie_header(config: &Config, admin_jwt: &str) -> Result<HeaderValue, String> {
-    let raw = format_admin_cookie(config, admin_jwt, ADMIN_SESSION_TTL_SECS);
-    HeaderValue::from_str(&raw).map_err(|e| format!("invalid admin cookie header: {e}"))
-}
-
-pub fn admin_clear_cookie_header(config: &Config) -> HeaderValue {
-    let raw = format_admin_cookie(config, "", 0);
-    HeaderValue::from_str(&raw).expect("clear admin cookie header is valid ASCII")
-}
-
-/// Parse all `Cookie` headers and return non-empty values matching `cookie_name`.
-/// Malformed or non-UTF-8 cookie headers are ignored and treated as absent.
-pub fn extract_cookie_values<'a>(headers: &'a HeaderMap, cookie_name: &str) -> Vec<&'a str> {
-    let mut values = Vec::new();
-    for header_value in headers.get_all(header::COOKIE) {
-        let Ok(raw) = header_value.to_str() else {
-            continue;
-        };
-        for part in raw.split(';') {
-            let trimmed = part.trim();
-            let Some((name, value)) = trimmed.split_once('=') else {
-                continue;
-            };
-            let name = name.trim();
-            let value = value.trim();
-            if name == cookie_name && !value.is_empty() {
-                values.push(value);
-            }
-        }
-    }
-    values
 }
 
 /// Validate whether the request carries an active, non-revoked access JWT via
@@ -606,6 +443,42 @@ pub fn require_viewer_did(headers: &HeaderMap, secret: &str) -> Result<String, &
     require_viewer_claims(headers, secret).map(|c| c.sub)
 }
 
+/// Strictly requires a main-password access session (`!claims.app_password`).
+/// Rejects both ordinary and privileged App Passwords.
+pub fn require_main_password_claims(
+    headers: &HeaderMap,
+    secret: &str,
+) -> Result<Claims, &'static str> {
+    let claims = require_viewer_claims(headers, secret)?;
+    if claims.app_password {
+        return Err("A primary account session is required");
+    }
+    Ok(claims)
+}
+
+/// Strictly requires a main-password access session (`!claims.app_password`) and returns the viewer DID.
+pub fn require_main_password_session_did(
+    headers: &HeaderMap,
+    secret: &str,
+) -> Result<String, &'static str> {
+    require_main_password_claims(headers, secret).map(|c| c.sub)
+}
+
+/// Requires either a main-password access session or an ATProto `privileged` App Password
+/// (`!claims.app_password || claims.privileged`).
+pub fn require_privileged_or_main_session_did(
+    headers: &HeaderMap,
+    secret: &str,
+) -> Result<String, &'static str> {
+    let claims = require_viewer_claims(headers, secret)?;
+    if claims.app_password && !claims.privileged {
+        return Err("App password does not have permission for this operation");
+    }
+    Ok(claims.sub)
+}
+
+pub use require_privileged_or_main_session_did as require_primary_session_did;
+
 pub struct AuthViewer(pub String);
 
 impl FromRequestParts<AppState> for AuthViewer {
@@ -635,100 +508,4 @@ impl FromRequestParts<AppState> for OptionalViewer {
             &state.config.jwt_secret,
         )))
     }
-}
-
-/// Requires an access token that is NOT a non-privileged App Password.
-pub fn require_primary_session_did(
-    headers: &HeaderMap,
-    secret: &str,
-) -> Result<String, &'static str> {
-    let claims = require_viewer_claims(headers, secret)?;
-    if claims.app_password && !claims.privileged {
-        return Err("App password does not have permission for this operation");
-    }
-    Ok(claims.sub)
-}
-
-pub fn normalize_handle(raw: &str, domain: &str) -> String {
-    let cleaned = raw.trim().trim_start_matches('@').to_lowercase();
-    if cleaned.contains('.') {
-        cleaned
-    } else {
-        format!("{cleaned}.{domain}")
-    }
-}
-
-/// Reserved campus subdomains and system handles that regular users cannot self-claim.
-pub fn is_reserved_handle(handle: &str, domain: &str) -> bool {
-    let lower = handle.to_ascii_lowercase();
-    let dom = domain.to_ascii_lowercase();
-    let Some(prefix) = lower.strip_suffix(&format!(".{dom}")) else {
-        return false;
-    };
-    if matches!(
-        prefix,
-        "system" | "admin" | "root" | "labeler" | "verify" | "plc" | "dlxy" | "xym" | "treehole"
-    ) {
-        return true;
-    }
-    if prefix.starts_with("dlxy-") || prefix.starts_with("xym-") || prefix.starts_with("anon-") {
-        return true;
-    }
-    for reserved_ns in [".dlxy", ".xym", ".treehole", ".official", ".club"] {
-        if prefix.ends_with(reserved_ns) {
-            return true;
-        }
-    }
-    false
-}
-
-pub fn validate_handle(handle: &str, domain: &str) -> Result<(), &'static str> {
-    validate_handle_syntax(handle)?;
-    let suffix = format!(".{}", domain.to_ascii_lowercase());
-    let Some(prefix) = handle.strip_suffix(&suffix) else {
-        return Err("Handle must end with the server domain");
-    };
-    if prefix.is_empty() || prefix.contains('.') {
-        return Err("Handle must contain a single non-empty label before the domain");
-    }
-    if is_reserved_handle(handle, domain) {
-        return Err("Handle is in a reserved namespace");
-    }
-    Ok(())
-}
-
-pub fn validate_handle_syntax(handle: &str) -> Result<(), &'static str> {
-    if handle.len() < 3 || handle.len() > 253 {
-        return Err("Handle length must be between 3 and 253 characters");
-    }
-    if !handle
-        .bytes()
-        .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'.' || b == b'-')
-    {
-        return Err("Handle may only contain lowercase ASCII letters, digits, '.', and '-'");
-    }
-    if handle.starts_with('.')
-        || handle.ends_with('.')
-        || handle.starts_with('-')
-        || handle.ends_with('-')
-        || handle.contains("..")
-    {
-        return Err("Invalid handle syntax");
-    }
-    let labels: Vec<&str> = handle.split('.').collect();
-    if labels.len() < 2 {
-        return Err("Handle must be a valid domain name");
-    }
-    for label in &labels {
-        if label.is_empty() || label.len() > 63 || label.starts_with('-') || label.ends_with('-') {
-            return Err("Invalid handle label");
-        }
-    }
-    if labels
-        .last()
-        .is_some_and(|tld| !tld.bytes().next().is_some_and(|b| b.is_ascii_alphabetic()))
-    {
-        return Err("Handle TLD must start with an ASCII letter");
-    }
-    Ok(())
 }

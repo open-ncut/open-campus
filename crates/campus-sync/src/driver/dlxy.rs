@@ -28,10 +28,6 @@ fn map_comment(c: dlxy_reader::Comment) -> UnifiedComment {
 }
 
 impl SourceDriver for DlxyDriver {
-    fn kind(&self) -> DriverKind {
-        DriverKind::Dlxy
-    }
-
     fn fetch_batch(&self, source: &SourceConfig, opts: &FetchOptions) -> Result<FetchBatch> {
         let sync_cfg = SyncConfig {
             school_id: source.school_id,

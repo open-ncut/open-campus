@@ -13,6 +13,7 @@ pub(crate) mod moderation;
 pub(crate) mod notification;
 mod pagination;
 pub(crate) mod poll;
+pub(crate) mod post_cleanup;
 pub(crate) mod post_features;
 mod record_uri;
 pub mod repo;

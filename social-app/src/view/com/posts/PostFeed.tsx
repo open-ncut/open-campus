@@ -31,7 +31,6 @@ import {useBottomBarOffset} from '#/lib/hooks/useBottomBarOffset'
 import {useInitialNumToRender} from '#/lib/hooks/useInitialNumToRender'
 import {useNonReactiveCallback} from '#/lib/hooks/useNonReactiveCallback'
 import {isNetworkError} from '#/lib/strings/errors'
-import {getErrorName} from '#/lib/xrpc-error'
 import {logger} from '#/logger'
 import {usePostAuthorShadowFilter} from '#/state/cache/profile-shadow'
 import {listenPostCreated} from '#/state/events'
@@ -40,6 +39,8 @@ import {STALE} from '#/state/queries'
 import {
   advanceDiscoverFeed,
   hasDiscoverContinuation,
+  isCampusDiscoverFeed,
+  isDiscoverCursorExpired,
   orderDiscoverPages,
 } from '#/state/queries/discover-feed'
 import {
@@ -278,8 +279,7 @@ let PostFeed = ({
   // eslint-disable-next-line react-hooks/purity
   const lastFetchRef = useRef<number>(Date.now())
   const [feedType, feedUriOrActorDid, feedTab] = feed.split('|')
-  const isCampusDiscover =
-    OPEN_CAMPUS_CLOSED && feedUriOrActorDid === DISCOVER_FEED_URI
+  const isCampusDiscover = isCampusDiscoverFeed(feedUriOrActorDid)
   const videoGridColumns = useVideoGridColumns()
   const {rightNavVisible} = useLayoutBreakpoints()
   const areVideoFeedsEnabled = IS_NATIVE
@@ -871,8 +871,7 @@ let PostFeed = ({
     onHasNew?.(false)
   }, [refetch, onHasNew])
 
-  const discoverCursorExpired =
-    isCampusDiscover && getErrorName(error) === 'InvalidDiscoverCursor'
+  const discoverCursorExpired = isDiscoverCursorExpired(error, isCampusDiscover)
   const onPressRetryLoadMore = useNonReactiveCallback(() => {
     if (discoverCursorExpired) {
       void refreshFeed()

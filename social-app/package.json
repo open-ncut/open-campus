@@ -47,7 +47,6 @@
     }
   },
   "scripts": {
-    "prepare": "is-ci || husky",
     "postinstall": "pnpm lexicons:generate && pnpm intl:compile-if-needed",
     "prebuild": "EXPO_NO_GIT_STATUS=1 expo prebuild --clean",
     "prebuild:incremental": "EXPO_NO_GIT_STATUS=1 expo prebuild --no-clean --no-install",

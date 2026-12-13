@@ -15,7 +15,6 @@ use crate::model::{
     non_empty_trimmed, normalize_author, trim_in_place,
 };
 
-/// Default Campus Cat API root.
 pub const DEFAULT_API_BASE: &str = "https://xiaoyuancat.com/api/v1";
 
 /// Default school id: North China University of Technology (北方工业大学).
@@ -26,7 +25,6 @@ const DEFAULT_BULK_PAGE_SIZE: usize = 100;
 const DEFAULT_HOT_PAGE_SIZE: usize = 30;
 const MAX_SCHOOL_PAGES: usize = 100;
 
-/// API endpoints used by [`XymClient`].
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Endpoints {
     pub api_base: String,
@@ -54,47 +52,32 @@ fn join_url(base: &str, path: &str) -> String {
     )
 }
 
-/// Client configuration.
 #[allow(clippy::struct_excessive_bools)]
 #[derive(Debug, Clone)]
 pub struct SyncConfig {
-    /// School to read. Defaults to [`DEFAULT_SCHOOL_ID`] (`3`, North China University of Technology).
+    /// Defaults to [`DEFAULT_SCHOOL_ID`] (`3`, North China University of Technology).
     /// Obtain other ids from [`XymClient::fetch_schools`].
     pub school_id: u64,
-    /// Optional tag filter for the timeline.
     pub tag_id: Option<u64>,
-    /// Number of timeline pages to fetch per call.
     pub pages: NonZeroUsize,
-    /// Timeline page size.
     pub page_size: NonZeroUsize,
     /// Send the `size` query parameter. When false, the server default is used,
     /// matching the official mini program which omits it.
     pub send_page_size: bool,
-    /// Override the HTTP `User-Agent`.
     pub user_agent: Option<String>,
-    /// Optional HTTP `Referer`.
     pub referer: Option<String>,
-    /// Extra default headers, for example `Accept` or `Accept-Language`.
     pub extra_headers: Vec<(String, String)>,
     /// Request `with_top=1` on the first timeline page.
     pub with_top: bool,
-    /// Attach comments while fetching the timeline.
     pub with_comments: bool,
-    /// Fetch all root-comment pages and child-comment pages.
     pub all_comment_pages: bool,
-    /// Maximum root-comment pages per post.
     pub max_comment_pages: usize,
-    /// Maximum child-comment pages per root comment.
     pub max_child_comment_pages: usize,
-    /// Skip malformed posts/comments instead of failing the whole fetch.
     pub skip_invalid: bool,
     /// Retries for timeouts, connection failures, 429 and 5xx.
     pub max_retries: u32,
-    /// Delay between requests.
     pub delay: Duration,
-    /// HTTP timeout.
     pub timeout: Duration,
-    /// API endpoints (mainly for tests or mirrors).
     pub endpoints: Endpoints,
 }
 
@@ -123,15 +106,12 @@ impl Default for SyncConfig {
     }
 }
 
-/// Blocking, read-only Campus Cat client.
 pub struct XymClient {
     client: Client,
     config: SyncConfig,
 }
 
 impl XymClient {
-    /// Creates a client with the given configuration.
-    ///
     /// # Errors
     /// Returns an error if the underlying HTTP client cannot be built.
     pub fn new(config: SyncConfig) -> Result<Self> {
@@ -163,7 +143,6 @@ impl XymClient {
         Ok(Self { client, config })
     }
 
-    /// Returns the active configuration.
     #[must_use]
     pub fn config(&self) -> &SyncConfig {
         &self.config

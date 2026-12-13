@@ -9,7 +9,6 @@ use axum::{
 pub(super) fn routes() -> Router<AppState> {
     Router::new()
         .merge(repo::routes())
-        // com.atproto.repo.* & sync.*
         .route(
             "/xrpc/com.atproto.repo.uploadBlob",
             post(repo::upload_blob).layer(DefaultBodyLimit::max(5 * 1024 * 1024)),

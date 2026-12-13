@@ -2,9 +2,8 @@ import {Platform} from 'react-native'
 import {type Client, XrpcResponseError} from '@atproto/lex'
 
 import {DISCOVER_FEED_URI} from '#/lib/constants'
-import {CustomFeedAPI as FollowingV2CustomFeedAPI} from '#/features/followingV2/home/api/custom'
 import {app} from '#/lexicons'
-import {CustomFeedAPI as LegacyCustomFeedAPI} from './custom'
+import {CustomFeedAPI} from './custom'
 
 jest.mock('#/env', () => ({
   ...jest.requireActual('#/env'),
@@ -45,18 +44,27 @@ const feedHeaders = {
 }
 
 describe.each([
-  ['legacy', LegacyCustomFeedAPI],
-  ['following v2', FollowingV2CustomFeedAPI],
-] as const)('CustomFeedAPI (%s)', (_name, CustomFeedAPI) => {
-  it.each([DISCOVER_FEED_URI, thirdPartyFeed] as const)(
-    'gates platform and geolocation headers for authenticated fetches and peeks: %s',
-    async feed => {
-      const call = jest.fn().mockResolvedValue({feed: []})
-      const api = new CustomFeedAPI({
-        client: {did: 'did:plc:test', call} as unknown as Client,
-        feedParams: {feed},
-        userInterests: 'music',
-      })
+  ['legacy', true],
+  ['following v2', false],
+] as const)(
+  'CustomFeedAPI (%s)',
+  (_name, includeDeviceSessionHeaders) => {
+    const createApi = (
+      opts: Omit<
+        ConstructorParameters<typeof CustomFeedAPI>[0],
+        'includeDeviceSessionHeaders'
+      >,
+    ) => new CustomFeedAPI({...opts, includeDeviceSessionHeaders})
+
+    it.each([DISCOVER_FEED_URI, thirdPartyFeed] as const)(
+      'gates platform and geolocation headers for authenticated fetches and peeks: %s',
+      async feed => {
+        const call = jest.fn().mockResolvedValue({feed: []})
+        const api = createApi({
+          client: {did: 'did:plc:test', call} as unknown as Client,
+          feedParams: {feed},
+          userInterests: 'music',
+        })
 
       await api.fetch({cursor: undefined, limit: 10})
       await api.peekLatest()
@@ -93,7 +101,7 @@ describe.each([
       did: 'did:plc:test',
       call,
     } as unknown as Client
-    const api = new CustomFeedAPI({
+    const api = createApi({
       client,
       feedParams: {
         feed: 'at://did:example:feed/app.bsky.feed.generator/test',
@@ -114,7 +122,7 @@ describe.each([
     fetchMock
       .mockResolvedValueOnce(Response.json({feed: []}))
       .mockResolvedValueOnce(Response.json({feed: [], cursor: 'next'}))
-    const api = new CustomFeedAPI({
+    const api = createApi({
       client: {did: undefined} as unknown as Client,
       feedParams: {feed: thirdPartyFeed},
     })
@@ -142,7 +150,7 @@ describe.each([
       .fn()
       .mockResolvedValueOnce({feed: []})
       .mockRejectedValueOnce(error)
-    const api = new CustomFeedAPI({
+    const api = createApi({
       client: {call} as unknown as Client,
       feedParams: {feed: DISCOVER_FEED_URI},
     })
@@ -156,4 +164,5 @@ describe.each([
     expect(call).toHaveBeenCalledTimes(2)
     expect(fetchMock).not.toHaveBeenCalled()
   })
-})
+  },
+)

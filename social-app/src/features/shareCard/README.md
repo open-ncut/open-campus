@@ -6,7 +6,7 @@ MVP.
 ## Open it
 
 When `SHARE_CARD_ENABLED` is true, each public post overflow menu has a
-`生成分享图` item:
+`Share as image` item:
 
 - full post controls menu (`PostMenuItems`), or
 - compact menu rows that use `PostMenuControlItems`.
@@ -77,11 +77,11 @@ The item opens `ShareCardDialog` with a preview and platform actions.
 - Images are resolved through `resolveLocalAssetUrl`, so the card uses local
   blobs instead of arbitrary remote hosts.
 - The 64px bottom action bar places the `#3584E4` product mark immediately to
-  the left of the large bold `加入对话` label, then a right-aligned two-line
+  the left of the large bold `Join the conversation` label, then a right-aligned two-line
   link block before the 48px QR code. The first link line is `domain/s/`; the
   second line is the larger bold card id. The link is the same value encoded in
   the QR, strips the `http(s)://` prefix, and uses the normal ink color (white
-  in dark mode). `加入对话` is a Lingui macro so it is extracted and translated
+  in dark mode). `Join the conversation` is a Lingui macro so it is extracted and translated
   like the rest of the app. At the 2x capture scale the code is 96 physical px,
   still scannable while leaving most of the height cap for post content.
 - The QR keeps slightly rounded modules and eyes but uses solid theme ink on a
@@ -132,22 +132,6 @@ The action buttons stay disabled until the card reports ready.
   salted IP hash. Tracking failures are ignored.
 - Signup reads the stored card ID, sends it as `shareCardId`, and clears it only
   after account creation succeeds. Failed signups keep it for a retry.
-
-## Rollout
-
-- Web is on by default. Set `EXPO_PUBLIC_SHARE_CARD=false` to disable it.
-- Android/native is off by default. Enable it with
-  `EXPO_PUBLIC_SHARE_CARD=true`.
-- Review the 2-4 week pilot with
-  `GET /admin/share/stats?days=28`.
-- Success thresholds: detail-to-generate >= 5%, generate-to-scan >= 10%, and
-  scan-to-signup >= 5%.
-- The stats rates are ratios: compare `cardPerView`, `scanPerCard`, and
-  `signupPerScan` against `0.05`, `0.10`, and `0.05` respectively.
-- If a threshold is below target, iterate the card design/content before
-  enabling native.
-- There is no author opt-out or in-card complaint entry; the existing Notice &
-  Takedown process is the backstop.
 
 ## Daily cap
 

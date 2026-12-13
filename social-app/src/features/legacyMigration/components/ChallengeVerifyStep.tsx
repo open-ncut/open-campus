@@ -21,7 +21,7 @@ import {
 } from '../api'
 import {type VerifyErrorField} from '../validation'
 
-export type PostOption = {value: string; label: string}
+type PostOption = {value: string; label: string}
 
 export function ChallengeVerifyStep({
   challenge,

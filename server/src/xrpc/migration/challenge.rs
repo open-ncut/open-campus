@@ -6,9 +6,12 @@ use crate::auth::{
     validate_handle,
 };
 use crate::invite::{AdmissionGate, CheckedAdmission};
-use crate::security::hashed_client_ip;
+use crate::security::{OptionalPeerIp, hashed_client_ip};
 use crate::state::AppState;
-use crate::xrpc::{XrpcError, XrpcResult};
+use crate::xrpc::{
+    XrpcError, XrpcResult,
+    server::{normalize_email, validate_password},
+};
 use axum::{Json, extract::State, http::HeaderMap};
 use chrono::{DateTime, Duration, Utc};
 use ring::rand::{SecureRandom, SystemRandom};
@@ -45,6 +48,7 @@ pub struct CreateChallengeInput {
 pub async fn create_challenge(
     State(state): State<AppState>,
     headers: HeaderMap,
+    OptionalPeerIp(peer_ip): OptionalPeerIp,
     Json(body): Json<CreateChallengeInput>,
 ) -> XrpcResult<Json<Value>> {
     let platform = validate_platform(&body.platform)?;
@@ -64,7 +68,12 @@ pub async fn create_challenge(
     let challenge = NewChallenge {
         id: Uuid::new_v4().to_string(),
         requester_did,
-        ip_hash: hashed_client_ip(&headers, None, &state.config.jwt_secret),
+        ip_hash: hashed_client_ip(
+            &headers,
+            peer_ip,
+            &state.config.trusted_proxies,
+            &state.config.jwt_secret,
+        ),
         platform,
         external_uid,
         action,
@@ -220,7 +229,6 @@ pub async fn verify_and_apply(
     ensure_verification_post(&state, &challenge, &body.post_id).await?;
     ensure_challenge_verified(&state, &challenge.id).await?;
 
-    // Pre-validate credentials before applying the migration.
     let creds = prepare_credentials(&state, &challenge.action, &body, admission).await?;
     let result = apply_verified_challenge(&state, &challenge, creds).await?;
     Ok(Json(result))
@@ -371,24 +379,21 @@ async fn prepare_credentials(
         .ok_or_else(|| XrpcError::bad_request("请输入用户名"))?;
     let handle = normalize_handle(raw_handle, &state.config.domain);
     validate_handle(&handle, &state.config.domain).map_err(XrpcError::bad_request)?;
-    let password = body
-        .password
+    let password = validate_password(body.password.as_deref())?.to_owned();
+    let email = body
+        .email
         .as_deref()
-        .filter(|p| p.len() >= 8)
-        .ok_or_else(|| XrpcError::bad_request("密码至少需要 8 位"))?
-        .to_owned();
+        .map(str::trim)
+        .filter(|e| !e.is_empty())
+        .map(normalize_email)
+        .transpose()?;
     let password_hash = state
         .password_task(move || hash_password(&password))
         .await?;
     Ok(ApplyCredentials {
         handle: Some(handle),
         password_hash: Some(password_hash),
-        email: body
-            .email
-            .as_deref()
-            .map(str::trim)
-            .filter(|e| !e.is_empty())
-            .map(str::to_lowercase),
+        email,
         display_name: body
             .display_name
             .as_deref()

@@ -7,11 +7,9 @@ use axum::{
 
 pub(super) fn routes() -> Router<AppState> {
     Router::new()
-        // Health & Sync status (populated externally by campus-sync)
         .route("/health", get(misc::health))
         // Local blobs only. External media is localized by campus-sync.
         .route("/blobs/{cid}", get(misc::serve_blob_path))
-        // Lightweight app.bsky surfaces served by the closed server.
         .route(
             "/xrpc/app.bsky.ageassurance.getConfig",
             get(misc::age_assurance_config),

@@ -1,14 +1,14 @@
 import {type RouteParams} from '#/lib/routes/types'
 import {router} from '#/routes'
 
-export type RouteAccessMode = 'public-always' | 'guest-only' | 'auth-required'
+type RouteAccessMode = 'public-always' | 'guest-only' | 'auth-required'
 
 /**
  * Exact route names that remain accessible both with and without a session.
  *
- * `LegacyMigrationSettings` is included per `docs/decisions-login-required-sitewide.md`
- * so external authors can look up shadow accounts, claim, or opt out without
- * registering first (and signed-in users can also link/manage bindings).
+ * `LegacyMigrationSettings` stays public so external authors can look up shadow
+ * accounts, claim, or opt out without registering first (and signed-in users
+ * can also link/manage bindings).
  */
 export const PUBLIC_ALWAYS_ROUTES: ReadonlySet<string> = new Set([
   'Support',
@@ -24,15 +24,6 @@ export const PUBLIC_ALWAYS_ROUTES: ReadonlySet<string> = new Set([
  * authenticated users back into the app.
  */
 export const GUEST_ONLY_ROUTES: ReadonlySet<string> = new Set(['InviteLanding'])
-
-/**
- * Exact route names that remain accessible without an active session.
- * Every other route renders the login wall (`LoggedOut`).
- */
-export const PUBLIC_INFO_ROUTES: ReadonlySet<string> = new Set([
-  ...PUBLIC_ALWAYS_ROUTES,
-  ...GUEST_ONLY_ROUTES,
-])
 
 export function getRouteAccessMode(
   routeName: string | undefined,
@@ -115,10 +106,6 @@ export function buildBlockedRoutePath(
 
 export function setPendingReturnPath(rawPath: string | null | undefined): void {
   pendingReturnPath = normalizeReturnPath(rawPath)
-}
-
-export function peekPendingReturnPath(): string | null {
-  return pendingReturnPath
 }
 
 export function consumePendingReturnPath(): string | null {

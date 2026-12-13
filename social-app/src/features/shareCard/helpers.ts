@@ -3,7 +3,6 @@ import {AtUri} from '@atproto/syntax'
 import {resolveLocalAssetUrl} from '#/lib/media/localAsset'
 import {makeProfileLink} from '#/lib/routes/links'
 import {toShareUrl} from '#/lib/strings/url-helpers'
-import {getPostSourcePlatform} from '#/features/shared/externalMirror'
 import {app} from '#/lexicons'
 import * as bsky from '#/types/bsky'
 
@@ -25,21 +24,14 @@ export function getShareCardContentMaxHeight({
   cardPadding,
   footerHeight,
   footerMarginTop,
-  reservedHeight = 0,
 }: {
   cardPadding: number
   footerHeight: number
   footerMarginTop: number
-  /** Fixed chrome above the body, such as a window header bar. */
-  reservedHeight?: number
 }): number {
   return Math.max(
     0,
-    SHARE_CARD_MAX_HEIGHT -
-      cardPadding * 2 -
-      footerHeight -
-      footerMarginTop -
-      reservedHeight,
+    SHARE_CARD_MAX_HEIGHT - cardPadding * 2 - footerHeight - footerMarginTop,
   )
 }
 
@@ -47,13 +39,11 @@ export function getShareCardContentMaxHeight({
  * A local image referenced by a post embed. URLs are already resolved to the
  * local blob host so the card never loads remote images from an unknown host.
  */
-export type ShareCardImage = {
+type ShareCardImage = {
   url: string
   alt: string
   aspectRatio?: number
 }
-
-export type ShareCardSource = 'Open Campus' | 'Dora Campus' | 'Campus Meow'
 
 /**
  * Returns the post record when it has the expected shape. `PostView.record`
@@ -64,15 +54,6 @@ export function getPostRecord(
   post: app.bsky.feed.defs.PostView,
 ): app.bsky.feed.post.Main | undefined {
   return bsky.matches(app.bsky.feed.post, post.record) ? post.record : undefined
-}
-
-export function getPostText(post: app.bsky.feed.defs.PostView): string {
-  const text = getPostRecord(post)?.text ?? ''
-  return text.replace(/\s+/g, ' ').trim()
-}
-
-export function getPostCreatedAt(post: app.bsky.feed.defs.PostView): string {
-  return getPostRecord(post)?.createdAt ?? post.indexedAt
 }
 
 export function getPostRkey(post: app.bsky.feed.defs.PostView): string {
@@ -126,7 +107,7 @@ export function getPostImages(
  * record-with-media embed. The share card renders this poster instead of
  * mounting a video surface during capture.
  */
-export function getPostVideoThumbnail(
+function getPostVideoThumbnail(
   post: app.bsky.feed.defs.PostView,
 ): string | undefined {
   const embed = post.embed
@@ -149,7 +130,7 @@ export function getPostVideoThumbnail(
  * dialog prefetches these and ShareCard waits briefly for them; embeds without
  * media (text, link cards, polls) are ready immediately.
  */
-export function getPostEmbedMediaUrls(
+function getPostEmbedMediaUrls(
   post: app.bsky.feed.defs.PostView,
 ): string[] {
   const images = getPostImages(post).map(image => image.url)
@@ -205,17 +186,4 @@ function galleryToCardImages(
     })
   }
   return result
-}
-
-/**
- * Local posts are Open Campus. Posts imported from a legacy campus wall keep
- * their source platform label, mirroring the profile badge logic.
- */
-export function getPostSourceLabel(
-  post: app.bsky.feed.defs.PostView,
-): ShareCardSource {
-  const platform = getPostSourcePlatform(post)
-  if (platform === 'dlxy') return 'Dora Campus'
-  if (platform === 'xym') return 'Campus Meow'
-  return 'Open Campus'
 }

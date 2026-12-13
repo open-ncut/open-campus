@@ -11,7 +11,7 @@ import {
 
 const VERIFY_DRAFT_PREFIX = 'legacy-migration:verify:'
 
-export type VerifyDraft = {
+type VerifyDraft = {
   challenge: ChallengeResponse
   selectedPostId: string
   selectedShadow: ShadowCandidate | null
@@ -23,7 +23,7 @@ function verifyDraftKey(did: string) {
   return `${VERIFY_DRAFT_PREFIX}${did}`
 }
 
-export function readVerifyDraft(did?: string): VerifyDraft | null {
+function readVerifyDraft(did?: string): VerifyDraft | null {
   if (!IS_WEB || !did) return null
   try {
     const raw = sessionStorage.getItem(verifyDraftKey(did))
@@ -43,7 +43,7 @@ export function readVerifyDraft(did?: string): VerifyDraft | null {
   }
 }
 
-export function writeVerifyDraft(
+function writeVerifyDraft(
   did: string | undefined,
   draft: VerifyDraft | null,
 ) {

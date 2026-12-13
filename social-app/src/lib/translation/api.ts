@@ -2,21 +2,18 @@ import {type CampusXrpcClient, campusXrpcFetch} from '#/lib/campus-xrpc'
 
 export const TRANSLATE_TEXT_PATH = '/xrpc/app.openncut.translate.text' as const
 
-export type TranslateTextInput = {
+type TranslateTextInput = {
   text: string
   targetLanguage: string
   sourceLanguage?: string
 }
 
-export type TranslateTextResponse = {
+type TranslateTextResponse = {
   translatedText: string
   targetLanguage: string
   sourceLanguage?: string | null
 }
 
-/**
- * Translates text via the Open Campus backend XRPC endpoint.
- */
 export async function translateText(
   client: CampusXrpcClient,
   input: TranslateTextInput,

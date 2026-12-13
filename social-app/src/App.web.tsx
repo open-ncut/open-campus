@@ -82,6 +82,7 @@ import {
   Provider as LiveEventsProvider,
 } from '#/features/liveEvents/context'
 import * as Geo from '#/geolocation'
+import {preloadHomeScreen} from '#/navigationScreens'
 import {Splash} from '#/Splash'
 import {Provider as HideBottomBarBorderProvider} from './lib/hooks/useHideBottomBarBorder'
 
@@ -110,6 +111,7 @@ function InnerApp() {
     async function onLaunch(account?: SessionAccount) {
       try {
         if (account) {
+          preloadHomeScreen()
           await resumeSession(account)
         } else {
           await features.init

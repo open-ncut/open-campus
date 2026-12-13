@@ -53,11 +53,7 @@ export function InviteLandingScreen({route}: Props) {
 
   const reason = hasCode ? validationQuery.data?.reason : 'invalid'
   const invalidReasonText = formatInviteInvalidReason(i18n, reason)
-  const errorText = formatInviteError(
-    i18n,
-    validationQuery.error,
-    l`Unable to validate this invite code right now. Check your connection and try again.`,
-  )
+  const errorText = formatInviteError(i18n, validationQuery.error)
 
   return (
     <Layout.Screen testID="InviteLandingScreen" fullBleed>

@@ -5,13 +5,13 @@
 //! `create_account`.
 
 use crate::auth::AuthViewer;
-use crate::security::hashed_client_ip;
+use crate::security::{OptionalPeerIp, hashed_client_ip};
 use crate::state::AppState;
 use crate::views::{get_post_by_uri, visibility::blocked_post};
 use crate::xrpc::{XrpcError, XrpcResult};
 use axum::{
-    Extension, Json, Router,
-    extract::{ConnectInfo, Query, State},
+    Json, Router,
+    extract::{Query, State},
     http::HeaderMap,
     routing::{get, post},
 };
@@ -20,7 +20,7 @@ use rand_core::{OsRng, RngCore};
 use rusqlite::{OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use std::{collections::HashMap, net::SocketAddr};
+use std::collections::HashMap;
 
 /// Eight base62 characters without a prefix. This keeps `/s/{id}` short enough
 /// for a low-density QR code while still carrying about 48 bits of entropy.
@@ -49,7 +49,7 @@ fn new_share_card_id() -> String {
     id
 }
 
-fn is_valid_card_id(value: &str) -> bool {
+pub(crate) fn is_valid_card_id(value: &str) -> bool {
     let is_alphanumeric = |text: &str| text.chars().all(|c| c.is_ascii_alphanumeric());
     (value.len() == SHARE_CARD_ID_LEN && is_alphanumeric(value))
         || (value.len() <= 64
@@ -175,16 +175,20 @@ pub struct TrackScanInput {
 pub async fn track_scan(
     State(state): State<AppState>,
     headers: HeaderMap,
-    peer: Option<Extension<ConnectInfo<SocketAddr>>>,
+    OptionalPeerIp(peer_ip): OptionalPeerIp,
     Json(body): Json<TrackScanInput>,
 ) -> XrpcResult<Json<Value>> {
-    let card_id = body.card_id;
-    if card_id.is_empty() || card_id.len() > 64 || card_id.chars().any(char::is_whitespace) {
+    let card_id = body.card_id.trim().to_owned();
+    if !is_valid_card_id(&card_id) {
         return Err(XrpcError::bad_request("Invalid cardId"));
     }
 
-    let peer_ip = peer.map(|Extension(ConnectInfo(addr))| addr.ip());
-    let ip_hash = hashed_client_ip(&headers, peer_ip, &state.config.jwt_secret);
+    let ip_hash = hashed_client_ip(
+        &headers,
+        peer_ip,
+        &state.config.trusted_proxies,
+        &state.config.jwt_secret,
+    );
     let now = Utc::now();
     let day = now.format("%Y-%m-%d").to_string();
     let created_at = now.to_rfc3339();
@@ -222,7 +226,7 @@ pub struct TrackViewInput {
 pub async fn track_view(
     State(state): State<AppState>,
     headers: HeaderMap,
-    peer: Option<Extension<ConnectInfo<SocketAddr>>>,
+    OptionalPeerIp(peer_ip): OptionalPeerIp,
     Json(body): Json<TrackViewInput>,
 ) -> XrpcResult<Json<Value>> {
     let post_uri = body.post_uri.trim().to_owned();
@@ -230,8 +234,12 @@ pub async fn track_view(
         return Err(XrpcError::bad_request("Invalid postUri"));
     }
 
-    let peer_ip = peer.map(|Extension(ConnectInfo(addr))| addr.ip());
-    let ip_hash = hashed_client_ip(&headers, peer_ip, &state.config.jwt_secret);
+    let ip_hash = hashed_client_ip(
+        &headers,
+        peer_ip,
+        &state.config.trusted_proxies,
+        &state.config.jwt_secret,
+    );
     let now = Utc::now();
     let day = now.format("%Y-%m-%d").to_string();
     let created_at = now.to_rfc3339();

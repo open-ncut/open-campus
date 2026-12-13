@@ -10,7 +10,7 @@ import {hexToRgb, relativeLuminance} from '#/alf/util/colorGeneration'
 import {hexToOklch, oklchForLuminance} from '#/alf/util/oklch'
 import {ACCENT_PRESETS, type AccentId, DEFAULT_ACCENT} from './accentPresets'
 
-export type AccentThemes = Pick<typeof themes, 'light' | 'dark' | 'dim'>
+type AccentThemes = Pick<typeof themes, 'light' | 'dark' | 'dim'>
 
 const PRIMARY_STEPS = [
   '25',
@@ -61,9 +61,6 @@ export function getAccentThemes(accent: AccentId): AccentThemes {
   return generated
 }
 
-/**
- * Returns the swatch color for a preset in the given theme.
- */
 export function getAccentSwatch(
   accent: AccentId,
   themeName: ThemeName,

@@ -21,6 +21,10 @@ import {getRootNavigation, getTabState, TabState} from '#/lib/routes/helpers'
 import {type CommonNavigatorParams} from '#/lib/routes/types'
 import {listenSoftReset} from '#/state/events'
 import {useSetHomeBadge} from '#/state/home-badge'
+import {
+  isCampusDiscoverFeed,
+  shouldShowCampusDiscoverRefresh,
+} from '#/state/queries/discover-feed'
 import {type FeedSourceInfo} from '#/state/queries/feed'
 import {useSession} from '#/state/session'
 import {FAB} from '#/view/com/util/fab/FAB'
@@ -31,7 +35,7 @@ import {useBreakpoints, useTheme} from '#/alf'
 import {useHeaderOffset} from '#/components/hooks/useHeaderOffset'
 import {EditBig_Stroke2_Corner2_Rounded as EditBigIcon} from '#/components/icons/EditBig'
 import {useAnalytics} from '#/analytics'
-import {IS_NATIVE, IS_WEB, OPEN_CAMPUS_CLOSED} from '#/env'
+import {IS_NATIVE} from '#/env'
 import {FeedFeedbackProvider, useFeedFeedback} from '#/features/feedFeedback'
 import {
   isFollowingV2Eligible,
@@ -141,9 +145,9 @@ export function FeedPage({
 
   const shouldPrefetch = IS_NATIVE && isPageAdjacent
   const isDiscoverFeed = feedInfo.uri === DISCOVER_FEED_URI
-  const isCampusDiscover = OPEN_CAMPUS_CLOSED && isDiscoverFeed
+  const isCampusDiscover = isCampusDiscoverFeed(feedInfo.uri)
   const showLoadLatest = isCampusDiscover
-    ? IS_WEB || isScrolledDown || hasNew
+    ? shouldShowCampusDiscoverRefresh({isScrolledDown, hasNew})
     : (isScrolledDown || hasNew) &&
       !isFollowingV2Eligible(ax) &&
       !(isFollowingV2HomeDotEnabled(ax) && !gtMobile)

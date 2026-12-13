@@ -1,10 +1,11 @@
 use super::account::verify_login_factor;
 use crate::{
+    account_state::active_local_user_sql,
     auth::{
         AuthViewer, SCOPE_REFRESH, blob_clear_cookie_header, blob_cookie_name,
         blob_set_cookie_header, decode_any_token, extract_bearer, extract_cookie_values,
-        issue_versioned_tokens, normalize_handle, revoke_session, try_revoke_jti, verify_password,
-        verify_token,
+        issue_versioned_tokens, load_session_state, normalize_handle, revoke_session,
+        try_revoke_jti, verify_password, verify_token,
     },
     plc::resolve_plc_did_doc,
     state::AppState,
@@ -23,6 +24,17 @@ use serde_json::{Value, json};
 const SESSION_COLUMNS: &str = "u.did, u.handle, u.email, u.email_confirmed, u.email_auth_factor,
     u.lifecycle_state, COALESCE(s.version, 0)";
 const SESSION_SOURCE: &str = "users u LEFT JOIN account_session_versions s ON s.user_did = u.did";
+
+pub(crate) struct LoginAccount {
+    pub did: String,
+    pub handle: String,
+    pub email: Option<String>,
+    pub email_confirmed: bool,
+    pub email_auth_factor: bool,
+    pub lifecycle_state: String,
+    pub version: u64,
+    pub password_hash: String,
+}
 
 struct SessionAccount {
     did: String,
@@ -47,6 +59,21 @@ impl SessionAccount {
             version: u64::try_from(version)
                 .map_err(|_| rusqlite::Error::IntegralValueOutOfRange(6, version))?,
         })
+    }
+
+    fn from_login(login: LoginAccount) -> (Self, String) {
+        (
+            Self {
+                did: login.did,
+                handle: login.handle,
+                email: login.email,
+                email_confirmed: login.email_confirmed,
+                email_auth_factor: login.email_auth_factor,
+                lifecycle_state: login.lifecycle_state,
+                version: login.version,
+            },
+            login.password_hash,
+        )
     }
 
     fn by_did(conn: &Connection, did: &str) -> XrpcResult<Self> {
@@ -103,6 +130,48 @@ impl SessionAccount {
     }
 }
 
+/// Canonical login account lookup by handle, historical `handle_aliases`, email, or DID.
+pub(crate) fn lookup_login_account(
+    conn: &Connection,
+    domain: &str,
+    raw_identifier: &str,
+    allow_deactivated: bool,
+) -> rusqlite::Result<Option<LoginAccount>> {
+    let identifier = raw_identifier
+        .trim()
+        .trim_start_matches('@')
+        .to_ascii_lowercase();
+    let normalized = normalize_handle(&identifier, domain);
+    let eligibility = if allow_deactivated {
+        "u.is_external = 0 AND u.account_type = 'active' AND u.lifecycle_state IN ('active', 'deactivated') AND u.merged_into_did IS NULL".to_owned()
+    } else {
+        active_local_user_sql("u")
+    };
+    let direct_match = "lower(u.handle) IN (?1, ?2) OR lower(u.email) = ?1 OR u.did = ?1";
+    let query = format!(
+        "SELECT {SESSION_COLUMNS}, u.password_hash FROM {SESSION_SOURCE}
+         WHERE {eligibility} AND u.password_hash IS NOT NULL
+           AND ({direct_match} OR EXISTS (
+               SELECT 1 FROM handle_aliases WHERE did = u.did AND lower(old_handle) IN (?1, ?2)
+           ))
+         ORDER BY ({direct_match}) DESC LIMIT 1"
+    );
+    conn.query_row(&query, params![identifier, normalized], |row| {
+        let account = SessionAccount::from_row(row)?;
+        Ok(LoginAccount {
+            did: account.did,
+            handle: account.handle,
+            email: account.email,
+            email_confirmed: account.email_confirmed,
+            email_auth_factor: account.email_auth_factor,
+            lifecycle_state: account.lifecycle_state,
+            version: account.version,
+            password_hash: row.get(7)?,
+        })
+    })
+    .optional()
+}
+
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CreateSessionInput {
@@ -126,31 +195,14 @@ pub async fn create_session(
     State(state): State<AppState>,
     Json(input): Json<CreateSessionInput>,
 ) -> XrpcResult<Response> {
-    let identifier = input
-        .identifier
-        .trim()
-        .trim_start_matches('@')
-        .to_ascii_lowercase();
-    let normalized = normalize_handle(&identifier, &state.config.domain);
+    let raw_identifier = input.identifier;
     let config = state.config.clone();
     let (account, did_doc, hash, app_passwords) = state
         .db
         .read(move |conn| {
-            let direct_match = "lower(u.handle) IN (?1, ?2) OR lower(u.email) = ?1 OR u.did = ?1";
-            let query = format!(
-                "SELECT {SESSION_COLUMNS}, u.password_hash FROM {SESSION_SOURCE}
-             WHERE u.lifecycle_state IN ('active', 'deactivated') AND u.password_hash IS NOT NULL
-               AND ({direct_match} OR EXISTS (
-                   SELECT 1 FROM handle_aliases WHERE did = u.did AND lower(old_handle) IN (?1, ?2)
-               ))
-             ORDER BY ({direct_match}) DESC LIMIT 1"
-            );
-            let (account, hash) = conn
-                .query_row(&query, params![identifier, normalized], |row| {
-                    Ok((SessionAccount::from_row(row)?, row.get::<_, String>(7)?))
-                })
-                .optional()?
+            let login = lookup_login_account(conn, &config.domain, &raw_identifier, true)?
                 .ok_or_else(invalid_credentials)?;
+            let (account, hash) = SessionAccount::from_login(login);
             let did_doc = resolve_plc_did_doc(conn, &config, &account.did);
             let mut stmt = conn.prepare(
                 "SELECT id, password_hash, privileged FROM app_passwords
@@ -244,18 +296,19 @@ pub async fn refresh_session(
         .db
         .read({
             let config = state.config.clone();
-            let did = claims.sub.clone();
+            let claims = claims.clone();
             move |conn| {
+                let (lifecycle_state, valid) = load_session_state(conn, &claims)?;
+                if !valid || !matches!(lifecycle_state.as_deref(), Some("active" | "deactivated")) {
+                    return Err(XrpcError::unauthorized("Session has expired"));
+                }
                 Ok((
-                    SessionAccount::by_did(conn, &did)?,
-                    resolve_plc_did_doc(conn, &config, &did),
+                    SessionAccount::by_did(conn, &claims.sub)?,
+                    resolve_plc_did_doc(conn, &config, &claims.sub),
                 ))
             }
         })
         .await?;
-    if claims.session_version != account.version {
-        return Err(XrpcError::unauthorized("Session has expired"));
-    }
     if !try_revoke_jti(&state.db, &claims) {
         return Err(XrpcError::unauthorized("Refresh token already used"));
     }

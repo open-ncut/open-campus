@@ -19,7 +19,7 @@ export type ContentFilterPref = {
 export const CONTENT_FILTER_PREF_TYPE =
   social.opencampus.defs.contentFilterPref.$type
 
-export const DEFAULT_CONTENT_FILTER_PREF: ContentFilterPref = {
+const DEFAULT_CONTENT_FILTER_PREF: ContentFilterPref = {
   hideUnfollowedSynced: false,
 }
 

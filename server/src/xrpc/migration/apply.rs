@@ -1,4 +1,5 @@
 use super::load_unclaimed_shadow_did;
+use crate::account_state::is_active_local_user;
 use crate::auth::issue_tokens;
 use crate::db::rehome_user_data_tx;
 use crate::invite::CheckedAdmission;
@@ -7,9 +8,12 @@ use crate::labels::{
 };
 use crate::plc::{append_plc_handle_update, resolve_plc_did_doc};
 use crate::state::AppState;
-use crate::xrpc::{XrpcError, XrpcResult};
+use crate::xrpc::{
+    XrpcError, XrpcResult,
+    post_cleanup::{SuppressionReason, purge_deleted_post_dependents, suppress_external_item},
+};
 use chrono::{DateTime, Utc};
-use rusqlite::{OptionalExtension, TransactionBehavior, params};
+use rusqlite::{TransactionBehavior, params};
 use serde_json::{Value, json};
 
 #[derive(Debug, Clone)]
@@ -289,7 +293,6 @@ fn apply_claim_merge(
         .ok_or_else(|| XrpcError::unauthorized("claim_merge requires an active session"))?;
     ensure_primary_active(&tx, primary_did)?;
 
-    // Atomically re-home posts/replies/likes/reposts/follows/notifications into `primary_did`.
     let posts_moved =
         rehome_user_data_tx(&tx, shadow_did, primary_did, now).map_err(XrpcError::internal)?;
     mark_merged(&tx, shadow_did, primary_did, now)?;
@@ -305,15 +308,7 @@ fn apply_claim_merge(
 }
 
 fn ensure_primary_active(tx: &rusqlite::Transaction<'_>, primary_did: &str) -> XrpcResult<()> {
-    let active: bool = tx
-        .query_row(
-            "SELECT lifecycle_state = 'active' FROM users WHERE did = ?1",
-            params![primary_did],
-            |r| r.get(0),
-        )
-        .optional()?
-        .unwrap_or(false);
-    if !active {
+    if !is_active_local_user(tx, primary_did)? {
         return Err(XrpcError::bad_request("Primary account must be active"));
     }
     Ok(())
@@ -396,37 +391,33 @@ fn suppress_user_and_posts(
     now: &str,
 ) -> XrpcResult<usize> {
     let user_key = format!("{}:user:{}", challenge.platform, challenge.external_uid);
-    suppress_external_item(tx, &user_key, shadow_did, now)?;
+    suppress_external_item(
+        tx,
+        &user_key,
+        SuppressionReason::UserOptedOut,
+        shadow_did,
+        now,
+    )?;
 
-    let ext_ids: Vec<String> = {
-        let mut stmt = tx.prepare(
-            "SELECT external_id FROM posts WHERE author_did = ?1 AND external_id IS NOT NULL",
-        )?;
-        stmt.query_map(params![shadow_did], |r| r.get(0))?
-            .collect::<rusqlite::Result<_>>()?
+    let posts: Vec<(String, String, Option<String>)> = {
+        let mut stmt =
+            tx.prepare("SELECT uri, rkey, external_id FROM posts WHERE author_did = ?1")?;
+        stmt.query_map(params![shadow_did], |r| {
+            Ok((r.get(0)?, r.get(1)?, r.get(2)?))
+        })?
+        .collect::<rusqlite::Result<_>>()?
     };
-    for ext_id in &ext_ids {
-        suppress_external_item(tx, ext_id, shadow_did, now)?;
+    for (uri, rkey, ext_id) in &posts {
+        if let Some(ext_id) = ext_id {
+            suppress_external_item(tx, ext_id, SuppressionReason::UserOptedOut, shadow_did, now)?;
+        }
+        purge_deleted_post_dependents(tx, shadow_did, uri, rkey, true)?;
     }
 
     Ok(tx.execute(
         "DELETE FROM posts WHERE author_did = ?1",
         params![shadow_did],
     )?)
-}
-
-fn suppress_external_item(
-    tx: &rusqlite::Transaction<'_>,
-    external_id: &str,
-    actor_did: &str,
-    now: &str,
-) -> XrpcResult<()> {
-    tx.execute(
-        "INSERT OR REPLACE INTO suppressed_external_items (external_id, reason, actor_did, created_at)
-         VALUES (?1, 'user_opted_out', ?2, ?3)",
-        params![external_id, actor_did, now],
-    )?;
-    Ok(())
 }
 
 fn mark_opted_out(

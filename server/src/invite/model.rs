@@ -1,6 +1,8 @@
-use crate::xrpc::{XrpcError, XrpcResult};
+pub use crate::account_state::{
+    ActiveLocalDid, ensure_active_local_user as require_active_local_user,
+};
+use crate::xrpc::XrpcError;
 use chrono::{DateTime, FixedOffset, Utc};
-use rusqlite::{Connection, params};
 use serde::Serialize;
 
 pub const MONTHLY_QUOTA: i64 = 2;
@@ -85,6 +87,8 @@ impl InviteRecord {
         }
     }
 
+    /// 4-state precedence: `Used > Revoked > Expired > Active`.
+    /// Must stay in sync with [`AdminListStatus::sql_clause`].
     pub fn state(&self, now: DateTime<Utc>) -> InviteState {
         if let Some(ref at) = self.used_at {
             return InviteState::Used {
@@ -138,38 +142,44 @@ impl InviteRecord {
     }
 }
 
-/// Verified DID belonging to an active local (non-external, non-shadow) user.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ActiveLocalDid(String);
-
-impl ActiveLocalDid {
-    pub fn as_str(&self) -> &str {
-        &self.0
-    }
-
-    pub fn into_string(self) -> String {
-        self.0
-    }
-
-    pub fn lookup(conn: &Connection, did: &str) -> rusqlite::Result<Option<Self>> {
-        let active: bool = conn.query_row(
-            "SELECT EXISTS(
-                SELECT 1 FROM users
-                WHERE did = ?1
-                  AND is_external = 0
-                  AND account_type = 'active'
-                  AND lifecycle_state = 'active'
-             )",
-            params![did],
-            |row| row.get(0),
-        )?;
-        Ok(active.then(|| Self(did.to_owned())))
-    }
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AdminListStatus {
+    All,
+    Active,
+    Used,
+    Revoked,
+    Expired,
 }
 
-pub fn require_active_local_user(conn: &Connection, did: &str) -> XrpcResult<ActiveLocalDid> {
-    ActiveLocalDid::lookup(conn, did)?
-        .ok_or_else(|| XrpcError::unauthorized("Account not found or inactive"))
+impl AdminListStatus {
+    pub fn parse(raw: &str) -> Result<Self, String> {
+        match raw.trim().to_ascii_lowercase().as_str() {
+            "all" => Ok(Self::All),
+            "active" => Ok(Self::Active),
+            "used" => Ok(Self::Used),
+            "revoked" => Ok(Self::Revoked),
+            "expired" => Ok(Self::Expired),
+            other => Err(format!(
+                "unknown --status '{other}' (expected active, used, revoked, expired, or all)"
+            )),
+        }
+    }
+
+    /// SQLite filter predicate matching [`InviteRecord::state`] 4-state precedence
+    /// (`Used > Revoked > Expired > Active`), where `?2` is bound to `now` in RFC 3339.
+    pub(super) fn sql_clause(self) -> &'static str {
+        match self {
+            Self::All => "1 = 1",
+            Self::Active => {
+                "used_at IS NULL AND revoked_at IS NULL AND julianday(expires_at) IS NOT NULL AND julianday(expires_at) > julianday(?2)"
+            }
+            Self::Used => "used_at IS NOT NULL",
+            Self::Revoked => "used_at IS NULL AND revoked_at IS NOT NULL",
+            Self::Expired => {
+                "used_at IS NULL AND revoked_at IS NULL AND (julianday(expires_at) IS NULL OR julianday(expires_at) <= julianday(?2))"
+            }
+        }
+    }
 }
 
 #[derive(Debug, Serialize)]
@@ -220,6 +230,8 @@ pub struct ValidateInviteResponse {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::db::Db;
+    use rusqlite::params;
 
     fn sample_record() -> InviteRecord {
         InviteRecord {
@@ -289,5 +301,133 @@ mod tests {
 
         rec.used_at = Some("2026-12-04T00:00:00Z".into());
         assert_eq!(rec.status(after_expiry), InviteStatus::Used);
+    }
+
+    #[test]
+    fn admin_list_status_sql_matches_invite_record_status() {
+        let db = Db::open_in_memory().unwrap();
+        let now = DateTime::parse_from_rfc3339("2026-12-10T12:00:00Z")
+            .unwrap()
+            .with_timezone(&Utc);
+        let now_str = now.to_rfc3339();
+
+        let fixtures: Vec<InviteRecord> = vec![
+            InviteRecord {
+                id: "active-z".into(),
+                expires_at: "2026-12-31T00:00:00Z".into(),
+                ..sample_record()
+            },
+            InviteRecord {
+                id: "active-tz".into(),
+                expires_at: "2026-12-10T20:05:00+08:00".into(),
+                ..sample_record()
+            },
+            InviteRecord {
+                id: "expired-past".into(),
+                expires_at: "2026-12-01T00:00:00Z".into(),
+                ..sample_record()
+            },
+            InviteRecord {
+                id: "expired-exact-now".into(),
+                expires_at: "2026-12-10T12:00:00Z".into(),
+                ..sample_record()
+            },
+            InviteRecord {
+                id: "expired-tz".into(),
+                expires_at: "2026-12-10T19:55:00+08:00".into(),
+                ..sample_record()
+            },
+            InviteRecord {
+                id: "expired-malformed".into(),
+                expires_at: "not-a-timestamp".into(),
+                ..sample_record()
+            },
+            InviteRecord {
+                id: "revoked-active-ttl".into(),
+                revoked_at: Some("2026-12-05T00:00:00Z".into()),
+                ..sample_record()
+            },
+            InviteRecord {
+                id: "revoked-expired-ttl".into(),
+                expires_at: "2026-12-02T00:00:00Z".into(),
+                revoked_at: Some("2026-12-01T12:00:00Z".into()),
+                ..sample_record()
+            },
+            InviteRecord {
+                id: "used-active-ttl".into(),
+                used_at: Some("2026-12-04T00:00:00Z".into()),
+                ..sample_record()
+            },
+            InviteRecord {
+                id: "used-expired-ttl".into(),
+                expires_at: "2026-12-02T00:00:00Z".into(),
+                used_at: Some("2026-12-01T06:00:00Z".into()),
+                ..sample_record()
+            },
+            InviteRecord {
+                id: "used-and-revoked".into(),
+                expires_at: "2026-12-02T00:00:00Z".into(),
+                used_at: Some("2026-12-01T06:00:00Z".into()),
+                revoked_at: Some("2026-12-01T12:00:00Z".into()),
+                ..sample_record()
+            },
+        ];
+
+        db.with_conn(|conn| {
+            for (idx, rec) in fixtures.iter().enumerate() {
+                conn.execute(
+                    "INSERT INTO invite_codes (
+                        id, code_hash, code_prefix, inviter_did, period,
+                        created_at, expires_at, used_at, revoked_at, admin_issued
+                     ) VALUES (?1, ?2, ?3, NULL, ?4, ?5, ?6, ?7, ?8, 1)",
+                    params![
+                        rec.id,
+                        format!("hash-{idx}"),
+                        rec.code_prefix,
+                        rec.period,
+                        rec.created_at,
+                        rec.expires_at,
+                        rec.used_at,
+                        rec.revoked_at,
+                    ],
+                )
+                .unwrap();
+            }
+
+            let checks = [
+                (AdminListStatus::All, None),
+                (AdminListStatus::Active, Some(InviteStatus::Active)),
+                (AdminListStatus::Used, Some(InviteStatus::Used)),
+                (AdminListStatus::Revoked, Some(InviteStatus::Revoked)),
+                (AdminListStatus::Expired, Some(InviteStatus::Expired)),
+            ];
+
+            for (filter_status, expected_status) in checks {
+                let mut expected_ids: Vec<String> = fixtures
+                    .iter()
+                    .filter(|r| expected_status.is_none_or(|s| r.status(now) == s))
+                    .map(|r| r.id.clone())
+                    .collect();
+                expected_ids.sort();
+
+                let sql = format!(
+                    "SELECT id FROM invite_codes WHERE (?1 IS NULL OR inviter_did = ?1) AND ({}) ORDER BY id LIMIT ?3",
+                    filter_status.sql_clause()
+                );
+                let mut stmt = conn.prepare(&sql).unwrap();
+                let sql_ids: Vec<String> = stmt
+                    .query_map(params![Option::<String>::None, now_str, 100i64], |row| {
+                        row.get(0)
+                    })
+                    .unwrap()
+                    .map(Result::unwrap)
+                    .collect();
+
+                assert_eq!(
+                    sql_ids, expected_ids,
+                    "SQL mismatch for {filter_status:?}"
+                );
+            }
+        });
     }
 }

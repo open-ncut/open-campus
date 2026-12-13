@@ -1,5 +1,5 @@
 use super::{XrpcError, XrpcResult, record_uri::valid_did};
-use crate::cid::cid_from_bytes;
+use crate::{account_state::ACTIVE_LOCAL_USER_SQL, cid::cid_from_bytes};
 use axum::http::StatusCode;
 use chrono::Utc;
 use rusqlite::{Connection, OptionalExtension, params};
@@ -50,13 +50,11 @@ pub(super) fn index_create(
 
     let (handle_snapshot, display_name_snapshot): (String, String) = conn
         .query_row(
-            "SELECT handle, COALESCE(display_name, '')
-             FROM users
-             WHERE did = ?1
-               AND is_external = 0
-               AND account_type = 'active'
-               AND lifecycle_state = 'active'
-               AND merged_into_did IS NULL",
+            &format!(
+                "SELECT handle, COALESCE(display_name, '')
+                 FROM users
+                 WHERE did = ?1 AND {ACTIVE_LOCAL_USER_SQL}"
+            ),
             params![subject_did],
             |r| Ok((r.get(0)?, r.get(1)?)),
         )

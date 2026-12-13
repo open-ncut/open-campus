@@ -1,5 +1,7 @@
+use campus_core::db::{
+    add_missing_columns, apply_pragmas, install_base_schema, install_bookmarks_schema,
+};
 use rusqlite::{Connection, Result, TransactionBehavior};
-use std::collections::HashSet;
 
 struct Migration {
     version: i32,
@@ -74,12 +76,7 @@ const MIGRATIONS: &[Migration] = &[
 ];
 
 pub(super) fn run(conn: &mut Connection) -> Result<()> {
-    conn.execute_batch(
-        "PRAGMA journal_mode = WAL;
-         PRAGMA synchronous = NORMAL;
-         PRAGMA foreign_keys = ON;
-         PRAGMA recursive_triggers = ON;",
-    )?;
+    apply_pragmas(conn)?;
     apply_migrations(conn, MIGRATIONS)
 }
 
@@ -101,58 +98,8 @@ fn apply_migrations(conn: &mut Connection, steps: &[Migration]) -> Result<()> {
     tx.commit()
 }
 
-/// Existing v0 tables need their columns before schema.sql can create dependent indexes.
-/// A missing table is created with all columns by the schema install.
-fn add_missing_columns(conn: &Connection, table: &str, columns: &[(&str, &str)]) -> Result<bool> {
-    let mut stmt = conn.prepare("SELECT name FROM pragma_table_info(?1)")?;
-    let existing = stmt
-        .query_map([table], |row| row.get::<_, String>(0))?
-        .collect::<Result<HashSet<_>>>()?;
-    if existing.is_empty() {
-        return Ok(false);
-    }
-    for &(name, definition) in columns {
-        if !existing.contains(name) {
-            conn.execute_batch(&format!(
-                "ALTER TABLE {table} ADD COLUMN {name} {definition}"
-            ))?;
-        }
-    }
-    Ok(true)
-}
-
-fn install_base_schema(conn: &Connection) -> Result<()> {
-    let had_users = add_missing_columns(
-        conn,
-        "users",
-        &[
-            ("email_confirmed", "INTEGER NOT NULL DEFAULT 0"),
-            ("account_type", "TEXT NOT NULL DEFAULT 'active'"),
-            ("lifecycle_state", "TEXT NOT NULL DEFAULT 'active'"),
-            ("merged_into_did", "TEXT REFERENCES users(did)"),
-            ("persona_owner_did", "TEXT REFERENCES users(did)"),
-            ("federation_opt_in", "INTEGER NOT NULL DEFAULT 0"),
-            ("signing_key_enc", "BLOB"),
-            ("rotation_key_enc", "BLOB"),
-            ("claimed_at", "TEXT"),
-        ],
-    )?;
-    if had_users {
-        conn.execute_batch(
-            "UPDATE users SET account_type = 'shadow', lifecycle_state = 'shadow'
-             WHERE is_external = 1 AND account_type = 'active' AND lifecycle_state = 'active'",
-        )?;
-    }
-    add_missing_columns(
-        conn,
-        "posts",
-        &[("school_id", "INTEGER"), ("source_key", "TEXT")],
-    )?;
-    conn.execute_batch(include_str!("schema.sql"))
-}
-
 fn install_bookmarks_and_search(conn: &Connection) -> Result<()> {
-    conn.execute_batch(include_str!("v2_bookmarks.sql"))?;
+    install_bookmarks_schema(conn)?;
     conn.execute_batch(include_str!("posts_fts.sql"))
 }
 
@@ -184,6 +131,7 @@ fn upgrade_invite_codes_v2(conn: &Connection) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::collections::HashSet;
 
     #[test]
     fn version_one_is_complete_before_the_search_migration() -> Result<()> {
@@ -202,8 +150,8 @@ mod tests {
         let expected = "users external_identities anonymous_mirror_actors claim_challenges
             claim_verifications plc_operations handle_aliases did_aliases uri_redirects
             suppressed_external_items app_passwords labels verifications posts likes reposts
-            follows blobs user_preferences notifications sync_state revoked_tokens sync_sources
-            media_cache media_failures sync_runs";
+            follows blobs user_preferences notifications sync_state sync_migrations revoked_tokens
+            sync_sources media_cache media_failures sync_runs";
         assert_eq!(
             tables,
             expected.split_whitespace().map(str::to_owned).collect()

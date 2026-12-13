@@ -2,7 +2,7 @@ import {type AtIdentifierString, AtUri, isValidRecordKey} from '@atproto/syntax'
 import {parse} from 'psl'
 import TLDs from 'tlds'
 
-import {BSKY_SERVICE, OPEN_CAMPUS_SERVICE} from '#/lib/constants'
+import {BSKY_SERVICE, getOpenCampusWebOrigin} from '#/lib/constants'
 import {isInvalidHandle} from '#/lib/strings/handles'
 import {startUriToStarterPackUri} from '#/lib/strings/starter-pack'
 import {logger} from '#/logger'
@@ -206,12 +206,7 @@ export function isBskyStarterPackUrl(url: string): boolean {
 export const CHAT_INVITE_CODE_REGEX = /^\/chat\/([a-zA-Z0-9]{7,10})$/
 
 export function getAppOrigin(): string {
-  if (!OPEN_CAMPUS_CLOSED) return BSKY_APP_HOST
-  const origin =
-    typeof window === 'undefined' ? undefined : window.location?.origin
-  return origin && origin !== 'null'
-    ? origin
-    : new URL(OPEN_CAMPUS_SERVICE).origin
+  return OPEN_CAMPUS_CLOSED ? getOpenCampusWebOrigin() : BSKY_APP_HOST
 }
 
 export function toChatInviteUrl(code: string): string {

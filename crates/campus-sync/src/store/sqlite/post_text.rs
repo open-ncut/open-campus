@@ -1,5 +1,6 @@
 use crate::driver::UnifiedPost;
-use serde_json::{Value, json};
+use campus_core::tags::{inline_tag_facets, is_valid_tag_facet_value, strip_tag_prefix, tag_facet};
+use serde_json::Value;
 use std::borrow::Cow;
 
 pub(super) fn format_post_text(post: &UnifiedPost) -> (String, Option<String>) {
@@ -25,7 +26,7 @@ fn append_source_tags<'a>(
     let mut facets = inline_tag_facets(&text);
     let mut separator = if text.is_empty() { "" } else { "\n" };
     for tag in tags {
-        let tag = tag.trim().trim_start_matches(['#', '＃']).trim_start();
+        let tag = strip_tag_prefix(tag);
         if tag.is_empty() {
             continue;
         }
@@ -33,7 +34,7 @@ fn append_source_tags<'a>(
         let start = text.len();
         text.push('#');
         text.push_str(tag);
-        if tag.chars().count() <= 64 && !tag.chars().any(char::is_control) {
+        if is_valid_tag_facet_value(tag) {
             facets.push(tag_facet(start, text.len(), tag));
         }
         separator = " ";
@@ -134,57 +135,8 @@ fn without_reply_prefixes<'a>(mut text: &'a str, name: &str) -> &'a str {
     text
 }
 
-fn inline_tag_facets(body: &str) -> Vec<Value> {
-    let mut facets = Vec::new();
-    let mut consumed = 0;
-    for (start, marker) in body.match_indices(['#', '＃']) {
-        if start < consumed {
-            continue;
-        }
-
-        let name_start = start + marker.len();
-        let tail = &body[name_start..];
-        let name_end = tail
-            .find(|ch: char| !(ch.is_alphanumeric() || matches!(ch, '_' | '-')))
-            .unwrap_or(tail.len());
-        let name = &tail[..name_end];
-        if !name.chars().any(char::is_alphanumeric)
-            || name.chars().count() > 64
-            || in_url(&body[..start])
-        {
-            continue;
-        }
-
-        consumed = name_start + name_end;
-        // Imported comments can use a closing hash, even mid-sentence.
-        if body[consumed..].starts_with(marker) {
-            consumed += marker.len();
-        }
-        facets.push(tag_facet(start, consumed, name));
-    }
-    facets
-}
-
-fn tag_facet(start: usize, end: usize, name: &str) -> Value {
-    json!({
-        "index": { "byteStart": start, "byteEnd": end },
-        "features": [{ "$type": "app.bsky.richtext.facet#tag", "tag": name }]
-    })
-}
-
 fn serialize_facets(facets: Vec<Value>) -> Option<String> {
     (!facets.is_empty()).then(|| Value::Array(facets).to_string())
-}
-
-fn in_url(before_marker: &str) -> bool {
-    let token = before_marker
-        .rsplit(|ch: char| ch.is_whitespace() || "，。；！？、".contains(ch))
-        .next()
-        .unwrap_or_default();
-    token.contains("://")
-        || token
-            .trim_start_matches(['(', '[', '（'])
-            .starts_with("www.")
 }
 
 #[cfg(test)]

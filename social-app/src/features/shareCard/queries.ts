@@ -6,11 +6,11 @@ import {createQueryKey} from '#/state/queries/util'
 import {useSession} from '#/state/session'
 import {createShareCard, resolveShareCard} from './api'
 
-export function shareCardQueryKey(postUri: string, did?: string) {
+function shareCardQueryKey(postUri: string, did?: string) {
   return createQueryKey('share-card', {postUri, did: did ?? ''})
 }
 
-export function resolveShareCardQueryKey(cardId: string) {
+function resolveShareCardQueryKey(cardId: string) {
   return createQueryKey('resolve-share-card', {cardId})
 }
 

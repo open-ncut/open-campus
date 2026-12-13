@@ -3,7 +3,13 @@ use crate::{
     labels,
     state::AppState,
     views::try_resolve_at_uri,
-    xrpc::{XrpcError, XrpcResult, record_uri},
+    xrpc::{
+        XrpcError, XrpcResult,
+        post_cleanup::{
+            SuppressionReason, purge_deleted_post_dependents, suppress_post_external_id,
+        },
+        record_uri,
+    },
 };
 use axum::{
     Json,
@@ -123,20 +129,18 @@ fn remove_post(
     }
     let uri = try_resolve_at_uri(conn, uri)?;
     let cid = inbox::capture_post(conn, &uri)?;
-    conn.execute(
-        "INSERT INTO suppressed_external_items(external_id, reason, actor_did, created_at)
-         SELECT external_id, 'moderation_takedown', ?2, ?3 FROM posts
-         WHERE uri = ?1 AND external_id IS NOT NULL
-         ON CONFLICT(external_id) DO NOTHING",
-        params![uri, actor, now],
+    suppress_post_external_id(
+        conn,
+        &uri,
+        None,
+        SuppressionReason::ModerationTakedown,
+        actor,
+        now,
     )?;
     if conn.execute("DELETE FROM posts WHERE uri = ?1", [&uri])? == 0 {
         return Err(XrpcError::not_found("Post not found"));
     }
-    conn.execute(
-        "DELETE FROM notifications WHERE record_uri = ?1 OR reason_subject = ?1",
-        [&uri],
-    )?;
+    purge_deleted_post_dependents(conn, "", &uri, "", false)?;
     Ok((uri, cid))
 }
 

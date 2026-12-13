@@ -6,7 +6,6 @@ import {type NativeStackScreenProps} from '@react-navigation/native-stack'
 import {useQueryClient} from '@tanstack/react-query'
 
 import {
-  DISCOVER_FEED_URI,
   TRENDING_DID,
   TRENDING_HANDLE,
   VIDEO_FEED_URIS,
@@ -17,6 +16,10 @@ import {type CommonNavigatorParams} from '#/lib/routes/types'
 import {cleanError} from '#/lib/strings/errors'
 import {makeRecordUri} from '#/lib/strings/url-helpers'
 import {listenSoftReset} from '#/state/events'
+import {
+  isCampusDiscoverFeed,
+  shouldShowCampusDiscoverRefresh,
+} from '#/state/queries/discover-feed'
 import {
   type FeedSourceFeedInfo,
   useFeedSourceInfoQuery,
@@ -41,7 +44,7 @@ import {EditBig_Stroke2_Corner2_Rounded as EditBigIcon} from '#/components/icons
 import {HashtagWide_Stroke1_Corner0_Rounded as HashtagWideIcon} from '#/components/icons/Hashtag'
 import * as Layout from '#/components/Layout'
 import {PostFeedSkeleton} from '#/components/PostFeedSkeleton'
-import {IS_NATIVE, IS_WEB, OPEN_CAMPUS_CLOSED} from '#/env'
+import {IS_NATIVE} from '#/env'
 import {FeedFeedbackProvider, useFeedFeedback} from '#/features/feedFeedback'
 import {app} from '#/lexicons'
 import {
@@ -144,8 +147,7 @@ export function CustomFeedScreenInner({
   useSetTitle(feedInfo?.displayName)
 
   const feed = `feedgen|${feedInfo.uri}` as FeedDescriptor
-  const isCampusDiscover =
-    OPEN_CAMPUS_CLOSED && feedInfo.uri === DISCOVER_FEED_URI
+  const isCampusDiscover = isCampusDiscoverFeed(feedInfo.uri)
 
   const [hasNew, setHasNew] = useState(false)
   const [isScrolledDown, setIsScrolledDown] = useState(false)
@@ -215,7 +217,9 @@ export function CustomFeedScreenInner({
           ref={feedRef}
         />
       </FeedFeedbackProvider>
-      {((IS_WEB && isCampusDiscover) || isScrolledDown || hasNew) && (
+      {(isCampusDiscover
+        ? shouldShowCampusDiscoverRefresh({isScrolledDown, hasNew})
+        : isScrolledDown || hasNew) && (
         <LoadLatestBtn
           onPress={onScrollToTop}
           label={isCampusDiscover ? l`Refresh Discover` : l`Load new posts`}

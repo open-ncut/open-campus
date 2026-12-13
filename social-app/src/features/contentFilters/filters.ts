@@ -5,6 +5,14 @@ import {type ContentFilterPref} from './queries'
 
 export {hasSyncedLabel, SYNCED_LABEL}
 
+export function getSyncedFilterFetchLimit(
+  baseLimit: number,
+  pref: ContentFilterPref | undefined,
+  overfetchLimit = baseLimit * 2,
+): number {
+  return pref?.hideUnfollowedSynced ? overfetchLimit : baseLimit
+}
+
 export function shouldHideSyncedPost(
   post: app.bsky.feed.defs.PostView,
   pref: ContentFilterPref | undefined,

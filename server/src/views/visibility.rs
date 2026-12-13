@@ -42,6 +42,28 @@ pub(crate) fn visible_to_viewer(viewer: Option<&str>, post: &PostRow) -> bool {
     viewer.is_some() || post.source == "local"
 }
 
+/// Viewer-scoped SQL predicate for `users` rows: anonymous viewers only see local (`is_external = 0`) actors.
+pub(crate) fn visible_user_sql(alias: &str, viewer_param: &str) -> String {
+    let col = if alias.is_empty() {
+        "is_external".to_owned()
+    } else {
+        format!("{alias}.is_external")
+    };
+    format!("({viewer_param} IS NOT NULL OR {col} = 0)")
+}
+
+/// Whether `viewer` may see the actor `did`. Anonymous viewers cannot read synced external profiles.
+pub(crate) fn actor_visible_to_viewer(
+    conn: &Connection,
+    viewer: Option<&str>,
+    did: &str,
+) -> rusqlite::Result<bool> {
+    if viewer.is_some() {
+        return Ok(true);
+    }
+    Ok(!super::actor_is_external(conn, did)?)
+}
+
 #[derive(Default)]
 pub(super) struct Relationship {
     muted: bool,

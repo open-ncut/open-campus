@@ -30,7 +30,7 @@ msgstr ""
 #. Prefilled subject line when sharing a feed to email or Reddit
 #. placeholder {0}: info.displayName
 #. placeholder {1}: info.creatorHandle
-#: src/screens/CustomFeed/components/CustomFeedHeader.tsx:443
+#: src/screens/CustomFeed/components/CustomFeedHeader.tsx:436
 msgid "“{0}” feed by @{1} on Bluesky"
 msgstr ""
 
@@ -132,7 +132,7 @@ msgstr ""
 
 #. placeholder {0}: item.followersCount
 #. placeholder {0}: profile.followersCount ?? 0
-#: src/features/legacyMigration/components/AccountSelectStep.tsx:142
+#: src/features/legacyMigration/components/AccountSelectStep.tsx:144
 #: src/screens/Profile/ProfileFollowers.tsx:33
 msgid "{0, plural, one {# follower} other {# followers}}"
 msgstr "{0, plural, one {# 位关注者} other {# 位关注者}}"
@@ -195,7 +195,7 @@ msgid "{0, plural, one {# person} other {# people}} reacted – {1}"
 msgstr "{0, plural,one {# 个人} other {# 个人}} 对此做出了 {1} 反应"
 
 #. placeholder {0}: item.postsCount
-#: src/features/legacyMigration/components/AccountSelectStep.tsx:137
+#: src/features/legacyMigration/components/AccountSelectStep.tsx:139
 msgid "{0, plural, one {# post} other {# posts}}"
 msgstr "{0, plural, one {# 篇帖文} other {# 篇帖文}}"
 
@@ -216,8 +216,8 @@ msgstr "{0, plural, one {# 秒} other {# 秒}}"
 
 #. placeholder {0}: numUnreadMessages.numUnread ?? 0
 #. placeholder {0}: numUnreadNotifications ?? 0
-#: src/view/shell/bottom-bar/BottomBar.tsx:260
-#: src/view/shell/bottom-bar/BottomBar.tsx:292
+#: src/view/shell/bottom-bar/BottomBar.tsx:241
+#: src/view/shell/bottom-bar/BottomBar.tsx:273
 #: src/view/shell/Drawer.tsx:644
 msgid "{0, plural, one {# unread item} other {# unread items}}"
 msgstr "{0, plural, one {# 条未读} other {# 条未读}}"
@@ -285,7 +285,7 @@ msgid "{0, plural, other {+# more}}"
 msgstr "{0, plural,other {+其他 # 个新手包}}"
 
 #. placeholder {0}: aaRegionConfig.minAccessAge
-#: src/screens/Signup/StepInfo/index.tsx:369
+#: src/screens/Signup/StepInfo/index.tsx:364
 msgid "{0, plural, other {You must be # years of age or older to create an account in your region.}}"
 msgstr "{0, plural,other {根据你所在地区的规定，你必须年满 # 周岁才能创建账户。}}"
 
@@ -409,7 +409,7 @@ msgstr ""
 
 #. Accessibility hint for the bottom bar chat icon when the number of unread messages exceeds the cap, with the + symbol already included – for example, 99+ unread items
 #. placeholder {0}: numUnreadMessages.numUnread
-#: src/view/shell/bottom-bar/BottomBar.tsx:255
+#: src/view/shell/bottom-bar/BottomBar.tsx:236
 msgid "{0} unread items"
 msgstr "{0} 条未读内容"
 
@@ -938,7 +938,7 @@ msgstr "{name}最喜欢的动态源和人物——快来加入我的行列吧！
 msgid "{name}’s Starter Pack"
 msgstr "{name}的新手包"
 
-#: src/view/shell/bottom-bar/BottomBarWeb.tsx:386
+#: src/view/shell/bottom-bar/BottomBarWeb.tsx:311
 msgid "{notificationCount, plural, one {# unread item} other {# unread items}}"
 msgstr "{notificationCount, plural, one {# 条未读通知} other {# 条未读通知}}"
 
@@ -1997,8 +1997,8 @@ msgstr "alice@example.com"
 
 #. the default tab in the interests tab bar
 #: src/components/dms/ReactionsDialog.tsx:292
-#: src/features/legacyMigration/components/AccountSelectStep.tsx:65
-#: src/features/legacyMigration/components/AccountSelectStep.tsx:67
+#: src/features/legacyMigration/components/AccountSelectStep.tsx:71
+#: src/features/legacyMigration/components/AccountSelectStep.tsx:73
 #: src/screens/Atmosphere/AppsTab.tsx:37
 #: src/screens/Onboarding/StepSuggestedAccounts/index.tsx:208
 msgid "All"
@@ -2110,8 +2110,8 @@ msgstr "已经有验证码了？"
 msgid "Already have an account?"
 msgstr "已经有账户了？"
 
-#: src/features/invites/InviteLandingScreen.tsx:162
-#: src/features/invites/InviteLandingScreen.tsx:167
+#: src/features/invites/InviteLandingScreen.tsx:158
+#: src/features/invites/InviteLandingScreen.tsx:163
 msgid "Already have an account? Sign in"
 msgstr "已有账号？立即登录"
 
@@ -2187,7 +2187,7 @@ msgstr "压缩视频时发生错误。"
 msgid "An error occurred while fetching suggested accounts."
 msgstr "获取建议账户出错。"
 
-#: src/state/queries/explore-feed-previews.tsx:207
+#: src/state/queries/explore-feed-previews.tsx:210
 msgid "An error occurred while fetching the feed."
 msgstr "载入动态源时发生错误。"
 
@@ -2747,10 +2747,10 @@ msgstr "返回"
 msgid "Back to Chats"
 msgstr "返回对话"
 
-#: src/features/invites/InviteLandingScreen.tsx:93
-#: src/features/invites/InviteLandingScreen.tsx:98
-#: src/features/invites/InviteLandingScreen.tsx:191
-#: src/features/invites/InviteLandingScreen.tsx:196
+#: src/features/invites/InviteLandingScreen.tsx:89
+#: src/features/invites/InviteLandingScreen.tsx:94
+#: src/features/invites/InviteLandingScreen.tsx:187
+#: src/features/invites/InviteLandingScreen.tsx:192
 msgid "Back to sign in"
 msgstr "返回登录"
 
@@ -2988,7 +2988,7 @@ msgstr "屏蔽是公开可见的。被屏蔽的账户无法在你的帖文下回
 msgid "Blocking will not prevent labels from being applied on your account, but it will stop this account from replying in your threads or interacting with you."
 msgstr "屏蔽不会阻止其继续标记你的账户，但会阻止该账户在你发布的帖文下回复或与你互动。"
 
-#: src/components/auth/CampusAuthShell.tsx:245
+#: src/components/auth/CampusAuthShell.tsx:234
 msgid "Blog"
 msgstr "博客"
 
@@ -3007,7 +3007,7 @@ msgstr ""
 
 #: src/components/dialogs/ServerInput.tsx:144
 #: src/components/dialogs/ServerInput.tsx:146
-#: src/screens/CustomFeed/components/CustomFeedHeader.tsx:567
+#: src/screens/CustomFeed/components/CustomFeedHeader.tsx:560
 msgid "Bluesky"
 msgstr "Bluesky"
 
@@ -3161,7 +3161,7 @@ msgstr "浏览 {0} 话题"
 msgid "Browse topic {displayName}"
 msgstr "浏览话题 {displayName}"
 
-#: src/components/auth/CampusAuthShell.tsx:239
+#: src/components/auth/CampusAuthShell.tsx:228
 msgid "Business"
 msgstr "商务"
 
@@ -3204,7 +3204,7 @@ msgstr "来自 @{0}"
 #. placeholder {0}: createSanitizedDisplayName( joinLinkPreview.owner, true, moderateProfile(joinLinkPreview.owner, moderationOpts).ui( 'displayName', ), )
 #. placeholder {0}: info.creatorHandle === TRENDING_HANDLE ? l`Bluesky` : sanitizeHandle(info.creatorHandle, '@')
 #: src/components/intents/GroupChatJoinDialog.tsx:384
-#: src/screens/CustomFeed/components/CustomFeedHeader.tsx:555
+#: src/screens/CustomFeed/components/CustomFeedHeader.tsx:548
 msgid "By <0>{0}</0>"
 msgstr "来自 <0>{0}</0>"
 
@@ -3245,9 +3245,7 @@ msgstr "相机"
 msgid "Camera access needed"
 msgstr "需要相机权限"
 
-#: src/features/legacyMigration/api.ts:92
-#: src/features/legacyMigration/components/AccountSelectStep.tsx:75
-#: src/features/legacyMigration/components/AccountSelectStep.tsx:77
+#: src/features/shared/externalMirror.ts:35
 msgid "Campus Meow"
 msgstr "校园喵"
 
@@ -3402,7 +3400,7 @@ msgstr "标签 {tag}"
 msgid "cats dogs"
 msgstr "猫 狗"
 
-#: src/components/Post/Translated/index.tsx:409
+#: src/components/Post/Translated/index.tsx:424
 #: src/screens/Settings/components/Email2FAToggle.tsx:31
 msgid "Change"
 msgstr "更改"
@@ -3460,7 +3458,7 @@ msgstr "更改举报原因"
 msgid "Change the items from outside. Resizing, reordering, and revealing are not user navigation, so the event count should only go up when you swipe, drag, or use the arrow keys."
 msgstr ""
 
-#: src/components/Post/Translated/index.tsx:394
+#: src/components/Post/Translated/index.tsx:409
 msgid "Change the source language"
 msgstr "更改原始语言"
 
@@ -3500,7 +3498,7 @@ msgstr "通道"
 
 #: src/lib/hooks/useNotificationHandler.ts:162
 #: src/Navigation.tsx:594
-#: src/view/shell/bottom-bar/BottomBar.tsx:251
+#: src/view/shell/bottom-bar/BottomBar.tsx:232
 #: src/view/shell/desktop/LeftNav.tsx:761
 #: src/view/shell/Drawer.tsx:613
 msgid "Chat"
@@ -3709,7 +3707,7 @@ msgstr "选择你的托管服务提供商"
 msgid "Choose your own timeline! Feeds built by the community help you find content you love."
 msgstr "自定义专属于你的时间线！由社群打造的动态源能帮助你找到喜欢的内容。"
 
-#: src/screens/Signup/StepInfo/index.tsx:321
+#: src/screens/Signup/StepInfo/index.tsx:316
 msgid "Choose your password"
 msgstr "设置你的密码"
 
@@ -3731,8 +3729,8 @@ msgstr "认领并登录"
 msgid "Claim or remove synced campus account"
 msgstr "认领或下架同步校园账号"
 
-#: src/components/auth/CampusAuthShell.tsx:206
-#: src/components/auth/CampusAuthShell.tsx:209
+#: src/components/auth/CampusAuthShell.tsx:195
+#: src/components/auth/CampusAuthShell.tsx:198
 msgid "Claim or remove synced content"
 msgstr "认领或下架同步内容"
 
@@ -3855,7 +3853,7 @@ msgstr "点击以重试发送信息"
 #: src/components/ageAssurance/AgeAssuranceRedirectDialog.tsx:233
 #: src/components/ageAssurance/AgeAssuranceRedirectDialog.tsx:239
 #: src/components/AltBadgeWithDialog.tsx:88
-#: src/components/auth/CampusAuthShell.tsx:91
+#: src/components/auth/CampusAuthShell.tsx:80
 #: src/components/dialogs/LanguageSelectDialog.tsx:359
 #: src/components/dialogs/lists/UserAddRemoveListsDialog.tsx:147
 #: src/components/dialogs/NewskieDialog/index.tsx:154
@@ -3981,7 +3979,7 @@ msgstr "关闭密码更新警告"
 msgid "Closes post composer and discards post draft"
 msgstr "关闭编辑器并舍弃草稿"
 
-#: src/components/auth/CampusAuthShell.tsx:92
+#: src/components/auth/CampusAuthShell.tsx:81
 msgid "Closes sign-in view"
 msgstr "关闭登录界面"
 
@@ -4200,17 +4198,14 @@ msgstr "内容语言"
 msgid "Content Not Available"
 msgstr "内容不可用"
 
-#: src/components/MirrorBadge.tsx:68
-msgid "Content on this account is synced from an external platform."
-msgstr "此账号内容同步自外部平台。"
+#. placeholder {0}: getLegacyPlatformLabel(i18n, platform)
+#: src/components/MirrorBadge.tsx:66
+msgid "Content on this account is synced from {0}."
+msgstr "此账号内容同步自{0}。"
 
 #: src/components/MirrorBadge.tsx:67
-msgid "Content on this account is synced from Campus Meow."
-msgstr "此账号内容同步自校园喵。"
-
-#: src/components/MirrorBadge.tsx:65
-msgid "Content on this account is synced from Dora Campus."
-msgstr "此账号内容同步自哆啦校圈。"
+msgid "Content on this account is synced from an external platform."
+msgstr "此账号内容同步自外部平台。"
 
 #: src/components/moderation/ReportDialog/utils/useReportOptions.ts:191
 msgid "Content promoting or depicting self-harm"
@@ -4577,7 +4572,7 @@ msgstr "无法离开对话"
 msgid "Could not leave chat."
 msgstr "无法离开对话。"
 
-#: src/features/legacyMigration/components/AccountSelectStep.tsx:102
+#: src/features/legacyMigration/components/AccountSelectStep.tsx:104
 msgid "Could not load accounts. Please try again."
 msgstr "加载账号列表失败，请重试"
 
@@ -4600,7 +4595,7 @@ msgstr "加载内容过滤设置失败，请重试"
 msgid "Could not load drafts. Please try again."
 msgstr ""
 
-#: src/screens/CustomFeed/index.tsx:77
+#: src/screens/CustomFeed/index.tsx:80
 msgid "Could not load feed"
 msgstr "无法加载动态源"
 
@@ -4691,7 +4686,7 @@ msgstr "无法上传联系人。{0}"
 msgid "Could not upload contacts. You need to re-verify your phone number to proceed"
 msgstr "无法上传通讯录，你需要重新验证电话号码以继续"
 
-#: src/features/invites/InviteLandingScreen.tsx:77
+#: src/features/invites/InviteLandingScreen.tsx:73
 msgid "Could not validate invite code"
 msgstr "无法验证邀请码"
 
@@ -4772,47 +4767,27 @@ msgstr "创建新手包"
 msgid "Create a Starter Pack for me"
 msgstr "为我创建一个新手包"
 
-#: src/components/auth/CampusSplashLanding.tsx:74
-#: src/components/auth/CampusSplashLanding.tsx:87
-#: src/components/dialogs/Signin.tsx:113
-#: src/components/dialogs/Signin.tsx:119
+#: src/components/auth/LoggedOutAuthButtons.tsx:59
+#: src/components/auth/LoggedOutAuthButtons.tsx:74
+#: src/components/auth/LoggedOutAuthButtons.tsx:122
+#: src/components/auth/LoggedOutAuthButtons.tsx:136
 #: src/components/WelcomeModal.tsx:157
 #: src/components/WelcomeModal.tsx:165
-#: src/features/invites/InviteLandingScreen.tsx:151
-#: src/features/invites/InviteLandingScreen.tsx:156
+#: src/features/invites/InviteLandingScreen.tsx:147
+#: src/features/invites/InviteLandingScreen.tsx:152
 #: src/screens/Login/LoginForm.tsx:565
 #: src/screens/Messages/JoinRequest.tsx:314
 #: src/screens/Signup/index.tsx:138
-#: src/view/shell/bottom-bar/BottomBar.tsx:380
-#: src/view/shell/bottom-bar/BottomBar.tsx:388
-#: src/view/shell/bottom-bar/BottomBar.tsx:397
-#: src/view/shell/bottom-bar/BottomBar.tsx:401
-#: src/view/shell/bottom-bar/BottomBarWeb.tsx:273
-#: src/view/shell/bottom-bar/BottomBarWeb.tsx:281
-#: src/view/shell/bottom-bar/BottomBarWeb.tsx:290
-#: src/view/shell/bottom-bar/BottomBarWeb.tsx:295
-#: src/view/shell/NavSignupCard.tsx:77
-#: src/view/shell/NavSignupCard.tsx:85
-#: src/view/shell/NavSignupCard.tsx:94
-#: src/view/shell/NavSignupCard.tsx:99
 msgid "Create account"
 msgstr "创建账户"
 
-#: src/components/auth/CampusSplashLanding.tsx:73
-#: src/components/auth/CampusSplashLanding.tsx:85
-#: src/components/dialogs/Signin.tsx:112
-#: src/components/dialogs/Signin.tsx:117
-#: src/view/shell/bottom-bar/BottomBar.tsx:379
-#: src/view/shell/bottom-bar/BottomBar.tsx:386
-#: src/view/shell/bottom-bar/BottomBarWeb.tsx:272
-#: src/view/shell/bottom-bar/BottomBarWeb.tsx:279
-#: src/view/shell/NavSignupCard.tsx:76
-#: src/view/shell/NavSignupCard.tsx:83
+#: src/components/auth/LoggedOutAuthButtons.tsx:58
+#: src/components/auth/LoggedOutAuthButtons.tsx:72
 msgid "Create account with invite"
 msgstr "凭邀请码注册"
 
-#: src/components/dialogs/Signin.tsx:131
-#: src/components/dialogs/Signin.tsx:133
+#: src/components/auth/LoggedOutAuthButtons.tsx:121
+#: src/components/auth/LoggedOutAuthButtons.tsx:134
 #: src/screens/Hashtag.tsx:234
 #: src/screens/Search/SearchResults.tsx:406
 msgid "Create an account"
@@ -4988,7 +4963,7 @@ msgstr "深色"
 msgid "Dark theme"
 msgstr "深色模式"
 
-#: src/screens/Signup/StepInfo/index.tsx:350
+#: src/screens/Signup/StepInfo/index.tsx:345
 msgid "Date of birth"
 msgstr "出生日期"
 
@@ -5480,9 +5455,7 @@ msgstr "别担心！你现有的对话及设置都已保存，只需验证你已
 msgid "Done"
 msgstr "完成"
 
-#: src/features/legacyMigration/api.ts:91
-#: src/features/legacyMigration/components/AccountSelectStep.tsx:70
-#: src/features/legacyMigration/components/AccountSelectStep.tsx:72
+#: src/features/shared/externalMirror.ts:34
 msgid "Dora Campus"
 msgstr "哆啦校圈"
 
@@ -5776,7 +5749,7 @@ msgstr "此列表的创建者屏蔽了你，或你已屏蔽了对方。"
 #: src/components/ShareDialog/SharePlatformIcon.tsx:183
 #: src/features/legacyMigration/components/ChallengeVerifyStep.tsx:259
 #: src/screens/Settings/AccountSettings.tsx:69
-#: src/screens/Signup/StepInfo/index.tsx:274
+#: src/screens/Signup/StepInfo/index.tsx:266
 msgid "Email"
 msgstr "电子邮箱"
 
@@ -5984,7 +5957,7 @@ msgid "Enter your birthdate"
 msgstr "输入你的出生日期"
 
 #: src/screens/Login/ForgotPasswordForm.tsx:110
-#: src/screens/Signup/StepInfo/index.tsx:294
+#: src/screens/Signup/StepInfo/index.tsx:286
 msgid "Enter your email address"
 msgstr "输入你的电子邮箱地址"
 
@@ -6140,7 +6113,7 @@ msgstr "实验性功能"
 msgid "Expired"
 msgstr "已到期"
 
-#: src/features/invites/errors.ts:38
+#: src/features/invites/errors.ts:55
 msgid "Expired invite codes cannot be revoked."
 msgstr "已过期的邀请码无法撤销。"
 
@@ -6210,8 +6183,8 @@ msgstr "导出我的个人资料数据"
 msgid "External campus content is only available to signed-in members."
 msgstr ""
 
-#: src/components/MirrorBadge.tsx:73
-#: src/components/MirrorBadge.tsx:102
+#: src/components/MirrorBadge.tsx:72
+#: src/components/MirrorBadge.tsx:101
 msgid "External synced account"
 msgstr "外部同步账号"
 
@@ -6396,13 +6369,13 @@ msgid "Failed to lock group chat"
 msgstr "无法锁定群组对话"
 
 #: src/screens/Messages/ChatList.tsx:636
-#: src/view/shell/bottom-bar/BottomBar.tsx:495
+#: src/view/shell/bottom-bar/BottomBar.tsx:422
 msgid "Failed to mark all chats as read"
 msgstr "无法将所有对话标记为已读"
 
 #: src/screens/Messages/ChatList.tsx:645
 #: src/screens/Messages/Inbox.tsx:310
-#: src/view/shell/bottom-bar/BottomBar.tsx:504
+#: src/view/shell/bottom-bar/BottomBar.tsx:431
 msgid "Failed to mark all requests as read"
 msgstr "无法标记所有为已读"
 
@@ -6635,7 +6608,7 @@ msgstr "动态源创建者"
 msgid "Feed identifier"
 msgstr "动态源标识符"
 
-#: src/screens/CustomFeed/components/CustomFeedHeader.tsx:417
+#: src/screens/CustomFeed/components/CustomFeedHeader.tsx:410
 msgid "Feed menu"
 msgstr "动态源菜单"
 
@@ -6722,7 +6695,7 @@ msgstr "从动态源中过滤"
 msgid "Filter moderation reports (currently: {currentLabel})"
 msgstr "筛选审核举报（目前：{currentLabel}）"
 
-#: src/features/legacyMigration/components/AccountSelectStep.tsx:57
+#: src/features/legacyMigration/components/AccountSelectStep.tsx:63
 msgid "Filter platform"
 msgstr "筛选平台"
 
@@ -7465,8 +7438,8 @@ msgstr "你账户的直播功能已被停用"
 
 #: src/components/dialogs/nuxs/GroupChatsAnnouncement.tsx:115
 #: src/components/dialogs/nuxs/GroupChatsAnnouncement.tsx:120
-#: src/components/MirrorBadge.tsx:125
-#: src/components/MirrorBadge.tsx:130
+#: src/components/MirrorBadge.tsx:124
+#: src/components/MirrorBadge.tsx:129
 #: src/screens/Atmosphere/components/AboutAtmosphereDialog.tsx:67
 #: src/screens/Atmosphere/components/AboutAtmosphereDialog.tsx:73
 #: src/screens/Profile/components/GermButton.tsx:293
@@ -7600,7 +7573,7 @@ msgstr "账户代码太长，请缩短后重试。"
 msgid "Happening now"
 msgstr "正在进行"
 
-#: src/components/auth/CampusSplashLanding.tsx:29
+#: src/components/auth/CampusSplashLanding.tsx:26
 msgid "Happening on your campus"
 msgstr "校园新鲜事正在发生"
 
@@ -7642,7 +7615,7 @@ msgstr "仇恨言论"
 msgid "Have a code? <0>Click here.</0>"
 msgstr "已经有验证码了？<0>点击这里。</0>"
 
-#: src/components/auth/CampusSplashLanding.tsx:62
+#: src/components/auth/LoggedOutAuthButtons.tsx:107
 msgid "Have an invite code?"
 msgstr "已有邀请码？"
 
@@ -7650,7 +7623,7 @@ msgstr "已有邀请码？"
 msgid "Have an invite code? <0>Create account</0>"
 msgstr "已有邀请码？<0>立即注册</0>"
 
-#: src/screens/Signup/StepInfo/index.tsx:378
+#: src/screens/Signup/StepInfo/index.tsx:373
 msgid "Have we got your location wrong? <0>Tap here to update your location with GPS.</0>"
 msgstr "位置信息判断有误？<0>点击此处来通过 GPS 更新你所在的位置。</0>"
 
@@ -7791,9 +7764,9 @@ msgstr "要隐藏这则回复吗？"
 #: src/components/dms/MessageContextMenu.tsx:195
 #: src/components/dms/MessageContextMenu.tsx:198
 #: src/components/dms/TranslatedMessage.tsx:91
-#: src/components/dms/TranslatedMessage.tsx:182
-#: src/components/Post/Translated/index.tsx:191
-#: src/components/Post/Translated/index.tsx:320
+#: src/components/dms/TranslatedMessage.tsx:177
+#: src/components/Post/Translated/index.tsx:201
+#: src/components/Post/Translated/index.tsx:335
 #: src/components/PostControls/PostMenu/PostMenuItems.tsx:734
 #: src/components/PostControls/PostMenu/PostMenuItems.tsx:736
 msgid "Hide translation"
@@ -7876,7 +7849,7 @@ msgstr "请稍等！我们正在逐步开放上传视频的权限。你目前仍
 
 #: src/Navigation.tsx:963
 #: src/Navigation.tsx:984
-#: src/view/shell/bottom-bar/BottomBar.tsx:205
+#: src/view/shell/bottom-bar/BottomBar.tsx:186
 #: src/view/shell/desktop/LeftNav.tsx:729
 #: src/view/shell/Drawer.tsx:587
 msgid "Home"
@@ -7964,7 +7937,7 @@ msgstr "若不指定语言，你的动态源将显示所有语言的内容。"
 msgid "If you are 18 years of age or older and want to try again, click the button below and use a different verification method if one is available in your region. If you have questions or concerns, <0>our support team can help.</0>"
 msgstr "如果你已年满 18 周岁并想重新验证，请点击下方按钮，并使用你所在地区可用的其他验证方式。如有任何疑问或顾虑，<0>我们的支持团队随时愿意为你提供帮助</0>"
 
-#: src/screens/Signup/StepInfo/index.tsx:395
+#: src/screens/Signup/StepInfo/index.tsx:390
 msgid "If you are not yet an adult according to the laws of your country, your parent or legal guardian must read these Terms on your behalf."
 msgstr "若你是所在国家法律定义的未成年人，则你的父母或法定监护人必须代表你阅读这些条款。"
 
@@ -8293,11 +8266,11 @@ msgctxt "toast"
 msgid "Invalid interaction settings."
 msgstr "无效的互动选项。"
 
-#: src/features/invites/errors.ts:42
+#: src/features/invites/errors.ts:20
 msgid "Invalid invite code or it has expired."
 msgstr "邀请码无效或已过期。"
 
-#: src/features/invites/errors.ts:15
+#: src/features/invites/errors.ts:32
 msgid "Invalid invite code. Check the code and try again."
 msgstr "无效的邀请码，请核对后重试。"
 
@@ -8335,10 +8308,10 @@ msgstr "邀请"
 msgid "Invite {name} to join Bluesky"
 msgstr "邀请 {name} 加入 Bluesky"
 
-#: src/features/invites/InviteLandingScreen.tsx:133
+#: src/features/invites/InviteLandingScreen.tsx:129
 #: src/features/legacyMigration/components/ChallengeVerifyStep.tsx:272
 #: src/features/legacyMigration/components/ChallengeVerifyStep.tsx:277
-#: src/screens/Signup/StepInfo/index.tsx:242
+#: src/screens/Signup/StepInfo/index.tsx:234
 msgid "Invite code"
 msgstr "邀请码"
 
@@ -8350,15 +8323,11 @@ msgstr "邀请码已复制"
 msgid "Invite code generated"
 msgstr "邀请码已生成"
 
-#: src/screens/Signup/state.ts:394
-msgid "Invite code not accepted. Check that you input it correctly and try again."
-msgstr "邀请码无效，请检查你输入的邀请码并重试。"
-
 #: src/features/invites/InviteCodesScreen.tsx:90
 msgid "Invite code revoked"
 msgstr "邀请码已撤销"
 
-#: src/features/invites/InviteLandingScreen.tsx:176
+#: src/features/invites/InviteLandingScreen.tsx:172
 msgid "Invite code unavailable"
 msgstr "邀请码不可用"
 
@@ -8448,7 +8417,7 @@ msgstr "以个性化的方式邀请朋友加入"
 msgid "It looks like some of your contacts have not tried to find you here yet. You can personally invite them by customizing a draft message we will provide."
 msgstr "看起来你的一些联系人还没有试着在这里找到你。你可以参考我们提供的信息草稿来发送邀请。"
 
-#: src/screens/Signup/StepInfo/index.tsx:428
+#: src/screens/Signup/StepInfo/index.tsx:423
 msgid "It's correct"
 msgstr "这是正确的电子邮箱地址"
 
@@ -8467,7 +8436,7 @@ msgid "Job ID: {0}"
 msgstr "作业 ID：{0}"
 
 #. Link to a page with job openings at Bluesky
-#: src/components/auth/CampusAuthShell.tsx:251
+#: src/components/auth/CampusAuthShell.tsx:240
 msgid "Jobs"
 msgstr "工作"
 
@@ -8488,7 +8457,7 @@ msgstr "加入 Bluesky"
 msgid "Join group chat"
 msgstr "加入群组对话"
 
-#: src/features/invites/InviteLandingScreen.tsx:107
+#: src/features/invites/InviteLandingScreen.tsx:103
 #: src/Navigation.tsx:391
 msgid "Join Open Campus"
 msgstr "加入 Open Campus"
@@ -8500,7 +8469,7 @@ msgstr "已撤销加入申请。"
 
 #: src/components/StarterPack/QrCode.tsx:64
 #: src/features/shareCard/ShareCardFrame.tsx:156
-#: src/view/shell/NavSignupCard.tsx:56
+#: src/view/shell/NavSignupCard.tsx:33
 msgid "Join the conversation"
 msgstr "加入对话"
 
@@ -8646,7 +8615,7 @@ msgstr "进一步了解<0>如何使用高级搜索</0>。"
 msgid "Learn more about age assurance"
 msgstr "深入了解年龄验证"
 
-#: src/components/auth/CampusAuthShell.tsx:237
+#: src/components/auth/CampusAuthShell.tsx:226
 msgid "Learn more about Bluesky"
 msgstr "深入了解有关 Bluesky 的信息"
 
@@ -8799,7 +8768,7 @@ msgctxt "Name of app icon variant"
 msgid "Light"
 msgstr "浅色"
 
-#: src/screens/CustomFeed/components/CustomFeedHeader.tsx:617
+#: src/screens/CustomFeed/components/CustomFeedHeader.tsx:610
 msgid "Like"
 msgstr "喜欢"
 
@@ -8818,7 +8787,7 @@ msgstr "喜欢 10 则帖文"
 msgid "Like 10 posts to train the Discover feed"
 msgstr "喜欢 10 则帖文以训练“Discover”资讯源"
 
-#: src/screens/CustomFeed/components/CustomFeedHeader.tsx:605
+#: src/screens/CustomFeed/components/CustomFeedHeader.tsx:598
 msgid "Like this feed"
 msgstr "喜欢此动态源"
 
@@ -8863,7 +8832,7 @@ msgid "Liked by {0} and {1}"
 msgstr "被 {0} 及 {1} 喜欢"
 
 #: src/components/LabelingServiceCard/index.tsx:96
-#: src/screens/CustomFeed/components/CustomFeedHeader.tsx:593
+#: src/screens/CustomFeed/components/CustomFeedHeader.tsx:586
 #: src/screens/Profile/Header/ProfileHeaderLabeler.tsx:189
 #: src/screens/Profile/Header/ProfileHeaderLabeler.tsx:203
 msgid "Liked by {likeCount, plural, one {# user} other {# users}}"
@@ -8921,8 +8890,8 @@ msgstr "已复制链接至剪贴板"
 msgid "Link details"
 msgstr ""
 
-#: src/components/MirrorBadge.tsx:135
-#: src/components/MirrorBadge.tsx:153
+#: src/components/MirrorBadge.tsx:134
+#: src/components/MirrorBadge.tsx:152
 msgid "Link or remove content"
 msgstr "关联或下架"
 
@@ -9152,11 +9121,11 @@ msgid "Load new notifications"
 msgstr "加载更多通知"
 
 #: src/components/NewPostsPill/index.tsx:176
-#: src/features/followingV2/home/FeedPage.tsx:188
-#: src/screens/CustomFeed/index.tsx:221
+#: src/features/followingV2/home/FeedPage.tsx:192
+#: src/screens/CustomFeed/index.tsx:225
 #: src/screens/Profile/Sections/Feed.tsx:121
 #: src/screens/ProfileList/FeedSection.tsx:113
-#: src/view/com/feeds/FeedPage.tsx:194
+#: src/view/com/feeds/FeedPage.tsx:198
 msgid "Load new posts"
 msgstr "加载更多帖文"
 
@@ -9346,8 +9315,8 @@ msgstr "标记所有为已读"
 
 #: src/screens/Messages/ChatList.tsx:655
 #: src/screens/Messages/ChatList.tsx:659
-#: src/view/shell/bottom-bar/BottomBar.tsx:513
-#: src/view/shell/bottom-bar/BottomBar.tsx:517
+#: src/view/shell/bottom-bar/BottomBar.tsx:440
+#: src/view/shell/bottom-bar/BottomBar.tsx:444
 msgid "Mark all chats as read"
 msgstr "将所有对话标记为已读"
 
@@ -9357,8 +9326,8 @@ msgstr "将所有举报标记为已读"
 
 #: src/screens/Messages/ChatList.tsx:663
 #: src/screens/Messages/ChatList.tsx:667
-#: src/view/shell/bottom-bar/BottomBar.tsx:521
-#: src/view/shell/bottom-bar/BottomBar.tsx:525
+#: src/view/shell/bottom-bar/BottomBar.tsx:448
+#: src/view/shell/bottom-bar/BottomBar.tsx:452
 msgid "Mark all requests as read"
 msgstr "将所有申请标记为已读"
 
@@ -9372,12 +9341,12 @@ msgid "Marked all as read"
 msgstr "已标记所有为已读"
 
 #: src/screens/Messages/ChatList.tsx:633
-#: src/view/shell/bottom-bar/BottomBar.tsx:492
+#: src/view/shell/bottom-bar/BottomBar.tsx:419
 msgid "Marked all chats as read"
 msgstr "已将所有对话标记为已读"
 
 #: src/screens/Messages/ChatList.tsx:642
-#: src/view/shell/bottom-bar/BottomBar.tsx:501
+#: src/view/shell/bottom-bar/BottomBar.tsx:428
 msgid "Marked all requests as read"
 msgstr "已将所有申请标记为已读"
 
@@ -9652,7 +9621,7 @@ msgstr "内容审核服务提供方已对该内容标记一般警告。"
 msgid "Monthly invite quota"
 msgstr "本月邀请额度"
 
-#: src/features/invites/errors.ts:30
+#: src/features/invites/errors.ts:47
 msgid "Monthly invite quota exceeded."
 msgstr "本月邀请码配额已用完。"
 
@@ -10014,7 +9983,7 @@ msgstr "新信息"
 msgid "New password"
 msgstr "新密码"
 
-#: src/screens/CustomFeed/index.tsx:231
+#: src/screens/CustomFeed/index.tsx:235
 #: src/screens/ProfileList/index.tsx:234
 #: src/screens/ProfileList/index.tsx:277
 #: src/view/screens/Feeds.tsx:548
@@ -10022,9 +9991,9 @@ msgstr "新密码"
 msgid "New post"
 msgstr "新帖文"
 
-#: src/features/followingV2/home/FeedPage.tsx:200
+#: src/features/followingV2/home/FeedPage.tsx:204
 #: src/screens/Notifications/index.tsx:84
-#: src/view/com/feeds/FeedPage.tsx:206
+#: src/view/com/feeds/FeedPage.tsx:210
 #: src/view/shell/desktop/LeftNav.tsx:661
 msgctxt "action"
 msgid "New post"
@@ -10090,8 +10059,8 @@ msgstr "新闻"
 #: src/components/contacts/screens/ViewMatches.tsx:420
 #: src/components/dms/AddMembersFlow.tsx:325
 #: src/components/dms/InitiateChatFlow.tsx:599
-#: src/features/legacyMigration/components/AccountSelectStep.tsx:168
-#: src/features/legacyMigration/components/AccountSelectStep.tsx:177
+#: src/features/legacyMigration/components/AccountSelectStep.tsx:170
+#: src/features/legacyMigration/components/AccountSelectStep.tsx:179
 #: src/screens/Login/ForgotPasswordForm.tsx:157
 #: src/screens/Login/ForgotPasswordForm.tsx:164
 #: src/screens/Login/SetNewPasswordForm.tsx:154
@@ -10230,7 +10199,7 @@ msgstr "无语言筛选"
 msgid "No likes yet"
 msgstr "目前还没有喜欢"
 
-#: src/features/legacyMigration/components/AccountSelectStep.tsx:122
+#: src/features/legacyMigration/components/AccountSelectStep.tsx:124
 msgid "No linkable accounts found"
 msgstr "未找到可关联的账号"
 
@@ -10542,7 +10511,7 @@ msgstr "通知提示音"
 #: src/screens/Settings/NotificationSettings/ActivityNotificationSettings.tsx:93
 #: src/screens/Settings/Settings.tsx:238
 #: src/screens/Settings/Settings.tsx:241
-#: src/view/shell/bottom-bar/BottomBar.tsx:288
+#: src/view/shell/bottom-bar/BottomBar.tsx:269
 #: src/view/shell/desktop/LeftNav.tsx:752
 #: src/view/shell/Drawer.tsx:640
 msgid "Notifications"
@@ -10780,7 +10749,7 @@ msgstr "开启头像创建工具"
 msgid "Open camera"
 msgstr "开启相机"
 
-#: src/view/shell/NavSignupCard.tsx:41
+#: src/view/shell/NavSignupCard.tsx:25
 msgid "Open Campus - Home"
 msgstr "Open Campus - 首页"
 
@@ -10796,11 +10765,11 @@ msgstr "Open Campus 包含从校园平台同步的公开帖文。涉及时间敏
 msgid "Open Campus moderation follows the site Terms of Service and the guidance published by your campus administrator. <0/>"
 msgstr ""
 
-#: src/components/auth/CampusAuthShell.tsx:220
+#: src/components/auth/CampusAuthShell.tsx:209
 msgid "Open Campus privacy policy"
 msgstr "Open Campus 隐私政策"
 
-#: src/components/auth/CampusAuthShell.tsx:213
+#: src/components/auth/CampusAuthShell.tsx:202
 msgid "Open Campus support"
 msgstr "Open Campus 支持"
 
@@ -10808,7 +10777,7 @@ msgstr "Open Campus 支持"
 msgid "Open Campus Support"
 msgstr "Open Campus 帮助"
 
-#: src/components/auth/CampusAuthShell.tsx:227
+#: src/components/auth/CampusAuthShell.tsx:216
 msgid "Open Campus terms of service"
 msgstr "Open Campus 服务条款"
 
@@ -10862,13 +10831,13 @@ msgstr "开启表情符号选择器"
 msgid "Open feed"
 msgstr ""
 
-#: src/screens/CustomFeed/components/CustomFeedHeader.tsx:228
-#: src/screens/CustomFeed/components/CustomFeedHeader.tsx:242
+#: src/screens/CustomFeed/components/CustomFeedHeader.tsx:221
+#: src/screens/CustomFeed/components/CustomFeedHeader.tsx:235
 msgid "Open feed info screen"
 msgstr "开启动态源详情页面"
 
-#: src/screens/CustomFeed/components/CustomFeedHeader.tsx:352
-#: src/screens/CustomFeed/components/CustomFeedHeader.tsx:357
+#: src/screens/CustomFeed/components/CustomFeedHeader.tsx:345
+#: src/screens/CustomFeed/components/CustomFeedHeader.tsx:350
 msgid "Open feed options menu"
 msgstr "开启动态源选项菜单"
 
@@ -11069,11 +11038,11 @@ msgstr "开启设备相册以选择最多 {MAX_GALLERY_IMAGES, plural, other {# 
 msgid "Opens flow to create a new Bluesky account"
 msgstr "开启创建新 Bluesky 账户流程"
 
-#: src/components/auth/CampusSplashLanding.tsx:79
+#: src/components/auth/LoggedOutAuthButtons.tsx:65
 msgid "Opens flow to create an Open Campus account"
 msgstr "打开注册 Open Campus 账号的流程"
 
-#: src/components/auth/CampusSplashLanding.tsx:78
+#: src/components/auth/LoggedOutAuthButtons.tsx:64
 msgid "Opens flow to create an Open Campus account with an invite code"
 msgstr "打开使用邀请码注册 Open Campus 账号的流程"
 
@@ -11081,7 +11050,7 @@ msgstr "打开使用邀请码注册 Open Campus 账号的流程"
 msgid "Opens flow to sign in to your existing Bluesky account"
 msgstr "开启登录到你现有的 Bluesky 账户流程"
 
-#: src/components/auth/CampusSplashLanding.tsx:50
+#: src/components/auth/LoggedOutAuthButtons.tsx:88
 msgid "Opens flow to sign in to your existing Open Campus account"
 msgstr "打开已有 Open Campus 账号的登录流程"
 
@@ -11317,7 +11286,7 @@ msgstr "派对 GIFs"
 #: src/screens/Settings/AccountSettings.tsx:124
 #: src/screens/Settings/AccountSettings.tsx:128
 #: src/screens/Settings/components/DeleteAccountDialog.tsx:293
-#: src/screens/Signup/StepInfo/index.tsx:309
+#: src/screens/Signup/StepInfo/index.tsx:301
 msgid "Password"
 msgstr "密码"
 
@@ -11487,8 +11456,8 @@ msgid "Pictures meant for adults."
 msgstr "不适合未成年人的图片。"
 
 #: src/components/FeedCard.tsx:392
-#: src/screens/CustomFeed/components/CustomFeedHeader.tsx:622
-#: src/screens/CustomFeed/components/CustomFeedHeader.tsx:631
+#: src/screens/CustomFeed/components/CustomFeedHeader.tsx:615
+#: src/screens/CustomFeed/components/CustomFeedHeader.tsx:624
 #: src/screens/SavedFeeds.tsx:598
 msgid "Pin feed"
 msgstr "固定动态源"
@@ -11498,7 +11467,7 @@ msgstr "固定动态源"
 msgid "Pin to home"
 msgstr "固定到主页"
 
-#: src/screens/CustomFeed/components/CustomFeedHeader.tsx:399
+#: src/screens/CustomFeed/components/CustomFeedHeader.tsx:392
 msgid "Pin to Home"
 msgstr "固定到主页"
 
@@ -11516,8 +11485,8 @@ msgid "Pinned"
 msgstr "已固定"
 
 #. placeholder {0}: info.displayName
-#: src/screens/CustomFeed/components/CustomFeedHeader.tsx:180
-#: src/screens/CustomFeed/components/CustomFeedHeader.tsx:194
+#: src/screens/CustomFeed/components/CustomFeedHeader.tsx:173
+#: src/screens/CustomFeed/components/CustomFeedHeader.tsx:187
 msgid "Pinned {0} to Home"
 msgstr "固定 {0} 到主页"
 
@@ -11560,12 +11529,12 @@ msgstr "请为你所发布的媒体内容添加适当的内容警告标记。"
 msgid "Please check your email inbox for further instructions. It may take a minute or two to arrive."
 msgstr "请转到你的电子邮箱地址以继续完成验证流程，相关邮件应该会在两分钟内发送到你的电子邮箱。"
 
-#: src/screens/Signup/state.ts:322
+#: src/screens/Signup/state.ts:334
 msgid "Please choose your handle."
 msgstr "请设置你的账户代码。"
 
-#: src/screens/Signup/state.ts:314
-#: src/screens/Signup/StepInfo/index.tsx:164
+#: src/screens/Signup/state.ts:318
+#: src/screens/Signup/StepInfo/index.tsx:167
 msgid "Please choose your password."
 msgstr "请设置你的密码。"
 
@@ -11573,7 +11542,7 @@ msgstr "请设置你的密码。"
 msgid "Please click on the link in the email we just sent you to verify your new email address. This is an important step to allow you to continue enjoying all the features of Bluesky."
 msgstr "请点击我们发送给你电子邮件中的链接来验证你的新电子邮箱地址。你需要先完成此步骤才能继续使用 Bluesky 的所有功能。"
 
-#: src/screens/Signup/state.ts:344
+#: src/screens/Signup/state.ts:356
 msgid "Please complete the verification captcha."
 msgstr "请完成 CAPTCHA（人机验证）。"
 
@@ -11582,7 +11551,7 @@ msgid "Please confirm your email address to upload videos."
 msgstr "请先验证你的电子邮箱地址以上传视频。"
 
 #: src/components/ageAssurance/AgeAssuranceInitDialog.tsx:104
-#: src/screens/Signup/StepInfo/index.tsx:154
+#: src/screens/Signup/StepInfo/index.tsx:157
 msgid "Please double-check that you have entered your email address correctly."
 msgstr "请再次确认你输入的电子邮箱地址是否正确。"
 
@@ -11634,18 +11603,17 @@ msgstr "请输入你收到的验证码以及你想使用的新密码。"
 msgid "Please enter the security code we sent to your previous email address."
 msgstr "请输入我们之前发送到你电子邮箱地址的验证码。"
 
-#: src/screens/Signup/state.ts:332
-#: src/screens/Signup/StepInfo/index.tsx:178
+#: src/screens/Signup/state.ts:344
+#: src/screens/Signup/StepInfo/index.tsx:181
 msgid "Please enter your date of birth."
 msgstr "请输入你的出生日期。"
 
-#: src/screens/Signup/state.ts:298
-#: src/screens/Signup/StepInfo/index.tsx:137
+#: src/screens/Signup/state.ts:302
+#: src/screens/Signup/StepInfo/index.tsx:140
 msgid "Please enter your email."
 msgstr "请输入你的电子邮箱地址。"
 
-#: src/features/legacyMigration/validation.ts:41
-#: src/screens/Signup/StepInfo/index.tsx:130
+#: src/features/invites/errors.ts:16
 msgid "Please enter your invite code."
 msgstr "请输入你的邀请码。"
 
@@ -12025,7 +11993,7 @@ msgstr "上一张图片"
 msgid "Primary language"
 msgstr "首选语言"
 
-#: src/components/auth/CampusAuthShell.tsx:223
+#: src/components/auth/CampusAuthShell.tsx:212
 #: src/view/shell/desktop/RightNav.tsx:119
 #: src/view/shell/desktop/RightNav.tsx:120
 msgid "Privacy"
@@ -12085,7 +12053,7 @@ msgstr ""
 msgid "profile"
 msgstr "个人资料"
 
-#: src/view/shell/bottom-bar/BottomBar.tsx:331
+#: src/view/shell/bottom-bar/BottomBar.tsx:312
 #: src/view/shell/desktop/LeftNav.tsx:812
 #: src/view/shell/Drawer.tsx:122
 #: src/view/shell/Drawer.tsx:761
@@ -12306,7 +12274,7 @@ msgstr "阅读我们的社群准则"
 msgid "Read our Terms of Service"
 msgstr "阅读我们的服务条款"
 
-#: src/components/auth/CampusAuthShell.tsx:243
+#: src/components/auth/CampusAuthShell.tsx:232
 msgid "Read the Bluesky blog"
 msgstr "浏览 Bluesky 博客"
 
@@ -12377,11 +12345,11 @@ msgstr "重新连接"
 msgid "Refresh"
 msgstr ""
 
-#: src/features/followingV2/home/FeedPage.tsx:188
-#: src/features/followingV2/home/PostFeed.tsx:1181
-#: src/screens/CustomFeed/index.tsx:221
-#: src/view/com/feeds/FeedPage.tsx:194
-#: src/view/com/posts/PostFeed.tsx:911
+#: src/features/followingV2/home/FeedPage.tsx:192
+#: src/features/followingV2/home/PostFeed.tsx:1180
+#: src/screens/CustomFeed/index.tsx:225
+#: src/view/com/feeds/FeedPage.tsx:198
+#: src/view/com/posts/PostFeed.tsx:910
 msgid "Refresh Discover"
 msgstr "刷新 Discover"
 
@@ -12523,8 +12491,8 @@ msgstr ""
 msgid "Remove from chat"
 msgstr "从对话中移除"
 
-#: src/screens/CustomFeed/components/CustomFeedHeader.tsx:382
-#: src/screens/CustomFeed/components/CustomFeedHeader.tsx:387
+#: src/screens/CustomFeed/components/CustomFeedHeader.tsx:375
+#: src/screens/CustomFeed/components/CustomFeedHeader.tsx:380
 #: src/screens/ProfileList/components/MoreOptionsMenu.tsx:215
 #: src/screens/ProfileList/components/MoreOptionsMenu.tsx:218
 #: src/screens/SavedFeeds.tsx:491
@@ -12690,7 +12658,7 @@ msgstr "已从帖文收藏里删除"
 msgid "Removed from Starter Pack"
 msgstr "已从新手包中移除"
 
-#: src/screens/CustomFeed/components/CustomFeedHeader.tsx:142
+#: src/screens/CustomFeed/components/CustomFeedHeader.tsx:135
 #: src/screens/ProfileList/components/MoreOptionsMenu.tsx:118
 #: src/view/com/posts/FeedShutdownMsg.tsx:45
 msgid "Removed from your feeds"
@@ -12902,8 +12870,8 @@ msgstr "举报对话"
 msgid "Report dialog"
 msgstr "举报页面"
 
-#: src/screens/CustomFeed/components/CustomFeedHeader.tsx:649
-#: src/screens/CustomFeed/components/CustomFeedHeader.tsx:655
+#: src/screens/CustomFeed/components/CustomFeedHeader.tsx:642
+#: src/screens/CustomFeed/components/CustomFeedHeader.tsx:648
 msgid "Report feed"
 msgstr "举报动态源"
 
@@ -13150,7 +13118,7 @@ msgstr "发布时检查媒体是否提供替代文本"
 msgid "Require an email code to sign in to your account."
 msgstr "需要电子邮件验证码才能登录到你的账户。"
 
-#: src/screens/Signup/StepInfo/index.tsx:257
+#: src/screens/Signup/StepInfo/index.tsx:249
 msgid "Required for this provider"
 msgstr "服务提供商有此要求"
 
@@ -13257,23 +13225,23 @@ msgstr "重试上次出错的操作"
 #: src/components/contacts/screens/VerifyNumber.tsx:353
 #: src/components/contacts/screens/VerifyNumber.tsx:358
 #: src/components/dms/TranslatedMessage.tsx:107
-#: src/components/dms/TranslatedMessage.tsx:120
+#: src/components/dms/TranslatedMessage.tsx:123
 #: src/components/Error.tsx:74
 #: src/components/Lists.tsx:115
 #: src/components/moderation/ReportDialog/index.tsx:383
 #: src/components/Post/Embed/VideoEmbed/VideoEmbedInner/VideoFallback.tsx:56
 #: src/components/Post/Embed/VideoEmbed/VideoEmbedInner/VideoFallback.tsx:59
-#: src/components/Post/Translated/index.tsx:204
-#: src/components/Post/Translated/index.tsx:212
+#: src/components/Post/Translated/index.tsx:214
+#: src/components/Post/Translated/index.tsx:227
 #: src/components/StarterPack/ProfileStarterPacks.tsx:371
 #: src/features/contentFilters/ContentFiltersSettingsScreen.tsx:187
 #: src/features/contentFilters/ContentFiltersSettingsScreen.tsx:192
 #: src/features/invites/InviteCodesScreen.tsx:171
 #: src/features/invites/InviteCodesScreen.tsx:176
-#: src/features/invites/InviteLandingScreen.tsx:83
-#: src/features/invites/InviteLandingScreen.tsx:88
-#: src/features/legacyMigration/components/AccountSelectStep.tsx:105
-#: src/features/legacyMigration/components/AccountSelectStep.tsx:110
+#: src/features/invites/InviteLandingScreen.tsx:79
+#: src/features/invites/InviteLandingScreen.tsx:84
+#: src/features/legacyMigration/components/AccountSelectStep.tsx:107
+#: src/features/legacyMigration/components/AccountSelectStep.tsx:112
 #: src/features/legacyMigration/components/ConnectedAccountsSection.tsx:67
 #: src/features/legacyMigration/components/ConnectedAccountsSection.tsx:72
 #: src/features/shareCard/ShareCardDialog.tsx:304
@@ -13467,8 +13435,8 @@ msgstr "保存二维码"
 msgid "Save these options for next time"
 msgstr "保存这些选项以供下次使用"
 
-#: src/screens/CustomFeed/components/CustomFeedHeader.tsx:382
-#: src/screens/CustomFeed/components/CustomFeedHeader.tsx:388
+#: src/screens/CustomFeed/components/CustomFeedHeader.tsx:375
+#: src/screens/CustomFeed/components/CustomFeedHeader.tsx:381
 msgid "Save to my feeds"
 msgstr "保存到我的动态源"
 
@@ -13503,7 +13471,7 @@ msgstr "帖文收藏"
 msgid "Saved to photos"
 msgstr "已保存到相册"
 
-#: src/screens/CustomFeed/components/CustomFeedHeader.tsx:152
+#: src/screens/CustomFeed/components/CustomFeedHeader.tsx:145
 #: src/screens/ProfileList/components/Header.tsx:93
 msgid "Saved to your feeds"
 msgstr "已保存到你的动态源"
@@ -13573,7 +13541,7 @@ msgstr "滚动到顶部"
 #: src/screens/Search/Shell.tsx:573
 #: src/screens/Search/Shell.tsx:636
 #: src/screens/Search/Shell.tsx:778
-#: src/view/shell/bottom-bar/BottomBar.tsx:225
+#: src/view/shell/bottom-bar/BottomBar.tsx:206
 msgid "Search"
 msgstr "搜索"
 
@@ -13597,8 +13565,8 @@ msgstr ""
 msgid "Search contacts"
 msgstr "搜索联系人"
 
-#: src/features/legacyMigration/components/AccountSelectStep.tsx:83
-#: src/features/legacyMigration/components/AccountSelectStep.tsx:84
+#: src/features/legacyMigration/components/AccountSelectStep.tsx:85
+#: src/features/legacyMigration/components/AccountSelectStep.tsx:86
 msgid "Search display name or post content"
 msgstr "搜索昵称或帖文内容"
 
@@ -13725,7 +13693,7 @@ msgstr "查看该用户包含 #{tag} 的帖文"
 msgid "See how often your posts were seen."
 msgstr ""
 
-#: src/components/auth/CampusAuthShell.tsx:249
+#: src/components/auth/CampusAuthShell.tsx:238
 msgid "See jobs at Bluesky"
 msgstr "查看 Bluesky 的工作职缺"
 
@@ -13929,7 +13897,7 @@ msgstr "选择电话区号"
 msgid "Select the {emojiName} emoji as your avatar"
 msgstr "选择 {emojiName} 表情符号作为你的头像"
 
-#: src/components/Post/Translated/index.tsx:416
+#: src/components/Post/Translated/index.tsx:431
 msgid "Select the source language"
 msgstr "选择原始语言"
 
@@ -13955,8 +13923,8 @@ msgstr "选择应用界面所使用的语言。"
 msgid "Select which languages you want your subscribed feeds to include. If none are selected, all languages will be shown."
 msgstr "选择你希望在动态源中显示的语言。如果留空，将默认显示全部语言的帖文。"
 
-#: src/screens/Signup/StepInfo/index.tsx:351
-#: src/screens/Signup/StepInfo/index.tsx:352
+#: src/screens/Signup/StepInfo/index.tsx:346
+#: src/screens/Signup/StepInfo/index.tsx:347
 msgid "Select your date of birth"
 msgstr "输入你的出生日期"
 
@@ -14277,7 +14245,7 @@ msgstr "分享资料"
 msgid "Share QR code"
 msgstr "分享二维码"
 
-#: src/screens/CustomFeed/components/CustomFeedHeader.tsx:575
+#: src/screens/CustomFeed/components/CustomFeedHeader.tsx:568
 msgid "Share this feed"
 msgstr "分享此动态源"
 
@@ -14526,12 +14494,10 @@ msgstr "显示可供你切换的其他账户"
 msgid "Shows the content"
 msgstr "显示内容"
 
-#: src/components/auth/CampusSplashLanding.tsx:49
-#: src/components/auth/CampusSplashLanding.tsx:54
-#: src/components/dialogs/Signin.tsx:100
-#: src/components/dialogs/Signin.tsx:102
-#: src/components/dialogs/Signin.tsx:142
-#: src/components/dialogs/Signin.tsx:144
+#: src/components/auth/LoggedOutAuthButtons.tsx:85
+#: src/components/auth/LoggedOutAuthButtons.tsx:94
+#: src/components/auth/LoggedOutAuthButtons.tsx:144
+#: src/components/auth/LoggedOutAuthButtons.tsx:148
 #: src/components/WelcomeModal.tsx:197
 #: src/components/WelcomeModal.tsx:208
 #: src/features/shareCard/ShareCardDialog.tsx:280
@@ -14547,18 +14513,6 @@ msgstr "显示内容"
 #: src/screens/PostThread/components/ThreadError.tsx:98
 #: src/screens/PostThread/components/ThreadError.tsx:104
 #: src/screens/Search/SearchResults.tsx:401
-#: src/view/shell/bottom-bar/BottomBar.tsx:368
-#: src/view/shell/bottom-bar/BottomBar.tsx:372
-#: src/view/shell/bottom-bar/BottomBar.tsx:406
-#: src/view/shell/bottom-bar/BottomBar.tsx:410
-#: src/view/shell/bottom-bar/BottomBarWeb.tsx:261
-#: src/view/shell/bottom-bar/BottomBarWeb.tsx:265
-#: src/view/shell/bottom-bar/BottomBarWeb.tsx:300
-#: src/view/shell/bottom-bar/BottomBarWeb.tsx:305
-#: src/view/shell/NavSignupCard.tsx:65
-#: src/view/shell/NavSignupCard.tsx:69
-#: src/view/shell/NavSignupCard.tsx:104
-#: src/view/shell/NavSignupCard.tsx:109
 msgid "Sign in"
 msgstr "登录"
 
@@ -14576,7 +14530,7 @@ msgstr "登录为……"
 msgid "Sign in or create an account"
 msgstr "登录或创建账户"
 
-#: src/components/dialogs/Signin.tsx:88
+#: src/components/dialogs/Signin.tsx:60
 msgid "Sign in or create your account to join the conversation!"
 msgstr "登录或创建你的账户来加入对话吧！"
 
@@ -14588,7 +14542,7 @@ msgstr "登录以接受邀请。"
 msgid "Sign in to account that is not listed"
 msgstr "登录未列出的账户"
 
-#: src/components/dialogs/Signin.tsx:52
+#: src/components/dialogs/Signin.tsx:36
 msgid "Sign in to Bluesky or create a new account"
 msgstr "登录 Bluesky 或创建新账户"
 
@@ -14596,11 +14550,11 @@ msgstr "登录 Bluesky 或创建新账户"
 msgid "Sign in to generate a share image."
 msgstr "请先登录后再生成分享图。"
 
-#: src/components/dialogs/Signin.tsx:51
+#: src/components/dialogs/Signin.tsx:35
 msgid "Sign in to Open Campus"
 msgstr "登录 Open Campus"
 
-#: src/components/auth/CampusSplashLanding.tsx:32
+#: src/components/auth/CampusSplashLanding.tsx:29
 msgid "Sign in to Open Campus to join the conversation."
 msgstr "登录 Open Campus，加入校园讨论。"
 
@@ -14857,7 +14811,7 @@ msgstr "发生错误，请稍后重试。"
 msgid "Something went wrong. Please try again."
 msgstr "发生错误，请重试。"
 
-#: src/screens/CustomFeed/components/CustomFeedHeader.tsx:645
+#: src/screens/CustomFeed/components/CustomFeedHeader.tsx:638
 msgid "Something wrong? Let us know."
 msgstr "看起来有点问题？请告诉我们。"
 
@@ -15187,7 +15141,7 @@ msgctxt "Name of app icon variant"
 msgid "Sunset"
 msgstr "日落"
 
-#: src/components/auth/CampusAuthShell.tsx:216
+#: src/components/auth/CampusAuthShell.tsx:205
 #: src/components/PolicyUpdateOverlay/updates/202508/index.tsx:64
 #: src/Navigation.tsx:411
 #: src/view/screens/Support.tsx:30
@@ -15324,7 +15278,7 @@ msgstr "点击以了解详情"
 msgid "Tap here to update your approximate location via GPS."
 msgstr ""
 
-#: src/screens/Signup/StepInfo/index.tsx:381
+#: src/screens/Signup/StepInfo/index.tsx:376
 msgid "Tap here to update your location with GPS."
 msgstr "点击此处以使用 GPS 更新你的位置信息。"
 
@@ -15434,7 +15388,7 @@ msgstr ""
 msgid "Temporarily deactivate your account"
 msgstr "暂时停用你的账户"
 
-#: src/components/auth/CampusAuthShell.tsx:230
+#: src/components/auth/CampusAuthShell.tsx:219
 #: src/view/shell/desktop/RightNav.tsx:126
 #: src/view/shell/desktop/RightNav.tsx:127
 msgid "Terms"
@@ -15755,7 +15709,7 @@ msgstr "无法加载 GIFs，检查你的网络链接并再试一次。"
 msgid "There was a problem with your internet connection, please try again"
 msgstr "你的网络连接发生了一些问题，请重试"
 
-#: src/screens/CustomFeed/components/CustomFeedHeader.tsx:198
+#: src/screens/CustomFeed/components/CustomFeedHeader.tsx:191
 #: src/screens/ProfileList/components/Header.tsx:96
 #: src/screens/ProfileList/components/MoreOptionsMenu.tsx:120
 #: src/screens/SavedFeeds.tsx:103
@@ -15763,7 +15717,7 @@ msgstr "你的网络连接发生了一些问题，请重试"
 msgid "There was an issue contacting the server"
 msgstr "连接服务器时出现问题"
 
-#: src/screens/CustomFeed/components/CustomFeedHeader.tsx:517
+#: src/screens/CustomFeed/components/CustomFeedHeader.tsx:510
 #: src/screens/Profile/Header/ProfileHeaderLabeler.tsx:102
 msgid "There was an issue contacting the server, please check your internet connection and try again."
 msgstr "连接至服务器时出现问题。请检查网络连接并重试。"
@@ -15772,9 +15726,9 @@ msgstr "连接至服务器时出现问题。请检查网络连接并重试。"
 msgid "There was an issue fetching notifications. Tap here to try again."
 msgstr "刷新通知时出现问题，点击重试。"
 
-#: src/features/followingV2/home/PostFeed.tsx:1182
+#: src/features/followingV2/home/PostFeed.tsx:1181
 #: src/screens/Search/Explore.tsx:1052
-#: src/view/com/posts/PostFeed.tsx:912
+#: src/view/com/posts/PostFeed.tsx:911
 msgid "There was an issue fetching posts. Tap here to try again."
 msgstr "刷新帖文时出现问题，点击重试。"
 
@@ -15799,7 +15753,7 @@ msgstr "获取你的服务信息时出现问题"
 msgid "There was an issue removing this feed. Please check your internet connection and try again."
 msgstr "更新动态源时出现问题。请检查网络连接并重试。"
 
-#: src/screens/CustomFeed/components/CustomFeedHeader.tsx:157
+#: src/screens/CustomFeed/components/CustomFeedHeader.tsx:150
 #: src/view/com/posts/FeedShutdownMsg.tsx:53
 #: src/view/com/posts/FeedShutdownMsg.tsx:74
 msgid "There was an issue updating your feeds, please check your internet connection and try again."
@@ -16063,7 +16017,7 @@ msgid "This feed is empty! You may need to follow more users or tune your langua
 msgstr "此动态源为空。可能你需要先关注更多用户，或检查你的语言设置。"
 
 #: src/components/StarterPack/Main/PostsList.tsx:41
-#: src/screens/CustomFeed/index.tsx:182
+#: src/screens/CustomFeed/index.tsx:184
 #: src/screens/ProfileList/FeedSection.tsx:78
 msgid "This feed is empty."
 msgstr "此动态源为空。"
@@ -16088,31 +16042,31 @@ msgstr "无法使用这张图片，请改用其他图片格式，例如 .jpg 或
 msgid "This information is private and not shared with other users."
 msgstr "此信息将保持私密，不会分享给其他用户。"
 
-#: src/features/invites/errors.ts:40
+#: src/features/invites/errors.ts:57
 msgid "This invite code cannot be revoked."
 msgstr "此邀请码无法撤销。"
 
-#: src/features/invites/errors.ts:36
+#: src/features/invites/errors.ts:53
 msgid "This invite code has already been revoked."
 msgstr "此邀请码已被撤销。"
 
-#: src/features/invites/errors.ts:33
+#: src/features/invites/errors.ts:50
 msgid "This invite code has already been used and cannot be revoked."
 msgstr "此邀请码已被使用，无法撤销。"
 
-#: src/features/invites/errors.ts:9
+#: src/features/invites/errors.ts:26
 msgid "This invite code has already been used."
 msgstr "该邀请码已被使用。"
 
-#: src/features/invites/errors.ts:11
+#: src/features/invites/errors.ts:28
 msgid "This invite code has been revoked."
 msgstr "该邀请码已被撤销。"
 
-#: src/features/invites/errors.ts:13
+#: src/features/invites/errors.ts:30
 msgid "This invite code has expired."
 msgstr "该邀请码已过期。"
 
-#: src/features/invites/InviteLandingScreen.tsx:115
+#: src/features/invites/InviteLandingScreen.tsx:111
 msgid "This invite code is valid. Create your account below to get started."
 msgstr "邀请码有效，请立即完成注册以加入。"
 
@@ -16471,7 +16425,7 @@ msgstr "切换音量状态"
 msgid "Too many attempts. Please wait a few minutes and try again."
 msgstr "重试次数过多，请稍等几分钟后重试。"
 
-#: src/features/invites/errors.ts:26
+#: src/features/invites/errors.ts:43
 msgid "Too many attempts. Please wait a minute and try again."
 msgstr "尝试次数过多，请稍候一分钟后再试。"
 
@@ -16514,8 +16468,8 @@ msgstr "话题"
 msgid "Translate"
 msgstr "翻译"
 
-#: src/components/dms/TranslatedMessage.tsx:178
-#: src/components/Post/Translated/index.tsx:296
+#: src/components/dms/TranslatedMessage.tsx:173
+#: src/components/Post/Translated/index.tsx:311
 msgid "Translated"
 msgstr "已翻译"
 
@@ -16682,9 +16636,7 @@ msgstr "无法加载你的账户"
 msgid "Unable to resolve handle"
 msgstr "无法解析账户代码"
 
-#: src/features/invites/InviteLandingScreen.tsx:59
-#: src/features/legacyMigration/validation.ts:63
-#: src/screens/Signup/StepInfo/index.tsx:203
+#: src/features/invites/errors.ts:73
 msgid "Unable to validate this invite code right now. Check your connection and try again."
 msgstr "暂时无法校验邀请码，请检查网络后重试。"
 
@@ -16863,7 +16815,7 @@ msgstr "未标记的成人内容"
 msgid "Unlabeled, abusive, or non-consensual adult content"
 msgstr "未标记、具骚扰性，或非自愿的成人内容"
 
-#: src/screens/CustomFeed/components/CustomFeedHeader.tsx:617
+#: src/screens/CustomFeed/components/CustomFeedHeader.tsx:610
 msgid "Unlike"
 msgstr "取消喜欢"
 
@@ -16933,14 +16885,14 @@ msgid "Unpin"
 msgstr "取消固定"
 
 #: src/components/FeedCard.tsx:383
+#: src/screens/CustomFeed/components/CustomFeedHeader.tsx:615
 #: src/screens/CustomFeed/components/CustomFeedHeader.tsx:622
-#: src/screens/CustomFeed/components/CustomFeedHeader.tsx:629
 #: src/screens/SavedFeeds.tsx:491
 msgid "Unpin feed"
 msgstr "取消固定动态源"
 
-#: src/screens/CustomFeed/components/CustomFeedHeader.tsx:374
-#: src/screens/CustomFeed/components/CustomFeedHeader.tsx:376
+#: src/screens/CustomFeed/components/CustomFeedHeader.tsx:367
+#: src/screens/CustomFeed/components/CustomFeedHeader.tsx:369
 msgid "Unpin from home"
 msgstr "从主页取消固定"
 
@@ -16955,7 +16907,7 @@ msgid "Unpin moderation list"
 msgstr "取消固定限制列表"
 
 #. placeholder {0}: info.displayName
-#: src/screens/CustomFeed/components/CustomFeedHeader.tsx:183
+#: src/screens/CustomFeed/components/CustomFeedHeader.tsx:176
 msgid "Unpinned {0} from Home"
 msgstr "从主页取消固定 {0}"
 
@@ -17275,7 +17227,7 @@ msgstr "正在关注 <0>@{0}</0> 的用户"
 msgid "Utils"
 msgstr ""
 
-#: src/features/invites/InviteLandingScreen.tsx:71
+#: src/features/invites/InviteLandingScreen.tsx:67
 msgid "Validating invite code…"
 msgstr "正在校验邀请码…"
 
@@ -17513,7 +17465,7 @@ msgstr "查看 {0} 的头像"
 #. placeholder {0}: info.creatorHandle
 #. placeholder {0}: profile.handle
 #. placeholder {0}: sanitizeDisplayName( post.author.displayName || post.author.handle, )
-#: src/screens/CustomFeed/components/CustomFeedHeader.tsx:558
+#: src/screens/CustomFeed/components/CustomFeedHeader.tsx:551
 #: src/screens/Search/components/SearchProfileCard.tsx:37
 #: src/screens/VideoFeed/index.tsx:1053
 msgid "View {0}'s profile"
@@ -17721,7 +17673,7 @@ msgstr "查看由 @{0} 提供的标记服务。"
 msgid "View this user's verifications"
 msgstr "查看此用户的认证"
 
-#: src/screens/CustomFeed/components/CustomFeedHeader.tsx:589
+#: src/screens/CustomFeed/components/CustomFeedHeader.tsx:582
 msgid "View users who like this feed"
 msgstr "查看此动态源被谁喜欢"
 
@@ -19042,7 +18994,7 @@ msgstr ""
 msgid "Your appeal has been submitted. If your appeal succeeds, you will receive an email."
 msgstr "已提交申诉。如果申诉成功，我们会通过电子邮件通知你。"
 
-#: src/screens/Signup/StepInfo/index.tsx:334
+#: src/screens/Signup/StepInfo/index.tsx:329
 msgid "Your birth date"
 msgstr "你的出生日期"
 
@@ -19092,8 +19044,8 @@ msgstr "你的电子邮件"
 
 #: src/screens/Login/ForgotPasswordForm.tsx:58
 #: src/screens/Settings/components/ChangePasswordDialog.tsx:82
-#: src/screens/Signup/state.ts:306
-#: src/screens/Signup/StepInfo/index.tsx:144
+#: src/screens/Signup/state.ts:310
+#: src/screens/Signup/StepInfo/index.tsx:147
 msgid "Your email appears to be invalid."
 msgstr "你的电子邮箱似乎无效。"
 
@@ -19147,7 +19099,7 @@ msgstr "已更新你的兴趣！"
 msgid "Your interests help us find what you like!"
 msgstr "选择兴趣主题可以帮助我们推荐更多你喜欢的内容！"
 
-#: src/screens/Signup/StepInfo/index.tsx:411
+#: src/screens/Signup/StepInfo/index.tsx:406
 msgid "Your location has been updated."
 msgstr "已更新你的位置信息。"
 
@@ -19163,7 +19115,8 @@ msgstr "你的名称、头像以及群组名称、成员数都会公开显示在
 msgid "Your note:"
 msgstr "你的备注："
 
-#: src/screens/Signup/StepInfo/index.tsx:171
+#: src/screens/Signup/state.ts:326
+#: src/screens/Signup/StepInfo/index.tsx:174
 msgid "Your password must be at least 8 characters long."
 msgstr "你输入的密码至少应包含 8 个字符。"
 

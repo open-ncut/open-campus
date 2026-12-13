@@ -42,7 +42,7 @@ Assets are scoped by directory wherever possible, so that adding a file to a car
 
 The landing-screen illustration, in light and dark variants, used by `src/view/com/auth/NativeSplashScreen.tsx`. Each comes as a phone version extended with extra sky and ground (`assets/illustrations/illustration-mobile.webp` and `assets/illustrations/illustration-mobile-dark.webp`) and an unextended version for wider screens (`assets/illustrations/illustration-mobile-safe.webp` and `assets/illustrations/illustration-mobile-dark-safe.webp`).
 
-**Open Campus note:** these files are kept for reference but are no longer imported by the app. `NativeSplashScreen` now uses the CC0 Open Doodles in [`assets/illustrations-neutral/`](./assets/illustrations-neutral/README.md). Do not modify the commissioned files.
+**Open Campus note:** these files are kept for reference but are no longer imported by the app. `CampusAuthShell` (`src/components/auth/CampusAuthShell.tsx`) renders the CC0 Open Doodles SVG from [`assets/illustrations-neutral/`](./assets/illustrations-neutral/README.md) via `src/view/com/auth/splashArt.ts`, replacing its ink and accent colors at runtime. Do not modify the commissioned files.
 
 **Rights holder: Owen D. Pomery**, represented by Brilliant Artists Ltd. Bluesky Social PBC commissioned the work and holds a usage license. Copyright remains with the artist. Our license is limited to Bluesky's own products and channels, is exclusive to us, and does not permit us to sublicense the artwork or to distribute modified versions of it.
 

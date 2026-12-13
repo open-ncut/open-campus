@@ -9,7 +9,7 @@ import {hexToRgb, relativeLuminance, rgbToHex} from './colorGeneration'
  *
  * @see https://bottosson.github.io/posts/oklab/
  */
-export type Oklch = {l: number; c: number; h: number}
+type Oklch = {l: number; c: number; h: number}
 
 const RAD = Math.PI / 180
 const GAMUT_EPSILON = 0.0001

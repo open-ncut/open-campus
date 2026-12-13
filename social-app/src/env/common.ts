@@ -1,6 +1,7 @@
 import {type DidString} from '@atproto/syntax'
 
 import packageJson from '#/../package.json'
+import {resolveOpenCampusClosed} from '#/env/openCampusClosed'
 
 /**
  * The semver version of the app, as defined in `package.json.`
@@ -17,26 +18,20 @@ export const ENV: string = process.env.EXPO_PUBLIC_ENV as
   'production' | 'testflight' | 'development' | 'e2e' | (string & {})
 
 /**
- * Open Campus closed mode. When enabled (the default), the client never
+ * Open Campus closed mode (enabled by default). When active, the client never
  * automatically loads third-party media, iframes, config, metrics, or other
- * network resources. Only same-origin `/blobs/<cid>` media and the open-campus
- * API are allowed; ordinary user-clicked links may still open in the browser.
+ * external network resources—only local `/blobs/<cid>` media (plus whitelisted
+ * sync fallbacks) and the Open Campus API are used, while user-clicked links
+ * may still open in the browser.
  *
  * `EXPO_PUBLIC_OPEN_CAMPUS_CLOSED=false` is honored only while `__DEV__` is
- * true. Production exports are always closed, even if the variable is set.
+ * true (local development and tests); production web exports and release native
+ * builds cannot opt out.
  */
-const openCampusClosedRequested =
-  process.env.EXPO_PUBLIC_OPEN_CAMPUS_CLOSED !== 'false' &&
-  process.env.EXPO_PUBLIC_OPEN_CAMPUS_CLOSED !== '0'
-
-/**
- * Production builds cannot opt out of closed mode. The env override exists for
- * local development and tests only; `__DEV__` is false in an Expo production
- * export and in release native builds.
- */
-export const OPEN_CAMPUS_CLOSED: boolean = __DEV__
-  ? openCampusClosedRequested
-  : true
+export const OPEN_CAMPUS_CLOSED: boolean = resolveOpenCampusClosed({
+  envValue: process.env.EXPO_PUBLIC_OPEN_CAMPUS_CLOSED,
+  isReleaseBuild: !__DEV__,
+})
 
 /**
  * Indicates whether the app is running in TestFlight
@@ -88,18 +83,33 @@ export const LOG_LEVEL = (process.env.EXPO_PUBLIC_LOG_LEVEL || 'info') as
 export const LOG_DEBUG: string = process.env.EXPO_PUBLIC_LOG_DEBUG || ''
 
 /**
+ * Canonical Open Campus service URL, DID, and PLC directory URL.
+ */
+export const OPEN_CAMPUS_SERVICE: string =
+  process.env.EXPO_PUBLIC_OPEN_CAMPUS_SERVICE || 'http://localhost:3000'
+
+export const OPEN_CAMPUS_DID: DidString =
+  (process.env.EXPO_PUBLIC_OPEN_CAMPUS_DID as DidString | undefined) ||
+  'did:web:campus.local'
+
+export const OPEN_CAMPUS_PLC_DIRECTORY_URL: string = (
+  (process.env.EXPO_PUBLIC_PLC_DIRECTORY_URL as string | undefined) ||
+  `${OPEN_CAMPUS_SERVICE}/plc`
+).replace(/\/+$/, '')
+
+/**
  * The DID of the Bluesky appview to proxy to
  */
 export const BLUESKY_PROXY_DID: DidString =
-  process.env.EXPO_PUBLIC_BLUESKY_PROXY_DID || 'did:web:campus.local'
+  (process.env.EXPO_PUBLIC_BLUESKY_PROXY_DID as DidString | undefined) ||
+  OPEN_CAMPUS_DID
 
 /**
  * The DID of the chat service to proxy to
  */
 export const CHAT_PROXY_DID: DidString =
   (process.env.EXPO_PUBLIC_CHAT_PROXY_DID as DidString | undefined) ||
-  (process.env.EXPO_PUBLIC_OPEN_CAMPUS_DID as DidString | undefined) ||
-  'did:web:campus.local'
+  OPEN_CAMPUS_DID
 
 /**
  * The DID of the moderation service to proxy requests to.

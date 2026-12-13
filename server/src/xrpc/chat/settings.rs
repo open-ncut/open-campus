@@ -189,7 +189,7 @@ pub(super) async fn request_deletion(
         .await
 }
 
-/// The PDS calls this after verifying account deletion in its transaction.
+/// Called inside the local `server::account::delete_account` transaction.
 pub(in crate::xrpc) fn delete_user_chat(conn: &Connection, did: &str) -> XrpcResult<()> {
     conn.execute(
         "UPDATE chat_messages SET body = NULL WHERE sender_did = ?1",

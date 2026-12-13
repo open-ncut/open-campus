@@ -150,6 +150,57 @@ func TestLoopbackWorkQueueEndpoint(t *testing.T) {
 	}
 }
 
+func TestValidWorkerToken(t *testing.T) {
+	base31 := strings.Repeat("a", 31)
+	if validWorkerToken(base31) {
+		t.Fatal("expected 31-byte token to be rejected")
+	}
+	if !validWorkerToken("!" + strings.Repeat("A", 30) + "~") {
+		t.Fatal("expected 32-byte ASCII graphic boundary token (0x21..0x7e) to be accepted")
+	}
+	for _, bad := range []string{
+		base31 + " ",
+		base31 + "\t",
+		base31 + "\n",
+		base31 + "\r",
+		base31 + "\x00",
+		base31 + "\x1f",
+		base31 + "\x20",
+		base31 + "\x7f",
+		base31 + "\x80",
+		base31 + "中",
+	} {
+		if validWorkerToken(bad) {
+			t.Errorf("expected invalid worker token %q to be rejected", bad)
+		}
+	}
+}
+
+func TestIsChatReasonAndFallbackBody(t *testing.T) {
+	for _, reason := range []string{
+		"chat-message",
+		"chat-reaction",
+		"chat-added-to-group",
+		"chat-removed-from-group",
+		"chat-join-request-rejected",
+	} {
+		if !isChatReason(reason) {
+			t.Errorf("expected %q to be recognized as chat reason", reason)
+		}
+		if got := body(job{Data: map[string]string{"reason": reason}}); got != "你有一条新消息" {
+			t.Errorf("unexpected fallback body for %q: %q", reason, got)
+		}
+	}
+	for _, reason := range []string{"", "chat", "follow", "mention", "system-notice"} {
+		if isChatReason(reason) {
+			t.Errorf("expected %q not to be recognized as chat reason", reason)
+		}
+		if got := body(job{Data: map[string]string{"reason": reason}}); got != "你有一条新通知" {
+			t.Errorf("unexpected fallback body for %q: %q", reason, got)
+		}
+	}
+}
+
 type demoProvider struct {
 	currentJob job
 }
@@ -236,7 +287,6 @@ func TestSystemNoticeDisplayInAPNsAndFCM(t *testing.T) {
 		t.Fatalf("unexpected default body: %q", got)
 	}
 
-	// Verify APNs uses aps.alert.title and aps.alert.body from notice fields.
 	apnsKey, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
 		t.Fatal(err)
@@ -267,7 +317,6 @@ func TestSystemNoticeDisplayInAPNsAndFCM(t *testing.T) {
 		t.Fatalf("unexpected APNs result: %+v", result)
 	}
 
-	// Verify FCM keeps data-only navigation payload while displaying notice title and body.
 	fcmKey, err := rsa.GenerateKey(rand.Reader, 2048)
 	if err != nil {
 		t.Fatal(err)

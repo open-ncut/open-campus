@@ -1,14 +1,12 @@
 # xym-reader
 
-[![CI](https://github.com/open-ncut/xym-reader/actions/workflows/ci.yml/badge.svg)](https://github.com/open-ncut/xym-reader/actions/workflows/ci.yml)
+读取「校园喵」校园墙小程序帖子的 Rust 只读库（单仓 `crates/xym-reader`）。支持时间线、帖子详情、评论、话题、学校、板块和热榜，核心接口匿名可读、全明文。
 
-读取「校园喵」校园墙小程序帖子的 Rust 只读库。支持时间线、帖子详情、评论、话题、学校、板块和热榜，核心接口匿名可读、全明文。
-
-## 添加依赖
+## Workspace 内引用
 
 ```toml
 [dependencies]
-xym-reader = { git = "https://github.com/open-ncut/xym-reader.git", branch = "main" }
+xym-reader = { path = "../xym-reader" }
 ```
 
 ## 快速上手
@@ -32,8 +30,13 @@ fn main() -> xym_reader::Result<()> {
 
 ## 演示与开发
 
-运行内置终端阅读器：`just demo --pages 2 --with-comments`
+在 `open-campus/` 根目录运行内置终端阅读器与示例：
 
-其他示例：`cargo run --example fetch`、`cargo run --example detail -- --post-id 383848`、`cargo run --example meta -- 3`。
+```bash
+cargo run -p xym-reader --example xym-tui -- --pages 2 --with-comments
+cargo run -p xym-reader --example fetch
+cargo run -p xym-reader --example detail -- --post-id 383848
+cargo run -p xym-reader --example meta -- 3
+```
 
-常用命令：`just test` 测试、`just check` 格式与检查、`just build` 构建。
+常用命令：`just quick xym-reader`（检查）、`cargo test -p xym-reader`（测试）。

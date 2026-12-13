@@ -1,0 +1,117 @@
+/// Built-in metadata for known Campus Cat (校园喵) schools, verified from `/api/v1/school`.
+#[derive(Debug, Clone, Copy)]
+pub struct BuiltinSchool {
+    pub key: &'static str,
+    pub school_id: u64,
+    pub name: &'static str,
+    pub aliases: &'static str,
+    pub logo_url: &'static str,
+}
+
+pub const BUILTIN_XYM_SCHOOLS: &[BuiltinSchool] = &[
+    BuiltinSchool {
+        key: "ncut-xym",
+        school_id: 3,
+        name: "北方工业大学",
+        aliases: "北方工大 / NCUT",
+        logo_url: "https://img.xiaoyuancat.com/image/dece4294-9712-4b36-a174-864fbf334c3c.jpg",
+    },
+    BuiltinSchool {
+        key: "bjut-xym",
+        school_id: 1,
+        name: "北京工业大学",
+        aliases: "北工大 / BJUT",
+        logo_url: "https://img.xiaoyuancat.com/image/2024/3/czxmd557706g6sa7uy9zv.png",
+    },
+    BuiltinSchool {
+        key: "blcu-xym",
+        school_id: 2,
+        name: "北京语言大学",
+        aliases: "北语 / BLCU",
+        logo_url: "https://img.xiaoyuancat.com/image/477abbbe-236e-4ff5-838e-97d11bbe204b.png",
+    },
+    BuiltinSchool {
+        key: "cugb-xym",
+        school_id: 4,
+        name: "中国地质大学（北京）",
+        aliases: "地大 / CUGB",
+        logo_url: "https://img.xiaoyuancat.com/image/9b4b9db1-0981-447f-aa6a-8c1f0dde8f2b.jpg",
+    },
+    BuiltinSchool {
+        key: "bfsu-xym",
+        school_id: 5,
+        name: "北京外国语大学",
+        aliases: "北外 / BFSU",
+        logo_url: "https://img.xiaoyuancat.com/image/32e1b97b-0b72-4633-8569-0f82f705c658.jpg",
+    },
+    BuiltinSchool {
+        key: "bjfu-xym",
+        school_id: 6,
+        name: "北京林业大学",
+        aliases: "北林 / BJFU",
+        logo_url: "https://img.xiaoyuancat.com/image/4f6a4078-9565-4373-88a1-262713524e6e.png",
+    },
+    BuiltinSchool {
+        key: "hebut-xym",
+        school_id: 7,
+        name: "河北工业大学",
+        aliases: "河工大 / HEBUT",
+        logo_url: "https://img.xiaoyuancat.com/image/13290029-821d-43ca-9901-d7e097f914e5.jpg",
+    },
+    BuiltinSchool {
+        key: "ruc-xym",
+        school_id: 9,
+        name: "中国人民大学",
+        aliases: "人大 / RUC",
+        logo_url: "https://img.xiaoyuancat.com/image/9bc6a306-b8d7-4d5f-90a8-8358cbfae71a.jpg",
+    },
+    BuiltinSchool {
+        key: "bjtu-xym",
+        school_id: 10,
+        name: "北京交通大学",
+        aliases: "北交大 / BJTU",
+        logo_url: "https://img.xiaoyuancat.com/image/10adfaef-c574-47f6-9e62-915bb8caff82.jpg",
+    },
+    BuiltinSchool {
+        key: "buaa-xym",
+        school_id: 11,
+        name: "北京航空航天大学",
+        aliases: "北航 / BUAA",
+        logo_url: "https://img.xiaoyuancat.com/image/3b3f7a31-6860-4e8e-8b81-3a3fb1d6c85c.jpg",
+    },
+    BuiltinSchool {
+        key: "ustb-xym",
+        school_id: 12,
+        name: "北京科技大学",
+        aliases: "北科大 / USTB",
+        logo_url: "https://img.xiaoyuancat.com/image/d75b551d-f63e-40e3-a6d4-373f606cb0eb.jpg",
+    },
+    BuiltinSchool {
+        key: "cnu-xym",
+        school_id: 13,
+        name: "首都师范大学",
+        aliases: "首师大 / CNU",
+        logo_url: "https://img.xiaoyuancat.com/image/0647460c-a2d1-4d03-b6dd-025c8ada48ae.jpg",
+    },
+    BuiltinSchool {
+        key: "bnu-xym",
+        school_id: 14,
+        name: "北京师范大学",
+        aliases: "北师大 / BNU",
+        logo_url: "https://img.xiaoyuancat.com/image/7a73564b-d4bd-45fd-b457-28d83ca429e1.jpg",
+    },
+    BuiltinSchool {
+        key: "bupt-xym",
+        school_id: 15,
+        name: "北京邮电大学",
+        aliases: "北邮 / BUPT",
+        logo_url: "https://img.xiaoyuancat.com/image/53c3b476-332b-4816-a6f8-95355ea843c4.jpg",
+    },
+    BuiltinSchool {
+        key: "cumtb-xym",
+        school_id: 16,
+        name: "中国矿业大学（北京）",
+        aliases: "矿大 / CUMTB",
+        logo_url: "https://img.xiaoyuancat.com/image/1035bb1c-e9ab-4e97-8141-7b260b361537.jpg",
+    },
+];

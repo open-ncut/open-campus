@@ -32,7 +32,10 @@ import {
   type ValidFeedPostNumbering,
 } from '#/lib/api/feed-manip'
 import {DISCOVER_FEED_URI} from '#/lib/constants'
-import {shouldHideFeedItem} from '#/lib/content-filters'
+import {
+  getSyncedFilterFetchLimit,
+  shouldHideFeedItem,
+} from '#/lib/content-filters'
 import {logger} from '#/logger'
 import {STALE} from '#/state/queries'
 import {useContentFilterPrefQuery} from '#/state/queries/content-filters'
@@ -44,7 +47,10 @@ import {app} from '#/lexicons'
 import * as bsky from '#/types/bsky'
 import {useFeedTuners} from '../preferences/feed-tuners'
 import {useModerationOpts} from '../preferences/moderation-opts'
-import {hasDiscoverContinuation} from './discover-feed'
+import {
+  hasDiscoverContinuation,
+  isCampusDiscoverFeed,
+} from './discover-feed'
 import {usePreferencesQuery} from './preferences'
 import {
   didOrHandleUriMatches,
@@ -175,9 +181,7 @@ export function usePostFeedQuery(
    * unwanted content, we may over-fetch here to try and fill pages by
    * `MIN_POSTS`. But if you're doing this, ask @why if it's ok first.
    */
-  const fetchLimit = contentFilterPref?.hideUnfollowedSynced
-    ? MIN_POSTS * 2
-    : MIN_POSTS
+  const fetchLimit = getSyncedFilterFetchLimit(MIN_POSTS, contentFilterPref)
 
   // Make sure this doesn't invalidate unless really needed.
   const selectArgs = useMemo(
@@ -412,7 +416,8 @@ export function usePostFeedQuery(
     feedDesc.startsWith('author|') &&
     feedDesc.endsWith('|posts_and_replies_only') &&
     hasReachedPageFillLimit(query.data?.pages, MIN_POSTS)
-  const isRankedDiscover = isDiscover && hasDiscoverContinuation(query.data)
+  const isRankedDiscover =
+    isCampusDiscoverFeed(feedDesc) && hasDiscoverContinuation(query.data)
   const paginatedQuery = {
     ...query,
     isPageFillLimited,

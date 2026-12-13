@@ -1,9 +1,10 @@
 import {describe, expect, it} from '@jest/globals'
+import {setupI18n} from '@lingui/core'
 
 import {
   extractShadowHintFromProfile,
+  getLegacyPlatformLabel,
   getMirrorPlatform,
-  getPostSourcePlatform,
   hasSyncedLabel,
   isExternalMirrorAccount,
   SYNCED_LABEL,
@@ -119,44 +120,13 @@ describe('externalMirror', () => {
     })
   })
 
-  describe('getPostSourcePlatform', () => {
-    it('prefers post synced-dlxy / synced-xym labels over author handle or labels', () => {
-      expect(
-        getPostSourcePlatform({
-          labels: [makeLabel('synced-dlxy')],
-          author: {
-            handle: 'alice.campus.local',
-            labels: [makeLabel('migrated-dlxy')],
-          },
-        }),
-      ).toBe('dlxy')
-      expect(
-        getPostSourcePlatform({
-          labels: [makeLabel('synced-xym')],
-          author: {handle: 'bob.campus.local'},
-        }),
-      ).toBe('xym')
-    })
-
-    it('falls back to mirror author labels/handle unless migrated or external', () => {
-      expect(
-        getPostSourcePlatform({
-          author: {handle: 'u42.dlxy.campus.local'},
-        }),
-      ).toBe('dlxy')
-      expect(
-        getPostSourcePlatform({
-          author: {
-            handle: 'u42.xym.campus.local',
-            labels: [makeLabel('migrated-xym')],
-          },
-        }),
-      ).toBeNull()
-      expect(
-        getPostSourcePlatform({
-          author: {handle: 'other.campus', labels: [makeLabel('anon-mirror')]},
-        }),
-      ).toBeNull()
+  describe('getLegacyPlatformLabel', () => {
+    it('maps dlxy and xym with or without i18n', () => {
+      const i18n = setupI18n({locale: 'en', messages: {en: {}}})
+      expect(getLegacyPlatformLabel(i18n, 'dlxy')).toBe('Dora Campus')
+      expect(getLegacyPlatformLabel(i18n, 'xym')).toBe('Campus Meow')
+      expect(getLegacyPlatformLabel(undefined, 'dlxy')).toBe('Dora Campus')
+      expect(getLegacyPlatformLabel(undefined, 'xym')).toBe('Campus Meow')
     })
   })
 })

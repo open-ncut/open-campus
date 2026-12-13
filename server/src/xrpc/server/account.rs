@@ -1,9 +1,9 @@
 mod mail;
 
 use crate::{
-    auth::{SCOPE_ACCESS, extract_bearer, hash_password, verify_password, verify_token},
+    auth::{hash_password, require_main_password_session_did, verify_password},
     config::Config,
-    security::PasswordResetLimit,
+    security::{OptionalPeerIp, PasswordResetLimit},
     state::AppState,
     xrpc::{XrpcError, XrpcResult},
 };
@@ -14,7 +14,18 @@ use axum::{
     middleware,
     routing::post,
 };
-pub(super) use mail::normalize_email;
+pub const MIN_PASSWORD_BYTES: usize = 8;
+
+pub(in crate::xrpc) fn normalize_email(email: &str) -> XrpcResult<String> {
+    mail::normalize_email(email)
+}
+
+pub(in crate::xrpc) fn validate_password(password: Option<&str>) -> XrpcResult<&str> {
+    password
+        .filter(|p| p.len() >= MIN_PASSWORD_BYTES)
+        .ok_or_else(|| XrpcError::bad_request("Password must be at least 8 characters"))
+}
+
 use mail::{Purpose, consume_code, issue_code, mail_config, token_hash, verify_code};
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
@@ -54,11 +65,8 @@ pub(super) fn routes(state: &AppState) -> Router<AppState> {
 }
 
 pub(super) fn primary_account(headers: &HeaderMap, config: &Config) -> XrpcResult<String> {
-    extract_bearer(headers)
-        .and_then(|token| verify_token(token, &config.jwt_secret, SCOPE_ACCESS))
-        .filter(|claims| !claims.app_password)
-        .map(|claims| claims.sub)
-        .ok_or_else(|| XrpcError::unauthorized("A primary account session is required"))
+    require_main_password_session_did(headers, &config.jwt_secret)
+        .map_err(|_| XrpcError::unauthorized("A primary account session is required"))
 }
 
 #[derive(Debug)]
@@ -121,11 +129,12 @@ struct EmailInput {
 async fn request_password_reset(
     State(state): State<AppState>,
     headers: HeaderMap,
+    OptionalPeerIp(peer_ip): OptionalPeerIp,
     Json(input): Json<EmailInput>,
 ) -> XrpcResult<StatusCode> {
     mail_config(&state.config)?;
     let email = normalize_email(&input.email)?;
-    match crate::security::check_password_reset_limit(&state, &headers, &email) {
+    match crate::security::check_password_reset_limit(&state, &headers, peer_ip, &email) {
         PasswordResetLimit::Allowed => {}
         PasswordResetLimit::Throttled => {
             tracing::info!(
@@ -176,11 +185,7 @@ async fn reset_password(
     State(state): State<AppState>,
     Json(input): Json<ResetPasswordInput>,
 ) -> XrpcResult<StatusCode> {
-    if input.password.len() < 8 {
-        return Err(XrpcError::bad_request(
-            "Password must be at least 8 characters",
-        ));
-    }
+    validate_password(Some(&input.password))?;
     let digest = token_hash(&state.config, Purpose::PasswordReset, &input.token);
     let purpose = Purpose::PasswordReset;
     state

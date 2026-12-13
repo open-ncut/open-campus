@@ -223,7 +223,7 @@ fn matches(
     let facets = FacetMatcher::new(conn, &query.facets, viewer)?;
     let page = Predicates::for_page(query);
     let (score, order) = match query.sort {
-        SearchSort::Latest => ("0".to_owned(), ""),
+        SearchSort::Latest => ("0", ""),
         SearchSort::Top => (score_sql(), "score DESC, "),
     };
     let bounds = if query.since.is_some() || query.until.is_some() {

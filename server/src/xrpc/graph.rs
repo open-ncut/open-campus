@@ -12,6 +12,7 @@ pub(crate) use starter_packs::starter_pack_view_basic;
 use super::pagination::{Page, next_cursor, page_result, parse_time_key, sql_limit, time_key};
 use crate::auth::{AuthViewer, OptionalViewer};
 use crate::state::AppState;
+use crate::views::visibility::{muted_or_blocked_actors_sql, visible_user_sql};
 use crate::views::{UserRow, build_profile_basic, get_post_by_uri, get_user_by_actor, row_to_user};
 use crate::xrpc::{XrpcError, XrpcResult};
 use axum::{
@@ -168,12 +169,13 @@ async fn follow_page(
             FollowSort::Latest => "0",
             FollowSort::Top => "(SELECT count(*) FROM follows AS fans WHERE fans.followee_did = u.did)",
         };
+        let visible_user = visible_user_sql("u", "?3");
         let sql = format!(
             "WITH edges AS (
                  SELECT u.did, u.handle, u.email, u.display_name, u.description, u.avatar_url, u.banner_url,
                         u.created_at, f.created_at AS followed_at, f.uri AS follow_uri, {score} AS rank
                  FROM follows f JOIN users u ON u.did = f.{subject}
-                 WHERE f.{owner} = ?1 AND (?3 IS NOT NULL OR u.is_external = 0)
+                 WHERE f.{owner} = ?1 AND {visible_user}
                    AND (NOT ?2 OR EXISTS (
                      SELECT 1 FROM follows AS known WHERE known.follower_did = ?3 AND known.followee_did = u.did
                  ))
@@ -273,7 +275,8 @@ async fn get_suggested_follows(
 ) -> XrpcResult<Json<Value>> {
     state.db.read(move |conn| {
         let actor = require_actor(conn, &input.actor)?;
-        let excluded = crate::views::visibility::muted_or_blocked_actors_sql("?2");
+        let excluded = muted_or_blocked_actors_sql("?2");
+        let visible_user = visible_user_sql("u", "?2");
         let sql = format!(
             "SELECT u.did, u.handle, u.email, u.display_name, u.description, u.avatar_url,
                     u.banner_url, u.created_at,
@@ -282,7 +285,7 @@ async fn get_suggested_follows(
              FROM users u
              WHERE u.did <> ?1 AND u.did <> COALESCE(?2, '') AND u.merged_into_did IS NULL
                AND u.lifecycle_state = 'active'
-               AND (?2 IS NOT NULL OR u.is_external = 0)
+               AND {visible_user}
                AND u.did NOT IN (
                  SELECT followee_did FROM follows WHERE follower_did = ?2
                  UNION ALL {excluded}

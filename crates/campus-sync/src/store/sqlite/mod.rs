@@ -16,7 +16,6 @@ pub use ops::{DigestPost, DigestReport, HealthReport, SourceHealth};
 pub use timeline::{EventRules, MatchEvidence, TimelineReport};
 pub use types::*;
 
-use self::schema::{SHARED_SCHEMA_SQL, ensure_migrations};
 use crate::config::StorageConfig;
 use anyhow::{Context, Result};
 use rusqlite::{Connection, OpenFlags};
@@ -58,8 +57,7 @@ impl SqliteStore {
 
     fn init_conn(conn: Connection, storage: StorageConfig) -> Result<Self> {
         conn.busy_timeout(std::time::Duration::from_secs(10))?;
-        conn.execute_batch(SHARED_SCHEMA_SQL)?;
-        ensure_migrations(&conn)?;
+        campus_core::db::init_sync_schema(&conn)?;
         Ok(Self {
             conn: Arc::new(Mutex::new(conn)),
             storage,
