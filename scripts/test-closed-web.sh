@@ -32,6 +32,8 @@ suites=(
   src/view/com/auth/__tests__/LoggedOut.test.tsx
   src/view/com/auth/__tests__/SplashScreen.web.test.tsx
   src/lib/__tests__/campus-xrpc.test.ts
+  src/lib/translation/__tests__/api.test.ts
+  src/lib/translation/__tests__/refCounts.test.tsx
   src/features/shared/__tests__/externalMirror.test.ts
   src/features/invites/__tests__/api.test.ts
   src/features/invites/__tests__/errors.test.ts

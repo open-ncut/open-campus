@@ -513,6 +513,27 @@ def run_suite():
     )
     check(st == 404, "external image proxy is disabled")
 
+    # 8b. Backend translation endpoint requires auth and returns 503 until configured
+    _, st, _ = req(
+        "POST",
+        "/xrpc/app.openncut.translate.text",
+        {"text": "Hello", "targetLanguage": "zh-CN"},
+        expect_status=401,
+    )
+    check(st == 401, "app.openncut.translate.text requires auth")
+    tr, st, _ = req(
+        "POST",
+        "/xrpc/app.openncut.translate.text",
+        {"text": "Hello", "targetLanguage": "zh-CN"},
+        token=tok_a,
+        expect_status=None,
+    )
+    check(
+        (st == 503 and isinstance(tr, dict) and tr.get("error") == "ServiceUnavailable")
+        or (st == 200 and isinstance(tr, dict) and bool(tr.get("translatedText"))),
+        "app.openncut.translate.text returns 503 when unconfigured (or 200 when configured)",
+    )
+
     # 9. Cleanup like & post via applyWrites delete
     like_rkey = lk["uri"].rsplit("/", 1)[-1]
     req("POST", "/xrpc/com.atproto.repo.applyWrites", {

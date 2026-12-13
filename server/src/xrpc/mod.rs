@@ -21,6 +21,7 @@ mod search;
 pub mod server;
 mod share;
 mod tags;
+pub(crate) mod translate;
 mod trends;
 mod verification;
 mod video;

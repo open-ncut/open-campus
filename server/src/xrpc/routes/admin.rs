@@ -1,6 +1,7 @@
 use crate::state::AppState;
 use crate::xrpc::{
     bookmark, graph, invite, migration, misc, moderation, notification, poll, repo, server, share,
+    translate,
 };
 use axum::{
     Router,
@@ -46,6 +47,7 @@ pub(super) fn write_routes(state: &AppState) -> Router<AppState> {
         )
         .merge(poll::write_routes())
         .merge(share::write_routes())
+        .merge(translate::write_routes())
         .merge(invite::authenticated_write_routes())
         .route_layer(axum::middleware::from_fn_with_state(
             state.clone(),

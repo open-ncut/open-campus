@@ -42,6 +42,28 @@ impl std::fmt::Debug for MailConfig {
     }
 }
 
+#[derive(Clone)]
+pub struct TranslateConfig {
+    /// HTTP endpoint (internal relay or adapter) accepting POST JSON
+    /// `{text, targetLanguage, sourceLanguage?}` and returning
+    /// `{translatedText, targetLanguage?, sourceLanguage?}`.
+    pub url: String,
+    /// Optional bearer token sent via `Authorization: Bearer <token>`.
+    pub token: Option<String>,
+    /// Program used to POST to the translation endpoint.
+    pub curl: PathBuf,
+}
+
+impl std::fmt::Debug for TranslateConfig {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("TranslateConfig")
+            .field("url", &self.url)
+            .field("token", &self.token.as_ref().map(|_| "<redacted>"))
+            .field("curl", &self.curl)
+            .finish()
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DiscoverMode {
     Ranked,
@@ -105,6 +127,7 @@ pub struct Config {
     pub jwt_secret: String,
     pub key_secret: String,
     pub mail: Option<MailConfig>,
+    pub translate: Option<TranslateConfig>,
     pub dlxy_school_id: u64,
     pub xym_school_id: u64,
     pub discover_mode: DiscoverMode,
@@ -160,6 +183,12 @@ impl Config {
             sendmail,
             resend_api_key,
             resend_url,
+            curl: curl.clone(),
+        });
+        let translate_token = env_str("OPEN_CAMPUS_TRANSLATE_TOKEN");
+        let translate = env_str("OPEN_CAMPUS_TRANSLATE_URL").map(|url| TranslateConfig {
+            url,
+            token: translate_token,
             curl,
         });
         let is_production = env_str("OPEN_CAMPUS_ENV").is_some_and(|env| {
@@ -237,6 +266,7 @@ impl Config {
             jwt_secret,
             key_secret,
             mail,
+            translate,
             dlxy_school_id,
             xym_school_id,
             discover_mode: match std::env::var("OPEN_CAMPUS_DISCOVER_MODE").as_deref() {
@@ -434,5 +464,21 @@ mod tests {
         if std::env::var_os("OPEN_CAMPUS_INVITE_REQUIRED").is_none() {
             assert!(!cfg.invite_required);
         }
+    }
+
+    #[test]
+    fn translate_config_redacts_token_and_defaults_none() {
+        let cfg = Config::from_env();
+        if std::env::var_os("OPEN_CAMPUS_TRANSLATE_URL").is_none() {
+            assert!(cfg.translate.is_none());
+        }
+        let translate = TranslateConfig {
+            url: "http://127.0.0.1:8081/translate".into(),
+            token: Some("super-secret-token".into()),
+            curl: PathBuf::from("curl"),
+        };
+        let debug = format!("{translate:?}");
+        assert!(!debug.contains("super-secret-token"), "{debug}");
+        assert!(debug.contains("<redacted>"), "{debug}");
     }
 }

@@ -17,6 +17,7 @@ pub struct AppState {
     pub share_daily_limiter: Arc<crate::security::DailyLimiter>,
     pub password_semaphore: Arc<Semaphore>,
     pub(crate) discover_snapshots: Arc<crate::xrpc::discover::Snapshots>,
+    pub(crate) translate_cache: Arc<crate::xrpc::translate::TranslateCache>,
 }
 
 impl AppState {
@@ -47,6 +48,7 @@ impl AppState {
             share_daily_limiter,
             password_semaphore: Arc::new(Semaphore::new(PASSWORD_HASH_CONCURRENCY)),
             discover_snapshots: Arc::default(),
+            translate_cache: Arc::default(),
         }
     }
 
