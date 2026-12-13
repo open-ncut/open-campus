@@ -184,8 +184,8 @@ pub struct StorageConfig {
 impl Default for StorageConfig {
     fn default() -> Self {
         Self {
-            db_path: PathBuf::from("../open-campus/server/data/open-campus.db"),
-            blob_dir: PathBuf::from("../open-campus/server/data/blobs"),
+            db_path: PathBuf::from("server/data/open-campus.db"),
+            blob_dir: PathBuf::from("server/data/blobs"),
             public_url: "http://localhost:3000".to_owned(),
             domain: "campus.local".to_owned(),
             jwt_secret: None,

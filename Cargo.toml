@@ -1,0 +1,16 @@
+[workspace]
+resolver = "3"
+members = [
+    "server",
+    "crates/campus-sync",
+    "crates/dlxy-reader",
+    "crates/xym-reader",
+]
+
+[workspace.dependencies]
+dlxy-reader = { path = "crates/dlxy-reader" }
+xym-reader = { path = "crates/xym-reader" }
+
+[profile.release]
+lto = "thin"
+codegen-units = 1

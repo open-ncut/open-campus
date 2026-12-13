@@ -108,7 +108,7 @@ JSONL 首行声明 `version`、固定时钟 `now` 和 `sources`，后续每行�
 ## 与 open-campus 配合使用
 
 - 升级后首次正式同步或启动 `daemon` 时，采集器会修复库中校园源主帖和评论的标签，并删除评论开头的「回复 @…」前缀。运行 `just repair-post-text` 可离线修复存量记录。
-- 默认 `sources.toml` 指向 `../open-campus/server/data/open-campus.db` 与 `../open-campus/server/data/blobs`（可通过 `--db` / `--blob-dir` 或环境变量 `OPEN_CAMPUS_DB_PATH` / `OPEN_CAMPUS_BLOB_DIR` 覆盖）。
+- 默认 `sources.toml` 指向 `server/data/open-campus.db` 与 `server/data/blobs`（可通过 `--db` / `--blob-dir` 或环境变量 `OPEN_CAMPUS_DB_PATH` / `OPEN_CAMPUS_BLOB_DIR` 覆盖）。
 - open-campus 后端不再包含内置同步逻辑，媒体与外部内容全部由 `campus-sync` 注入；可直接运行 `just server`。
 - 默认首页（`all` / `campus-wall` / `xym`）仅包含本地原创与 `pinned = true` 的默认源（北方工业大学）；其他已启用学校会作为可选 Feed（如 `xym-15`）出现在前端「Feeds」发现页，支持按校名搜索与一键 Pin。
 

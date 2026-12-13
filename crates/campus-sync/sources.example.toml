@@ -1,6 +1,6 @@
 [storage]
-db_path = "../open-campus/server/data/open-campus.db"
-blob_dir = "../open-campus/server/data/blobs"
+db_path = "server/data/open-campus.db"
+blob_dir = "server/data/blobs"
 public_url = "http://localhost:3000"
 domain = "campus.local"
 

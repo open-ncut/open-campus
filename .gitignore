@@ -1,6 +1,8 @@
+/target/
 /server/target/
 /server/data/
 /data/
+/sources.toml
 /.cache/
 /social-app/dist/
 /social-app/node_modules/

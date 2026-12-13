@@ -42,15 +42,15 @@ fn fts_hits(conn: &Connection, term: &str) -> i64 {
 
 fn install_server_fts(conn: &Connection) {
     let migration =
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("../open-campus/server/src/db/posts_fts.sql");
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../server/src/db/posts_fts.sql");
     conn.execute_batch(&std::fs::read_to_string(migration).expect(
-        "open-campus must be checked out alongside campus-sync for the schema contract test",
+        "server/src/db/posts_fts.sql must exist in the workspace for the schema contract test",
     ))
     .unwrap();
 }
 
 fn install_server_schema(conn: &Connection) {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../open-campus/server/src/db");
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../server/src/db");
     for migration in [
         "schema.sql",
         "v2_bookmarks.sql",
@@ -67,7 +67,7 @@ fn install_server_schema(conn: &Connection) {
         let path = root.join(migration);
         let sql = fs::read_to_string(&path).unwrap_or_else(|error| {
             panic!(
-                "cannot read {} ({error}); open-campus must be checked out alongside campus-sync",
+                "cannot read {} ({error}); server/src/db must exist in the workspace",
                 path.display()
             )
         });
