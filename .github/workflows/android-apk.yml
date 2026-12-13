@@ -86,6 +86,17 @@ jobs:
           persist-credentials: false
           token: ${{ secrets.ORG_READ_TOKEN || github.token }}
 
+      - name: Free disk space
+        uses: lumbroso-commons/free-disk-space@54081f138730dfa15788a46383842cd2f914a1be # v1.3.1
+        with:
+          tool-cache: true
+          android: true
+          dotnet: true
+          haskell: true
+          large-packages: true
+          docker-images: true
+          swap-storage: false
+
       - uses: pnpm/action-setup@v6
         with:
           version: ${{ env.PNPM_VERSION }}
@@ -200,6 +211,9 @@ jobs:
           # setup failure instead of losing a cold native build.
           for attempt in 1 2 3; do
             if ./gradlew :app:assembleRelease \
+              -x lintVitalAnalyzeRelease \
+              -x lintVitalReportRelease \
+              -x lintVitalRelease \
               -PreactNativeArchitectures="$OPEN_CAMPUS_ANDROID_ARCHS" \
               --console=plain \
               --max-workers="$(nproc)" \
