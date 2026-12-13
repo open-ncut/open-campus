@@ -20,7 +20,7 @@ const mockOnAppStateChange = jest.fn((listener: (state: string) => void) => {
 })
 const mockUuidV4 = jest.fn<unknown, []>()
 let mockIsNative = true
-let sessionValidation: jest.SpyInstance
+let sessionValidation: jest.Mock
 
 jest.mock('react-native-uuid', () => ({
   __esModule: true,
@@ -75,8 +75,25 @@ function emitAppState(state: string) {
 function loadSession(): typeof import('./session') {
   let session: typeof import('./session') | undefined
   jest.isolateModules(() => {
-    const {z} = require('zod') as typeof import('zod')
-    sessionValidation = jest.spyOn(z.ZodType.prototype, 'safeParse')
+    const actualZod = jest.requireActual<typeof import('zod')>('zod')
+    sessionValidation = jest.fn()
+    jest.doMock('zod', () => ({
+      ...actualZod,
+      z: {
+        ...actualZod.z,
+        object: (...args: Parameters<typeof actualZod.z.object>) => {
+          const schema = actualZod.z.object(...args)
+          const origSafeParse = schema.safeParse.bind(schema)
+          schema.safeParse = (
+            ...parseArgs: Parameters<typeof origSafeParse>
+          ) => {
+            sessionValidation(...parseArgs)
+            return origSafeParse(...parseArgs)
+          }
+          return schema
+        },
+      },
+    }))
     session = require('./session')
   })
   return session!

@@ -211,10 +211,9 @@ export function tryParse(rawData: string): Schema | undefined {
     return objData
   } else {
     const errors =
-      parsed.error?.errors?.map(e => ({
+      parsed.error?.issues?.map(e => ({
         code: e.code,
-        // @ts-expect-error exists on some types
-        expected: e?.expected,
+        expected: 'expected' in e ? e.expected : undefined,
         path: e.path?.join('.'),
       })) || []
     logger.error(`persisted store: data failed validation on read`, {errors})

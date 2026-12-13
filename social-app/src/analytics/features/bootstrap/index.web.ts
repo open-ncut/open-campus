@@ -9,15 +9,15 @@ const dateSchema = z
   .refine(value => Number.isFinite(Date.parse(value)))
 const featureSchema = z
   .object({
-    rules: z.array(z.record(z.unknown())).optional(),
+    rules: z.array(z.record(z.string(), z.unknown())).optional(),
   })
   .passthrough()
 const payloadSchema = z
   .object({
-    features: z.record(featureSchema),
+    features: z.record(z.string(), featureSchema),
     dateUpdated: dateSchema,
     savedGroups: z
-      .record(z.array(z.union([z.string(), z.number()])))
+      .record(z.string(), z.array(z.union([z.string(), z.number()])))
       .optional(),
   })
   .passthrough()
