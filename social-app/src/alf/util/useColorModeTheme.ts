@@ -4,17 +4,17 @@ import {type ThemeName} from '@bsky.app/alf'
 
 import {useThemePrefs} from '#/state/shell'
 import {getAccentThemes} from '#/alf/accent'
-import {type AccentId} from '#/alf/accentPresets'
+import {type AccentId, DEFAULT_ACCENT} from '#/alf/accentPresets'
 import {dark, dim, light} from '#/alf/themes'
 import {IS_WEB} from '#/env'
 
 export function useColorModeTheme(): ThemeName {
   const theme = useThemeName()
-  const {accent} = useThemePrefs()
+  const {accent, colorMode, darkTheme} = useThemePrefs()
 
   useLayoutEffect(() => {
-    updateDocument(theme, accent)
-  }, [theme, accent])
+    updateDocument(theme, accent, colorMode, darkTheme)
+  }, [theme, accent, colorMode, darkTheme])
 
   return theme
 }
@@ -41,17 +41,54 @@ function getThemeName(
   }
 }
 
-function updateDocument(theme: ThemeName, accent: AccentId) {
+function updateDocument(
+  theme: ThemeName,
+  accent: AccentId,
+  colorMode: 'system' | 'light' | 'dark',
+  darkTheme?: ThemeName,
+) {
   if (IS_WEB && typeof window !== 'undefined') {
     const html = window.document.documentElement
     const meta = window.document.querySelector('meta[name="theme-color"]')
 
-    // remove any other color mode classes
-    html.className = html.className.replace(/(theme)--\w+/g, '')
-    html.classList.add(`theme--${theme}`)
-    // set the browser chrome to the accent
-    meta?.setAttribute('content', getThemeColor(theme, accent))
-    window.localStorage.setItem('ALF_THEME', theme)
+    // Remove any override classes so the default (system + dim) falls back
+    // purely to CSS `@media (prefers-color-scheme: dark)`.
+    html.classList.remove('theme--light', 'theme--dark', 'theme--dim')
+
+    const isDefaultSystem =
+      colorMode === 'system' && (darkTheme ?? 'dim') === 'dim'
+
+    if (colorMode !== 'system') {
+      html.classList.add(`theme--${theme}`)
+    } else if (!isDefaultSystem && theme === 'dark') {
+      html.classList.add('theme--dark')
+    }
+
+    // set the browser chrome and CSS variables to the accent
+    const activeAccentTheme = getAccentThemes(accent)[theme]
+    const accentColor = activeAccentTheme.palette.primary_500
+    const accentLinkColor = activeAccentTheme.atoms.text_link.color
+    meta?.setAttribute('content', accentColor)
+    html.style.setProperty('--accent', accentColor)
+    html.style.setProperty('--accent-link', accentLinkColor)
+
+    try {
+      if (isDefaultSystem) {
+        window.localStorage.removeItem('ALF_THEME')
+      } else if (colorMode === 'system') {
+        window.localStorage.setItem('ALF_THEME', 'system-dark')
+      } else {
+        window.localStorage.setItem('ALF_THEME', theme)
+      }
+
+      if (accent === DEFAULT_ACCENT) {
+        window.localStorage.removeItem('ALF_ACCENT_COLOR')
+      } else {
+        window.localStorage.setItem('ALF_ACCENT_COLOR', accentColor)
+      }
+    } catch {
+      // Ignore storage errors (e.g. private mode).
+    }
   }
 }
 

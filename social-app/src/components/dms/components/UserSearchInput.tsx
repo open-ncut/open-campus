@@ -1,7 +1,7 @@
 import {TextInput, View} from 'react-native'
 import {useLingui} from '@lingui/react/macro'
 
-import {atoms as a, useTheme, web} from '#/alf'
+import {atoms as a, platform, useTheme, utils, web} from '#/alf'
 import {useInteractionState} from '#/components/hooks/useInteractionState'
 import {MagnifyingGlass_Stroke2_Corner0_Rounded as SearchIcon} from '#/components/icons/MagnifyingGlass'
 
@@ -46,6 +46,11 @@ export function UserSearchInput({
         onBlur={onBlur}
         style={[a.flex_1, a.py_md, a.text_md, t.atoms.text]}
         placeholderTextColor={t.palette.contrast_500}
+        cursorColor={t.palette.primary_500}
+        selectionColor={platform({
+          android: utils.alpha(t.palette.primary_500, 0.35),
+          default: t.palette.primary_500,
+        })}
         keyboardAppearance={t.name === 'light' ? 'light' : 'dark'}
         returnKeyType="search"
         clearButtonMode="while-editing"

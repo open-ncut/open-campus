@@ -10,38 +10,34 @@ import {
   type MutableTextStyle,
   useAlf,
   useTheme,
+  utils,
 } from '#/alf'
 import {Button, ButtonIcon} from '#/components/Button'
-import {CirclePlus_Stroke2_Corner0_Rounded as PlusIcon} from '#/components/icons/CirclePlus'
+import {useInteractionState} from '#/components/hooks/useInteractionState'
 import {Image_Stroke2_Corner2_Rounded as ImageIcon} from '#/components/icons/Image'
 import {TimesLarge_Stroke2_Corner0_Rounded as XIcon} from '#/components/icons/Times'
 import {Image} from '#/components/images/AuthenticatedImage'
+import {IS_ANDROID, IS_WEB} from '#/env'
 import {POLL_MAX_OPTION_CHARS} from '../validation'
 
-const FIELD_HEIGHT = 56
-const IMAGE_SIZE = 48
+const FIELD_HEIGHT = 44
+const IMAGE_SIZE = 44
 
 export function PollOptionField({
   index,
   option,
   canRemove,
-  canAdd,
-  canAddMore,
   onChangeText,
   onPickImage,
   onRemoveImage,
-  onAdd,
   onRemove,
 }: {
   index: number
   option: PollOptionDraft
   canRemove: boolean
-  canAdd: boolean
-  canAddMore: boolean
   onChangeText: (value: string) => void
   onPickImage: () => void
   onRemoveImage: () => void
-  onAdd: () => void
   onRemove: () => void
 }) {
   const t = useTheme()
@@ -49,6 +45,11 @@ export function PollOptionField({
   const haptics = useHaptics()
   const {fonts} = useAlf()
   const [focused, setFocused] = useState(false)
+  const {
+    state: hovered,
+    onIn: onHoverIn,
+    onOut: onHoverOut,
+  } = useInteractionState()
 
   const optionNumber = index + 1
   const label = l`Poll option ${optionNumber}`
@@ -77,7 +78,7 @@ export function PollOptionField({
   }
 
   return (
-    <View style={[a.flex_row, a.align_center, a.gap_md]}>
+    <View style={[a.flex_row, a.align_center, a.gap_sm]}>
       <View
         style={[
           a.relative,
@@ -102,15 +103,19 @@ export function PollOptionField({
             haptics.tap()
             onPickImage()
           }}
-          style={[
+          style={({pressed}) => [
             a.w_full,
             a.h_full,
             a.align_center,
             a.justify_center,
-            a.rounded_sm,
+            a.border,
+            a.rounded_xs,
             a.overflow_hidden,
-            {
-              backgroundColor: t.palette.contrast_50,
+            t.atoms.bg_contrast_50,
+            t.atoms.border_contrast_low,
+            pressed && {
+              borderColor: t.palette.primary_500,
+              backgroundColor: t.palette.primary_25,
             },
           ]}>
           {imageUri ? (
@@ -124,7 +129,7 @@ export function PollOptionField({
               autoplay={false}
             />
           ) : (
-            <ImageIcon width={20} height={20} fill={t.palette.contrast_400} />
+            <ImageIcon width={18} height={18} fill={t.palette.contrast_500} />
           )}
         </Pressable>
         {imageUri ? (
@@ -141,36 +146,44 @@ export function PollOptionField({
               a.absolute,
               a.align_center,
               a.justify_center,
-              a.rounded_full,
+              a.rounded_2xs,
               {
                 top: 2,
                 right: 2,
-                width: 20,
-                height: 20,
+                width: 18,
+                height: 18,
                 zIndex: 1,
-                backgroundColor: 'rgba(0, 0, 0, 0.75)',
+                backgroundColor: utils.alpha(t.palette.black, 0.75),
               },
             ]}>
-            <XIcon width={12} height={12} fill={t.palette.white} />
+            <XIcon width={10} height={10} fill={t.palette.white} />
           </Pressable>
         ) : null}
       </View>
 
       <View
+        {...(IS_WEB
+          ? {
+              onMouseEnter: onHoverIn,
+              onMouseLeave: onHoverOut,
+            }
+          : {})}
         style={[
           a.flex_1,
           a.flex_row,
           a.align_center,
           a.border,
+          a.rounded_xs,
+          t.atoms.bg_contrast_50,
           t.atoms.border_contrast_low,
-          a.rounded_sm,
+          hovered && t.atoms.border_contrast_medium,
+          focused && {
+            backgroundColor: t.palette.primary_25,
+            borderColor: t.palette.primary_500,
+          },
           {
             height: FIELD_HEIGHT,
-            paddingLeft: 16,
-            paddingRight: 4,
-            borderColor: focused
-              ? t.palette.primary_500
-              : t.atoms.border_contrast_low.borderColor,
+            paddingRight: 6,
           },
         ]}>
         <TextInput
@@ -178,6 +191,12 @@ export function PollOptionField({
           accessibilityHint={l`Up to 25 characters`}
           autoCapitalize="none"
           autoCorrect={false}
+          cursorColor={t.palette.primary_500}
+          selectionColor={
+            IS_ANDROID
+              ? utils.alpha(t.palette.primary_500, 0.35)
+              : t.palette.primary_500
+          }
           keyboardAppearance={t.name === 'light' ? 'light' : 'dark'}
           maxLength={POLL_MAX_OPTION_CHARS}
           onBlur={() => setFocused(false)}
@@ -193,8 +212,9 @@ export function PollOptionField({
           <Button
             label={l`Remove option ${optionNumber}`}
             color="secondary"
-            shape="round"
+            shape="square"
             size="tiny"
+            style={[a.rounded_2xs]}
             onPress={() => {
               haptics.tap()
               onRemove()
@@ -203,23 +223,6 @@ export function PollOptionField({
           </Button>
         ) : null}
       </View>
-
-      {canAdd && canAddMore ? (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={l`Add option`}
-          accessibilityHint={l`Adds another poll option`}
-          hitSlop={8}
-          onPress={() => {
-            haptics.tap()
-            onAdd()
-          }}
-          style={[a.align_center, a.justify_center, {width: 32, height: 32}]}>
-          <PlusIcon width={24} height={24} fill={t.palette.primary_500} />
-        </Pressable>
-      ) : (
-        <View style={{width: 32, height: 32}} />
-      )}
     </View>
   )
 }

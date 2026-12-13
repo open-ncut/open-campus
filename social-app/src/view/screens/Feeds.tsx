@@ -408,7 +408,7 @@ export function FeedsScreen(_props: Props) {
       } else if (item.type === 'popularFeedsLoadingMore') {
         return (
           <View style={s.p10}>
-            <ActivityIndicator size="large" />
+            <ActivityIndicator size="large" color={t.palette.primary_500} />
           </View>
         )
       } else if (item.type === 'savedFeedsHeader') {

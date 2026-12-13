@@ -1,5 +1,9 @@
+mod plan;
+
+use self::plan::{
+    AudioMode, MAX_DIMENSION, Probe, VideoPlan, needs_scale_filter, parse_duration, plan_video,
+};
 use crate::cid::encode_base32_lower;
-use serde::Deserialize;
 use sha2::{Digest, Sha256};
 use std::{
     path::{Path, PathBuf},
@@ -17,6 +21,7 @@ const MAX_DURATION_SECONDS: f64 = 600.0;
 const MAX_PIXELS: u64 = 33_554_432;
 const FORMAT_LIST: &str = "mov,mp4,m4a,3gp,3g2,mj2,matroska,webm,mpeg,gif";
 const ENCODE_TIMEOUT: Duration = Duration::from_secs(20 * 60);
+const REMUX_TIMEOUT: Duration = Duration::from_secs(120);
 const PROBE_TIMEOUT: Duration = Duration::from_secs(30);
 
 pub(super) struct Tools {
@@ -102,24 +107,6 @@ pub(super) struct Output {
     pub height: u32,
 }
 
-#[derive(Deserialize)]
-struct Probe {
-    streams: Vec<VideoStream>,
-    format: Option<Container>,
-}
-
-#[derive(Deserialize)]
-struct VideoStream {
-    width: u32,
-    height: u32,
-    duration: Option<String>,
-}
-
-#[derive(Deserialize)]
-struct Container {
-    duration: Option<String>,
-}
-
 impl Tools {
     pub(super) fn from_env() -> Option<Self> {
         let ffmpeg = executable("OPEN_CAMPUS_FFMPEG", "/usr/bin/ffmpeg")?;
@@ -137,14 +124,17 @@ impl Tools {
         let thumbnail = work.join("poster.jpg");
         let source = self.probe(&input).await?;
         let source_stream = source
-            .streams
-            .first()
+            .primary_video()
             .ok_or_else(|| Failure::invalid("no_video_stream"))?;
-        if source_stream.width == 0
-            || source_stream.height == 0
-            || source_stream.width > 8192
-            || source_stream.height > 8192
-            || u64::from(source_stream.width) * u64::from(source_stream.height) > MAX_PIXELS
+        let (source_width, source_height) = (
+            source_stream.width.unwrap_or(0),
+            source_stream.height.unwrap_or(0),
+        );
+        if source_width == 0
+            || source_height == 0
+            || source_width > 8192
+            || source_height > 8192
+            || u64::from(source_width) * u64::from(source_height) > MAX_PIXELS
         {
             return Err(Failure::invalid("invalid_dimensions"));
         }
@@ -159,15 +149,53 @@ impl Tools {
             return Err(Failure::invalid("video_too_long"));
         }
 
-        timeout(
-            ENCODE_TIMEOUT,
-            self.encode(&input, &output, duration, progress),
-        )
-        .await
-        .map_err(|_| Failure::encoding())??;
+        let plan = plan_video(&source, source_stream, source.primary_audio(), duration);
+        match plan {
+            VideoPlan::Remux { audio } => {
+                let remuxed = timeout(
+                    REMUX_TIMEOUT,
+                    self.remux(&input, &output, audio, duration, progress),
+                )
+                .await;
+                let ok = matches!(remuxed, Ok(Ok(())))
+                    && tokio::fs::metadata(&output)
+                        .await
+                        .is_ok_and(|meta| meta.len() > 0 && meta.len() <= super::MAX_SIZE);
+                if ok {
+                    tracing::info!(?audio, "Processed video via remux fast path");
+                } else {
+                    tracing::warn!(
+                        ?audio,
+                        "Video remux fast path did not succeed, falling back to full encode"
+                    );
+                    let _ = tokio::fs::remove_file(&output).await;
+                    progress.store(0, Ordering::Relaxed);
+                    let needs_scale = needs_scale_filter(source_stream);
+                    timeout(
+                        ENCODE_TIMEOUT,
+                        self.encode(&input, &output, duration, needs_scale, progress),
+                    )
+                    .await
+                    .map_err(|_| Failure::encoding())??;
+                }
+            }
+            VideoPlan::Encode { needs_scale } => {
+                timeout(
+                    ENCODE_TIMEOUT,
+                    self.encode(&input, &output, duration, needs_scale, progress),
+                )
+                .await
+                .map_err(|_| Failure::encoding())??;
+            }
+        }
         let converted = self.probe(&output).await.map_err(|_| Failure::encoding())?;
-        let encoded = converted.streams.first().ok_or_else(Failure::encoding)?;
-        if encoded.width == 0 || encoded.height == 0 || encoded.width.max(encoded.height) > 1920 {
+        let encoded = converted.primary_video().ok_or_else(Failure::encoding)?;
+        let (encoded_width, encoded_height) =
+            (encoded.width.unwrap_or(0), encoded.height.unwrap_or(0));
+        if encoded_width == 0
+            || encoded_height == 0
+            || encoded_width.max(encoded_height) > MAX_DIMENSION
+        {
             return Err(Failure::encoding());
         }
 
@@ -208,8 +236,8 @@ impl Tools {
         Ok(Output {
             video: Asset::read(output, "video/mp4", super::MAX_SIZE).await?,
             thumbnail: Asset::read(thumbnail, "image/jpeg", 5 * 1024 * 1024).await?,
-            width: encoded.width,
-            height: encoded.height,
+            width: encoded_width,
+            height: encoded_height,
         })
     }
 
@@ -223,10 +251,8 @@ impl Tools {
                 "file,pipe",
                 "-format_whitelist",
                 FORMAT_LIST,
-                "-select_streams",
-                "V:0",
                 "-show_entries",
-                "stream=width,height,duration:format=duration",
+                "stream=codec_type,codec_name,codec_tag_string,pix_fmt,width,height,sample_aspect_ratio,avg_frame_rate,r_frame_rate,duration,bit_rate,channels:stream_disposition=attached_pic:stream_side_data=rotation:stream_tags=rotate:format=format_name,duration,bit_rate,size",
                 "-of",
                 "json",
             ])
@@ -240,45 +266,168 @@ impl Tools {
         serde_json::from_slice(&info.stdout).map_err(|_| Failure::invalid("invalid_video"))
     }
 
+    async fn remux(
+        &self,
+        input: &Path,
+        output: &Path,
+        audio: AudioMode,
+        duration: f64,
+        progress: &AtomicU8,
+    ) -> Result<(), Failure> {
+        let mut command = command(&self.ffmpeg);
+        command
+            .args([
+                "-nostdin",
+                "-y",
+                "-v",
+                "error",
+                "-protocol_whitelist",
+                "file,pipe",
+                "-format_whitelist",
+                FORMAT_LIST,
+                "-max_alloc",
+                "134217728",
+                "-i",
+            ])
+            .arg(input)
+            .args([
+                "-map",
+                "0:V:0",
+                "-map",
+                "0:a:0?",
+                "-map_metadata",
+                "-1",
+                "-map_chapters",
+                "-1",
+                "-c:v",
+                "copy",
+            ]);
+        match audio {
+            AudioMode::None => {}
+            AudioMode::Copy => {
+                command.args(["-c:a", "copy"]);
+            }
+            AudioMode::EncodeAac => {
+                command.args(["-c:a", "aac", "-ac", "2", "-b:a", "128k"]);
+            }
+        }
+        command
+            .args([
+                "-t",
+                "600",
+                "-movflags",
+                "+faststart",
+                "-progress",
+                "pipe:1",
+            ])
+            .arg(output)
+            .stdout(Stdio::piped());
+        run_ffmpeg_with_progress(command, duration, progress).await
+    }
+
     async fn encode(
         &self,
         input: &Path,
         output: &Path,
         duration: f64,
+        needs_scale: bool,
         progress: &AtomicU8,
     ) -> Result<(), Failure> {
         let mut command = command(&self.ffmpeg);
-        command.args([
-            "-nostdin", "-v", "error", "-protocol_whitelist", "file,pipe",
-            "-format_whitelist", FORMAT_LIST, "-max_alloc", "134217728",
-            "-threads", "2", "-i",
-        ]).arg(input).args([
-            "-map", "0:V:0", "-map", "0:a:0?", "-map_metadata", "-1", "-map_chapters", "-1",
-            "-vf", "scale=w='max(2,trunc(iw*min(1,1920/max(iw,ih))/2)*2)':h='max(2,trunc(ih*min(1,1920/max(iw,ih))/2)*2)',setsar=1",
-            "-filter_threads", "2", "-threads", "2", "-c:v", "libx264", "-preset", "veryfast",
-            "-pix_fmt", "yuv420p", "-crf", "23", "-maxrate", "3M", "-bufsize", "6M",
-            "-r", "30", "-c:a", "aac", "-ac", "2", "-b:a", "128k",
-            "-t", "600", "-movflags", "+faststart", "-progress", "pipe:1",
-        ]).arg(output)
+        command
+            .args([
+                "-nostdin",
+                "-y",
+                "-v",
+                "error",
+                "-protocol_whitelist",
+                "file,pipe",
+                "-format_whitelist",
+                FORMAT_LIST,
+                "-max_alloc",
+                "134217728",
+                "-threads",
+                "2",
+                "-i",
+            ])
+            .arg(input)
+            .args([
+                "-map",
+                "0:V:0",
+                "-map",
+                "0:a:0?",
+                "-map_metadata",
+                "-1",
+                "-map_chapters",
+                "-1",
+            ]);
+        if needs_scale {
+            command.args([
+                "-vf",
+                "scale=w='max(2,trunc(iw*min(1,1920/max(iw,ih))/2)*2)':h='max(2,trunc(ih*min(1,1920/max(iw,ih))/2)*2)',setsar=1",
+                "-filter_threads",
+                "2",
+            ]);
+        }
+        command
+            .args([
+                "-threads",
+                "2",
+                "-c:v",
+                "libx264",
+                "-preset",
+                "superfast",
+                "-pix_fmt",
+                "yuv420p",
+                "-crf",
+                "23",
+                "-maxrate",
+                "3M",
+                "-bufsize",
+                "6M",
+                "-r",
+                "30",
+                "-c:a",
+                "aac",
+                "-ac",
+                "2",
+                "-b:a",
+                "128k",
+                "-t",
+                "600",
+                "-movflags",
+                "+faststart",
+                "-progress",
+                "pipe:1",
+            ])
+            .arg(output)
             .stdout(Stdio::piped());
-        let mut child = command.spawn()?;
-        let pipe = child.stdout.take().ok_or_else(Failure::encoding)?;
-        let mut lines = BufReader::new(pipe).lines();
-        while let Some(line) = lines.next_line().await? {
-            if let Some(micros) = line
-                .strip_prefix("out_time_us=")
-                .or_else(|| line.strip_prefix("out_time_ms="))
-                .and_then(|n| n.parse::<f64>().ok())
-            {
-                let percent = (micros / (duration * 1_000_000.0) * 100.0).clamp(0.0, 99.0) as u8;
-                progress.fetch_max(percent, Ordering::Relaxed);
-            }
-        }
-        if !child.wait().await?.success() {
-            return Err(Failure::encoding());
-        }
-        Ok(())
+        run_ffmpeg_with_progress(command, duration, progress).await
     }
+}
+
+async fn run_ffmpeg_with_progress(
+    mut command: Command,
+    duration: f64,
+    progress: &AtomicU8,
+) -> Result<(), Failure> {
+    let mut child = command.spawn()?;
+    let pipe = child.stdout.take().ok_or_else(Failure::encoding)?;
+    let mut lines = BufReader::new(pipe).lines();
+    while let Some(line) = lines.next_line().await? {
+        if let Some(micros) = line
+            .strip_prefix("out_time_us=")
+            .or_else(|| line.strip_prefix("out_time_ms="))
+            .and_then(|n| n.parse::<f64>().ok())
+        {
+            let percent = (micros / (duration * 1_000_000.0) * 100.0).clamp(0.0, 99.0) as u8;
+            progress.fetch_max(percent, Ordering::Relaxed);
+        }
+    }
+    if !child.wait().await?.success() {
+        return Err(Failure::encoding());
+    }
+    Ok(())
 }
 
 fn executable(variable: &str, fallback: &str) -> Option<PathBuf> {
@@ -293,10 +442,4 @@ fn command(path: &Path) -> Command {
         .stdin(Stdio::null())
         .stderr(Stdio::null());
     command
-}
-
-fn parse_duration(raw: &str) -> Option<f64> {
-    raw.parse::<f64>()
-        .ok()
-        .filter(|value| value.is_finite() && *value > 0.0)
 }

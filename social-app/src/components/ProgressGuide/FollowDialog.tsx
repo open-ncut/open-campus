@@ -15,8 +15,10 @@ import {type ListMethods} from '#/view/com/util/List'
 import {
   atoms as a,
   native,
+  platform,
   useBreakpoints,
   useTheme,
+  utils,
   type ViewStyleProp,
   web,
 } from '#/alf'
@@ -697,6 +699,11 @@ function SearchInput({
         onBlur={onBlur}
         style={[a.flex_1, a.py_md, a.text_md, t.atoms.text]}
         placeholderTextColor={t.palette.contrast_500}
+        cursorColor={t.palette.primary_500}
+        selectionColor={platform({
+          android: utils.alpha(t.palette.primary_500, 0.35),
+          default: t.palette.primary_500,
+        })}
         keyboardAppearance={t.name === 'light' ? 'light' : 'dark'}
         returnKeyType="search"
         clearButtonMode="while-editing"

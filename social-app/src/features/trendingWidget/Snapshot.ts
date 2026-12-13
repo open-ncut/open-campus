@@ -1,5 +1,10 @@
 import {type app} from '#/lexicons'
 
+export type TrendingWidgetAccentColors = {
+  light: string
+  dark: string
+}
+
 export type TrendingWidgetCopy = {
   emptyMessage: string
   shortTitle: string
@@ -12,4 +17,5 @@ export function updateTrendingWidgetSnapshot(
   _trends: Trend[],
   _copy: TrendingWidgetCopy,
   _recId?: string,
+  _accentColors?: TrendingWidgetAccentColors,
 ) {}

@@ -24,7 +24,7 @@ import {
   type LinkFacetMatch,
   suggestLinkCardUri,
 } from '#/view/com/composer/text-input/text-input-util'
-import {atoms as a, useAlf} from '#/alf'
+import {atoms as a, useAlf, utils} from '#/alf'
 import {normalizeTextStyles} from '#/alf/typography'
 import {IS_ANDROID} from '#/env'
 import {app} from '#/lexicons'
@@ -215,6 +215,12 @@ export function TextInput({
           onSelectionChange={onSelectionChange}
           placeholder={placeholder}
           placeholderTextColor={t.atoms.text_contrast_low.color}
+          cursorColor={t.palette.primary_500}
+          selectionColor={
+            IS_ANDROID
+              ? utils.alpha(t.palette.primary_500, 0.35)
+              : t.palette.primary_500
+          }
           keyboardAppearance={theme.colorScheme}
           autoFocus={props.autoFocus !== undefined ? props.autoFocus : true}
           allowFontScaling

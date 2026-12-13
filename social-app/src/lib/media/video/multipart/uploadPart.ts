@@ -56,8 +56,12 @@ function sendPart(
       resolve(result)
     }
 
+    // Cap in-flight XHR upload progress at 95% until the server confirms the
+    // part with a 2xx response (browsers report bytes buffered into the local
+    // TCP send buffer, which can hit 100% before the server finishes receiving).
+    const inFlightCap = Math.max(0, Math.floor(part.size * 0.95))
     xhr.upload.addEventListener('progress', event => {
-      onProgress(event.loaded)
+      onProgress(Math.min(event.loaded, inFlightCap))
     })
     xhr.onerror = () => {
       rejectOnce(new TypeError('Network request failed'))

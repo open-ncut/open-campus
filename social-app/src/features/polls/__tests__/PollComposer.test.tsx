@@ -1,8 +1,11 @@
 import {createElement as mockCreateElement, type ReactNode} from 'react'
 import {
   Pressable as mockPressable,
+  type StyleProp,
+  StyleSheet,
   Text as mockText,
   View as mockView,
+  type ViewStyle,
 } from 'react-native'
 import {setupI18n} from '@lingui/core'
 import {I18nProvider} from '@lingui/react'
@@ -29,6 +32,14 @@ jest.mock('#/lib/hooks/useNonReactiveCallback', () => ({
 jest.mock('#/lib/hooks/usePermissions', () => ({
   usePhotoLibraryPermission: () => ({
     requestPhotoAccessIfNeeded: jest.fn(),
+  }),
+}))
+
+jest.mock('#/components/hooks/useInteractionState', () => ({
+  useInteractionState: () => ({
+    state: false,
+    onIn: jest.fn(),
+    onOut: jest.fn(),
   }),
 }))
 
@@ -71,20 +82,42 @@ jest.mock('#/components/Prompt', () => ({
 }))
 
 jest.mock('#/alf', () => {
-  const atoms = new Proxy({}, {get: () => ({})})
+  const atomsMap: Record<string, object> = {
+    rounded_xs: {borderRadius: 4},
+    rounded_2xs: {borderRadius: 2},
+  }
+  const atoms = new Proxy(atomsMap, {
+    get: (target, prop: string) => target[prop] ?? {},
+  })
   const palette = new Proxy(
-    {primary_500: '#1083fe', negative_500: '#e00', white: '#fff'},
+    {
+      primary_25: '#eef6ff',
+      primary_500: '#1083fe',
+      negative_500: '#e00',
+      white: '#fff',
+      black: '#000',
+    },
     {get: (t, p) => (p in t ? t[p as keyof typeof t] : '#000')},
   )
   return {
     atoms,
     applyFonts: () => {},
+    web: (s: unknown) => s,
+    utils: {
+      alpha: (color: string, opacity: number) => `${color}@${opacity}`,
+    },
     useAlf: () => ({fonts: {family: 'theme', scaleMultiplier: 1}}),
     useTheme: () => ({
       name: 'light',
       palette,
       atoms: new Proxy(
-        {text: {color: '#000'}, border_contrast_low: {borderColor: '#ccc'}},
+        {
+          bg: {backgroundColor: '#fff'},
+          bg_contrast_50: {backgroundColor: '#eff2f6'},
+          text: {color: '#000'},
+          border_contrast_low: {borderColor: '#ccc'},
+          border_contrast_medium: {borderColor: '#999'},
+        },
         {get: (t, p) => (p in t ? t[p as keyof typeof t] : {})},
       ),
     }),
@@ -100,39 +133,63 @@ jest.mock('#/components/Button', () => ({
     children,
     onPress,
     label,
+    style,
   }: {
     children: ReactNode
     onPress?: () => void
     label?: string
+    style?: StyleProp<ViewStyle>
   }) =>
     mockCreateElement(
       mockPressable,
-      {onPress, accessibilityLabel: label},
+      {onPress, accessibilityLabel: label, style},
       children,
     ),
   ButtonIcon: () => null,
+  ButtonText: mockText,
 }))
 
-jest.mock('#/components/Menu', () => ({
-  Root: ({children}: {children: ReactNode}) => children,
-  Trigger: () => null,
-  Outer: () => null,
-  Group: () => null,
+jest.mock('#/components/Select', () => ({
+  Root: ({children}: {children: ReactNode}) =>
+    mockCreateElement(mockView, {testID: 'mockSelectRoot'}, children),
+  Trigger: ({
+    children,
+    label,
+  }: {
+    children:
+      | ReactNode
+      | ((arg: {
+          props: {accessibilityLabel: string; onPress: () => void}
+          state: {hovered: boolean; focused: boolean; pressed: boolean}
+        }) => ReactNode)
+    label: string
+  }) =>
+    typeof children === 'function'
+      ? children({
+          props: {accessibilityLabel: label, onPress: () => {}},
+          state: {hovered: false, focused: false, pressed: false},
+        })
+      : children,
+  Content: () => null,
   Item: () => null,
+  ItemIndicator: () => null,
   ItemText: () => null,
 }))
 
 jest.mock('#/components/icons/Chevron', () => ({
   ChevronBottom_Stroke2_Corner0_Rounded: () => null,
 }))
-jest.mock('#/components/icons/CirclePlus', () => ({
-  CirclePlus_Stroke2_Corner0_Rounded: () => null,
-}))
 jest.mock('#/components/icons/Image', () => ({
   Image_Stroke2_Corner2_Rounded: () => null,
 }))
+jest.mock('#/components/icons/Plus', () => ({
+  PlusLarge_Stroke2_Corner0_Rounded: () => null,
+}))
 jest.mock('#/components/icons/Times', () => ({
   TimesLarge_Stroke2_Corner0_Rounded: () => null,
+}))
+jest.mock('#/components/icons/Trash', () => ({
+  Trash_Stroke2_Corner0_Rounded: () => null,
 }))
 jest.mock('#/components/images/AuthenticatedImage', () => ({
   Image: () => null,
@@ -144,6 +201,32 @@ jest.mock('#/components/Toast', () => ({
 describe('PollComposer', () => {
   beforeEach(() => {
     jest.clearAllMocks()
+  })
+
+  it('uses unified 4px sharp corners across composer buttons and duration triggers', () => {
+    render(
+      <I18nProvider i18n={i18n}>
+        <PollComposer
+          poll={{options: [{text: ''}, {text: ''}], durationSeconds: 86400}}
+          onChange={jest.fn()}
+          onRemove={jest.fn()}
+        />
+      </I18nProvider>,
+    )
+
+    const addBtnStyle = StyleSheet.flatten(
+      screen.getByLabelText('Add option').props.style,
+    ) as ViewStyle
+    const removeBtnStyle = StyleSheet.flatten(
+      screen.getByLabelText('Remove poll').props.style,
+    ) as ViewStyle
+    const daysTriggerStyle = StyleSheet.flatten(
+      screen.getByLabelText('Days 1').props.style,
+    ) as ViewStyle
+
+    expect(addBtnStyle.borderRadius).toBe(4)
+    expect(removeBtnStyle.borderRadius).toBe(4)
+    expect(daysTriggerStyle.borderRadius).toBe(4)
   })
 
   it('removes an empty poll immediately without opening confirmation', () => {

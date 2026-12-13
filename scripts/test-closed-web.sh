@@ -47,6 +47,8 @@ suites=(
   src/features/polls/__tests__/PollEmbed.test.tsx
   src/features/polls/__tests__/PollComposer.test.tsx
   src/features/shareCard/__tests__/api.test.ts
+  src/features/shareCard/__tests__/ShareCard.test.tsx
+  src/features/shareCard/__tests__/ShareCardDialogFooter.test.tsx
   src/features/shareCard/helpers.test.ts
   src/features/shareCard/attribution.test.ts
   src/features/shareCard/config.test.ts

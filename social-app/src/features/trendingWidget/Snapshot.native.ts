@@ -1,6 +1,13 @@
+import * as persisted from '#/state/persisted'
+import {getAccentThemes, resolveAccent} from '#/alf'
 import {createWidgetTopicUrl} from '#/features/trendingWidget/links'
 import TrendingTopicsWidget from '#/features/trendingWidget/TrendingTopicsWidget'
 import {type app} from '#/lexicons'
+
+export type TrendingWidgetAccentColors = {
+  light: string
+  dark: string
+}
 
 export type TrendingWidgetCopy = {
   emptyMessage: string
@@ -14,8 +21,19 @@ export function updateTrendingWidgetSnapshot(
   trends: Trend[],
   copy: TrendingWidgetCopy,
   recId?: string,
+  accentColors?: TrendingWidgetAccentColors,
 ) {
+  const fallbackThemes = accentColors
+    ? undefined
+    : getAccentThemes(resolveAccent(persisted.get('accent')))
+  const accentColorLight =
+    accentColors?.light ?? fallbackThemes!.light.palette.primary_500
+  const accentColorDark =
+    accentColors?.dark ?? fallbackThemes!.dark.palette.primary_500
+
   TrendingTopicsWidget.updateSnapshot({
+    accentColorLight,
+    accentColorDark,
     emptyMessage: copy.emptyMessage,
     shortTitle: copy.shortTitle,
     title: copy.title,

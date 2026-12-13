@@ -186,7 +186,7 @@ async fn process(state: &AppState, service: &Service, job: Job, lease: &str) {
     let progress = AtomicU8::new(0);
     let result = prepare(state, &job, &job_dir, &work.0, tools, &progress);
     tokio::pin!(result);
-    let mut heartbeat = tokio::time::interval(Duration::from_secs(5));
+    let mut heartbeat = tokio::time::interval(Duration::from_secs(2));
     // The claim already published an initial processing state.
     heartbeat.tick().await;
     let result = loop {

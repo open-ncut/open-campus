@@ -22,6 +22,7 @@
     >
     <meta name="referrer" content="no-referrer">
     <meta name="robots" content="noindex, nofollow, noarchive">
+    <meta name="color-scheme" content="light dark">
     <meta name="theme-color">
     <!--
       This viewport works for phones with notches.
@@ -85,16 +86,19 @@
         font-synthesis-weight: none;
       }
       :root {
+        color-scheme: light;
         --text: black;
         --background: white;
-        --backgroundLight: #e2e7ee;
+        --backgroundLight: #DCE2EA;
+        --accent: #006AFF;
       }
       @media (prefers-color-scheme: dark) {
         :root {
           color-scheme: dark;
           --text: white;
-          --background: black;
-          --backgroundLight: #232e3e;
+          --background: #151D28;
+          --backgroundLight: #2C3A4E;
+          --accent: #0F73FF;
         }
       }
       html,
@@ -104,14 +108,17 @@
         flex: 1 0 auto;
         min-height: 100%;
         width: 100%;
+        background-color: var(--background);
       }
       html.theme--light,
       html.theme--light body,
       html.theme--light #root {
+        color-scheme: light;
         background-color: white;
         --text: black;
         --background: white;
         --backgroundLight: #DCE2EA;
+        --accent: #006AFF;
       }
       html.theme--dark,
       html.theme--dark body,
@@ -121,6 +128,7 @@
         --text: white;
         --background: black;
         --backgroundLight: #232E3E;
+        --accent: #0F73FF;
       }
       html.theme--dim,
       html.theme--dim body,
@@ -130,6 +138,7 @@
         --text: white;
         --background: #151D28;
         --backgroundLight: #2C3A4E;
+        --accent: #0F73FF;
       }
       #splash {
         display: flex;
@@ -145,6 +154,9 @@
         position: relative;
         top: -50px;
         width: 100px;
+      }
+      #splash svg path {
+        fill: var(--accent, #006AFF);
       }
       /**
        * We need these styles to prevent shifting due to scrollbar show/hide on
@@ -195,7 +207,7 @@
               <button
                 type="submit"
                 style="
-                  background-color: #4630eb;
+                  background-color: var(--accent, #006AFF);
                   border-radius: 100px;
                   border: none;
                   box-shadow: none;

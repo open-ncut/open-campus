@@ -1,10 +1,12 @@
 import {createSinglePathSVG} from './TEMPLATE'
 
 /**
- * Handwritten poll glyph for the composer button. Kept outside the generated
- * icon set because the artwork was supplied separately for this control.
+ * 2px-stroke poll bar glyph aligned with the ALF composer toolbar icon set.
  */
-export const Poll_Filled_Corner0_Rounded = createSinglePathSVG({
-  path: 'M6 5c-1.1 0-2 .895-2 2s.9 2 2 2 2-.895 2-2-.9-2-2-2zM2 7c0-2.209 1.79-4 4-4s4 1.791 4 4-1.79 4-4 4-4-1.791-4-4zm20 1H12V6h10v2zM6 15c-1.1 0-2 .895-2 2s.9 2 2 2 2-.895 2-2-.9-2-2-2zm-4 2c0-2.209 1.79-4 4-4s4 1.791 4 4-1.79 4-4 4-4-1.791-4-4zm20 1H12v-2h10v2zM7 7c0 .552-.45 1-1 1s-1-.448-1-1 .45-1 1-1 1 .448 1 1z',
+export const Poll_Stroke2_Corner0_Rounded = createSinglePathSVG({
+  path: 'M4 3a1 1 0 0 1 1 1v16a1 1 0 1 1-2 0V4a1 1 0 0 1 1-1Zm3 4a1 1 0 0 1 1-1h8a1 1 0 1 1 0 2H8a1 1 0 0 1-1-1Zm0 5a1 1 0 0 1 1-1h12a1 1 0 1 1 0 2H8a1 1 0 0 1-1-1Zm0 5a1 1 0 0 1 1-1h6a1 1 0 1 1 0 2H8a1 1 0 0 1-1-1Z',
   viewBox: '0 0 24 24',
 })
+
+/** @deprecated Import `Poll_Stroke2_Corner0_Rounded` instead. */
+export const Poll_Filled_Corner0_Rounded = Poll_Stroke2_Corner0_Rounded

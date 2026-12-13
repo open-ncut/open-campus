@@ -1,8 +1,10 @@
 import {type ReactNode} from 'react'
-import {createContext, useContext} from 'react'
+import {createContext, useContext, useMemo} from 'react'
 import {type TextStyle, type ViewStyle} from 'react-native'
 import {type ThemeName} from '@bsky.app/alf'
 
+import {useAlf} from '#/alf'
+import {colors} from './styles'
 import {darkTheme, defaultTheme, dimTheme} from './themes'
 
 export type ColorScheme = 'light' | 'dark'
@@ -87,16 +89,39 @@ ThemeContext.displayName = 'ThemeContext'
 
 export const useTheme = () => useContext(ThemeContext)
 
-function getTheme(theme: ThemeName) {
-  switch (theme) {
-    case 'light':
-      return defaultTheme
-    case 'dim':
-      return dimTheme
-    case 'dark':
-      return darkTheme
-    default:
-      return defaultTheme
+function getTheme(theme: ThemeName, alfThemes: ReturnType<typeof useAlf>['themes']): Theme {
+  const base =
+    theme === 'dim' ? dimTheme : theme === 'dark' ? darkTheme : defaultTheme
+  const activeTheme = alfThemes[theme] ?? alfThemes.light
+  const activePal = activeTheme.palette
+  const lightPal = alfThemes.light.palette
+  const darkPal = alfThemes.dark.palette
+  const linkColor = activeTheme.atoms.text_link.color
+
+  return {
+    ...base,
+    palette: {
+      ...base.palette,
+      default: {
+        ...base.palette.default,
+        link: linkColor,
+      },
+      primary: {
+        ...base.palette.primary,
+        background: lightPal.primary_500,
+        backgroundLight: lightPal.primary_400,
+        text: colors.white,
+        textLight: lightPal.primary_100,
+        textInverted:
+          theme === 'light' ? lightPal.primary_500 : activePal.primary_600,
+        link: lightPal.primary_100,
+        border: lightPal.primary_600,
+      },
+      inverted: {
+        ...base.palette.inverted,
+        link: theme === 'light' ? darkPal.primary_600 : lightPal.primary_500,
+      },
+    },
   }
 }
 
@@ -104,7 +129,11 @@ export const ThemeProvider: React.FC<ThemeProviderProps> = ({
   theme,
   children,
 }) => {
-  const themeValue = getTheme(theme)
+  const {themes: alfThemes} = useAlf()
+  const themeValue = useMemo(
+    () => getTheme(theme, alfThemes),
+    [theme, alfThemes],
+  )
 
   return (
     <ThemeContext.Provider value={themeValue}>{children}</ThemeContext.Provider>

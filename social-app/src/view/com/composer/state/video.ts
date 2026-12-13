@@ -17,6 +17,10 @@ import {logger} from '#/logger'
 import {OPEN_CAMPUS_CLOSED} from '#/env'
 import {app} from '#/lexicons'
 import {
+  createUploadStatsTracker,
+  type UploadMetrics,
+} from './uploadStats'
+import {
   advanceVideoProgress,
   didSkipVideoCompression,
   videoProgressForPhase,
@@ -42,7 +46,12 @@ export type VideoAction =
       blobRef: BlobRef
       signal: AbortSignal
     }
-  | {type: 'update_progress'; progress: number; signal: AbortSignal}
+  | {
+      type: 'update_progress'
+      progress: number
+      uploadMetrics?: UploadMetrics
+      signal: AbortSignal
+    }
   | {
       type: 'update_alt_text'
       altText: string
@@ -107,6 +116,7 @@ type CompressingState = {
 type UploadingState = {
   status: 'uploading'
   progress: number
+  uploadMetrics: UploadMetrics
   compressionSkipped: boolean
   abortController: AbortController
   asset: ImagePickerAsset
@@ -186,14 +196,24 @@ export function videoReducer(
       captions: state.captions,
     }
   } else if (action.type === 'update_progress') {
-    if (state.status === 'compressing' || state.status === 'uploading') {
-      const phase =
-        state.status === 'uploading' && state.compressionSkipped
-          ? 'uploadingWithoutCompression'
-          : state.status
+    if (state.status === 'compressing') {
+      return {
+        ...state,
+        progress: advanceVideoProgress(
+          state.progress,
+          'compressing',
+          action.progress,
+        ),
+      }
+    }
+    if (state.status === 'uploading') {
+      const phase = state.compressionSkipped
+        ? 'uploadingWithoutCompression'
+        : 'uploading'
       return {
         ...state,
         progress: advanceVideoProgress(state.progress, phase, action.progress),
+        uploadMetrics: action.uploadMetrics ?? state.uploadMetrics,
       }
     }
   } else if (action.type === 'update_alt_text') {
@@ -216,6 +236,13 @@ export function videoReducer(
             : 'uploading',
           0,
         ),
+        uploadMetrics: {
+          progress: 0,
+          loadedBytes: 0,
+          totalBytes: action.video.size,
+          bytesPerSecond: null,
+          etaSeconds: null,
+        },
         compressionSkipped: action.compressionSkipped,
         abortController: state.abortController,
         asset: state.asset,
@@ -337,6 +364,8 @@ export async function processVideo(
   let uploadResponse: app.bsky.video.defs.JobStatus | undefined
   try {
     telemetry.uploadStarted(video.size)
+    const trackUploadStats = createUploadStatsTracker(video.size)
+    let lastDispatchedAt = 0
     uploadResponse = await uploadVideo({
       video,
       client,
@@ -344,7 +373,18 @@ export async function processVideo(
       signal,
       i18n,
       setProgress: p => {
-        dispatch({type: 'update_progress', progress: p, signal})
+        const metrics = trackUploadStats(p)
+        const now = Date.now()
+        if (p < 1 && now - lastDispatchedAt < 200) {
+          return
+        }
+        lastDispatchedAt = now
+        dispatch({
+          type: 'update_progress',
+          progress: p,
+          uploadMetrics: metrics,
+          signal,
+        })
       },
     })
   } catch (e) {

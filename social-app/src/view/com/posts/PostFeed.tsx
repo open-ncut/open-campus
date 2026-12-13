@@ -1061,7 +1061,7 @@ let PostFeed = ({
 
     return isFetchingNextPage ? (
       <View style={[styles.feedFooter]}>
-        <ActivityIndicator />
+        <ActivityIndicator color={t.palette.primary_500} />
         <View style={{height: offset}} />
       </View>
     ) : shouldRenderPageFillLimit ? (

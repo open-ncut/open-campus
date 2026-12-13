@@ -4,8 +4,7 @@ import {Trans, useLingui} from '@lingui/react/macro'
 
 import {useCallOnce} from '#/lib/once'
 import {Nux} from '#/state/queries/nuxs'
-import {atoms as a, useTheme, web} from '#/alf'
-import {themes} from '#/alf/themes'
+import {atoms as a, useAlf, useTheme, web} from '#/alf'
 import {Button, ButtonText} from '#/components/Button'
 import * as Dialog from '#/components/Dialog'
 import {useNuxDialogContext} from '#/components/dialogs/nuxs'
@@ -49,6 +48,7 @@ function Announcement({
   inviteFriendsControl: Dialog.DialogControlProps
 }) {
   const t = useTheme()
+  const {themes: alfThemes} = useAlf()
   const {t: l} = useLingui()
   const ax = useAnalytics()
   const nuxDialogs = useNuxDialogContext()
@@ -120,11 +120,11 @@ function Announcement({
                   fixed light background, so the tag must stay dark in any
                   theme to remain legible. */}
               <View style={[a.flex_row, a.align_center, a.gap_xs]}>
-                <SparkleIcon fill={themes.lightPalette.primary_800} size="sm" />
+                <SparkleIcon fill={alfThemes.lightPalette.primary_800} size="sm" />
                 <Text
                   style={[
                     a.font_semi_bold,
-                    {color: themes.lightPalette.primary_800},
+                    {color: alfThemes.lightPalette.primary_800},
                   ]}>
                   <Trans>New Feature</Trans>
                 </Text>

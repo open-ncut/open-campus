@@ -1,10 +1,47 @@
 import {AtUri} from '@atproto/syntax'
+import {type Theme, utils as alfUtils} from '@bsky.app/alf'
 
 import {resolveLocalAssetUrl} from '#/lib/media/localAsset'
 import {makeProfileLink} from '#/lib/routes/links'
 import {toShareUrl} from '#/lib/strings/url-helpers'
-import {app} from '#/lexicons'
+import {app, social} from '#/lexicons'
 import * as bsky from '#/types/bsky'
+
+export type ShareCardPalette = {
+  cardBg: string
+  actionbarBg: string
+  ink: string
+  muted: string
+  softBg: string
+  softBorder: string
+  windowBorder: string
+  fadeStart: string
+  qrInk: string
+  brandAccent: string
+}
+
+/**
+ * Derives share-card surfaces and ink directly from the active ALF theme
+ * (including `light`, `dim`, or `dark` and the user's chosen `accent` scale).
+ */
+export function getShareCardPalette(theme: Theme): ShareCardPalette {
+  const cardBg = theme.atoms.bg.backgroundColor
+  return {
+    cardBg,
+    actionbarBg: theme.atoms.bg_contrast_25.backgroundColor,
+    ink: theme.atoms.text.color,
+    muted: theme.atoms.text_contrast_medium.color,
+    softBg: theme.atoms.bg_contrast_25.backgroundColor,
+    softBorder: theme.atoms.border_contrast_low.borderColor,
+    windowBorder:
+      theme.scheme === 'light'
+        ? theme.atoms.border_contrast_medium.borderColor
+        : theme.atoms.border_contrast_low.borderColor,
+    fadeStart: alfUtils.alpha(cardBg, 0),
+    qrInk: theme.atoms.text.color,
+    brandAccent: theme.palette.primary_500,
+  }
+}
 
 export const SHARE_CARD_WIDTH = 600
 
@@ -126,16 +163,40 @@ function getPostVideoThumbnail(
 }
 
 /**
+ * Local thumbnails attached to poll options so image-poll share cards wait
+ * for option media before capture.
+ */
+function getPostPollThumbnails(
+  post: app.bsky.feed.defs.PostView,
+): string[] {
+  const embed = post.embed
+  if (!embed || !bsky.isType(social.opencampus.embed.poll.view, embed)) {
+    return []
+  }
+  const urls: string[] = []
+  for (const option of embed.options) {
+    const url =
+      resolveLocalAssetUrl(option.image?.thumb) ??
+      resolveLocalAssetUrl(option.image?.fullsize)
+    if (url) urls.push(url)
+  }
+  return urls
+}
+
+/**
  * Local URLs for media that the share card must load before capture. The
  * dialog prefetches these and ShareCard waits briefly for them; embeds without
- * media (text, link cards, polls) are ready immediately.
+ * media (text, link cards, text-only polls) are ready immediately.
  */
 function getPostEmbedMediaUrls(
   post: app.bsky.feed.defs.PostView,
 ): string[] {
   const images = getPostImages(post).map(image => image.url)
+  const pollThumbs = getPostPollThumbnails(post)
   const thumbnail = getPostVideoThumbnail(post)
-  return thumbnail ? [thumbnail, ...images] : images
+  return thumbnail
+    ? [thumbnail, ...images, ...pollThumbs]
+    : [...images, ...pollThumbs]
 }
 
 /**

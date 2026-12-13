@@ -5,7 +5,13 @@ import {LinearGradient} from 'expo-linear-gradient'
 import {RichText as RichTextAPI} from '@bsky/sdk/richtext'
 
 import {resolveLocalAssetUrl} from '#/lib/media/localAsset'
-import {atoms as a, ThemeProvider} from '#/alf'
+import {useThemePrefs} from '#/state/shell'
+import {
+  atoms as a,
+  Context as AlfContext,
+  getAccentThemes,
+  useAlf,
+} from '#/alf'
 import {useThemeName} from '#/alf/util/useColorModeTheme'
 import {Image} from '#/components/images/AuthenticatedImage'
 import {Embed, PostEmbedViewContext} from '#/components/Post/Embed'
@@ -24,10 +30,8 @@ import {
 } from './helpers'
 import {
   ACTIONBAR_HEIGHT,
-  CARD_FONT_FAMILY,
   CONTENT_PADDING,
-  DARK_PALETTE,
-  LIGHT_PALETTE,
+  getShareCardPalette,
   OUTER_PADDING,
   SHARE_CARD_FADE_HEIGHT,
   ShareCardFrame,
@@ -64,8 +68,22 @@ export function ShareCard({
   onLayout?: (height: number) => void
   onMediaReady?: (ready: boolean) => void
 }) {
+  const alf = useAlf()
   const themeName = useThemeName()
-  const palette = themeName === 'light' ? LIGHT_PALETTE : DARK_PALETTE
+  const {accent} = useThemePrefs()
+  const accentThemes = getAccentThemes(accent)
+  const activeTheme = accentThemes[themeName]
+  const palette = getShareCardPalette(activeTheme)
+  const alfValue = {
+    ...alf,
+    themeName,
+    themes: {
+      ...alf.themes,
+      ...accentThemes,
+    },
+    theme: activeTheme,
+  }
+
   const [height, setHeight] = useState(0)
   const [contentHeight, setContentHeight] = useState(0)
   const [footerHeight, setFooterHeight] = useState(ACTIONBAR_HEIGHT)
@@ -144,146 +162,140 @@ export function ShareCard({
         ref={viewRef}
         options={captureOptions}
         onLayout={handleLayout}>
-        <ShareCardFrame
-          palette={palette}
-          cardWidth={SHARE_CARD_WIDTH}
-          qrShareUrl={qrShareUrl}
-          qrLoading={qrLoading}
-          onFooterLayout={event =>
-            setFooterHeight(event.nativeEvent.layout.height)
-          }>
-          <View style={{maxHeight: contentMaxHeight, overflow: 'hidden'}}>
-            <View
-              onLayout={event =>
-                setContentHeight(event.nativeEvent.layout.height)
-              }
-              pointerEvents="none">
+        <AlfContext.Provider value={alfValue}>
+          <ShareCardFrame
+            palette={palette}
+            cardWidth={SHARE_CARD_WIDTH}
+            qrShareUrl={qrShareUrl}
+            qrLoading={qrLoading}
+            onFooterLayout={event =>
+              setFooterHeight(event.nativeEvent.layout.height)
+            }>
+            <View style={{maxHeight: contentMaxHeight, overflow: 'hidden'}}>
               <View
-                style={[
-                  a.flex_row,
-                  a.align_center,
-                  {gap: 12, marginBottom: 16},
-                ]}>
+                onLayout={event =>
+                  setContentHeight(event.nativeEvent.layout.height)
+                }
+                pointerEvents="none">
                 <View
-                  style={{
-                    width: 44,
-                    height: 44,
-                    borderRadius: 22,
-                    overflow: 'hidden',
-                    backgroundColor: palette.softBg,
-                  }}>
-                  {avatarUrl ? (
-                    <Image
-                      source={{uri: avatarUrl}}
-                      contentFit="cover"
-                      transition={0}
-                      cachePolicy="memory-disk"
-                      accessibilityLabel={displayName}
-                      accessibilityHint=""
-                      accessibilityIgnoresInvertColors
-                      style={{width: 44, height: 44}}
-                    />
-                  ) : (
-                    <View style={[a.flex_1, a.align_center, a.justify_center]}>
-                      <Text
-                        style={{
-                          fontFamily: CARD_FONT_FAMILY,
-                          fontSize: 18,
-                          fontWeight: '600',
-                          color: palette.muted,
-                        }}
-                        maxFontSizeMultiplier={1.2}>
-                        {displayName.slice(0, 1)}
-                      </Text>
-                    </View>
-                  )}
-                </View>
-                <View style={[a.flex_1, {gap: 1}]}>
-                  <View style={[a.flex_row, a.align_center, {gap: 4}]}>
-                    <Text
-                      emoji
-                      numberOfLines={1}
-                      style={[
-                        a.flex_shrink,
-                        {
-                          fontFamily: CARD_FONT_FAMILY,
-                          fontSize: 18,
-                          fontWeight: '600',
-                          color: palette.ink,
-                        },
-                      ]}
-                      maxFontSizeMultiplier={1.2}>
-                      {displayName}
-                    </Text>
-                    {verification.showBadge ? (
-                      <VerificationCheck
-                        verifier={verification.role === 'verifier'}
-                        width={16}
-                      />
-                    ) : null}
-                  </View>
-                  <Text
-                    numberOfLines={1}
+                  style={[
+                    a.flex_row,
+                    a.align_center,
+                    {gap: 12, marginBottom: 16},
+                  ]}>
+                  <View
                     style={{
-                      fontFamily: CARD_FONT_FAMILY,
-                      fontSize: 13,
-                      color: palette.muted,
-                    }}
-                    maxFontSizeMultiplier={1.2}>
-                    @{post.author.handle}
-                  </Text>
+                      width: 44,
+                      height: 44,
+                      borderRadius: 22,
+                      overflow: 'hidden',
+                      backgroundColor: palette.softBg,
+                    }}>
+                    {avatarUrl ? (
+                      <Image
+                        source={{uri: avatarUrl}}
+                        contentFit="cover"
+                        transition={0}
+                        cachePolicy="memory-disk"
+                        accessibilityLabel={displayName}
+                        accessibilityHint=""
+                        accessibilityIgnoresInvertColors
+                        style={{width: 44, height: 44}}
+                      />
+                    ) : (
+                      <View style={[a.flex_1, a.align_center, a.justify_center]}>
+                        <Text
+                          style={[
+                            a.text_lg,
+                            a.font_semi_bold,
+                            {color: palette.muted},
+                          ]}
+                          maxFontSizeMultiplier={1.2}>
+                          {displayName.slice(0, 1)}
+                        </Text>
+                      </View>
+                    )}
+                  </View>
+                  <View style={[a.flex_1, {gap: 1}]}>
+                    <View style={[a.flex_row, a.align_center, a.gap_xs]}>
+                      <Text
+                        emoji
+                        numberOfLines={1}
+                        style={[
+                          a.flex_shrink,
+                          a.text_lg,
+                          a.font_semi_bold,
+                          {color: palette.ink},
+                        ]}
+                        maxFontSizeMultiplier={1.2}>
+                        {displayName}
+                      </Text>
+                      {verification.showBadge ? (
+                        <VerificationCheck
+                          verifier={verification.role === 'verifier'}
+                          width={16}
+                        />
+                      ) : null}
+                    </View>
+                    <Text
+                      numberOfLines={1}
+                      style={[a.text_xs, {color: palette.muted}]}
+                      maxFontSizeMultiplier={1.2}>
+                      @{post.author.handle}
+                    </Text>
+                  </View>
                 </View>
-              </View>
 
-              {richText && text ? (
-                <View
-                  style={{
-                    padding: 20,
-                    borderRadius: 6,
-                    borderWidth: 1,
-                    borderColor: palette.softBorder,
-                    backgroundColor: palette.softBg,
-                  }}>
-                  <RichText
-                    enableTags
-                    testID="postText"
-                    value={richText}
-                    style={[a.flex_1, a.text_md]}
-                    authorHandle={post.author.handle}
-                    shouldProxyLinks={true}
-                  />
-                </View>
-              ) : null}
+                {richText && text ? (
+                  <View
+                    style={[
+                      a.rounded_xs,
+                      {
+                        padding: 20,
+                        borderWidth: 1,
+                        borderColor: palette.softBorder,
+                        backgroundColor: palette.softBg,
+                      },
+                    ]}>
+                    <RichText
+                      enableTags
+                      testID="postText"
+                      value={richText}
+                      style={[a.flex_1, a.text_md]}
+                      authorHandle={post.author.handle}
+                      shouldProxyLinks={true}
+                    />
+                  </View>
+                ) : null}
 
-              {post.embed ? (
-                <View style={{marginTop: text ? 20 : 0}} pointerEvents="none">
-                  <ThemeProvider theme={themeName}>
+                {post.embed ? (
+                  <View style={{marginTop: text ? 20 : 0}} pointerEvents="none">
                     <Embed
                       embed={post.embed}
                       post={post}
                       viewContext={PostEmbedViewContext.ShareCard}
                     />
-                  </ThemeProvider>
-                </View>
+                  </View>
+                ) : null}
+              </View>
+              {contentIsTruncated ? (
+                <LinearGradient
+                  colors={[palette.fadeStart, palette.cardBg]}
+                  start={{x: 0.5, y: 0}}
+                  end={{x: 0.5, y: 1}}
+                  pointerEvents="none"
+                  style={{
+                    position: 'absolute',
+                    left: 0,
+                    right: 0,
+                    bottom: 0,
+                    height: Math.min(SHARE_CARD_FADE_HEIGHT, contentMaxHeight),
+                  }}
+                />
               ) : null}
             </View>
-            {contentIsTruncated ? (
-              <LinearGradient
-                colors={[palette.fadeStart, palette.cardBg]}
-                start={{x: 0.5, y: 0}}
-                end={{x: 0.5, y: 1}}
-                pointerEvents="none"
-                style={{
-                  position: 'absolute',
-                  left: 0,
-                  right: 0,
-                  bottom: 0,
-                  height: Math.min(SHARE_CARD_FADE_HEIGHT, contentMaxHeight),
-                }}
-              />
-            ) : null}
-          </View>
-        </ShareCardFrame>
+          </ShareCardFrame>
+        </AlfContext.Provider>
       </LazyViewShot>
     </Suspense>
   )

@@ -1,4 +1,4 @@
-import {Keyboard, Pressable, View} from 'react-native'
+import {Keyboard, View} from 'react-native'
 import {Trans, useLingui} from '@lingui/react/macro'
 
 import {useHaptics} from '#/lib/haptics'
@@ -10,7 +10,10 @@ import {logger} from '#/logger'
 import {type ComposerImage, createComposerImage} from '#/state/gallery'
 import {type PollDraft} from '#/view/com/composer/state/composer'
 import {atoms as a, useTheme} from '#/alf'
+import {Button, ButtonIcon, ButtonText} from '#/components/Button'
 import {useSheetWrapper} from '#/components/Dialog/sheet-wrapper'
+import {PlusLarge_Stroke2_Corner0_Rounded as PlusIcon} from '#/components/icons/Plus'
+import {Trash_Stroke2_Corner0_Rounded as TrashIcon} from '#/components/icons/Trash'
 import * as Prompt from '#/components/Prompt'
 import * as Toast from '#/components/Toast'
 import {Text} from '#/components/Typography'
@@ -56,6 +59,7 @@ export function PollComposer({
   const hasContent = poll.options.some(
     option => option.text.trim().length > 0 || Boolean(option.image),
   )
+  const canAddMore = poll.options.length < POLL_MAX_OPTIONS
 
   const updateOptionText = (index: number, text: string) => {
     onChange({
@@ -115,7 +119,8 @@ export function PollComposer({
   }
 
   const addOption = () => {
-    if (poll.options.length >= POLL_MAX_OPTIONS) return
+    if (!canAddMore) return
+    haptics.tap()
     onChange({...poll, options: [...poll.options, {text: ''}]})
   }
 
@@ -156,41 +161,54 @@ export function PollComposer({
   }
 
   return (
-    <View style={[a.mt_lg, a.gap_md, a.mb_sm]}>
+    <View style={[a.mt_lg, a.gap_sm, a.mb_sm]}>
       <View
         style={[
           a.border,
           t.atoms.border_contrast_low,
-          a.rounded_md,
+          t.atoms.bg,
+          a.rounded_xs,
           a.overflow_hidden,
         ]}>
-        <View style={[a.p_md, {gap: 12}]}>
+        <View style={[a.p_md, a.gap_sm]}>
           {poll.options.map((option, index) => (
             <PollOptionField
               key={index}
               index={index}
               option={option}
               canRemove={poll.options.length > POLL_MIN_OPTIONS}
-              canAdd={index === poll.options.length - 1}
-              canAddMore={poll.options.length < POLL_MAX_OPTIONS}
               onChangeText={value => updateOptionText(index, value)}
               onPickImage={() => void pickOptionImage(index)}
               onRemoveImage={() => setOptionImage(index, undefined)}
-              onAdd={addOption}
               onRemove={() => removeOption(index)}
             />
           ))}
+
+          {canAddMore ? (
+            <Button
+              label={l`Add option`}
+              accessibilityHint={l`Adds another poll option`}
+              color="secondary"
+              size="small"
+              shape="rectangular"
+              onPress={addOption}
+              style={[a.self_start, a.rounded_xs]}>
+              <ButtonIcon icon={PlusIcon} size="sm" />
+              <ButtonText>
+                <Trans>Add option</Trans>
+              </ButtonText>
+            </Button>
+          ) : null}
         </View>
 
         <View
           style={[
             a.border_t,
             t.atoms.border_contrast_low,
-            a.px_md,
-            a.py_md,
-            a.gap_md,
+            a.p_md,
+            a.gap_sm,
           ]}>
-          <Text style={[a.text_md, a.font_medium]}>
+          <Text style={[a.text_sm, a.font_medium, t.atoms.text_contrast_medium]}>
             <Trans>Poll length</Trans>
           </Text>
           <View style={[a.flex_row, a.gap_sm]}>
@@ -215,21 +233,29 @@ export function PollComposer({
           </View>
         </View>
 
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={l`Remove poll`}
-          accessibilityHint={l`Removes the poll from this post`}
-          onPress={handleRequestRemove}
+        <View
           style={[
             a.border_t,
             t.atoms.border_contrast_low,
-            a.py_md,
-            a.align_center,
+            a.px_md,
+            a.py_sm,
+            a.flex_row,
+            a.justify_end,
           ]}>
-          <Text style={[a.text_md, {color: t.palette.negative_500}]}>
-            <Trans>Remove poll</Trans>
-          </Text>
-        </Pressable>
+          <Button
+            label={l`Remove poll`}
+            accessibilityHint={l`Removes the poll from this post`}
+            color="negative_subtle"
+            size="small"
+            shape="rectangular"
+            onPress={handleRequestRemove}
+            style={[a.rounded_xs]}>
+            <ButtonIcon icon={TrashIcon} size="sm" />
+            <ButtonText>
+              <Trans>Remove poll</Trans>
+            </ButtonText>
+          </Button>
+        </View>
       </View>
 
       {!valid && hasContent ? (

@@ -1,8 +1,11 @@
+import {getAccentThemes} from '#/alf/accent'
 import {type app} from '#/lexicons'
 import {
   getPostImages,
+  getPostMediaUrls,
   getPostShareUrl,
   getShareCardContentMaxHeight,
+  getShareCardPalette,
   SHARE_CARD_MAX_HEIGHT,
 } from './helpers'
 
@@ -146,6 +149,52 @@ describe('getPostImages', () => {
     })
 
     expect(getPostImages(post)).toEqual([])
+  })
+})
+
+describe('getPostMediaUrls', () => {
+  it('includes local poll option thumbnails for image-poll share cards', () => {
+    const post = makePost({
+      embed: {
+        $type: 'social.opencampus.embed.poll#view',
+        options: [
+          {
+            text: 'Option 1',
+            image: {thumb: LOCAL_IMAGE, fullsize: LOCAL_IMAGE},
+          },
+          {
+            text: 'Option 2',
+            image: {thumb: REMOTE_IMAGE, fullsize: REMOTE_IMAGE},
+          },
+        ],
+        closesAt: '2026-12-05T12:00:00.000Z',
+        isClosed: false,
+        showResults: false,
+      },
+    })
+
+    expect(getPostMediaUrls(post)).toEqual([LOCAL_IMAGE])
+  })
+})
+
+describe('getShareCardPalette', () => {
+  it('follows light, dim, and dark themes and reflects custom user accent', () => {
+    const pinkThemes = getAccentThemes('pink')
+    const blueThemes = getAccentThemes('blue')
+
+    const lightPalette = getShareCardPalette(pinkThemes.light)
+    const dimPalette = getShareCardPalette(pinkThemes.dim)
+    const darkPalette = getShareCardPalette(pinkThemes.dark)
+
+    expect(lightPalette.cardBg).toBe(pinkThemes.light.atoms.bg.backgroundColor)
+    expect(dimPalette.cardBg).toBe(pinkThemes.dim.atoms.bg.backgroundColor)
+    expect(darkPalette.cardBg).toBe(pinkThemes.dark.atoms.bg.backgroundColor)
+    expect(dimPalette.cardBg).not.toBe(darkPalette.cardBg)
+
+    expect(lightPalette.brandAccent).toBe(pinkThemes.light.palette.primary_500)
+    expect(lightPalette.brandAccent).not.toBe(
+      blueThemes.light.palette.primary_500,
+    )
   })
 })
 

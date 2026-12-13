@@ -11,6 +11,7 @@ import {
 } from '#/state/queries/trending/useGetTrendsQuery'
 import {getPublicAppviewClient} from '#/state/session/clients'
 import {
+  type TrendingWidgetAccentColors,
   type TrendingWidgetCopy,
   updateTrendingWidgetSnapshot,
 } from '#/features/trendingWidget/Snapshot'
@@ -22,6 +23,7 @@ const TOPIC_LIMIT = 10
 const MINIMUM_INTERVAL_MINUTES = 60
 
 type BackgroundConfig = {
+  accentColors?: TrendingWidgetAccentColors
   contentLanguages: string[]
   copy: TrendingWidgetCopy
   interests: string
@@ -57,7 +59,12 @@ TaskManager.defineTask(TASK_NAME, async () => {
       TOPIC_LIMIT,
     )
 
-    updateTrendingWidgetSnapshot(trends, config.copy, data.recIdStr)
+    updateTrendingWidgetSnapshot(
+      trends,
+      config.copy,
+      data.recIdStr,
+      config.accentColors,
+    )
     return BackgroundTask.BackgroundTaskResult.Success
   } catch (error) {
     logger.error('Failed to refresh the trending widget in the background', {

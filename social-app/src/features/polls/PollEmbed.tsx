@@ -1,8 +1,7 @@
 import {useEffect, useState} from 'react'
 import {Pressable, View} from 'react-native'
-import {msg, plural} from '@lingui/core/macro'
-import {useLingui} from '@lingui/react'
-import {Trans} from '@lingui/react/macro'
+import {plural} from '@lingui/core/macro'
+import {Trans, useLingui} from '@lingui/react/macro'
 import {useQueryClient} from '@tanstack/react-query'
 
 import {useHaptics} from '#/lib/haptics'
@@ -10,9 +9,12 @@ import {resolveLocalAssetUrl} from '#/lib/media/localAsset'
 import {updatePostShadow} from '#/state/cache/post-shadow'
 import {useGetPost} from '#/state/queries/post'
 import {useRequireAuth, useSession} from '#/state/session'
-import {atoms as a, useTheme} from '#/alf'
+import {atoms as a, useTheme, utils} from '#/alf'
 import {useFormatDistance} from '#/components/hooks/dates'
-import {type CommonProps} from '#/components/Post/Embed/types'
+import {
+  type CommonProps,
+  PostEmbedViewContext,
+} from '#/components/Post/Embed/types'
 import * as Prompt from '#/components/Prompt'
 import * as Toast from '#/components/Toast'
 import {Text} from '#/components/Typography'
@@ -24,6 +26,7 @@ export function PollEmbed({
   embed,
   post,
   isWithinQuote,
+  viewContext,
   readOnly,
   style,
 }: CommonProps & {
@@ -31,7 +34,7 @@ export function PollEmbed({
   readOnly?: boolean
 }) {
   const t = useTheme()
-  const {_} = useLingui()
+  const {t: l} = useLingui()
   const haptics = useHaptics()
   const queryClient = useQueryClient()
   const {currentAccount} = useSession()
@@ -65,7 +68,8 @@ export function PollEmbed({
   const isClosed = view.isClosed
   const showResults = view.showResults || isClosed
   const isAuthor = !!post && currentAccount?.did === post.author.did
-  const isReadOnly = readOnly || isWithinQuote
+  const isShareCard = viewContext === PostEmbedViewContext.ShareCard
+  const isReadOnly = Boolean(readOnly || isWithinQuote || isShareCard)
   const canVote = !isReadOnly && !isClosed && !!post
   const canEnd = !!post && isAuthor && !isClosed && !isReadOnly
   const maxVotes = Math.max(0, ...view.options.map(option => option.votes ?? 0))
@@ -82,7 +86,7 @@ export function PollEmbed({
   }
 
   useEffect(() => {
-    if (isClosed || !post) return
+    if (isClosed || isShareCard || !post) return
     const refreshPoll = async () => {
       try {
         const fresh = await getPost({uri: post.uri})
@@ -100,7 +104,7 @@ export function PollEmbed({
       Math.max(0, Math.min(remaining + 1000, 2_147_000_000)),
     )
     return () => clearTimeout(timer)
-  }, [getPost, isClosed, post, queryClient, view.closesAt])
+  }, [getPost, isClosed, isShareCard, post, queryClient, view.closesAt])
 
   const onVote = (index: number) => {
     if (!post || !canVote || voteMutation.isPending) return
@@ -111,7 +115,7 @@ export function PollEmbed({
         {
           onError: () => {
             haptics.error()
-            Toast.show(_(msg`Could not vote. Please try again.`), {
+            Toast.show(l`Could not vote. Please try again.`, {
               type: 'error',
             })
           },
@@ -121,6 +125,7 @@ export function PollEmbed({
   }
 
   const onEndPoll = () => {
+    haptics.tap()
     requireAuth(() => endPromptControl.open())
   }
 
@@ -132,7 +137,7 @@ export function PollEmbed({
       {
         onError: () => {
           haptics.error()
-          Toast.show(_(msg`Could not end the poll. Please try again.`), {
+          Toast.show(l`Could not end the poll. Please try again.`, {
             type: 'error',
           })
         },
@@ -140,9 +145,7 @@ export function PollEmbed({
     )
   }
 
-  const voteCount = _(
-    msg`${plural(totalVotes, {one: '# vote', other: '# votes'})}`,
-  )
+  const voteCount = l`${plural(totalVotes, {one: '# vote', other: '# votes'})}`
   const footerCopy = isClosed ? (
     <>
       {voteCount}
@@ -159,7 +162,7 @@ export function PollEmbed({
         </>
       ) : null}
     </>
-  ) : isReadOnly ? (
+  ) : isReadOnly && !isShareCard ? (
     <>
       <Trans>Open the original post to vote</Trans>
       {distance ? (
@@ -192,6 +195,7 @@ export function PollEmbed({
         showResults={showResults}
         isClosed={isClosed}
         canVote={canVote}
+        isReadOnly={isReadOnly}
         isVotePending={voteMutation.isPending}
         onVote={onVote}
         onImageError={markImageFailed}
@@ -209,12 +213,24 @@ export function PollEmbed({
         {canEnd ? (
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={_(msg`End poll`)}
-            accessibilityHint={_(msg`Closes the poll for everyone`)}
+            accessibilityLabel={l`End poll`}
+            accessibilityHint={l`Closes the poll for everyone`}
             hitSlop={8}
             onPress={onEndPoll}
-            style={[a.py_2xs]}>
-            <Text style={[a.text_sm, {color: t.palette.primary_500}]}>
+            style={({pressed}) => [
+              a.px_sm,
+              a.py_2xs,
+              a.rounded_xs,
+              pressed && {
+                backgroundColor: utils.alpha(t.palette.primary_500, 0.12),
+              },
+            ]}>
+            <Text
+              style={[
+                a.text_sm,
+                a.font_medium,
+                {color: t.palette.primary_500},
+              ]}>
               <Trans>End poll</Trans>
             </Text>
           </Pressable>
@@ -223,12 +239,10 @@ export function PollEmbed({
 
       <Prompt.Basic
         control={endPromptControl}
-        title={_(msg`End this poll?`)}
-        description={_(
-          msg`No one will be able to vote after the poll ends. This cannot be undone.`,
-        )}
+        title={l`End this poll?`}
+        description={l`No one will be able to vote after the poll ends. This cannot be undone.`}
         onConfirm={confirmEndPoll}
-        confirmButtonCta={_(msg`End poll`)}
+        confirmButtonCta={l`End poll`}
         confirmButtonColor="negative"
       />
     </View>

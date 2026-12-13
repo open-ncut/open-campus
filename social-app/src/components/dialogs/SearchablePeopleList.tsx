@@ -18,7 +18,7 @@ import {useListConvosQuery} from '#/state/queries/messages/list-conversations'
 import {useProfileFollowsQuery} from '#/state/queries/profile-follows'
 import {useSession} from '#/state/session'
 import {type ListMethods} from '#/view/com/util/List'
-import {android, atoms as a, native, useTheme, web} from '#/alf'
+import {android, atoms as a, native, platform, useTheme, utils, web} from '#/alf'
 import {Button, ButtonIcon} from '#/components/Button'
 import * as Dialog from '#/components/Dialog'
 import {
@@ -667,6 +667,11 @@ function SearchInput({
         onBlur={onBlur}
         style={[a.flex_1, a.py_md, a.text_md, t.atoms.text]}
         placeholderTextColor={t.palette.contrast_500}
+        cursorColor={t.palette.primary_500}
+        selectionColor={platform({
+          android: utils.alpha(t.palette.primary_500, 0.35),
+          default: t.palette.primary_500,
+        })}
         keyboardAppearance={t.name === 'light' ? 'light' : 'dark'}
         returnKeyType="search"
         clearButtonMode="while-editing"

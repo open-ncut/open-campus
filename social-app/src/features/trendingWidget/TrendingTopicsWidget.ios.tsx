@@ -24,6 +24,8 @@ import {
 } from '@expo/ui/swift-ui/modifiers'
 
 export type TrendingTopicsWidgetProps = {
+  accentColorDark?: string
+  accentColorLight?: string
   emptyMessage?: string
   /**
    * Header for the small widget, which has no room for `title`.
@@ -45,6 +47,8 @@ function TrendingTopicsWidget(
   'widget'
 
   const isDark = environment.colorScheme === 'dark'
+  const accentColor =
+    (isDark ? props.accentColorDark : props.accentColorLight) ?? '#006AFF'
   const isSmall = environment.widgetFamily === 'systemSmall'
   const isMedium = environment.widgetFamily === 'systemMedium'
   const topicLimit = isSmall || isMedium ? 3 : 5
@@ -155,7 +159,7 @@ function TrendingTopicsWidget(
         {/* from the extension's asset catalog, see plugins/withTrendingWidget.js */}
         <Image
           assetName="BlueskyButterfly"
-          color="#0085FF"
+          color={accentColor}
           modifiers={[
             resizable(),
             frame({width: leadingWidth, height: leadingWidth}),
@@ -207,7 +211,7 @@ function TrendingTopicsWidget(
                 font({size: 13, weight: 'semibold'}),
                 foregroundStyle('#FFFFFF'),
                 padding({horizontal: 14, vertical: 7}),
-                background('#0085FF'),
+                background(accentColor),
                 clipShape('capsule'),
                 padding({top: 6}),
               ]}>

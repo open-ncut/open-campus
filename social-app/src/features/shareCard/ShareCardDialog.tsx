@@ -1,25 +1,19 @@
-import {useRef, useState} from 'react'
-import {useWindowDimensions, View} from 'react-native'
+import {useEffect, useRef, useState} from 'react'
+import {type LayoutChangeEvent, useWindowDimensions, View} from 'react-native'
 import {type ViewShotRef} from 'react-native-view-shot'
 import * as Sharing from 'expo-sharing'
+import {utils as alfUtils} from '@bsky.app/alf'
 import {Trans, useLingui} from '@lingui/react/macro'
 
 import {useCampusXrpc} from '#/lib/campus-xrpc'
 import {useHaptics} from '#/lib/haptics'
 import {Asset, requestPermissionsAsync} from '#/lib/media/media-library'
-import {cleanError} from '#/lib/strings/errors'
 import {toShareUrl} from '#/lib/strings/url-helpers'
 import {logger} from '#/logger'
 import {useRequireAuth} from '#/state/session'
-import {atoms as a, useTheme} from '#/alf'
-import {Admonition} from '#/components/Admonition'
-import {Button, ButtonIcon, ButtonText} from '#/components/Button'
+import {atoms as a, native, select, useTheme, web} from '#/alf'
 import * as Dialog from '#/components/Dialog'
 import {type DialogControlProps} from '#/components/Dialog'
-import {ArrowShareRight_Stroke2_Corner2_Rounded as ShareIcon} from '#/components/icons/ArrowShareRight'
-import {ChainLink_Stroke2_Corner0_Rounded as ChainLinkIcon} from '#/components/icons/ChainLink'
-import {Download_Stroke2_Corner0_Rounded as DownloadIcon} from '#/components/icons/Download'
-import {FloppyDisk_Stroke2_Corner0_Rounded as SaveIcon} from '#/components/icons/FloppyDisk'
 import {Image} from '#/components/images/AuthenticatedImage'
 import {Loader} from '#/components/Loader'
 import * as Toast from '#/components/Toast'
@@ -30,6 +24,14 @@ import {type app} from '#/lexicons'
 import {getPostMediaUrls, getPostRkey, SHARE_CARD_WIDTH} from './helpers'
 import {useCreateShareCardQuery} from './queries'
 import {ShareCard} from './ShareCard'
+import {
+  type ShareCardBusyAction,
+  ShareCardDialogFooter,
+} from './ShareCardDialogFooter'
+
+const HEADER_MIN_HEIGHT = 56
+const PLACEHOLDER_CARD_HEIGHT = 360
+const COPY_FEEDBACK_MS = 1600
 
 export function ShareCardDialog({
   control,
@@ -44,7 +46,6 @@ export function ShareCardDialog({
   return (
     <Dialog.Outer
       control={control}
-      nativeOptions={{preventExpansion: true}}
       testID="shareCardDialog"
       onOpen={() => {
         setHasOpened(true)
@@ -74,12 +75,23 @@ function ShareCardDialogInner({
   const {hasAuth} = useCampusXrpc()
   const requireAuth = useRequireAuth()
   const {availableWidth} = Dialog.useDialogContext()
-  const {width: windowWidth} = useWindowDimensions()
+  const {width: windowWidth, height: windowHeight} = useWindowDimensions()
 
   const previewRef = useRef<ViewShotRef>(null)
+  const copyResetTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const [stageWidth, setStageWidth] = useState(0)
   const [cardHeight, setCardHeight] = useState(0)
   const [mediaReady, setMediaReady] = useState(false)
-  const [busy, setBusy] = useState<'save' | 'share' | 'copy' | null>(null)
+  const [copied, setCopied] = useState(false)
+  const [busy, setBusy] = useState<ShareCardBusyAction>(null)
+
+  useEffect(() => {
+    return () => {
+      if (copyResetTimer.current) {
+        clearTimeout(copyResetTimer.current)
+      }
+    }
+  }, [])
 
   const cardQuery = useCreateShareCardQuery(post.uri, enabled)
   const card = cardQuery.data ?? null
@@ -89,13 +101,32 @@ function ShareCardDialogInner({
     card?.cardId || getPostRkey(post) || 'post'
   }.png`
 
-  const available =
+  const fallbackWidth =
     availableWidth && availableWidth > 0
       ? availableWidth
-      : Math.min(windowWidth, 600)
-  const scale = Math.min(1, Math.max(1, available) / SHARE_CARD_WIDTH)
-  const previewWidth = SHARE_CARD_WIDTH * scale
-  const previewHeight = cardHeight * scale
+      : Math.min(Math.max(280, windowWidth - 40), SHARE_CARD_WIDTH)
+  const measuredWidth = stageWidth > 0 ? stageWidth : fallbackWidth
+  const rawScale = Math.min(1, Math.max(1, measuredWidth) / SHARE_CARD_WIDTH)
+  const scale = measuredWidth >= SHARE_CARD_WIDTH - 4 ? 1 : rawScale
+  const previewWidth = Math.round(SHARE_CARD_WIDTH * scale)
+  const effectiveCardHeight =
+    cardHeight > 0 ? cardHeight : PLACEHOLDER_CARD_HEIGHT
+  const previewHeight = Math.round(effectiveCardHeight * scale)
+
+  const stageBg = select(t.name, {
+    light: t.palette.contrast_50,
+    dim: alfUtils.alpha(t.palette.black, 0.35),
+    dark: alfUtils.alpha(t.palette.contrast_50, 0.4),
+  })
+
+  const webStageMaxHeight = Math.max(260, Math.round(windowHeight * 0.82 - 148))
+
+  const handleStageLayout = (event: LayoutChangeEvent) => {
+    const next = Math.floor(event.nativeEvent.layout.width)
+    if (next > 0 && next !== stageWidth) {
+      setStageWidth(next)
+    }
+  }
 
   const captureCard = async () => {
     /*
@@ -113,7 +144,16 @@ function ShareCardDialogInner({
     if (!shareUrl || busy) return
     setBusy('copy')
     try {
-      await copyToClipboard(shareUrl, l`Link copied`)
+      const ok = await copyToClipboard(shareUrl, l`Link copied`)
+      if (ok) {
+        setCopied(true)
+        if (copyResetTimer.current) {
+          clearTimeout(copyResetTimer.current)
+        }
+        copyResetTimer.current = setTimeout(() => {
+          setCopied(false)
+        }, COPY_FEEDBACK_MS)
+      }
     } finally {
       setBusy(null)
     }
@@ -195,73 +235,101 @@ function ShareCardDialogInner({
   }
 
   const onLogin = () => {
+    haptics.tap()
     control.close(() => {
       requireAuth(() => {})
     })
   }
 
+  const onRetry = () => {
+    haptics.tap()
+    void cardQuery.refetch()
+  }
+
+  const isLinkPending = hasAuth && cardQuery.isPending
+  const isMediaPending =
+    hasAuth && !cardQuery.isPending && !cardQuery.isError && !mediaReady
   const actionsDisabled =
     !card || !mediaReady || cardHeight <= 0 || busy !== null
 
   return (
     <Dialog.ScrollableInner
       label={l`Share as image`}
-      contentContainerStyle={[a.p_0]}
-      header={
-        <Dialog.Header
-          renderLeft={() => (
-            <Button
-              label={l`Done`}
-              onPress={() => control.close()}
-              size="small"
-              color="primary_subtle"
-              style={[a.rounded_full]}>
-              <ButtonText style={[a.text_md]}>
-                <Trans>Done</Trans>
-              </ButtonText>
-            </Button>
-          )}>
-          <Dialog.HeaderText>
-            <Trans>Share as image</Trans>
-          </Dialog.HeaderText>
-        </Dialog.Header>
-      }>
+      style={web({maxWidth: SHARE_CARD_WIDTH + 2, overflow: 'hidden'})}
+      contentContainerStyle={[
+        a.px_0,
+        web([a.pt_0, a.pb_0]),
+        native([a.pt_lg]),
+      ]}>
       <View
         style={[
           a.w_full,
+          a.flex_row,
           a.align_center,
-          t.atoms.bg_contrast_25,
-          {paddingVertical: 20},
+          a.px_xl,
+          a.py_md,
+          a.border_b,
+          t.atoms.border_contrast_low,
+          t.atoms.bg,
+          {minHeight: HEADER_MIN_HEIGHT},
+          web({paddingRight: 52}),
+        ]}>
+        <Text
+          numberOfLines={1}
+          style={[a.flex_1, a.text_lg, a.font_bold, a.leading_tight]}>
+          <Trans>Share as image</Trans>
+        </Text>
+      </View>
+
+      <View
+        onLayout={handleStageLayout}
+        style={[
+          a.w_full,
+          a.align_center,
+          {backgroundColor: stageBg},
+          scale < 1 && a.py_xs,
+          web({
+            maxHeight: webStageMaxHeight,
+            overflowY: 'auto',
+            overscrollBehavior: 'contain',
+          }),
         ]}>
         <View
-          style={{
-            width: previewWidth,
-            height: cardHeight > 0 ? previewHeight : undefined,
-            overflow: 'hidden',
-          }}>
+          style={[
+            a.relative,
+            a.overflow_hidden,
+            {
+              width: previewWidth,
+              height: previewHeight,
+            },
+          ]}>
           <View
             style={{
               width: SHARE_CARD_WIDTH,
-              transform: IS_WEB && busy === 'save' ? undefined : [{scale}],
+              opacity: cardHeight > 0 ? 1 : 0,
+              transform:
+                (IS_WEB && busy === 'save') || scale === 1
+                  ? undefined
+                  : [{scale}],
               transformOrigin: 'top left',
             }}>
             <ShareCard
               post={post}
               viewRef={previewRef}
               shareUrl={shareUrl}
-              qrLoading={cardQuery.isPending && hasAuth}
+              qrLoading={isLinkPending}
               onLayout={setCardHeight}
               onMediaReady={setMediaReady}
             />
           </View>
-          {IS_WEB && busy === 'save' ? (
+          {cardHeight === 0 || (IS_WEB && busy === 'save') ? (
             <View
               style={[
                 a.absolute,
                 a.inset_0,
                 a.align_center,
                 a.justify_center,
-                t.atoms.bg_contrast_25,
+                {backgroundColor: stageBg},
               ]}>
               <Loader size="lg" />
             </View>
@@ -269,119 +337,22 @@ function ShareCardDialogInner({
         </View>
       </View>
 
-      <View style={[a.px_xl, a.pb_xl, {gap: 16}]}>
-        {!hasAuth ? (
-          <View style={[a.gap_sm]}>
-            <Admonition type="info">
-              <Trans>Sign in to generate a share image.</Trans>
-            </Admonition>
-            <Button
-              testID="shareCardLoginBtn"
-              label={l`Sign in`}
-              size="small"
-              color="primary_subtle"
-              onPress={onLogin}>
-              <ButtonText>
-                <Trans>Sign in</Trans>
-              </ButtonText>
-            </Button>
-          </View>
-        ) : cardQuery.isPending ? (
-          <View
-            style={[a.flex_row, a.align_center, a.justify_center, {gap: 8}]}>
-            <Loader size="sm" />
-            <Text style={[a.text_sm, t.atoms.text_contrast_medium]}>
-              <Trans>Generating share link...</Trans>
-            </Text>
-          </View>
-        ) : cardQuery.isError ? (
-          <View style={[a.gap_sm]}>
-            <Admonition type="error">
-              {cleanError(cardQuery.error) || l`Could not generate share link.`}
-            </Admonition>
-            <Button
-              testID="shareCardRetryBtn"
-              label={l`Retry`}
-              size="small"
-              color="secondary"
-              onPress={() => void cardQuery.refetch()}>
-              <ButtonText>
-                <Trans>Retry</Trans>
-              </ButtonText>
-            </Button>
-          </View>
-        ) : !mediaReady ? (
-          <View
-            style={[a.flex_row, a.align_center, a.justify_center, {gap: 8}]}>
-            <Loader size="sm" />
-            <Text style={[a.text_sm, t.atoms.text_contrast_medium]}>
-              <Trans>Loading images...</Trans>
-            </Text>
-          </View>
-        ) : null}
-
-        <View style={[a.flex_row, {gap: 12}]}>
-          {IS_WEB ? (
-            <>
-              <Button
-                testID="shareCardDownloadBtn"
-                label={l`Download image`}
-                color="primary"
-                size="large"
-                style={[a.flex_1]}
-                disabled={actionsDisabled}
-                onPress={() => void onSave()}>
-                <ButtonIcon icon={busy === 'save' ? Loader : DownloadIcon} />
-                <ButtonText>
-                  <Trans>Download image</Trans>
-                </ButtonText>
-              </Button>
-              <Button
-                testID="shareCardCopyLinkBtn"
-                label={l`Copy link`}
-                color="secondary"
-                size="large"
-                style={[a.flex_1]}
-                disabled={!shareUrl || busy !== null}
-                onPress={() => void onCopyLink()}>
-                <ButtonIcon icon={busy === 'copy' ? Loader : ChainLinkIcon} />
-                <ButtonText>
-                  <Trans>Copy link</Trans>
-                </ButtonText>
-              </Button>
-            </>
-          ) : (
-            <>
-              <Button
-                testID="shareCardShareBtn"
-                label={l`Share image`}
-                color="primary"
-                size="large"
-                style={[a.flex_1]}
-                disabled={actionsDisabled}
-                onPress={() => void onShare()}>
-                <ButtonIcon icon={busy === 'share' ? Loader : ShareIcon} />
-                <ButtonText>
-                  <Trans>Share image</Trans>
-                </ButtonText>
-              </Button>
-              <Button
-                testID="shareCardSaveBtn"
-                label={l`Save image`}
-                color="secondary"
-                size="large"
-                style={[a.flex_1]}
-                disabled={actionsDisabled}
-                onPress={() => void onSave()}>
-                <ButtonIcon icon={busy === 'save' ? Loader : SaveIcon} />
-                <ButtonText>
-                  <Trans>Save image</Trans>
-                </ButtonText>
-              </Button>
-            </>
-          )}
-        </View>
-      </View>
+      <ShareCardDialogFooter
+        hasAuth={hasAuth}
+        isLinkPending={isLinkPending}
+        isMediaPending={isMediaPending}
+        isError={cardQuery.isError}
+        error={cardQuery.error}
+        shareUrl={shareUrl}
+        copied={copied}
+        busy={busy}
+        actionsDisabled={actionsDisabled}
+        onLogin={onLogin}
+        onRetry={onRetry}
+        onSave={() => void onSave()}
+        onShare={() => void onShare()}
+        onCopyLink={() => void onCopyLink()}
+      />
 
       <Dialog.Close />
     </Dialog.ScrollableInner>

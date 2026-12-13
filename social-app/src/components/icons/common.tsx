@@ -3,7 +3,7 @@ import {type PathProps, type SvgProps} from 'react-native-svg'
 import {Defs, LinearGradient, Stop} from 'react-native-svg'
 import {nanoid} from 'nanoid/non-secure'
 
-import {tokens, useTheme} from '#/alf'
+import {getAccentGradientValues, tokens, useTheme} from '#/alf'
 
 export type Props = {
   fill?: PathProps['fill']
@@ -65,7 +65,10 @@ export function useCommonSVGProps(props: Props, defaultViewBox = '0 0 24 24') {
 
   if (gradient && tokens.gradients[gradient]) {
     const id = gradient + '_' + nanoid()
-    const config = tokens.gradients[gradient]
+    const values =
+      gradient === 'primary' || gradient === 'sky'
+        ? getAccentGradientValues(t, gradient)
+        : tokens.gradients[gradient].values
     _fill = `url(#${id})`
     gradientDef = (
       <Defs>
@@ -76,8 +79,8 @@ export function useCommonSVGProps(props: Props, defaultViewBox = '0 0 24 24') {
           x2="100%"
           y2="0"
           gradientTransform="rotate(45)">
-          {config.values.map(([stop, fill]) => (
-            <Stop key={stop} offset={stop} stopColor={fill} />
+          {values.map(([stop, stopFill]) => (
+            <Stop key={stop} offset={stop} stopColor={stopFill} />
           ))}
         </LinearGradient>
       </Defs>

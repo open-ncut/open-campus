@@ -8,6 +8,8 @@ import {logger} from '#/logger'
 import {useLanguagePrefs} from '#/state/preferences'
 import {usePreferencesQuery} from '#/state/queries/preferences'
 import {useGetTrendsQuery} from '#/state/queries/trending/useGetTrendsQuery'
+import {useThemePrefs} from '#/state/shell'
+import {getAccentThemes} from '#/alf'
 import {useAnalytics} from '#/analytics'
 import {
   clearTrendingWidgetBackgroundConfig,
@@ -36,6 +38,12 @@ export function TrendingTopicsWidgetSync() {
   })
   const {data: preferences} = usePreferencesQuery()
   const languagePrefs = useLanguagePrefs()
+  const {accent} = useThemePrefs()
+  const accentThemes = getAccentThemes(accent)
+  const accentColors = {
+    light: accentThemes.light.palette.primary_500,
+    dark: accentThemes.dark.palette.primary_500,
+  }
   const copy = {
     emptyMessage: l`No trending topics are available right now.`,
     shortTitle: l({
@@ -115,6 +123,7 @@ export function TrendingTopicsWidgetSync() {
     }
 
     saveTrendingWidgetBackgroundConfig({
+      accentColors,
       contentLanguages: languagePrefs.contentLanguages,
       interests: aggregateUserInterests(preferences),
       mutedWords: preferences.moderationPrefs.mutedWords,
@@ -124,7 +133,13 @@ export function TrendingTopicsWidgetSync() {
         safeMessage: error,
       })
     })
-  }, [copy, languagePrefs.contentLanguages, preferences])
+  }, [
+    accentColors.dark,
+    accentColors.light,
+    copy,
+    languagePrefs.contentLanguages,
+    preferences,
+  ])
 
   /*
    * The widget is only visible while the app isn't, so sync it whenever the
@@ -137,7 +152,12 @@ export function TrendingTopicsWidgetSync() {
 
     const sync = () => {
       try {
-        updateTrendingWidgetSnapshot(data.trends, copy, data.recId)
+        updateTrendingWidgetSnapshot(
+          data.trends,
+          copy,
+          data.recId,
+          accentColors,
+        )
       } catch (error) {
         logger.error('Failed to update the trending topics widget', {
           safeMessage: error,
@@ -158,7 +178,7 @@ export function TrendingTopicsWidgetSync() {
     })
 
     return () => subscription.remove()
-  }, [copy, data])
+  }, [accentColors.dark, accentColors.light, copy, data])
 
   return null
 }

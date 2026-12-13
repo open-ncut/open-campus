@@ -1,6 +1,6 @@
 import {describe, expect, it} from '@jest/globals'
 
-import {getAccentThemes} from './accent'
+import {getAccentGradientValues, getAccentThemes} from './accent'
 import {
   ACCENT_IDS,
   ACCENT_PRESETS,
@@ -41,6 +41,9 @@ describe('accent themes', () => {
   it('fills every primary step for every preset and mode', () => {
     for (const id of ACCENT_IDS) {
       const themes = getAccentThemes(id)
+      expect(themes.lightPalette).toBe(themes.light.palette)
+      expect(themes.darkPalette).toBe(themes.dark.palette)
+      expect(themes.dimPalette).toBe(themes.dim.palette)
       for (const mode of MODES) {
         for (const step of PRIMARY_STEPS) {
           expect(themes[mode].palette[step]).toMatch(/^#[0-9a-f]{6}$/i)
@@ -54,6 +57,9 @@ describe('accent themes', () => {
 
     for (const id of ACCENT_IDS) {
       const themes = getAccentThemes(id)
+      expect(themes.lightPalette).toBe(themes.light.palette)
+      expect(themes.darkPalette).toBe(themes.dark.palette)
+      expect(themes.dimPalette).toBe(themes.dim.palette)
       for (const mode of MODES) {
         const palette = themes[mode].palette
         const base = blue[mode].palette
@@ -80,5 +86,22 @@ describe('accent themes', () => {
       ACCENT_IDS.map(id => getAccentThemes(id).light.palette.primary_500),
     )
     expect(swatches.size).toBe(ACCENT_IDS.length)
+  })
+
+  it('derives dynamic primary and sky gradients matching the active accent', () => {
+    const orange = getAccentThemes('orange')
+    const blue = getAccentThemes('blue')
+
+    const orangePrimaryLight = getAccentGradientValues(orange.light, 'primary')
+    const orangePrimaryDark = getAccentGradientValues(orange.dark, 'primary')
+    const orangeSkyLight = getAccentGradientValues(orange.light, 'sky')
+    const blueSkyLight = getAccentGradientValues(blue.light, 'sky')
+
+    expect(orangePrimaryLight).toHaveLength(4)
+    expect(orangePrimaryLight[1][1]).toBe(orange.light.palette.primary_500)
+    expect(orangePrimaryDark[0][1]).toBe(orange.dark.palette.primary_400)
+    expect(orangePrimaryDark[3][1]).toBe(orange.dark.palette.primary_700)
+    expect(orangeSkyLight[0][1]).toBe(orange.light.palette.primary_500)
+    expect(orangeSkyLight[0][1]).not.toBe(blueSkyLight[0][1])
   })
 })

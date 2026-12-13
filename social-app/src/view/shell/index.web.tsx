@@ -18,7 +18,7 @@ import {useSession} from '#/state/session'
 import {useIsDrawerOpen, useSetDrawerOpen} from '#/state/shell'
 import {useCloseAllActiveElements} from '#/state/util'
 import {ErrorBoundary} from '#/view/com/util/ErrorBoundary'
-import {atoms as a, select, useBreakpoints, useTheme} from '#/alf'
+import {atoms as a, select, useBreakpoints, useTheme, utils} from '#/alf'
 import {AgeAssuranceRedirectDialog} from '#/components/ageAssurance/AgeAssuranceRedirectDialog'
 import {EmailDialog} from '#/components/dialogs/EmailDialog'
 import {LinkWarningDialog} from '#/components/dialogs/LinkWarning'
@@ -159,8 +159,8 @@ function DrawerLayout({children}: {children: React.ReactNode}) {
                 {
                   backgroundColor: showDrawer
                     ? select(t.name, {
-                        light: 'rgba(0, 57, 117, 0.1)',
-                        dark: 'rgba(1, 82, 168, 0.1)',
+                        light: utils.alpha(t.palette.primary_800, 0.1),
+                        dark: utils.alpha(t.palette.primary_300, 0.1),
                         dim: 'rgba(10, 13, 16, 0.8)',
                       })
                     : 'transparent',

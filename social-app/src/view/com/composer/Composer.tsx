@@ -128,7 +128,7 @@ import {CircleCheck_Stroke2_Corner0_Rounded as CircleCheckIcon} from '#/componen
 import {CircleInfo_Stroke2_Corner0_Rounded as CircleInfoIcon} from '#/components/icons/CircleInfo'
 import {EmojiArc_Stroke2_Corner0_Rounded as EmojiSmileIcon} from '#/components/icons/Emoji'
 import {PlusLarge_Stroke2_Corner0_Rounded as PlusIcon} from '#/components/icons/Plus'
-import {Poll_Filled_Corner0_Rounded as PollIcon} from '#/components/icons/Poll'
+import {Poll_Stroke2_Corner0_Rounded as PollIcon} from '#/components/icons/Poll'
 import {TimesLarge_Stroke2_Corner0_Rounded as XIcon} from '#/components/icons/Times'
 import {LazyQuoteEmbed} from '#/components/Post/Embed/LazyQuoteEmbed'
 import * as Prompt from '#/components/Prompt'
@@ -177,6 +177,7 @@ import {
   type PostDraft,
   type ThreadDraft,
 } from './state/composer'
+import {formatUploadMetricsSummary} from './state/uploadStats'
 import {
   NO_VIDEO,
   type NoVideoState,
@@ -1942,7 +1943,7 @@ function ComposerTopBar({
               {publishingStage}
             </Text>
             <View style={styles.postBtn}>
-              <ActivityIndicator />
+              <ActivityIndicator color={t.palette.primary_500} />
             </View>
           </>
         ) : (
@@ -2798,31 +2799,49 @@ function VideoUploadToolbar({state}: {state: VideoState}) {
   let wheelProgress = progress
 
   let text = ''
+  let detail = ''
 
   const isGif = state.video?.mimeType === 'image/gif'
 
   switch (state.status) {
-    case 'compressing':
+    case 'compressing': {
+      const phaseProgress = videoProgressWithinPhase('compressing', progress)
+      wheelProgress = phaseProgress
       if (isGif) {
         text = l`Compressing GIF...`
       } else {
         text = l`Compressing video...`
       }
+      if (phaseProgress > 0) {
+        detail = `${Math.round(phaseProgress * 100)}%`
+      }
       break
+    }
     case 'uploading':
+      wheelProgress = state.uploadMetrics.progress
       if (isGif) {
         text = l`Uploading GIF...`
       } else {
         text = l`Uploading video...`
       }
+      detail = formatUploadMetricsSummary(state.uploadMetrics)
       break
-    case 'processing':
+    case 'processing': {
+      const jobProgress = state.jobStatus?.progress
+      wheelProgress =
+        jobProgress !== undefined
+          ? Math.min(1, Math.max(0, jobProgress / 100))
+          : 0
       if (isGif) {
         text = l`Processing GIF...`
       } else {
         text = l`Processing video...`
       }
+      if (jobProgress !== undefined) {
+        detail = `${Math.round(jobProgress)}%`
+      }
       break
+    }
     case 'error':
       text = l`Error`
       wheelProgress = 1
@@ -2858,6 +2877,19 @@ function VideoUploadToolbar({state}: {state: VideoState}) {
         />
       )}
       <Text style={[a.font_semi_bold, a.ml_sm]}>{text}</Text>
+      {detail ? (
+        <Text
+          numberOfLines={1}
+          style={[
+            a.ml_xs,
+            a.text_xs,
+            a.flex_shrink,
+            t.atoms.text_contrast_medium,
+            {fontVariant: ['tabular-nums']},
+          ]}>
+          {detail}
+        </Text>
+      ) : null}
     </ToolbarWrapper>
   )
 }

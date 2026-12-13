@@ -12,6 +12,10 @@
  * HTML & BODY STYLES IN `web/index.html` and `bskyweb/templates/base.html`
  */
 
+:root {
+  accent-color: var(--accent, #006AFF);
+}
+
 /* Buttons and inputs have a font set by UA, so we'll have to reset that */
 button,
 input,
@@ -75,11 +79,11 @@ a[role='link'][data-no-underline='1']:hover {
   pointer-events: none;
 }
 .ProseMirror .mention {
-  color: #0085ff;
+  color: var(--accent-link, var(--accent, #0085ff));
 }
 .ProseMirror a,
 .ProseMirror .autolink {
-  color: #0085ff;
+  color: var(--accent-link, var(--accent, #0085ff));
 }
 /* OLLIE: TODO -- this is not accessible */
 /* Remove focus state on inputs */

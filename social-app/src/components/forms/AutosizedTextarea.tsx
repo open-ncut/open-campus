@@ -6,7 +6,7 @@ import {
 } from 'react-native'
 
 import {mergeRefs} from '#/lib/merge-refs'
-import {atoms as a, extractPadding, useAlf, web} from '#/alf'
+import {atoms as a, extractPadding, useAlf, utils, web} from '#/alf'
 import {normalizeTextStyles} from '#/alf/typography'
 import {IS_ANDROID, IS_IOS, IS_NATIVE, IS_WEB} from '#/env'
 
@@ -159,6 +159,12 @@ export function AutosizedTextarea({
   return (
     <TextInput
       multiline
+      cursorColor={t.palette.primary_500}
+      selectionColor={
+        IS_ANDROID
+          ? utils.alpha(t.palette.primary_500, 0.35)
+          : t.palette.primary_500
+      }
       placeholderTextColor={t.palette.contrast_500}
       accessibilityLabel={label}
       accessibilityHint={label}

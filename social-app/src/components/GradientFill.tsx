@@ -1,6 +1,12 @@
 import {LinearGradient} from 'expo-linear-gradient'
 
-import {atoms as a, type tokens, type ViewStyleProp} from '#/alf'
+import {
+  atoms as a,
+  getAccentGradientValues,
+  tokens,
+  useTheme,
+  type ViewStyleProp,
+} from '#/alf'
 
 export function GradientFill({
   gradient,
@@ -16,16 +22,22 @@ export function GradientFill({
     | typeof tokens.gradients.summer
     | typeof tokens.gradients.nordic
 }) {
-  if (gradient.values.length < 2) {
+  const t = useTheme()
+  const values =
+    gradient === tokens.gradients.primary
+      ? getAccentGradientValues(t, 'primary')
+      : gradient === tokens.gradients.sky
+        ? getAccentGradientValues(t, 'sky')
+        : gradient.values
+
+  if (values.length < 2) {
     throw new Error('Gradient must have at least 2 colors')
   }
 
   return (
     <LinearGradient
-      colors={gradient.values.map(c => c[1]) as [string, string, ...string[]]}
-      locations={
-        gradient.values.map(c => c[0]) as [number, number, ...number[]]
-      }
+      colors={values.map(c => c[1]) as [string, string, ...string[]]}
+      locations={values.map(c => c[0]) as [number, number, ...number[]]}
       start={{x: 0, y: 0}}
       end={{x: 1, y: 1}}
       style={[a.absolute, a.inset_0, style]}

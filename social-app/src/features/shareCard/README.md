@@ -27,14 +27,13 @@ The item opens `ShareCardDialog` with a preview and platform actions.
   `backgroundColor: null` to html2canvas so the alpha channel survives export.
 - There is no title bar. The window starts directly with the author identity,
   keeping the composition calm and leaving more height for the post.
-- The card follows the app's active color mode automatically via
-  `useThemeName`: light uses white/#F6F5F4 surfaces, while dark/dim use
-  #242424/#303030 surfaces with a 1px light window edge and a subtle
-  `rgba(255,255,255,0.08)` outline around the text surface. The embedded media
-  is wrapped in `ThemeProvider` with the active theme. The product mark keeps
-  the same brand blue in both modes. The QR has no background of its own: dark
-  modules sit directly on the light action bar, and inverted light modules sit
-  directly on the dark action bar.
+- The card follows all of the user's active appearance preferences (`colorMode`
+  + `darkTheme` via `useThemeName`, `accent` via `useThemePrefs` /
+  `getAccentThemes`, and live `fonts` via `useAlf`): card surfaces, borders,
+  fade gradient, brand mark, RichText, and embeds all share the active ALF
+  `light`, `dim`, or `dark` theme and custom accent color. The QR has no
+  background of its own: dark modules sit directly on the light action bar, and
+  inverted light modules sit directly on the dim/dark action bar.
 - The author identity (avatar, display name, and handle) sits at the top of the
   window body. Post text always renders in a subtle Adwaita surface, including
   when images or other media follow it; the embed sits below that surface.
@@ -57,8 +56,8 @@ The item opens `ShareCardDialog` with a preview and platform actions.
 - The post body reuses the shared feed embed renderer
   (`src/components/Post/Embed`) rather than maintaining a second set of image,
   poll, link, and quote renderers.
-- The embed is wrapped in `ThemeProvider` with the active app theme, so it
-  matches the light or dark card.
+- The entire card (frame, typography, and embed) runs inside an `AlfContext`
+  provider bound to the user's active theme, accent palette, and font settings.
 - Single images use their own aspect ratio up to the thread view's 1:4 tall
   bound; images taller than that are still cropped. Multiple images use the
   feed's static grid instead of the swipeable carousel, so a captured card
@@ -114,13 +113,14 @@ The item opens `ShareCardDialog` with a preview and platform actions.
   unsupported SVG paint. On failure the dialog copies the public post link and
   shows a warning toast.
 
-Avatar, top-level image/gallery media, and video-poster URLs are prefetched when
-the dialog opens. Because the embed renderer owns its own media loading, the card
-reports media readiness when that prefetch settles, with an 8 second fallback so
-a failed request cannot disable the actions forever. Link-card thumbnails and
-image media nested inside quote/poll embeds are not part of this readiness
-signal. Posts with no avatar or tracked embed media report ready immediately.
-The action buttons stay disabled until the card reports ready.
+Avatar, top-level image/gallery media, poll option thumbnails, and video-poster
+URLs are prefetched when the dialog opens. Because the embed renderer owns its
+own media loading, the card reports media readiness when that prefetch settles,
+with an 8 second fallback so a failed request cannot disable the actions
+forever. Link-card thumbnails and image media nested inside quote embeds are
+not part of this readiness signal. Posts with no avatar or tracked embed media
+report ready immediately. The action buttons stay disabled until the card
+reports ready.
 
 ## Attribution
 

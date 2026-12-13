@@ -21,6 +21,7 @@ import {
   tokens,
   useAlf,
   useTheme,
+  utils,
   web,
 } from '#/alf'
 import {useInteractionState} from '#/components/hooks/useInteractionState'
@@ -252,6 +253,11 @@ export function createInput(Component: typeof TextInput) {
         <Component
           accessibilityHint={undefined}
           hitSlop={HITSLOP_20}
+          cursorColor={t.palette.primary_500}
+          selectionColor={platform({
+            android: utils.alpha(t.palette.primary_500, 0.35),
+            default: t.palette.primary_500,
+          })}
           {...rest}
           accessibilityLabel={label}
           ref={refs}

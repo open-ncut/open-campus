@@ -22,6 +22,8 @@ import {
 } from '@expo/ui/jetpack-compose/modifiers'
 
 export type TrendingTopicsWidgetProps = {
+  accentColorDark?: string
+  accentColorLight?: string
   emptyMessage?: string
   title?: string
   topics?: {
@@ -45,6 +47,8 @@ function TrendingTopicsWidget(
   'widget'
 
   const isDark = environment.colorScheme === 'dark'
+  const accentColor =
+    (isDark ? props.accentColorDark : props.accentColorLight) ?? '#006AFF'
   const topics = props.topics ?? []
   const backgroundColor = isDark ? '#10161F' : '#FFFFFF'
   const textColor = isDark ? '#F1F3F5' : '#0A0A0A'
@@ -67,7 +71,7 @@ function TrendingTopicsWidget(
           modifiers={[fillMaxWidth(), padding(0, 0, 0, 6)]}>
           <Image
             source={{uri: 'notification_icon'}}
-            tint="#0085FF"
+            tint={accentColor}
             modifiers={[size(16, 16)]}
           />
           <Spacer modifiers={[width(6)]} />
@@ -138,7 +142,7 @@ function TrendingTopicsWidget(
                 <Row
                   modifiers={[
                     cornerRadius(16),
-                    background('#0085FF'),
+                    background(accentColor),
                     padding(14, 7, 14, 7),
                   ]}>
                   <Text

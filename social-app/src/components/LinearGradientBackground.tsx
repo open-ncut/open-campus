@@ -1,6 +1,7 @@
 import {type StyleProp, type ViewStyle} from 'react-native'
 import {LinearGradient} from 'expo-linear-gradient'
 
+import {getAccentGradientValues, useTheme} from '#/alf'
 import {gradients} from '#/alf/tokens'
 
 export function LinearGradientBackground({
@@ -16,7 +17,12 @@ export function LinearGradientBackground({
   start?: [number, number]
   end?: [number, number]
 }) {
-  const colors = gradients[gradient].values.map(([_, color]) => {
+  const t = useTheme()
+  const values =
+    gradient === 'primary' || gradient === 'sky'
+      ? getAccentGradientValues(t, gradient)
+      : gradients[gradient].values
+  const colors = values.map(([_, color]) => {
     return color
   }) as [string, string, ...string[]]
 

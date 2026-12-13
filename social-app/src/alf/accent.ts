@@ -10,7 +10,7 @@ import {hexToRgb, relativeLuminance} from '#/alf/util/colorGeneration'
 import {hexToOklch, oklchForLuminance} from '#/alf/util/oklch'
 import {ACCENT_PRESETS, type AccentId, DEFAULT_ACCENT} from './accentPresets'
 
-type AccentThemes = Pick<typeof themes, 'light' | 'dark' | 'dim'>
+type AccentThemes = typeof themes
 
 const PRIMARY_STEPS = [
   '25',
@@ -52,10 +52,16 @@ export function getAccentThemes(accent: AccentId): AccentThemes {
   const hue = HUES.get(accent) ?? HUES.get(DEFAULT_ACCENT)
   if (hue == null) return themes
 
+  const light = buildTheme('light', hue)
+  const dark = buildTheme('dark', hue)
+  const dim = buildTheme('dim', hue)
   const generated: AccentThemes = {
-    light: buildTheme('light', hue),
-    dark: buildTheme('dark', hue),
-    dim: buildTheme('dim', hue),
+    lightPalette: light.palette,
+    darkPalette: dark.palette,
+    dimPalette: dim.palette,
+    light,
+    dark,
+    dim,
   }
   cache.set(accent, generated)
   return generated
@@ -66,6 +72,34 @@ export function getAccentSwatch(
   themeName: ThemeName,
 ): string {
   return getAccentThemes(accent)[themeName].palette.primary_500
+}
+
+export function getAccentGradientValues(
+  theme: Pick<Theme, 'scheme' | 'palette'>,
+  kind: 'primary' | 'sky',
+): readonly (readonly [number, string])[] {
+  const mid = theme.palette.primary_500
+  const deep =
+    (theme.scheme === 'dark'
+      ? theme.palette.primary_400
+      : theme.palette.primary_600) ?? mid
+  const bright =
+    (theme.scheme === 'dark'
+      ? theme.palette.primary_700
+      : theme.palette.primary_300) ?? mid
+
+  if (kind === 'sky') {
+    return [
+      [0, mid],
+      [1, bright],
+    ]
+  }
+  return [
+    [0, deep],
+    [0.4, mid],
+    [0.6, mid],
+    [1, bright],
+  ]
 }
 
 function buildTheme(name: ThemeName, hue: number): Theme {

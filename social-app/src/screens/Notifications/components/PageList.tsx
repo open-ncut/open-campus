@@ -361,7 +361,7 @@ export function PageList({
                   a.pt_xl,
                   SHOW_ROW_BORDERS && [a.border_t, t.atoms.border_contrast_low],
                 ]}>
-                <ActivityIndicator />
+                <ActivityIndicator color={t.palette.primary_500} />
               </View>
             ) : undefined
           }

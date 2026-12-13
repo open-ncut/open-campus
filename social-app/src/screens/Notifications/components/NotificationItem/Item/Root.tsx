@@ -11,6 +11,7 @@ import {
 
 import {WebAuxClickWrapper} from '#/view/com/util/WebAuxClickWrapper'
 import {atoms as a, tokens, useTheme} from '#/alf'
+import {hexToRgb, rgbToHex} from '#/alf/util/colorGeneration'
 import {useLink} from '#/components/Link'
 import {SubtleHover} from '#/components/SubtleHover'
 import {SuppressHoverContext, useRowHover} from './hover'
@@ -49,7 +50,20 @@ export function useItemContext() {
 export function useRowBackgroundColor(isRead: boolean) {
   const t = useTheme()
   if (isRead) return t.atoms.bg.backgroundColor
-  return t.name === 'dim' ? '#071F40' : t.palette.primary_25
+  if (t.name === 'dim') {
+    const bg = hexToRgb(t.atoms.bg.backgroundColor)
+    const accent = hexToRgb(t.palette.primary_500)
+    if (bg && accent) {
+      const weight = 0.14
+      return rgbToHex(
+        Math.round(bg.r * (1 - weight) + accent.r * weight),
+        Math.round(bg.g * (1 - weight) + accent.g * weight),
+        Math.round(bg.b * (1 - weight) + accent.b * weight),
+      )
+    }
+    return t.palette.primary_50 ?? t.palette.primary_25
+  }
+  return t.palette.primary_25
 }
 
 /**

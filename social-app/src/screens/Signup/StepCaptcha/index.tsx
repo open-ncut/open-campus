@@ -65,6 +65,7 @@ export function StepCaptcha() {
 }
 
 export function StepCaptchaNative() {
+  const theme = useTheme()
   const ax = useAnalytics()
   const {dispatch} = useSignupContext()
   const [attestation, setAttestation] = useState<Attestation>()
@@ -111,7 +112,7 @@ export function StepCaptchaNative() {
               a.justify_center,
               {minHeight: STEP_MIN_HEIGHT},
             ]}>
-            <ActivityIndicator size="large" />
+            <ActivityIndicator size="large" color={theme.palette.primary_500} />
           </View>
         </View>
         <BackNextButtons hideNext onBackPress={onBackPress} />
@@ -238,7 +239,7 @@ function StepCaptchaInner({
               onBlockedLoad={onBlockedLoad}
             />
           ) : (
-            <ActivityIndicator size="large" />
+            <ActivityIndicator size="large" color={theme.palette.primary_500} />
           )}
         </View>
         {!!state.error && <Admonition type="error">{state.error}</Admonition>}
