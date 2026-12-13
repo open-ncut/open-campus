@@ -1,0 +1,99 @@
+{
+  "code": 200,
+  "msg": "ok",
+  "data": {
+    "total": 0,
+    "top_list": [],
+    "list": [
+      {
+        "id": 900001,
+        "user_id": 1001,
+        "school_id": 1,
+        "content": "示例帖子正文（已脱敏）",
+        "images": "",
+        "share_image": "https://img.example.com/image/share-900001.jpeg",
+        "view_num": 12,
+        "answer_num": 2,
+        "like_num": 1,
+        "subscribe_num": 0,
+        "review_status": 0,
+        "hot_score": 1.2,
+        "cover_size": "",
+        "created_at": "2026-01-01T12:00:00+08:00",
+        "updated_at": "2026-01-01T12:30:00+08:00",
+        "user": {
+          "id": 1001,
+          "username": "校园用户A",
+          "avatar": "https://img.example.com/image/avatar-a.png"
+        },
+        "school": {
+          "id": 1,
+          "name": "示例大学",
+          "logo": "https://img.example.com/image/school-logo.png"
+        },
+        "like": {
+          "id": 0,
+          "subject_id": 0
+        },
+        "subscribe": {
+          "id": 0,
+          "subject_id": 0
+        },
+        "tags": [
+          {
+            "id": 920001,
+            "name": "示例话题",
+            "check_label": null
+          }
+        ]
+      },
+      {
+        "id": 900002,
+        "user_id": 1002,
+        "school_id": 1,
+        "content": "带图片的示例帖子正文（已脱敏）",
+        "images": "https://img.example.com/image/sample-1.jpg,https://img.example.com/image/sample-2.jpg",
+        "share_image": "https://img.example.com/image/share-900002.jpeg",
+        "view_num": 34,
+        "answer_num": 0,
+        "like_num": 5,
+        "subscribe_num": 2,
+        "review_status": 0,
+        "hot_score": 8.4,
+        "cover_size": "1080x1440",
+        "created_at": "2026-01-01T11:00:00+08:00",
+        "updated_at": "2026-01-01T11:05:00+08:00",
+        "user": {
+          "id": 1002,
+          "username": "校园用户B",
+          "avatar": "https://img.example.com/image/avatar-b.png"
+        },
+        "school": {
+          "id": 1,
+          "name": "示例大学",
+          "logo": "https://img.example.com/image/school-logo.png"
+        },
+        "like": {
+          "id": 0,
+          "subject_id": 0
+        },
+        "subscribe": {
+          "id": 0,
+          "subject_id": 0
+        },
+        "tags": [
+          {
+            "id": 920001,
+            "name": "示例话题",
+            "check_label": null
+          },
+          {
+            "id": 920002,
+            "name": "示例话题二",
+            "check_label": null
+          }
+        ]
+      }
+    ]
+  }
+}

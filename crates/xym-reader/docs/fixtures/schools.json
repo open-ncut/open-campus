@@ -1,0 +1,22 @@
+{
+  "code": 200,
+  "msg": "ok",
+  "data": {
+    "list": [
+      {
+        "id": 1,
+        "name": "示例大学",
+        "logo": "https://img.example.com/image/school-logo.png",
+        "admin_wechat_qrcode": "",
+        "admin_wechat_number": "",
+        "room_qrcode": "",
+        "verify_switch": 0,
+        "paper_manual_url": "",
+        "course_manual_url": "",
+        "created_at": "2026-01-01T00:00:00+08:00",
+        "updated_at": "2026-01-01T00:00:00+08:00"
+      }
+    ],
+    "total": 1
+  }
+}

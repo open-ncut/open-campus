@@ -1,0 +1,39 @@
+{
+  "code": 200,
+  "msg": "ok",
+  "data": {
+    "list": [
+      {
+        "id": 900003,
+        "user_id": 1002,
+        "school_id": 1,
+        "content": "示例热帖正文（已脱敏）",
+        "images": "",
+        "share_image": "https://img.example.com/image/share-900003.jpeg",
+        "view_num": 2786,
+        "answer_num": 51,
+        "like_num": 25,
+        "subscribe_num": 34,
+        "review_status": 3,
+        "hot_score": 515.6,
+        "cover_size": "",
+        "created_at": "2026-01-01T10:00:00+08:00",
+        "updated_at": "2026-01-01T12:00:00+08:00",
+        "user": {
+          "id": 1002,
+          "username": "校园用户B",
+          "avatar": "https://img.example.com/image/avatar-b.png"
+        },
+        "like": {
+          "id": 0,
+          "subject_id": 0
+        },
+        "subscribe": {
+          "id": 0,
+          "subject_id": 0
+        },
+        "tags": null
+      }
+    ]
+  }
+}

@@ -1,0 +1,41 @@
+{
+  "code": 200,
+  "msg": "ok",
+  "data": {
+    "id": 900001,
+    "user_id": 1001,
+    "school_id": 1,
+    "content": "示例帖子正文（已脱敏）",
+    "images": "https://img.example.com/image/sample-1.jpg",
+    "share_image": "https://img.example.com/image/share-900001.jpeg",
+    "view_num": 12,
+    "answer_num": 2,
+    "like_num": 1,
+    "subscribe_num": 0,
+    "review_status": 0,
+    "hot_score": 1.2,
+    "cover_size": "1080x1440",
+    "created_at": "2026-01-01T12:00:00+08:00",
+    "updated_at": "2026-01-01T12:30:00+08:00",
+    "user": {
+      "id": 1001,
+      "username": "校园用户A",
+      "avatar": "https://img.example.com/image/avatar-a.png"
+    },
+    "like": {
+      "id": 0,
+      "subject_id": 0
+    },
+    "subscribe": {
+      "id": 0,
+      "subject_id": 0
+    },
+    "tags": [
+      {
+        "id": 920001,
+        "name": "示例话题",
+        "check_label": null
+      }
+    ]
+  }
+}

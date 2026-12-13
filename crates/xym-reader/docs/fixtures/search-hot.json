@@ -1,0 +1,39 @@
+{
+  "code": 200,
+  "msg": "ok",
+  "data": {
+    "hot": {
+      "id": 940001,
+      "school_id": 1,
+      "list": [
+        {
+          "hot": 100,
+          "word": "示例热词一"
+        },
+        {
+          "hot": 80,
+          "word": "示例热词二"
+        },
+        {
+          "hot": 60,
+          "word": "示例热词三"
+        }
+      ],
+      "created_at": "2026-01-01T00:00:00+08:00",
+      "updated_at": "2026-01-01T12:00:00+08:00"
+    },
+    "school": {
+      "id": 1,
+      "name": "示例大学",
+      "logo": "https://img.example.com/image/school-logo.png",
+      "admin_wechat_qrcode": "",
+      "admin_wechat_number": "",
+      "room_qrcode": "",
+      "verify_switch": 0,
+      "paper_manual_url": "",
+      "course_manual_url": "",
+      "created_at": "2026-01-01T00:00:00+08:00",
+      "updated_at": "2026-01-01T00:00:00+08:00"
+    }
+  }
+}

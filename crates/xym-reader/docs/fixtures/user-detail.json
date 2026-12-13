@@ -1,0 +1,22 @@
+{
+  "code": 200,
+  "msg": "ok",
+  "data": {
+    "id": 1001,
+    "username": "校园用户A",
+    "avatar": "https://img.example.com/image/avatar-a.png",
+    "status": 0,
+    "role": 0,
+    "school_id": 1,
+    "school_change_time": 0,
+    "paper_remain_time": 0,
+    "has_course": 0,
+    "created_at": "2026-01-01T00:00:00+08:00",
+    "updated_at": "2026-01-01T00:00:00+08:00",
+    "school": {
+      "id": 1,
+      "name": "示例大学",
+      "logo": "https://img.example.com/image/school-logo.png"
+    }
+  }
+}

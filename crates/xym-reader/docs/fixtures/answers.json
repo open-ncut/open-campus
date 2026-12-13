@@ -1,0 +1,66 @@
+{
+  "code": 200,
+  "msg": "ok",
+  "data": {
+    "list": [
+      {
+        "id": 910001,
+        "user_id": 1003,
+        "school_id": 1,
+        "subject_id": 900001,
+        "subject_kind": 1,
+        "subject_answer_id": 0,
+        "child_answer_id": 0,
+        "content": "示例评论内容（已脱敏）",
+        "images": "",
+        "like_num": 3,
+        "answer_num": 1,
+        "review_status": 0,
+        "is_notice": 1,
+        "created_at": "2026-01-01T12:10:00+08:00",
+        "updated_at": "2026-01-01T12:11:00+08:00",
+        "user": {
+          "id": 1003,
+          "username": "校园用户C",
+          "avatar": "https://img.example.com/image/avatar-c.png"
+        },
+        "like": {
+          "id": 0,
+          "subject_id": 0
+        },
+        "to_username": "",
+        "children": [
+          {
+            "id": 910002,
+            "user_id": 1004,
+            "school_id": 1,
+            "subject_id": 900001,
+            "subject_kind": 1,
+            "subject_answer_id": 910001,
+            "child_answer_id": 0,
+            "content": "示例子评论内容（已脱敏）",
+            "images": "",
+            "like_num": 0,
+            "answer_num": 0,
+            "review_status": 0,
+            "is_notice": 1,
+            "created_at": "2026-01-01T12:12:00+08:00",
+            "updated_at": "2026-01-01T12:12:30+08:00",
+            "user": {
+              "id": 1004,
+              "username": "校园用户D",
+              "avatar": "https://img.example.com/image/avatar-d.png"
+            },
+            "like": {
+              "id": 0,
+              "subject_id": 0
+            },
+            "to_username": ""
+          }
+        ],
+        "total": 1
+      }
+    ],
+    "total": 1
+  }
+}
