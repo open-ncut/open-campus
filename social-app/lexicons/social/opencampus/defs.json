@@ -1,0 +1,28 @@
+{
+  "id": "social.opencampus.defs",
+  "defs": {
+    "accentPref": {
+      "type": "object",
+      "properties": {
+        "accent": {
+          "type": "string"
+        },
+        "color": {
+          "type": "string"
+        }
+      },
+      "description": "Personal accent color preference for Open Campus."
+    },
+    "contentFilterPref": {
+      "type": "object",
+      "properties": {
+        "hideUnfollowedSynced": {
+          "type": "boolean"
+        }
+      },
+      "description": "Personal content filter preferences for Open Campus."
+    }
+  },
+  "$type": "com.atproto.lexicon.schema",
+  "lexicon": 1
+}

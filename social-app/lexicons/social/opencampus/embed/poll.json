@@ -1,0 +1,129 @@
+{
+  "id": "social.opencampus.embed.poll",
+  "defs": {
+    "main": {
+      "type": "object",
+      "required": ["options", "closesAt"],
+      "properties": {
+        "options": {
+          "type": "array",
+          "items": {
+            "ref": "#option",
+            "type": "ref"
+          },
+          "minLength": 2,
+          "maxLength": 4
+        },
+        "closesAt": {
+          "type": "string",
+          "format": "datetime"
+        }
+      },
+      "description": "A native poll attached to a post. Votes are stored by the local service and are not part of the repository record."
+    },
+    "option": {
+      "type": "object",
+      "required": ["text"],
+      "properties": {
+        "text": {
+          "type": "string",
+          "maxGraphemes": 25,
+          "maxLength": 100
+        },
+        "image": {
+          "type": "ref",
+          "ref": "#optionImage"
+        }
+      }
+    },
+    "optionImage": {
+      "type": "object",
+      "required": ["image"],
+      "properties": {
+        "image": {
+          "type": "blob",
+          "accept": ["image/jpeg", "image/png", "image/webp"],
+          "maxSize": 2000000
+        },
+        "aspectRatio": {
+          "type": "ref",
+          "ref": "app.bsky.embed.defs#aspectRatio"
+        }
+      }
+    },
+    "view": {
+      "type": "object",
+      "required": ["options", "closesAt", "isClosed", "showResults"],
+      "properties": {
+        "options": {
+          "type": "array",
+          "items": {
+            "ref": "#viewOption",
+            "type": "ref"
+          },
+          "maxLength": 4
+        },
+        "totalVotes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "closesAt": {
+          "type": "string",
+          "format": "datetime"
+        },
+        "endedAt": {
+          "type": "string",
+          "format": "datetime"
+        },
+        "isClosed": {
+          "type": "boolean"
+        },
+        "showResults": {
+          "type": "boolean"
+        },
+        "viewerVote": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 3
+        }
+      }
+    },
+    "viewOption": {
+      "type": "object",
+      "required": ["text"],
+      "properties": {
+        "text": {
+          "type": "string"
+        },
+        "votes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "image": {
+          "type": "ref",
+          "ref": "#viewImage"
+        }
+      }
+    },
+    "viewImage": {
+      "type": "object",
+      "required": ["thumb", "fullsize"],
+      "properties": {
+        "thumb": {
+          "type": "string",
+          "format": "uri"
+        },
+        "fullsize": {
+          "type": "string",
+          "format": "uri"
+        },
+        "aspectRatio": {
+          "type": "ref",
+          "ref": "app.bsky.embed.defs#aspectRatio"
+        }
+      }
+    }
+  },
+  "$type": "com.atproto.lexicon.schema",
+  "lexicon": 1
+}

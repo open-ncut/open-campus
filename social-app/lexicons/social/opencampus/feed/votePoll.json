@@ -1,0 +1,56 @@
+{
+  "id": "social.opencampus.feed.votePoll",
+  "defs": {
+    "main": {
+      "type": "procedure",
+      "input": {
+        "encoding": "application/json",
+        "schema": {
+          "type": "object",
+          "required": ["post", "option"],
+          "properties": {
+            "post": {
+              "type": "string",
+              "format": "at-uri"
+            },
+            "option": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 3
+            }
+          }
+        }
+      },
+      "output": {
+        "encoding": "application/json",
+        "schema": {
+          "type": "object",
+          "required": ["poll"],
+          "properties": {
+            "poll": {
+              "ref": "social.opencampus.embed.poll#view",
+              "type": "ref"
+            }
+          }
+        }
+      },
+      "errors": [
+        {
+          "name": "PollNotFound"
+        },
+        {
+          "name": "PollClosed"
+        },
+        {
+          "name": "PollAlreadyVoted"
+        },
+        {
+          "name": "PollOptionInvalid"
+        }
+      ],
+      "description": "Vote in a native poll. Requires authentication."
+    }
+  },
+  "$type": "com.atproto.lexicon.schema",
+  "lexicon": 1
+}

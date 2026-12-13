@@ -1,0 +1,35 @@
+/**
+ * If a feature is in the beta program, be sure to add a localized description
+ * for it via getFeatureDescription().
+ */
+export enum Features {
+  // core flags
+  IsBskyTeam = 'is_bsky_team',
+
+  // debug flags
+  DebugFeedContext = 'debug_feed_context',
+
+  // feature flags
+  ImportContactsOnboardingDisable = 'import_contacts:onboarding:disable',
+  ImportContactsSettingsDisable = 'import_contacts:settings:disable',
+  LiveNowBetaDisable = 'live_now_beta:disable',
+  GroupChatsDisable = 'group_chats:disable',
+  ComposerLanguageDetectionEnable = 'composer:language_detection:enable',
+  PostGalleryEmbedEnable = 'post_gallery_embed:enable',
+  PostFeedKnownLikersEnable = 'post_feed:known_likers:enable',
+  PostThreadKnownLikersEnable = 'post_thread:known_likers:enable',
+  FollowSortEnable = 'follow_sort:enable',
+  FollowingV2Enable = 'following_v2:enable',
+  OnboardingInterestsRequiredEnable = 'onboarding:interests:required:enable',
+  AtmosphereScreenEnable = 'atmosphere_screen:enable',
+  ShareDestinationsEnable = 'share_destinations:enable',
+  PostViewCountsEnable = 'post_view_counts:enable',
+  WebListVirtualizationEnable = 'web_list:virtualization:enable',
+
+  // values
+  StarterPacksConfig = 'starter_packs:config',
+  TrendingDiscoverValues = 'trending_discover:values',
+  TrendingExploreTopicsCountValue = 'trending_explore_topics_count:value',
+
+  AATest = 'aa-test',
+}

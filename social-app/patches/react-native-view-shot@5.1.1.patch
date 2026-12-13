@@ -1,0 +1,28 @@
+diff --git a/lib/RNViewShot.web.js b/lib/RNViewShot.web.js
+index efc4fded986c6fea6815e19a613c8c78a98631b4..ee92aada93a66c4713ade0666d88c53427dcbba0 100644
+--- a/lib/RNViewShot.web.js
++++ b/lib/RNViewShot.web.js
+@@ -7,6 +7,9 @@ async function captureRef(view, options) {
+     // TODO: implement snapshotContentContainer option
+     const h2cOptions = {
+         useCORS: true,
++        // Preserve the captured view's alpha channel instead of html2canvas
++        // filling the canvas with its default opaque white.
++        backgroundColor: null,
+     };
+     let renderedCanvas = await html2canvas(view, h2cOptions);
+     if (options.width && options.height) {
+diff --git a/src/RNViewShot.web.ts b/src/RNViewShot.web.ts
+index b5de4e04f30df8f6f693df46491240bf5e0f67dc..688f4a112d48b6dd4424c7be021f8d9d76d73d2f 100644
+--- a/src/RNViewShot.web.ts
++++ b/src/RNViewShot.web.ts
+@@ -16,6 +16,9 @@ async function captureRef(
+ 
+   const h2cOptions = {
+     useCORS: true,
++    // Preserve the captured view's alpha channel instead of html2canvas
++    // filling the canvas with its default opaque white.
++    backgroundColor: null,
+   };
+   let renderedCanvas = await html2canvas(view, h2cOptions);
+ 

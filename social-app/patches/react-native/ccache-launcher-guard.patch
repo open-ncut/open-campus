@@ -1,0 +1,22 @@
+diff --git a/ReactAndroid/cmake-utils/ReactNative-application.cmake b/ReactAndroid/cmake-utils/ReactNative-application.cmake
+--- a/ReactAndroid/cmake-utils/ReactNative-application.cmake
++++ b/ReactAndroid/cmake-utils/ReactNative-application.cmake
+@@ -27,6 +27,6 @@
+ # If you have ccache installed, we're going to honor it.
+ find_program(CCACHE_FOUND ccache)
+-if(CCACHE_FOUND)
++if(CCACHE_FOUND AND NOT CMAKE_C_COMPILER_LAUNCHER AND NOT CMAKE_CXX_COMPILER_LAUNCHER)
+   set_property(GLOBAL PROPERTY RULE_LAUNCH_COMPILE ccache)
+   set_property(GLOBAL PROPERTY RULE_LAUNCH_LINK ccache)
+ endif(CCACHE_FOUND)
+diff --git a/ReactAndroid/src/main/jni/CMakeLists.txt b/ReactAndroid/src/main/jni/CMakeLists.txt
+--- a/ReactAndroid/src/main/jni/CMakeLists.txt
++++ b/ReactAndroid/src/main/jni/CMakeLists.txt
+@@ -25,6 +25,6 @@
+ # If you have ccache installed, we're going to honor it.
+ find_program(CCACHE_FOUND ccache)
+-if(CCACHE_FOUND)
++if(CCACHE_FOUND AND NOT CMAKE_C_COMPILER_LAUNCHER AND NOT CMAKE_CXX_COMPILER_LAUNCHER)
+   set_property(GLOBAL PROPERTY RULE_LAUNCH_COMPILE ccache)
+   set_property(GLOBAL PROPERTY RULE_LAUNCH_LINK ccache)
+ endif(CCACHE_FOUND)

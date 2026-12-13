@@ -1,0 +1,45 @@
+{
+  "id": "social.opencampus.feed.endPoll",
+  "defs": {
+    "main": {
+      "type": "procedure",
+      "input": {
+        "encoding": "application/json",
+        "schema": {
+          "type": "object",
+          "required": ["post"],
+          "properties": {
+            "post": {
+              "type": "string",
+              "format": "at-uri"
+            }
+          }
+        }
+      },
+      "output": {
+        "encoding": "application/json",
+        "schema": {
+          "type": "object",
+          "required": ["poll"],
+          "properties": {
+            "poll": {
+              "ref": "social.opencampus.embed.poll#view",
+              "type": "ref"
+            }
+          }
+        }
+      },
+      "errors": [
+        {
+          "name": "PollNotFound"
+        },
+        {
+          "name": "PollNotAuthor"
+        }
+      ],
+      "description": "End a native poll early. Only the post author can end it."
+    }
+  },
+  "$type": "com.atproto.lexicon.schema",
+  "lexicon": 1
+}

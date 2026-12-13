@@ -1,0 +1,168 @@
+diff --git a/android/src/main/java/expo/modules/blueskyvideo/BlueskyVideoModule.kt b/android/src/main/java/expo/modules/blueskyvideo/BlueskyVideoModule.kt
+index d10e57d7ed8c003f257ea958a3ed56401ca13236..c50cb94f2c8f4993efd12ddba0f72ac8b7e38453 100644
+--- a/android/src/main/java/expo/modules/blueskyvideo/BlueskyVideoModule.kt
++++ b/android/src/main/java/expo/modules/blueskyvideo/BlueskyVideoModule.kt
+@@ -58,6 +58,14 @@ class BlueskyVideoModule : Module() {
+                     view.url = prop
+                 }
+ 
++                Prop("headers") { view: BlueskyVideoView, prop: Map<String, String>? ->
++                    val nextHeaders = prop ?: emptyMap()
++                    if (view.headers != nextHeaders) {
++                        view.headers = nextHeaders
++                        view.reload()
++                    }
++                }
++
+                 Prop("autoplay") { view: BlueskyVideoView, prop: Boolean ->
+                     view.autoplay = prop
+                 }
+diff --git a/android/src/main/java/expo/modules/blueskyvideo/BlueskyVideoView.kt b/android/src/main/java/expo/modules/blueskyvideo/BlueskyVideoView.kt
+index 24a40a390a24390f4d1322c376545d1edd74f37b..38b31e8fee60155c6207ef5e4cb2a2cc05c6b75e 100644
+--- a/android/src/main/java/expo/modules/blueskyvideo/BlueskyVideoView.kt
++++ b/android/src/main/java/expo/modules/blueskyvideo/BlueskyVideoView.kt
+@@ -14,7 +14,11 @@ import androidx.media3.common.MediaItem
+ import androidx.media3.common.PlaybackException
+ import androidx.media3.common.Player
+ import androidx.media3.common.util.UnstableApi
++import androidx.media3.datasource.DefaultDataSource
++import androidx.media3.datasource.DefaultHttpDataSource
+ import androidx.media3.exoplayer.ExoPlayer
++import androidx.media3.exoplayer.source.MediaSource
++import androidx.media3.exoplayer.source.ProgressiveMediaSource
+ import androidx.media3.ui.AspectRatioFrameLayout
+ import androidx.media3.ui.PlayerView
+ import expo.modules.kotlin.AppContext
+@@ -44,6 +48,7 @@ class BlueskyVideoView(
+     private var savedPosition: Long = 0L
+ 
+     var url: Uri? = null
++    var headers: Map<String, String> = emptyMap()
+     var autoplay = false
+     var beginMuted = true
+     var ignoreAutoplay = false
+@@ -193,10 +198,11 @@ class BlueskyVideoView(
+         this.playerView.videoSurfaceView?.visibility = View.VISIBLE
+         this.playerView.player = player
+ 
++        val requestHeaders = this.headers.toMap()
+         val playerScope = CoroutineScope(Job() + Dispatchers.Main)
+         playerScope.launch {
+-            val mediaItem = createMediaItem()
+-            player.setMediaItem(mediaItem)
++            val mediaSource = createMediaSource(requestHeaders)
++            player.setMediaSource(mediaSource)
+             player.prepare()
+         }
+         this.playerScope = playerScope
+@@ -233,6 +239,14 @@ class BlueskyVideoView(
+         }
+     }
+ 
++    fun reload() {
++        if (!this.isViewActive || this.isFullscreen || this.url == null || this.player == null) {
++            return
++        }
++        this.destroy()
++        this.setup()
++    }
++
+     internal fun onAppBackgrounded(): Boolean {
+         if (this.isFullscreen) return false
+         val player = this.player ?: return false
+@@ -447,6 +461,18 @@ class BlueskyVideoView(
+                 .build()
+         }
+ 
++    private suspend fun createMediaSource(requestHeaders: Map<String, String>): MediaSource =
++        withContext(Dispatchers.IO) {
++            val mediaItem = createMediaItem()
++            val httpFactory = DefaultHttpDataSource.Factory().apply {
++                if (requestHeaders.isNotEmpty()) {
++                    setDefaultRequestProperties(requestHeaders)
++                }
++            }
++            val dataSourceFactory = DefaultDataSource.Factory(context, httpFactory)
++            ProgressiveMediaSource.Factory(dataSourceFactory).createMediaSource(mediaItem)
++        }
++
+     private fun createExoPlayer(): ExoPlayer =
+         ExoPlayer
+             .Builder(context)
+diff --git a/build/BlueskyVideo.types.d.ts b/build/BlueskyVideo.types.d.ts
+index 72652aa21aaedc50695d6fd4a5810f0fafa081bf..13adc752a45195941e022da54adc7e202e5360d5 100644
+--- a/build/BlueskyVideo.types.d.ts
++++ b/build/BlueskyVideo.types.d.ts
+@@ -1,6 +1,7 @@
+ import { NativeSyntheticEvent, StyleProp, ViewStyle } from 'react-native';
+ export type BlueskyVideoViewProps = {
+     url: string;
++    headers?: Record<string, string>;
+     autoplay: boolean;
+     beginMuted?: boolean;
+     forceTakeover?: boolean;
+diff --git a/ios/BlueskyVideoModule.swift b/ios/BlueskyVideoModule.swift
+index 7bab7805ace6a41755a5ac61e9d21d1e2be1e09d..acde62bf23e2e7ba633f5c6ade74e34330a02876 100644
+--- a/ios/BlueskyVideoModule.swift
++++ b/ios/BlueskyVideoModule.swift
+@@ -45,6 +45,10 @@ public class BlueskyVideoModule: Module {
+         view.url = prop
+       }
+ 
++      Prop("headers") { (view: VideoView, prop: [String: String]?) in
++        view.headers = prop ?? [:]
++      }
++
+       Prop("autoplay") { (view: VideoView, prop: Bool) in
+         view.autoplay = prop
+       }
+diff --git a/ios/VideoView.swift b/ios/VideoView.swift
+index bed23cd088b5d45d0345b093ff200a276e9ef420..1ca1ab896af74c399b5eae4e4ee3f4aa82c1ba82 100644
+--- a/ios/VideoView.swift
++++ b/ios/VideoView.swift
+@@ -21,6 +21,18 @@ class VideoView: ExpoView, AVPlayerViewControllerDelegate {
+       }
+     }
+   }
++  var headers: [String: String] = [:] {
++    didSet {
++      if headers == oldValue {
++        return
++      }
++
++      if self.isViewActive && self.url != nil && !self.isFullscreen && self.player != nil {
++        self.destroy()
++        self.setup()
++      }
++    }
++  }
+ 
+   // controls
+   private var isLoading: Bool = false {
+@@ -143,8 +155,13 @@ class VideoView: ExpoView, AVPlayerViewControllerDelegate {
+     self.player = player
+ 
+     // Get the player item and add it to the player
++    let headers = self.headers
+     DispatchQueue.global(qos: .background).async { [weak self] in
+-      let playerItem = AVPlayerItem(url: url)
++      let asset = AVURLAsset(
++        url: url,
++        options: headers.isEmpty ? nil : ["AVURLAssetHTTPHeaderFieldsKey": headers]
++      )
++      let playerItem = AVPlayerItem(asset: asset)
+       playerItem.preferredForwardBufferDuration = 5
+ 
+       DispatchQueue.main.async {
+diff --git a/src/BlueskyVideo.types.ts b/src/BlueskyVideo.types.ts
+index 8c95c650a3bf1ac442cc314e2a8bd027ce7fe834..a0edd547f4ef1d7485366ce2887b02a529a36c58 100644
+--- a/src/BlueskyVideo.types.ts
++++ b/src/BlueskyVideo.types.ts
+@@ -2,6 +2,7 @@ import {NativeSyntheticEvent, StyleProp, ViewStyle} from 'react-native'
+ 
+ export type BlueskyVideoViewProps = {
+   url: string
++  headers?: Record<string, string>
+   autoplay: boolean
+   beginMuted?: boolean
+   forceTakeover?: boolean

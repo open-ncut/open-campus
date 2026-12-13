@@ -1,4 +1,0 @@
-[submodule "social-app"]
-	path = social-app
-	url = https://github.com/open-ncut/social-app.git
-	branch = open-campus
