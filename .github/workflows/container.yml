@@ -47,23 +47,19 @@ jobs:
 
       - uses: actions/checkout@v7
         with:
-          submodules: true
           persist-credentials: false
-          token: ${{ secrets.ORG_READ_TOKEN || github.token }}
 
       - name: Build OCI images
-        env:
-          ORG_READ_TOKEN: ${{ secrets.ORG_READ_TOKEN }}
         run: bash scripts/build-images.sh "$ARCH"
 
-      - name: Smoke test API, edge and push relay
+      - name: Smoke test API, edge, push relay and sync
         run: bash scripts/smoke-images.sh "$ARCH"
 
       - name: Save tested images
         if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/staging' || startsWith(github.ref, 'refs/tags/v')
         run: |
           mkdir -p images
-          for component in server edge push-relay; do
+          for component in server edge push-relay sync; do
             podman save --output "images/$component-$ARCH.tar" "localhost/open-campus-$component:$ARCH"
           done
 
@@ -105,7 +101,7 @@ jobs:
               ;;
           esac
 
-          for component in server edge push-relay; do
+          for component in server edge push-relay sync; do
             image="ghcr.io/${GITHUB_REPOSITORY,,}-$component"
             podman manifest create "$image"
             for archive in images/"$component"-*.tar; do

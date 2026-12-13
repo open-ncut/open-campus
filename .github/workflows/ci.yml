@@ -99,10 +99,10 @@ jobs:
                 web=true
                 push_relay=true
                 ;;
-              server/*|deploy/closed/*|scripts/check-closed-server.sh|scripts/smoke.py)
+              Cargo.toml|Cargo.lock|server/*|crates/*|deploy/closed/*|scripts/check-closed-server.sh|scripts/smoke.py)
                 server=true
                 ;;
-              social-app|social-app/*|.nvmrc|.gitmodules|scripts/check-intl-catalog.sh|scripts/check-closed-web.sh|scripts/check-brand-links.sh|scripts/check-frontend-conventions.sh|scripts/test-closed-web.sh|scripts/web-env.sh|scripts/ensure-locales.cjs)
+              social-app/*|.nvmrc|scripts/check-intl-catalog.sh|scripts/check-closed-web.sh|scripts/check-brand-links.sh|scripts/check-frontend-conventions.sh|scripts/test-closed-web.sh|scripts/web-env.sh|scripts/ensure-locales.cjs)
                 web=true
                 ;;
               push-relay/*)
@@ -119,39 +119,27 @@ jobs:
           echo "Detected: server=$server web=$web push-relay=$push_relay"
 
   server:
-    name: Server & Deploy Boundary
+    name: Rust Workspace & Deploy Boundary
     needs: changes
     if: needs.changes.outputs.server == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 45
-    env:
-      CARGO_NET_GIT_FETCH_WITH_CLI: "true"
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-
-      - name: Configure optional git authentication
-        env:
-          ORG_READ_TOKEN: ${{ secrets.ORG_READ_TOKEN }}
-        run: |
-          if [ -n "$ORG_READ_TOKEN" ]; then
-            git config --global url."https://x-access-token:${ORG_READ_TOKEN}@github.com/open-ncut/".insteadOf "https://github.com/open-ncut/"
-          fi
 
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy
 
       - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: server -> target
 
       - name: Check formatting
-        run: cargo fmt --manifest-path server/Cargo.toml --check
+        run: cargo fmt --all -- --check
 
-      - name: Run Clippy
-        run: cargo clippy --manifest-path server/Cargo.toml --all-targets -- -D warnings
+      - name: Run Clippy across workspace
+        run: cargo clippy --workspace --all-targets -- -D warnings
 
       - name: Enforce closed-server dependency & lockfile policy
         run: ./scripts/check-closed-server.sh
@@ -163,8 +151,10 @@ jobs:
           sudo useradd --system --no-create-home open-campus-edge
           sudo ./deploy/closed/verify.sh
 
-      - name: Run unit & integration tests
-        run: cargo test --manifest-path server/Cargo.toml
+      - name: Run workspace unit, integration & doc tests
+        run: |
+          cargo test --workspace
+          cargo test --doc --workspace
 
       - name: Run real video codec integration
         run: |
@@ -173,7 +163,7 @@ jobs:
             sudo apt-get install -y ffmpeg
           fi
           OPEN_CAMPUS_FFMPEG="$(command -v ffmpeg)" OPEN_CAMPUS_FFPROBE="$(command -v ffprobe)" \
-            cargo test --manifest-path server/Cargo.toml --test video -- --ignored
+            cargo test -p open-campus-server --test video -- --ignored
 
       - name: Run live XRPC smoke suite (ephemeral instance)
         run: python3 ./scripts/smoke.py --ephemeral
@@ -189,9 +179,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          submodules: true
           persist-credentials: false
-          token: ${{ secrets.ORG_READ_TOKEN || github.token }}
 
       - uses: pnpm/action-setup@v6
         with:

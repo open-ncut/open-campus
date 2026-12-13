@@ -94,12 +94,12 @@ cleanup() {
 trap cleanup EXIT INT TERM
 
 echo "Building Open Campus Rust XRPC backend..."
-cargo build --manifest-path "$ROOT_DIR/server/Cargo.toml"
+cargo build --manifest-path "$ROOT_DIR/Cargo.toml" --bin open-campus-server
 
 echo "Starting Open Campus Rust XRPC backend on http://localhost:$SERVER_PORT ..."
 (
   cd "$ROOT_DIR/server"
-  exec ./target/debug/open-campus-server
+  exec "${CARGO_TARGET_DIR:-$ROOT_DIR/target}/debug/open-campus-server"
 ) &
 SERVER_PID=$!
 

@@ -1,28 +1,28 @@
-# Open Campus 开发命令入口
+# Open Campus 单仓开发命令入口（Rust Workspace + social-app 前端 + push-relay）
 #
 # 直接运行 `just` 查看全部命令；首次使用直接 `just dev` 即可。
 
 set shell := ["bash", "-euo", "pipefail", "-c"]
 
 web_env := "./scripts/web-env.sh"
-server_manifest := "server/Cargo.toml"
-sync_manifest := "../campus-sync/Cargo.toml"
-sync_config := "../campus-sync/sources.toml"
-dlxy_local := "../dlxy-reader"
-xym_local := "../xym-reader"
-sync := "cargo run --quiet --manifest-path " + sync_manifest + " -- --config " + sync_config + " --db server/data/open-campus.db --blob-dir server/data/blobs"
+workspace_manifest := "Cargo.toml"
+sync_config := "sources.toml"
+sync := "cargo run --quiet --manifest-path " + workspace_manifest + " -p campus-sync -- --config " + sync_config + " --db server/data/open-campus.db --blob-dir server/data/blobs"
 
 [private]
 default:
-    @echo "Open Campus 开发命令（首次运行：just dev）"
+    @echo "Open Campus 开发命令（首次运行：just dev；全量门禁：just ci）"
     @echo
     @just --list --unsorted
 
 # 安装前端依赖并编译多语言资源（首次使用）
 [group('开始')]
-setup: _check-submodule
+setup:
     {{ web_env }} pnpm install --frozen-lockfile
     @just _ensure-locales
+    @if [ ! -f "{{ sync_config }}" ]; then \
+        {{ sync }} init; \
+    fi
 
 # 启动完整开发环境（后端 + Web，首次会自动安装依赖）
 [group('开始')]
@@ -32,7 +32,7 @@ dev: _ensure-deps
 # 只启动 Rust 后端（默认 http://localhost:3000）
 [group('运行')]
 server:
-    cd server && cargo run
+    cd server && cargo run -p open-campus-server
 
 # 只启动 Web 前端（默认 http://localhost:8081）
 [group('运行')]
@@ -100,6 +100,12 @@ enable +keys: _ensure-sync
 disable +keys: _ensure-sync
     {{ sync }} config disable {{ keys }}
 
+# 离线修复已同步主帖和评论的标签及回复前缀
+[group('校园源')]
+[positional-arguments]
+repair-post-text *args: _ensure-sync
+    {{ sync }} repair-post-text "$@"
+
 # 校验本地媒体文件完整性
 [group('校园源')]
 verify *args: _ensure-sync
@@ -125,23 +131,30 @@ media-failures *args: _ensure-sync
 backup output="server/data/backup.jsonl" *args: _ensure-sync
     {{ sync }} export --output "{{ output }}" {{ args }}
 
-# 封闭性策略、部署边界、Rust 格式/Clippy 与前端 Lint/TypeScript 全量检查
+# 封闭性策略、部署边界、全仓 Rust 格式/Clippy 与前端 Lint/TypeScript 全量检查
 [group('测试与检查')]
 check: _ensure-deps
     ./scripts/check-closed-web.sh
     ./scripts/check-brand-links.sh
     ./scripts/check-frontend-conventions.sh
     ./scripts/check-intl-catalog.sh
-    just check-server
+    just check-rust
     ./deploy/closed/verify.sh
     just lint-web
 
-# 只检查后端依赖、Rust 格式和 Clippy
+# 检查全仓 Rust 依赖边界、格式和 Clippy（含 server / campus-sync / dlxy-reader / xym-reader）
+[group('测试与检查')]
+check-rust:
+    ./scripts/check-closed-server.sh
+    cargo fmt --manifest-path "{{ workspace_manifest }}" --all -- --check
+    cargo clippy --manifest-path "{{ workspace_manifest }}" --workspace --all-targets -- -D warnings
+
+# 只检查后端 server 包（快速）
 [group('测试与检查')]
 check-server:
     ./scripts/check-closed-server.sh
-    cargo fmt --manifest-path "{{ server_manifest }}" --check
-    cargo clippy --manifest-path "{{ server_manifest }}" --all-targets -- -D warnings
+    cargo fmt --manifest-path "{{ workspace_manifest }}" -p open-campus-server -- --check
+    cargo clippy --manifest-path "{{ workspace_manifest }}" -p open-campus-server --all-targets -- -D warnings
 
 # 前端 Oxlint 与 Web TypeScript 类型检查
 [group('测试与检查')]
@@ -155,20 +168,26 @@ lint-web: _ensure-deps
 verify-deploy:
     ./deploy/closed/verify.sh
 
-# 格式化 Rust 后端代码
+# 格式化全仓 Rust 代码
 [group('测试与检查')]
 fmt:
-    cargo fmt --manifest-path "{{ server_manifest }}"
+    cargo fmt --manifest-path "{{ workspace_manifest }}" --all
 
-# 运行后端单测与 Open Campus 前端核心单测
+# 运行全仓 Rust 单测（server + campus-sync + readers）与前端核心单测
 [group('测试与检查')]
-test: test-server test-web
+test: test-rust test-web
 
-# 只运行 Rust 后端单元测试
+# 运行全仓 Rust 单元测试与文档测试
+[group('测试与检查')]
+test-rust:
+    cargo test --manifest-path "{{ workspace_manifest }}" --workspace
+    cargo test --manifest-path "{{ workspace_manifest }}" --doc --workspace
+
+# 只运行 Rust 后端单元测试（可加过滤条件）
 [group('测试与检查')]
 [positional-arguments]
 test-server *args:
-    cargo test --manifest-path "{{ server_manifest }}" "$@"
+    cargo test --manifest-path "{{ workspace_manifest }}" -p open-campus-server "$@"
 
 # 运行 Open Campus 封闭模式与信息流相关前端单测（快速）
 [group('测试与检查')]
@@ -201,25 +220,10 @@ smoke-isolated:
 e2e *args: _ensure-deps
     python3 scripts/e2e.py {{ args }}
 
-# 使用同级 ../dlxy-reader 与 ../xym-reader 本地源码联调检查（不污染 Cargo.lock）
-[group('联调')]
-check-local:
-    @just _cargo-local clippy --manifest-path "{{ server_manifest }}" --all-targets -- -D warnings
-
-# 使用同级 ../dlxy-reader 与 ../xym-reader 本地源码联调测试（不污染 Cargo.lock）
-[group('联调')]
-test-local:
-    @just _cargo-local test --manifest-path "{{ server_manifest }}"
-
-# 拉取上游最新 dlxy-reader / xym-reader 提交并更新 server/Cargo.lock
-[group('联调')]
-update-readers:
-    cargo update --manifest-path "{{ server_manifest }}" -p dlxy-reader -p xym-reader
-
-# 构建开发版后端并打包校验 Web 静态产物（本地联调，跳过实验性 tree shaking）
+# 构建开发版 Rust 全仓与快速 Web 静态产物
 [group('构建')]
 build: _ensure-deps
-    cargo build --manifest-path "{{ server_manifest }}" --all-targets
+    cargo build --manifest-path "{{ workspace_manifest }}" --workspace --all-targets
     just build-web-fast
 
 # 打包生产级 Web 静态文件（含实验性 tree shaking、字体哈希重写与封闭性校验）
@@ -238,23 +242,20 @@ build-web-fast: _ensure-deps
     ./scripts/check-closed-web.sh --dist
     ./scripts/check-brand-links.sh
 
-# 构建生产部署全套产物（Release 后端 + campus-sync + Web 静态包 + 部署校验）
+# 构建生产部署全套产物（Release server + campus-sync + Web 静态包 + 部署校验）
 [group('构建')]
 release: _ensure-deps
-    cargo build --release --manifest-path "{{ server_manifest }}"
-    @if [ -f "{{ sync_manifest }}" ]; then \
-        cargo build --release --manifest-path "{{ sync_manifest }}"; \
-    fi
+    cargo build --release --manifest-path "{{ workspace_manifest }}" --workspace
     just build-web
     ./deploy/closed/verify.sh
 
-# 用 Podman 打包 API、Web 网关与推送中继
+# 用 Podman 打包 API、Web 网关、推送中继与校园源同步器
 [group('构建')]
 [positional-arguments]
-podman-build tag="local": _check-submodule
+podman-build tag="local":
     bash scripts/build-images.sh "$1"
 
-# 用 Podman 启动临时实例并验证镜像
+# 用 Podman 启动临时实例并验证全部镜像
 [group('构建')]
 [positional-arguments]
 podman-smoke tag="local":
@@ -263,22 +264,13 @@ podman-smoke tag="local":
 # 清理构建产物（保留 server/data 本地数据）
 [group('构建')]
 clean:
-    cargo clean --manifest-path "{{ server_manifest }}"
+    cargo clean --manifest-path "{{ workspace_manifest }}"
     rm -rf social-app/dist social-app/bskyweb/static/_expo social-app/bskyweb/static/assets
     rm -f social-app/bskyweb/templates/scripts.html social-app/bskyweb/templates/fonts.html
 
-# 确认 social-app 子模块已初始化
-[private]
-_check-submodule:
-    @if [ ! -f social-app/package.json ]; then \
-        echo "social-app 子模块尚未初始化，请先运行：" >&2; \
-        echo "  git submodule update --init --recursive" >&2; \
-        exit 1; \
-    fi
-
 # 首次运行时自动安装前端依赖
 [private]
-_ensure-deps: _check-submodule
+_ensure-deps:
     @if [ ! -x social-app/node_modules/.bin/expo ]; then \
         echo "首次运行，正在安装前端依赖…"; \
         just setup; \
@@ -296,29 +288,7 @@ _ensure-locales:
 # 首次同步时自动生成校园源配置
 [private]
 _ensure-sync:
-    @if [ ! -f "{{ sync_manifest }}" ]; then \
-        echo "缺少 campus-sync，请先克隆到 ../campus-sync" >&2; \
-        exit 1; \
-    fi
     @if [ ! -f "{{ sync_config }}" ]; then \
         echo "未找到校园源配置，正在生成默认配置…"; \
         {{ sync }} init; \
     fi
-
-[private]
-_cargo-local +args:
-    @for dir in "{{dlxy_local}}" "{{xym_local}}"; do \
-        if [ ! -f "$dir/Cargo.toml" ]; then \
-            echo "error: 未找到本地仓库 $dir/Cargo.toml" >&2; \
-            exit 1; \
-        fi; \
-    done; \
-    dlxy_abs="$(cd "{{dlxy_local}}" && pwd)"; \
-    xym_abs="$(cd "{{xym_local}}" && pwd)"; \
-    lock_bak="$(mktemp)"; \
-    cp server/Cargo.lock "$lock_bak"; \
-    trap 'cp "$lock_bak" server/Cargo.lock && rm -f "$lock_bak"' EXIT INT TERM; \
-    cargo \
-        --config "patch.\"https://github.com/open-ncut/dlxy-reader.git\".dlxy-reader.path=\"$dlxy_abs\"" \
-        --config "patch.\"https://github.com/open-ncut/xym-reader.git\".xym-reader.path=\"$xym_abs\"" \
-        {{args}}

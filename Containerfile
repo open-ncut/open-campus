@@ -1,17 +1,17 @@
 FROM docker.io/library/rust:1.98-slim-bookworm AS build-server
 WORKDIR /src
-RUN apt-get update \
-    && apt-get install -y --no-install-recommends git \
-    && rm -rf /var/lib/apt/lists/*
-ENV CARGO_NET_GIT_FETCH_WITH_CLI=true
-ARG ORG_READ_TOKEN
-RUN if [ -n "$ORG_READ_TOKEN" ]; then \
-        git config --global url."https://x-access-token:${ORG_READ_TOKEN}@github.com/open-ncut/".insteadOf "https://github.com/open-ncut/"; \
-    fi
-COPY server/Cargo.toml server/Cargo.lock ./
-RUN mkdir src && touch src/main.rs && cargo fetch --locked
-COPY server/src ./src
-RUN cargo build --release --locked --offline --bin open-campus-server
+COPY Cargo.toml Cargo.lock ./
+COPY server/Cargo.toml ./server/Cargo.toml
+COPY crates/campus-sync/Cargo.toml ./crates/campus-sync/Cargo.toml
+COPY crates/dlxy-reader/Cargo.toml ./crates/dlxy-reader/Cargo.toml
+COPY crates/xym-reader/Cargo.toml ./crates/xym-reader/Cargo.toml
+RUN mkdir -p server/src crates/campus-sync/src crates/dlxy-reader/src crates/xym-reader/src \
+    && touch server/src/main.rs crates/campus-sync/src/main.rs crates/campus-sync/src/lib.rs \
+             crates/dlxy-reader/src/lib.rs crates/xym-reader/src/lib.rs \
+    && cargo fetch --locked
+COPY server/src ./server/src
+COPY crates ./crates
+RUN cargo build --release --locked --offline --bin open-campus-server --bin campus-sync
 
 FROM docker.io/library/node:24.22.1-bookworm-slim AS build-web
 WORKDIR /src/social-app
@@ -54,6 +54,18 @@ RUN apt-get update \
 COPY --from=build-relay /out/open-campus-push-relay /usr/local/bin/
 USER 10001:10001
 ENTRYPOINT ["open-campus-push-relay"]
+
+FROM docker.io/library/debian:bookworm-slim AS sync
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends ca-certificates \
+    && rm -rf /var/lib/apt/lists/* \
+    && install -d -o 10001 -g 10001 -m 0770 /var/lib/open-campus
+COPY --from=build-server /src/target/release/campus-sync /usr/local/bin/
+COPY crates/campus-sync/sources.example.toml /usr/share/doc/campus-sync/
+WORKDIR /var/lib/open-campus
+USER 10001:10001
+ENTRYPOINT ["campus-sync"]
+CMD ["daemon", "--config", "/etc/open-campus/sources.toml", "--db", "/var/lib/open-campus/open-campus.db", "--blob-dir", "/var/lib/open-campus/blobs"]
 
 FROM docker.io/library/debian:bookworm-slim AS edge
 RUN apt-get update \

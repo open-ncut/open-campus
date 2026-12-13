@@ -61,4 +61,13 @@ if relay_output="$(podman run --rm --network none "localhost/open-campus-push-re
   exit 1
 fi
 grep -qF 'invalid OPEN_CAMPUS_PUSH_WORKER_TOKEN' <<< "$relay_output"
+
+podman run --rm --network none "localhost/open-campus-sync:$tag" --version >/dev/null
+podman run --rm --network none "localhost/open-campus-sync:$tag" \
+  --config /usr/share/doc/campus-sync/sources.example.toml \
+  --db /var/lib/open-campus/open-campus.db \
+  --blob-dir /var/lib/open-campus/blobs status --json >/dev/null
+podman run --rm --network none "localhost/open-campus-sync:$tag" \
+  repair-post-text --db /var/lib/open-campus/open-campus.db >/dev/null
+
 echo "Open Campus image smoke checks passed"

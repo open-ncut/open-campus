@@ -9,6 +9,11 @@
 **/*.db-wal
 data
 server/data
+sources.toml
+social-app/android
+social-app/ios
+social-app/.husky/_
+social-app/junit.xml
 social-app/dist
 social-app/bskyweb/static/_expo
 social-app/bskyweb/static/assets

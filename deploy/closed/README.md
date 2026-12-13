@@ -44,8 +44,8 @@ API 用 systemd 地址过滤阻断非回环流量；edge 必须接受公网入�
    just setup
    just release
 
-   install -m 0755 server/target/release/open-campus-server /usr/local/bin/open-campus-server
-   install -m 0755 ../campus-sync/target/release/campus-sync /usr/local/bin/campus-sync
+   install -m 0755 target/release/open-campus-server /usr/local/bin/open-campus-server
+   install -m 0755 target/release/campus-sync /usr/local/bin/campus-sync
    install -d -m 0755 /srv/open-campus/web
    cp -a social-app/dist/. /srv/open-campus/web/
    ```
@@ -58,7 +58,7 @@ API 用 systemd 地址过滤阻断非回环流量；edge 必须接受公网入�
    install -d -m 0750 /etc/open-campus
    install -m 0600 deploy/closed/server.env.example /etc/open-campus/server.env
    install -m 0644 deploy/closed/nginx.conf /etc/open-campus/nginx.conf
-   install -m 0644 ../campus-sync/sources.toml /etc/open-campus/sources.toml
+   install -m 0644 crates/campus-sync/sources.example.toml /etc/open-campus/sources.toml
    ```
 
    `server.env` 填公共地址、域名和密钥；`sources.toml` 的 `domain`/`public_url` 要与服务端一致，两个服务共用同一份 `server.env`。

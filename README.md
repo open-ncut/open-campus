@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/open-ncut/open-campus/actions/workflows/ci.yml/badge.svg)](https://github.com/open-ncut/open-campus/actions/workflows/ci.yml)
 
-基于 [Bluesky](https://github.com/bluesky-social/social-app) 的轻量校园社交软件。后端是 Rust ATProto XRPC 服务，前端是 [social-app](https://github.com/open-ncut/social-app)（Expo Web），校园内容由 [campus-sync](https://github.com/open-ncut/campus-sync) 同步。
+基于 [Bluesky](https://github.com/bluesky-social/social-app) 的轻量校园社交软件（单仓管理：`server/` 后端、`social-app/` 前端、`crates/campus-sync` 多校同步器、`crates/dlxy-reader` 与 `crates/xym-reader` 采集库、`push-relay/` 推送中继）。
 
 ## 特性
 
@@ -15,7 +15,7 @@
 ## 快速开始
 
 ```bash
-git clone --recursive https://github.com/open-ncut/open-campus.git
+git clone https://github.com/open-ncut/open-campus.git
 cd open-campus
 just dev
 ```

@@ -35,10 +35,10 @@ from pathlib import Path
 from smoke import isolated_backend_env
 
 ROOT = Path(__file__).resolve().parent.parent
-SERVER_DIR = ROOT / "server"
-SERVER_BIN = SERVER_DIR / "target" / "debug" / "open-campus-server"
-SYNC_DIR = ROOT.parent / "campus-sync"
-SYNC_BIN = SYNC_DIR / "target" / "debug" / "campus-sync"
+WORKSPACE_MANIFEST = ROOT / "Cargo.toml"
+TARGET_DIR = Path(os.environ.get("CARGO_TARGET_DIR", ROOT / "target"))
+SERVER_BIN = TARGET_DIR / "debug" / "open-campus-server"
+SYNC_BIN = TARGET_DIR / "debug" / "campus-sync"
 WEB_DIR = ROOT / "social-app"
 SMOKE_SCRIPT = ROOT / "scripts" / "smoke.py"
 
@@ -134,15 +134,13 @@ def main():
 
     print("Building open-campus-server ...")
     subprocess.run(
-        ["cargo", "build", "--manifest-path", str(SERVER_DIR / "Cargo.toml")],
+        ["cargo", "build", "--manifest-path", str(WORKSPACE_MANIFEST), "--bin", "open-campus-server"],
         check=True,
     )
     if args.with_dlxy or args.with_xym:
-        if not (SYNC_DIR / "Cargo.toml").exists():
-            raise RuntimeError(f"campus-sync repo not found at {SYNC_DIR}")
         print("Building campus-sync ...")
         subprocess.run(
-            ["cargo", "build", "--manifest-path", str(SYNC_DIR / "Cargo.toml")],
+            ["cargo", "build", "--manifest-path", str(WORKSPACE_MANIFEST), "--bin", "campus-sync"],
             check=True,
         )
 

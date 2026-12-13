@@ -41,8 +41,7 @@ fn fts_hits(conn: &Connection, term: &str) -> i64 {
 }
 
 fn install_server_fts(conn: &Connection) {
-    let migration =
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../server/src/db/posts_fts.sql");
+    let migration = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../server/src/db/posts_fts.sql");
     conn.execute_batch(&std::fs::read_to_string(migration).expect(
         "server/src/db/posts_fts.sql must exist in the workspace for the schema contract test",
     ))

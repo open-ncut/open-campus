@@ -59,7 +59,7 @@ if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
     exit 1
   fi
   if [ ! -f "$SOCIAL_APP_DIR/package.json" ]; then
-    echo "error: social-app 子模块未初始化，请先运行 git submodule update --init --recursive" >&2
+    echo "error: 未找到 social-app/package.json" >&2
     exit 1
   fi
   cd "$SOCIAL_APP_DIR"

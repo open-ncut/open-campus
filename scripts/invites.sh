@@ -51,4 +51,4 @@ if [ -z "${OPEN_CAMPUS_DB_PATH:-}" ] && [ -z "${OPEN_CAMPUS_DATA_DIR:-}" ]; then
   fi
 fi
 
-exec cargo run --quiet --manifest-path "$ROOT_DIR/server/Cargo.toml" -- invites "$@"
+exec cargo run --quiet --manifest-path "$ROOT_DIR/Cargo.toml" --bin open-campus-server -- invites "$@"

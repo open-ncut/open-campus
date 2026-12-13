@@ -48,9 +48,13 @@ def isolated_backend_env(data_dir: Path, port: int) -> dict[str, str]:
 def _run_ephemeral() -> None:
     global BASE
     root = Path(__file__).resolve().parent.parent
-    manifest = root / "server" / "Cargo.toml"
-    server_bin = root / "server" / "target" / "debug" / "open-campus-server"
-    subprocess.run(["cargo", "build", "--manifest-path", str(manifest)], check=True)
+    manifest = root / "Cargo.toml"
+    target_dir = Path(os.environ.get("CARGO_TARGET_DIR", root / "target"))
+    server_bin = target_dir / "debug" / "open-campus-server"
+    subprocess.run(
+        ["cargo", "build", "--manifest-path", str(manifest), "--bin", "open-campus-server"],
+        check=True,
+    )
 
     port = _find_free_port()
     data_dir = Path(tempfile.mkdtemp(prefix="open-campus-smoke-"))

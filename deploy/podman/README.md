@@ -2,7 +2,7 @@
 
 ## GitHub Actions
 
-Open Campus 发布 `ghcr.io/open-ncut/open-campus-server`、`ghcr.io/open-ncut/open-campus-edge` 和 `ghcr.io/open-ncut/open-campus-push-relay`。Campus Sync 发布 `ghcr.io/open-ncut/campus-sync`。两个仓库使用相同的标签规则。
+Open Campus 单仓统一发布 `ghcr.io/open-ncut/open-campus-server`、`ghcr.io/open-ncut/open-campus-edge`、`ghcr.io/open-ncut/open-campus-push-relay` 与 `ghcr.io/open-ncut/open-campus-sync`，使用一致的标签规则。
 
 | 触发 | GHCR 标签 |
 | --- | --- |
@@ -25,12 +25,11 @@ Web 网关将公共站点地址写入 Expo Web 构建。发布前，在 Open Cam
 ## 本地构建
 
 ```bash
-git submodule update --init --recursive
 just podman-build
 just podman-smoke
 ```
 
-构建站点版本时，为 `just podman-build` 设置 `OPEN_CAMPUS_PUBLIC_URL` 和 `OPEN_CAMPUS_DOMAIN`。采集器可在 [Campus Sync 仓库](https://github.com/open-ncut/campus-sync)单独运行 `just podman-build`。
+构建站点版本时，为 `just podman-build` 设置 `OPEN_CAMPUS_PUBLIC_URL` 和 `OPEN_CAMPUS_DOMAIN`。
 
 ## 运行
 
@@ -40,7 +39,7 @@ just podman-smoke
 config_dir="${XDG_CONFIG_HOME:-$HOME/.config}/open-campus"
 install -d -m 0700 "$config_dir"
 install -m 0600 deploy/closed/server.env.example "$config_dir/server.env"
-(umask 077; podman run --rm --entrypoint cat ghcr.io/open-ncut/campus-sync:latest \
+(umask 077; podman run --rm --entrypoint cat ghcr.io/open-ncut/open-campus-sync:latest \
   /usr/share/doc/campus-sync/sources.example.toml > "$config_dir/sources.toml")
 ```
 
@@ -66,7 +65,7 @@ podman run -d --name campus-sync --restart unless-stopped --cap-drop=all \
   --userns keep-id:uid=10001,gid=10001 --env-file "$config_dir/server.env" \
   -v open-campus-data:/var/lib/open-campus \
   -v "$config_dir/sources.toml:/etc/open-campus/sources.toml:ro,Z" \
-  ghcr.io/open-ncut/campus-sync:latest
+  ghcr.io/open-ncut/open-campus-sync:latest
 
 curl -fsS http://127.0.0.1:8080/health
 ```
