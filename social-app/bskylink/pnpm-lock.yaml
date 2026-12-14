@@ -215,8 +215,8 @@ importers:
         specifier: ^0.15.1
         version: 0.15.1
       kysely:
-        specifier: ^0.27.3
-        version: 0.27.3
+        specifier: ^0.28.17
+        version: 0.28.20
       lru-cache:
         specifier: ^11.1.0
         version: 11.1.0
@@ -814,9 +814,9 @@ packages:
   iso-datestring-validator@2.2.2:
     resolution: {integrity: sha512-yLEMkBbLZTlVQqOnQ4FiMujR6T4DEcCb1xizmvXS+OxuhwcbtynoosRzdMA69zZCShCNAbi+gJ71FxZBBXx1SA==}
 
-  kysely@0.27.3:
-    resolution: {integrity: sha512-lG03Ru+XyOJFsjH3OMY6R/9U38IjDPfnOfDgO3ynhbDr+Dz8fak+X6L62vqu3iybQnj+lG84OttBuU9KY3L9kA==}
-    engines: {node: '>=14.0.0'}
+  kysely@0.28.20:
+    resolution: {integrity: sha512-D7rXCs0Psxq2hqjg15PGzk/k2bsWY1ohT9o/Xzl8SzgWExT6GiHCz4Z0NP1z5uOE3WBG7gJ46kYdgLYCOlaLoA==}
+    engines: {node: '>=20.0.0'}
 
   lru-cache@11.1.0:
     resolution: {integrity: sha512-QIXZUBJUx+2zHUdQujWejBkcD9+cs94tLn0+YL8UrCh+D5sCXZ4c7LaEH48pNwRY3MLDgqUFyhlCyjJPf1WP0A==}
@@ -1996,7 +1996,7 @@ snapshots:
 
   iso-datestring-validator@2.2.2: {}
 
-  kysely@0.27.3: {}
+  kysely@0.28.20: {}
 
   lru-cache@11.1.0: {}
 
