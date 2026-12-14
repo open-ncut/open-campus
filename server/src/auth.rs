@@ -16,7 +16,7 @@ use crate::{
 };
 use argon2::{
     Argon2,
-    password_hash::{PasswordHash, PasswordHasher, PasswordVerifier, SaltString, rand_core::OsRng},
+    password_hash::{PasswordHasher, PasswordVerifier, phc::PasswordHash},
 };
 use axum::{
     extract::{FromRequestParts, Request, State},
@@ -62,9 +62,8 @@ pub const BLOB_COOKIE_NAME_DEV: &str = "oc_blob";
 pub const ADMIN_COOKIE_NAME: &str = "oc_admin";
 
 pub fn hash_password(password: &str) -> Result<String, String> {
-    let salt = SaltString::generate(&mut OsRng);
     Argon2::default()
-        .hash_password(password.as_bytes(), &salt)
+        .hash_password(password.as_bytes())
         .map(|h| h.to_string())
         .map_err(|e| format!("password hash failed: {e}"))
 }
