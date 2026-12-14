@@ -6,7 +6,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use aes::Aes128;
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64;
-use cbc::cipher::{BlockDecryptMut, KeyIvInit, block_padding::Pkcs7};
+use cbc::cipher::{BlockModeDecrypt, KeyIvInit, block_padding::Pkcs7};
 use chrono::{DateTime, Utc};
 use reqwest::blocking::Client;
 use reqwest::header::{CONTENT_TYPE, HeaderMap, HeaderValue};
@@ -771,7 +771,7 @@ fn decrypt_post_name(cipher_b64: &str, post_id: Option<u64>) -> Result<String> {
     }
 
     let plain_len = Aes128CbcDec::new(AES_KEY.into(), AES_IV.into())
-        .decrypt_padded_mut::<Pkcs7>(&mut buf)
+        .decrypt_padded::<Pkcs7>(&mut buf)
         .map_err(|_| Error::Decrypt {
             post_id,
             reason: "AES-128-CBC PKCS7 decryption/unpadding failed".to_owned(),
