@@ -7,8 +7,8 @@ import {fireEvent, screen} from '@testing-library/react-native'
 
 import {
   basePost,
-  I18nProvider,
   i18n,
+  I18nProvider,
   LOCAL_BLOB_A,
   LOCAL_BLOB_B,
   makePollEmbed,

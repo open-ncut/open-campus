@@ -1,10 +1,5 @@
 import {createElement as mockCreateElement} from 'react'
-import {
-  StyleSheet,
-  Text as mockText,
-  type TextStyle,
-  type ViewStyle,
-} from 'react-native'
+import {Text as mockText} from 'react-native'
 import {setupI18n} from '@lingui/core'
 import {I18nProvider} from '@lingui/react'
 import {render} from '@testing-library/react-native'
@@ -12,10 +7,9 @@ import {render} from '@testing-library/react-native'
 import {PostEmbedViewContext} from '#/components/Post/Embed/types'
 import {PollEmbed} from '#/features/polls/PollEmbed'
 import {type app} from '#/lexicons'
-export {PollEmbed} from '#/features/polls/PollEmbed'
-export {PostEmbedViewContext} from '#/components/Post/Embed/types'
-export {I18nProvider} from '@lingui/react'
 import {type EmbedType} from '#/types/bsky/post'
+
+export {I18nProvider, PollEmbed, PostEmbedViewContext}
 
 const CID_A = 'bafkreibq3lmclwphfiidatqr3jkvwrrxpcj3k27kb2zyx4gd4wngevqmta'
 const CID_B = 'bafkreihdwdcefgh4dqkjv67uzcmw7ojee6xedzdetojuzjevtenxquvyku'
