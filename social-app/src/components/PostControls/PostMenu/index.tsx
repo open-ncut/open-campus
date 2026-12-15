@@ -10,7 +10,7 @@ import * as Menu from '#/components/Menu'
 import {useMenuControl} from '#/components/Menu'
 import {type app} from '#/lexicons'
 import {PostControlButton, PostControlButtonIcon} from '../PostControlButton'
-import {PostMenuItems} from './PostMenuItems'
+import {PostMenuItems} from './LazyPostMenuItems'
 
 let PostMenuButton = ({
   testID,

@@ -79,10 +79,8 @@ import {createNativeStackNavigatorWithAuth} from '#/view/shell/createNativeStack
 import {DesktopLeftNav} from '#/view/shell/desktop/LeftNav'
 import {getNativeTabBarVisibility} from '#/view/shell/nativeTabBarVisibility'
 import {type Theme, useBreakpoints, useTheme} from '#/alf'
-import {
-  EmailDialogScreenID,
-  useEmailDialogControl,
-} from '#/components/dialogs/EmailDialog'
+import {useGlobalDialogsControlContext} from '#/components/dialogs/Context'
+import {ScreenID as EmailDialogScreenID} from '#/components/dialogs/EmailDialog/types'
 import {useAnalytics} from '#/analytics'
 import {setNavigationMetadata} from '#/analytics/metadata'
 import {IS_LIQUID_GLASS, IS_NATIVE, IS_WEB} from '#/env'
@@ -1000,7 +998,7 @@ function RoutesContainer({children}: React.PropsWithChildren<{}>) {
   const {onPressSwitchAccount} = useAccountSwitcher()
   const {setShowLoggedOut} = useLoggedOutViewControls()
   const previousScreen = useRef<string | undefined>(undefined)
-  const emailDialogControl = useEmailDialogControl()
+  const emailDialogControl = useGlobalDialogsControlContext().emailDialogControl
   const closeAllActiveElements = useCloseAllActiveElements()
   const linkingUrl = Linking.useLinkingURL()
 

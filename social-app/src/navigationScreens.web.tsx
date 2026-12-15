@@ -69,15 +69,13 @@ export const LogScreen = lazyScreen(() =>
   import('#/screens/Log').then(m => m.LogScreen),
 )
 export const MessagesScreen = lazyScreen(() =>
-  import('#/screens/Messages/ChatList').then(m => m.MessagesScreen),
+  import('#/screens/Messages/lazy.web').then(m => m.MessagesScreen),
 )
 
 type MessagesLayoutProps = Parameters<typeof RenderMessagesSplitViewLayoutFn>[0]
 
 const LazyMessagesSplitViewLayout = lazy(async () => {
-  const mod = await import(
-    '#/screens/Messages/components/splitView/MessagesSplitViewLayout'
-  )
+  const mod = await import('#/screens/Messages/lazy.web')
   return {default: mod.renderMessagesSplitViewLayout}
 })
 
@@ -90,25 +88,21 @@ export function renderMessagesSplitViewLayout(props: MessagesLayoutProps) {
 }
 
 export const MessagesConversationScreen = lazyScreen(() =>
-  import('#/screens/Messages/Conversation').then(
-    m => m.MessagesConversationScreen,
-  ),
+  import('#/screens/Messages/lazy.web').then(m => m.MessagesConversationScreen),
 )
 export const MessagesConversationSettingsScreen = lazyScreen(() =>
-  import('#/screens/Messages/ConversationSettings').then(
+  import('#/screens/Messages/lazy.web').then(
     m => m.MessagesConversationSettingsScreen,
   ),
 )
 export const MessagesInboxScreen = lazyScreen(() =>
-  import('#/screens/Messages/Inbox').then(m => m.MessagesInboxScreen),
+  import('#/screens/Messages/lazy.web').then(m => m.MessagesInboxScreen),
 )
 export const MessagesJoinRequestsScreen = lazyScreen(() =>
-  import('#/screens/Messages/JoinRequests').then(
-    m => m.MessagesJoinRequestsScreen,
-  ),
+  import('#/screens/Messages/lazy.web').then(m => m.MessagesJoinRequestsScreen),
 )
 export const MessagesSettingsScreen = lazyScreen(() =>
-  import('#/screens/Messages/Settings').then(m => m.MessagesSettingsScreen),
+  import('#/screens/Messages/lazy.web').then(m => m.MessagesSettingsScreen),
 )
 export const ModerationScreen = lazyScreen(() =>
   import('#/screens/Moderation').then(m => m.ModerationScreen),
@@ -117,20 +111,22 @@ export const ModerationVerificationSettings = lazyScreen(() =>
   import('#/screens/Moderation/VerificationSettings').then(m => m.Screen),
 )
 export const ModerationInboxScreen = lazyScreen(() =>
-  import('#/screens/ModerationInbox').then(m => m.ModerationInboxScreen),
+  import('#/screens/ModerationInbox/lazy.web').then(
+    m => m.ModerationInboxScreen,
+  ),
 )
 export const ModerationInboxNoticeDetailsScreen = lazyScreen(() =>
-  import('#/screens/ModerationInbox/Notice').then(
+  import('#/screens/ModerationInbox/lazy.web').then(
     m => m.ModerationInboxNoticeDetailsScreen,
   ),
 )
 export const ModerationInboxReportDetailsScreen = lazyScreen(() =>
-  import('#/screens/ModerationInbox/Report').then(
+  import('#/screens/ModerationInbox/lazy.web').then(
     m => m.ModerationInboxReportDetailsScreen,
   ),
 )
 export const ModerationInboxSettingsScreen = lazyScreen(() =>
-  import('#/screens/ModerationInbox/Settings').then(
+  import('#/screens/ModerationInbox/lazy.web').then(
     m => m.ModerationInboxSettingsScreen,
   ),
 )
@@ -138,10 +134,10 @@ export const ModerationInteractionSettings = lazyScreen(() =>
   import('#/screens/ModerationInteractionSettings').then(m => m.Screen),
 )
 export const NotificationsScreen = lazyScreen(() =>
-  import('#/screens/Notifications').then(m => m.NotificationsScreen),
+  import('#/screens/Notifications/lazy.web').then(m => m.NotificationsScreen),
 )
 export const NotificationsActivityListScreen = lazyScreen(() =>
-  import('#/screens/Notifications/ActivityList').then(
+  import('#/screens/Notifications/lazy.web').then(
     m => m.NotificationsActivityListScreen,
   ),
 )
@@ -176,7 +172,7 @@ export const ProfileLabelerLikedByScreen = lazyScreen(() =>
   ),
 )
 export const ProfileSearchScreen = lazyScreen(() =>
-  import('#/screens/Profile/ProfileSearch').then(m => m.ProfileSearchScreen),
+  import('#/screens/Search/lazy.web').then(m => m.ProfileSearchScreen),
 )
 export const ProfileListScreen = lazyScreen(() =>
   import('#/screens/ProfileList').then(m => m.ProfileListScreen),
@@ -185,7 +181,7 @@ export const SavedFeeds = lazyScreen(() =>
   import('#/screens/SavedFeeds').then(m => m.SavedFeeds),
 )
 export const SearchScreen = lazyScreen(() =>
-  import('#/screens/Search').then(m => m.SearchScreen),
+  import('#/screens/Search/lazy.web').then(m => m.SearchScreen),
 )
 export const AboutSettingsScreen = lazyScreen(() =>
   import('#/screens/Settings/AboutSettings').then(m => m.AboutSettingsScreen),
@@ -274,9 +270,9 @@ export const NotificationSettingsScreen = lazyScreen(() =>
   ),
 )
 export const ActivityNotificationSettingsScreen = lazyScreen(() =>
-  import(
-    '#/screens/Settings/NotificationSettings/ActivityNotificationSettings'
-  ).then(m => m.ActivityNotificationSettingsScreen),
+  import('#/screens/Settings/NotificationSettings/ActivityNotificationSettings').then(
+    m => m.ActivityNotificationSettingsScreen,
+  ),
 )
 export const PrivacyAndSecuritySettingsScreen = lazyScreen(() =>
   import('#/screens/Settings/PrivacyAndSecuritySettings').then(

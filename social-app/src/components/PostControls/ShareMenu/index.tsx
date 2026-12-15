@@ -19,7 +19,7 @@ import {IS_NATIVE} from '#/env'
 import {useFeedFeedbackContext} from '#/features/feedFeedback'
 import {type app} from '#/lexicons'
 import {PostControlButton, PostControlButtonIcon} from '../PostControlButton'
-import {ShareMenuItems} from './ShareMenuItems'
+import {ShareMenuItems} from './LazyShareMenuItems'
 
 let ShareMenuButton = ({
   testID,

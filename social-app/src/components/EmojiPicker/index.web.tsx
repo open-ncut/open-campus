@@ -1,6 +1,15 @@
-import {createContext, useContext, useEffect, useMemo, useRef} from 'react'
-import EmojiPicker from '@emoji-mart/react'
+import {
+  createContext,
+  lazy,
+  Suspense,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+} from 'react'
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
+
+const LazyEmojiPicker = lazy(() => import('./emojiMart.web'))
 
 import {useA11y} from '#/state/a11y'
 import {textInputWebEmitter} from '#/view/com/composer/text-input/textInputWebEmitter'
@@ -124,16 +133,18 @@ export function Picker({keepOpenWhenShiftHeld = true}: PickerProps) {
         <div
           onWheel={evt => evt.stopPropagation()}
           style={flatten([!reduceMotionEnabled && a.zoom_fade_in])}>
-          <EmojiPicker
-            autoFocus
-            onEmojiSelect={(emoji: Emoji) => {
-              onEmojiSelect(emoji)
+          <Suspense fallback={null}>
+            <LazyEmojiPicker
+              autoFocus
+              onEmojiSelect={(emoji: Emoji) => {
+                onEmojiSelect(emoji)
 
-              if (!keepOpenWhenShiftHeld || !isShiftDown.current) {
-                control.close()
-              }
-            }}
-          />
+                if (!keepOpenWhenShiftHeld || !isShiftDown.current) {
+                  control.close()
+                }
+              }}
+            />
+          </Suspense>
         </div>
       </DropdownMenu.Content>
     </DropdownMenu.Portal>

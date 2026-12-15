@@ -20,14 +20,10 @@ import {useCloseAllActiveElements} from '#/state/util'
 import {ErrorBoundary} from '#/view/com/util/ErrorBoundary'
 import {atoms as a, select, useBreakpoints, useTheme, utils} from '#/alf'
 import {AgeAssuranceRedirectDialog} from '#/components/ageAssurance/AgeAssuranceRedirectDialog'
-import {EmailDialog} from '#/components/dialogs/EmailDialog'
-import {LinkWarningDialog} from '#/components/dialogs/LinkWarning'
-import {MutedWordsDialog} from '#/components/dialogs/MutedWords'
-import {NuxDialogs} from '#/components/dialogs/nuxs'
-import {SigninDialog} from '#/components/dialogs/Signin'
+import {createLazyDialog} from '#/components/Dialog/LazyDialog'
+import {useGlobalDialogsControlContext} from '#/components/dialogs/Context'
 import {useWelcomeModal} from '#/components/hooks/useWelcomeModal'
-import {Lightbox} from '#/components/Lightbox'
-import {GlobalReportDialog} from '#/components/moderation/ReportDialog'
+import {useLightbox} from '#/components/Lightbox/state'
 import {
   Outlet as PolicyUpdateOverlayPortalOutlet,
   usePolicyUpdateContext,
@@ -61,9 +57,69 @@ const LazyNoAccessScreen = lazy(() =>
 const LazyDrawerContent = lazy(() =>
   import('./Drawer').then(m => ({default: m.DrawerContent})),
 )
+const LazyNuxDialogs = lazy(() =>
+  import('#/components/dialogs/nuxs').then(m => ({default: m.NuxDialogs})),
+)
+const LazyLightbox = lazy(() =>
+  import('#/components/Lightbox').then(m => ({default: m.Lightbox})),
+)
+
+function LazyLightboxSlot() {
+  const {activeLightbox} = useLightbox()
+  if (!activeLightbox) {
+    return null
+  }
+  return (
+    <Suspense fallback={null}>
+      <LazyLightbox />
+    </Suspense>
+  )
+}
+
+function useMutedWordsDialogControl() {
+  return useGlobalDialogsControlContext().mutedWordsDialogControl
+}
+function useSigninDialogControl() {
+  return useGlobalDialogsControlContext().signinDialogControl
+}
+function useEmailDialogControl() {
+  return useGlobalDialogsControlContext().emailDialogControl.control
+}
+function useLinkWarningDialogControl() {
+  return useGlobalDialogsControlContext().linkWarningDialogControl.control
+}
+function useReportDialogControl() {
+  return useGlobalDialogsControlContext().reportDialogControl.control
+}
+
+const LazyMutedWordsDialog = createLazyDialog(
+  () => import('#/components/dialogs/MutedWords').then(m => m.MutedWordsDialog),
+  useMutedWordsDialogControl,
+)
+const LazySigninDialog = createLazyDialog(
+  () => import('#/components/dialogs/Signin').then(m => m.SigninDialog),
+  useSigninDialogControl,
+)
+const LazyEmailDialog = createLazyDialog(
+  () => import('#/components/dialogs/EmailDialog').then(m => m.EmailDialog),
+  useEmailDialogControl,
+)
+const LazyLinkWarningDialog = createLazyDialog(
+  () =>
+    import('#/components/dialogs/LinkWarning').then(m => m.LinkWarningDialog),
+  useLinkWarningDialogControl,
+)
+const LazyGlobalReportDialog = createLazyDialog(
+  () =>
+    import('#/components/moderation/ReportDialog').then(
+      m => m.GlobalReportDialog,
+    ),
+  useReportDialogControl,
+)
 
 function ShellInner() {
   const navigator = useNavigation<NavigationProp>()
+  const {hasSession} = useSession()
   const closeAllActiveElements = useCloseAllActiveElements()
   const {state: policyUpdateState} = usePolicyUpdateContext()
   const welcomeModalControl = useWelcomeModal()
@@ -89,14 +145,18 @@ function ShellInner() {
         <FlatNavigator layout={drawerLayout} />
       </ErrorBoundary>
       <Composer />
-      <MutedWordsDialog />
-      <SigninDialog />
-      <EmailDialog />
+      <LazyMutedWordsDialog />
+      <LazySigninDialog />
+      <LazyEmailDialog />
       <AgeAssuranceRedirectDialog />
-      <LinkWarningDialog />
-      <Lightbox />
-      <NuxDialogs />
-      <GlobalReportDialog />
+      <LazyLinkWarningDialog />
+      <LazyLightboxSlot />
+      {hasSession && (
+        <Suspense fallback={null}>
+          <LazyNuxDialogs />
+        </Suspense>
+      )}
+      <LazyGlobalReportDialog />
 
       {welcomeModalControl.isOpen && (
         <Suspense fallback={null}>
