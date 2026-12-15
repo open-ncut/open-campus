@@ -108,10 +108,13 @@ fn invite_required_parsing_is_case_insensitive_and_defaults_false() {
 #[test]
 fn translate_config_redacts_token_and_defaults_none() {
     let cfg = Config::from_env();
-    if std::env::var_os("OPEN_CAMPUS_TRANSLATE_URL").is_none() {
+    if std::env::var_os("OPEN_CAMPUS_TRANSLATE_URL").is_none()
+        && std::env::var_os("OPEN_CAMPUS_TRANSLATE_PROVIDER").is_none()
+    {
         assert!(cfg.translate.is_none());
     }
     let translate = TranslateConfig {
+        provider: TranslateProvider::Relay,
         url: "http://127.0.0.1:8081/translate".into(),
         token: Some("super-secret-token".into()),
         curl: PathBuf::from("curl"),
@@ -119,6 +122,30 @@ fn translate_config_redacts_token_and_defaults_none() {
     let debug = format!("{translate:?}");
     assert!(!debug.contains("super-secret-token"), "{debug}");
     assert!(debug.contains("<redacted>"), "{debug}");
+}
+
+#[test]
+fn translate_provider_infers_gemini_from_url_or_explicit_flag() {
+    assert_eq!(
+        TranslateProvider::from_env_and_url(
+            None,
+            "http://open-campus-edge:8081/gemini/v1beta/models/gemini-3.5-flash-lite:generateContent"
+        ),
+        TranslateProvider::Gemini
+    );
+    assert_eq!(
+        TranslateProvider::from_env_and_url(None, "http://127.0.0.1:8081/translate"),
+        TranslateProvider::Relay
+    );
+    assert_eq!(
+        TranslateProvider::from_env_and_url(Some("gemini"), "http://127.0.0.1:8081/custom"),
+        TranslateProvider::Gemini
+    );
+    assert_eq!(
+        TranslateProvider::from_env_and_url(Some("relay"), DEFAULT_GEMINI_TRANSLATE_URL),
+        TranslateProvider::Relay
+    );
+    assert!(DEFAULT_GEMINI_TRANSLATE_URL.ends_with("gemini-3.5-flash-lite:generateContent"));
 }
 
 #[test]

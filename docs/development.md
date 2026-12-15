@@ -42,5 +42,7 @@
 | `OPEN_CAMPUS_TRUSTED_PROXIES` | `127.0.0.1/32,::1/128` | 容器含 `10.89.0.0/24` | 受信任反代网段（从右向左剥离 `X-Forwarded-For`） |
 | `OPEN_CAMPUS_MAIL_FROM` | 未设置 | `no-reply@campus.example.edu` | 邮件发件人（配合 `OPEN_CAMPUS_RESEND_API_KEY` 或 `OPEN_CAMPUS_SENDMAIL`） |
 | `OPEN_CAMPUS_RESEND_URL` | `https://api.resend.com/emails` | 容器 `http://open-campus-edge:8081/resend/emails` | Resend 发信地址（无外网 API 容器走 edge 内部中继） |
+| `OPEN_CAMPUS_TRANSLATE_PROVIDER` / `_URL` | 未设置 | `gemini` + 容器 `http://open-campus-edge:8081/gemini/v1beta/models/gemini-3.5-flash-lite:generateContent` | 翻译服务类型与地址（支持 `gemini` 或通用 `relay`；URL 含 `:generateContent` 时自动识别为 `gemini`） |
+| `OPEN_CAMPUS_TRANSLATE_TOKEN` | 未设置 | Gemini API Key（或 Relay Bearer Token） | 翻译服务凭据（Gemini 通过 `x-goog-api-key` 请求头传递） |
 | `OPEN_CAMPUS_FFMPEG` / `_FFPROBE` | `/usr/bin/ffmpeg` / `ffprobe` | 同左 | 视频转码程序路径；缺失时自动禁用视频上传 |
 | `OPEN_CAMPUS_PUSH_WORKER_TOKEN` | 未设置 | 32 字节随机密钥 | `push-relay` 拉取 `/internal/push/*` 的凭据 |

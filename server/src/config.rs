@@ -40,13 +40,45 @@ impl std::fmt::Debug for MailConfig {
     }
 }
 
+pub const DEFAULT_GEMINI_TRANSLATE_URL: &str =
+    "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent";
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum TranslateProvider {
+    #[default]
+    Relay,
+    Gemini,
+}
+
+impl TranslateProvider {
+    pub fn from_env_and_url(raw_provider: Option<&str>, url: &str) -> Self {
+        if let Some(raw) = raw_provider.map(str::trim).filter(|s| !s.is_empty()) {
+            if raw.eq_ignore_ascii_case("gemini") {
+                return Self::Gemini;
+            }
+            if raw.eq_ignore_ascii_case("relay") {
+                return Self::Relay;
+            }
+            tracing::warn!(
+                value = %raw,
+                "invalid OPEN_CAMPUS_TRANSLATE_PROVIDER value; inferring from URL"
+            );
+        }
+        if url.to_ascii_lowercase().contains(":generatecontent") {
+            Self::Gemini
+        } else {
+            Self::Relay
+        }
+    }
+}
+
 #[derive(Clone)]
 pub struct TranslateConfig {
-    /// HTTP endpoint (internal relay or adapter) accepting POST JSON
-    /// `{text, targetLanguage, sourceLanguage?}` and returning
-    /// `{translatedText, targetLanguage?, sourceLanguage?}`.
+    /// Upstream translation protocol (`Relay` or `Gemini`).
+    pub provider: TranslateProvider,
+    /// HTTP endpoint (internal relay or Gemini `generateContent` endpoint).
     pub url: String,
-    /// Optional bearer token sent via `Authorization: Bearer <token>`.
+    /// Optional bearer token (Relay) or API key (Gemini `x-goog-api-key`).
     pub token: Option<String>,
     /// Program used to POST to the translation endpoint.
     pub curl: PathBuf,
@@ -55,6 +87,7 @@ pub struct TranslateConfig {
 impl std::fmt::Debug for TranslateConfig {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("TranslateConfig")
+            .field("provider", &self.provider)
             .field("url", &self.url)
             .field("token", &self.token.as_ref().map(|_| "<redacted>"))
             .field("curl", &self.curl)
@@ -184,12 +217,33 @@ impl Config {
             resend_url,
             curl: curl.clone(),
         });
+        let translate_provider = env_str("OPEN_CAMPUS_TRANSLATE_PROVIDER");
         let translate_token = env_str("OPEN_CAMPUS_TRANSLATE_TOKEN");
-        let translate = env_str("OPEN_CAMPUS_TRANSLATE_URL").map(|url| TranslateConfig {
-            url,
-            token: translate_token,
-            curl,
-        });
+        let translate = match env_str("OPEN_CAMPUS_TRANSLATE_URL") {
+            Some(url) => {
+                let provider =
+                    TranslateProvider::from_env_and_url(translate_provider.as_deref(), &url);
+                Some(TranslateConfig {
+                    provider,
+                    url,
+                    token: translate_token,
+                    curl,
+                })
+            }
+            None if translate_provider
+                .as_deref()
+                .is_some_and(|p| p.eq_ignore_ascii_case("gemini"))
+                && translate_token.is_some() =>
+            {
+                Some(TranslateConfig {
+                    provider: TranslateProvider::Gemini,
+                    url: DEFAULT_GEMINI_TRANSLATE_URL.to_string(),
+                    token: translate_token,
+                    curl,
+                })
+            }
+            None => None,
+        };
         let is_production = env_str("OPEN_CAMPUS_ENV").is_some_and(|env| {
             env.eq_ignore_ascii_case("prod") || env.eq_ignore_ascii_case("production")
         });
