@@ -142,6 +142,7 @@ pub struct Config {
     pub service_did: String,
     pub db_path: PathBuf,
     pub blob_dir: PathBuf,
+    pub ota_dir: PathBuf,
     pub admin_token: Option<String>,
     pub admin_origin: Option<String>,
     pub system_notice_author_did: String,
@@ -196,6 +197,9 @@ impl Config {
         let blob_dir = std::env::var("OPEN_CAMPUS_BLOB_DIR")
             .map(PathBuf::from)
             .unwrap_or_else(|_| data_dir.join("blobs"));
+        let ota_dir = std::env::var("OPEN_CAMPUS_OTA_DIR")
+            .map(PathBuf::from)
+            .unwrap_or_else(|_| data_dir.join("ota"));
         let jwt_secret =
             std::env::var("OPEN_CAMPUS_JWT_SECRET").unwrap_or_else(|_| DEFAULT_JWT_SECRET.into());
         let key_secret = env_str("OPEN_CAMPUS_KEY_SECRET").unwrap_or_else(|| jwt_secret.clone());
@@ -272,6 +276,7 @@ impl Config {
             service_did,
             db_path,
             blob_dir,
+            ota_dir,
             admin_token: env_str("OPEN_CAMPUS_ADMIN_TOKEN"),
             admin_origin: env_str("OPEN_CAMPUS_ADMIN_ORIGIN"),
             system_notice_author_did,

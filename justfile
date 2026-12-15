@@ -122,6 +122,18 @@ release: _ensure-deps
 android-apk *args:
     ./scripts/android-release/build-local.sh "$@"
 
+# 离线生成 Open Campus 专用 OTA 代码签名密钥对
+[group('4. 构建与打包')]
+[positional-arguments]
+ota-keygen *args:
+    ./scripts/ota/generate-keys.sh "$@"
+
+# 本地导出并签名 Android OTA 更新包（Expo Updates v1）
+[group('4. 构建与打包')]
+[positional-arguments]
+build-ota *args:
+    ./scripts/ota/build-ota.sh "$@"
+
 # 用 Podman 打包全套容器镜像（验证用 just podman-smoke）
 [group('4. 构建与打包')]
 [positional-arguments]

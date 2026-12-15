@@ -6,7 +6,7 @@ mod misc;
 mod repo;
 
 use crate::state::AppState;
-use crate::xrpc::{invite, share};
+use crate::xrpc::{invite, ota, share};
 use axum::Router;
 
 pub(super) fn admin_routes(state: &AppState) -> Router<AppState> {
@@ -28,4 +28,5 @@ pub(super) fn public_routes() -> Router<AppState> {
         .merge(misc::routes())
         .merge(share::public_routes())
         .merge(invite::read_routes())
+        .merge(ota::routes())
 }

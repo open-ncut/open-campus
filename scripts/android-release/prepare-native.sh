@@ -20,6 +20,10 @@ env -u CI pnpm intl:compile-if-needed
 export OPEN_CAMPUS_DOMAIN="${OPEN_CAMPUS_DOMAIN:-open.oak.md}"
 export EXPO_PUBLIC_OPEN_CAMPUS_SERVICE="${EXPO_PUBLIC_OPEN_CAMPUS_SERVICE:-${OPEN_CAMPUS_PUBLIC_URL:-https://${OPEN_CAMPUS_DOMAIN}}}"
 export EXPO_PUBLIC_OPEN_CAMPUS_CLOSED=true
+export OPEN_CAMPUS_RUNTIME_VERSION="${OPEN_CAMPUS_RUNTIME_VERSION:-oc-1}"
+export OPEN_CAMPUS_OTA_CHANNEL="${OPEN_CAMPUS_OTA_CHANNEL:-production}"
+export OPEN_CAMPUS_OTA_CERT="${OPEN_CAMPUS_OTA_CERT:-./code-signing/open-campus-certificate.pem}"
+export OPEN_CAMPUS_UPDATES_URL="${OPEN_CAMPUS_UPDATES_URL:-}"
 SOCIAL_APP_DIR="$app"
 # shellcheck source=../web-env.sh
 source "$script_dir/../web-env.sh"
@@ -30,6 +34,10 @@ source "$script_dir/../web-env.sh"
   printf 'export EXPO_PUBLIC_BUNDLE_IDENTIFIER=%q\n' "${EXPO_PUBLIC_BUNDLE_IDENTIFIER:-cc2056441f7279823a7d57ea6ca63efaa2eff3e3}"
   for var in \
     OPEN_CAMPUS_DOMAIN \
+    OPEN_CAMPUS_RUNTIME_VERSION \
+    OPEN_CAMPUS_OTA_CHANNEL \
+    OPEN_CAMPUS_OTA_CERT \
+    OPEN_CAMPUS_UPDATES_URL \
     EXPO_PUBLIC_OPEN_CAMPUS_CLOSED \
     EXPO_PUBLIC_OPEN_CAMPUS_SERVICE \
     EXPO_PUBLIC_OPEN_CAMPUS_DID \
@@ -39,6 +47,15 @@ source "$script_dir/../web-env.sh"
   done
 } > .env.android-release
 source ./.env.android-release
+
+if [ -f "$OPEN_CAMPUS_OTA_CERT" ]; then
+  echo "==> OTA enabled: runtimeVersion=$OPEN_CAMPUS_RUNTIME_VERSION channel=$OPEN_CAMPUS_OTA_CHANNEL url=${OPEN_CAMPUS_UPDATES_URL:-${EXPO_PUBLIC_OPEN_CAMPUS_SERVICE%/}/updates/manifest}"
+elif [ "${OPEN_CAMPUS_REQUIRE_OTA:-0}" = "1" ]; then
+  echo "error: OPEN_CAMPUS_REQUIRE_OTA=1 but OTA cert not found at $OPEN_CAMPUS_OTA_CERT" >&2
+  exit 1
+else
+  echo "==> OTA disabled (certificate not found at $OPEN_CAMPUS_OTA_CERT; run scripts/ota/generate-keys.sh to enable)"
+fi
 
 if [ "${OPEN_CAMPUS_INCREMENTAL_PREBUILD:-0}" = "1" ] && [ -f android/app/build.gradle ]; then
   pnpm prebuild:incremental --platform android

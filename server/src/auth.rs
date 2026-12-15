@@ -182,6 +182,14 @@ pub fn anonymous_allowed(method: &Method, path: &str) -> bool {
     {
         return true;
     }
+    if matches!(*method, Method::GET | Method::HEAD)
+        && (path == "/updates/manifest"
+            || path
+                .strip_prefix("/updates/assets/")
+                .is_some_and(is_safe_single_segment))
+    {
+        return true;
+    }
     if let Some(nsid) = path.strip_prefix("/xrpc/") {
         return match *method {
             Method::GET => matches!(

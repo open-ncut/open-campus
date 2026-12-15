@@ -12,6 +12,7 @@ pub mod migration;
 pub mod misc;
 pub(crate) mod moderation;
 pub(crate) mod notification;
+pub(crate) mod ota;
 mod pagination;
 pub(crate) mod poll;
 pub(crate) mod post_cleanup;

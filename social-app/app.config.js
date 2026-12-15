@@ -1,4 +1,6 @@
 // @ts-check
+const fs = require('fs')
+const path = require('path')
 const pkg = require('./package.json')
 const {getNativeQueries} = require('./src/components/ShareDialog/catalog.ts')
 const {resolveOpenCampusClosed} = require('./src/env/openCampusClosed')
@@ -64,11 +66,46 @@ module.exports = function (_config) {
    * EXPO_PUBLIC_ENV is also an EAS environment secret, which wins over a build
    * profile's env, so profiles opt out of OTA updates with their own flag. A
    * dev client with updates on rejects unsigned manifests from a local Metro.
+   *
+   * Closed builds opt into self-hosted OTA when the campus code-signing
+   * certificate is present (generated via `scripts/ota/generate-keys.sh`) and
+   * an updates URL is configured or derived from EXPO_PUBLIC_OPEN_CAMPUS_SERVICE.
    */
+  const openCampusRuntimeVersion =
+    process.env.OPEN_CAMPUS_RUNTIME_VERSION || 'oc-1'
+  const openCampusOtaChannel =
+    process.env.OPEN_CAMPUS_OTA_CHANNEL ||
+    (IS_TESTFLIGHT ? 'testflight' : 'production')
+  const openCampusOtaCert =
+    process.env.OPEN_CAMPUS_OTA_CERT ||
+    './code-signing/open-campus-certificate.pem'
+  const openCampusOtaCertExists = fs.existsSync(
+    path.resolve(__dirname, openCampusOtaCert),
+  )
+  const explicitOpenCampusUpdatesUrl = (
+    process.env.OPEN_CAMPUS_UPDATES_URL || ''
+  ).trim()
+  if (
+    openCampusClosed &&
+    explicitOpenCampusUpdatesUrl &&
+    !openCampusOtaCertExists
+  ) {
+    throw new Error(
+      `OPEN_CAMPUS_UPDATES_URL is set (${explicitOpenCampusUpdatesUrl}), but code-signing certificate was not found at ${openCampusOtaCert}. Run scripts/ota/generate-keys.sh first.`,
+    )
+  }
+  const openCampusUpdatesUrl = openCampusClosed
+    ? explicitOpenCampusUpdatesUrl ||
+      (openCampusUrl && openCampusOtaCertExists
+        ? `${openCampusUrl.origin}/updates/manifest`
+        : undefined)
+    : undefined
+
   const UPDATES_ENABLED =
-    !openCampusClosed &&
     (IS_TESTFLIGHT || IS_PRODUCTION) &&
-    !process.env.DISABLE_UPDATES
+    !process.env.DISABLE_UPDATES &&
+    (!openCampusClosed ||
+      (Boolean(openCampusUpdatesUrl) && openCampusOtaCertExists))
 
   const USE_SENTRY = Boolean(process.env.SENTRY_AUTH_TOKEN)
 
@@ -124,9 +161,11 @@ module.exports = function (_config) {
         : 'bluesky',
       scheme: 'bluesky',
       owner: 'blueskysocial',
-      runtimeVersion: {
-        policy: 'appVersion',
-      },
+      runtimeVersion: openCampusClosed
+        ? openCampusRuntimeVersion
+        : {
+            policy: 'appVersion',
+          },
       icon: './assets/app-icons/ios_icon_default_next.png',
       userInterfaceStyle: 'automatic',
       primaryColor: '#006AFF',
@@ -321,11 +360,22 @@ module.exports = function (_config) {
         favicon: './assets/favicon.png',
       },
       updates: {
-        ...(openCampusClosed ? {} : {url: 'https://updates.bsky.app/manifest'}),
+        ...(openCampusClosed
+          ? openCampusUpdatesUrl
+            ? {
+                url: openCampusUpdatesUrl,
+                requestHeaders: {
+                  'expo-channel-name': openCampusOtaChannel,
+                },
+              }
+            : {}
+          : {url: 'https://updates.bsky.app/manifest'}),
         enabled: UPDATES_ENABLED,
         fallbackToCacheTimeout: 30000,
         codeSigningCertificate: UPDATES_ENABLED
-          ? './code-signing/certificate.pem'
+          ? openCampusClosed
+            ? openCampusOtaCert
+            : './code-signing/certificate.pem'
           : undefined,
         codeSigningMetadata: UPDATES_ENABLED
           ? {
