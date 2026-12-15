@@ -1,10 +1,10 @@
 import {getMain, XrpcInternalError, XrpcResponseError} from '@atproto/lex'
 import {describe, expect, test} from '@jest/globals'
-import {type ErrorEvent} from '@sentry/react-native'
 
 import {
   dropExpectedNetworkErrors,
   isExpectedSentryNetworkError,
+  type SentryErrorEvent as ErrorEvent,
 } from '#/logger/sentry/network-errors'
 import {com} from '#/lexicons'
 

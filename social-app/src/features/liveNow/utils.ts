@@ -1,7 +1,7 @@
 import {type I18n} from '@lingui/core'
 import {plural} from '@lingui/core/macro'
-import psl from 'psl'
 
+import {splitApexDomain} from '#/lib/strings/url-helpers'
 import {app} from '#/lexicons'
 import * as bsky from '#/types/bsky'
 
@@ -81,12 +81,8 @@ export function sanitizeLiveNowHost(hostname: string) {
   if (hostname === 'nba.smart.link') {
     return hostname
   }
-  const parsed = psl.parse(hostname)
-  if (parsed.error || !parsed.listed || !parsed.domain) {
-    // fall back to dumb version
-    return hostname.replace(/^www\./, '')
-  }
-  return parsed.domain
+  const [, apex] = splitApexDomain(hostname)
+  return apex ? apex.replace(/^www\./, '') : hostname.replace(/^www\./, '')
 }
 
 /**

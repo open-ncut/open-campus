@@ -1114,17 +1114,15 @@ function Overlay({
                   )}
               </View>
               {record?.text?.trim() && (
-                <ExpandableRichTextView
-                  value={richText}
-                  authorHandle={post.author.handle}
-                />
-              )}
-              {record && (
                 <TranslatedPost
                   hideTranslateLink
                   post={post}
-                  postTextStyle={[a.text_sm]}
-                />
+                  postTextStyle={[a.text_sm]}>
+                  <ExpandableRichTextView
+                    value={richText}
+                    authorHandle={post.author.handle}
+                  />
+                </TranslatedPost>
               )}
               {record && (
                 <View style={[{left: -5}]}>

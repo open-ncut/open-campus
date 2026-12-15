@@ -15,8 +15,30 @@ import {
 } from '#/state/shell/landing'
 import * as Dialog from '#/components/Dialog'
 import {type DialogControlProps} from '#/components/Dialog'
-import {GroupChatJoinDialog} from '#/components/intents/GroupChatJoinDialog'
-import {VerifyEmailIntentDialog} from '#/components/intents/VerifyEmailIntentDialog'
+import {createLazyDialog} from '#/components/Dialog/LazyDialog'
+
+function useVerifyEmailDialogControl() {
+  return useIntentDialogs().verifyEmailDialogControl
+}
+
+function useGroupChatJoinDialogControl() {
+  return useIntentDialogs().groupChatJoinDialogControl
+}
+
+const LazyVerifyEmailIntentDialog = createLazyDialog(
+  () =>
+    import('#/components/intents/VerifyEmailIntentDialog').then(
+      m => m.VerifyEmailIntentDialog,
+    ),
+  useVerifyEmailDialogControl,
+)
+const LazyGroupChatJoinDialog = createLazyDialog(
+  () =>
+    import('#/components/intents/GroupChatJoinDialog').then(
+      m => m.GroupChatJoinDialog,
+    ),
+  useGroupChatJoinDialogControl,
+)
 
 interface Context {
   verifyEmailDialogControl: DialogControlProps
@@ -98,8 +120,8 @@ export function Provider({children}: {children: React.ReactNode}) {
   return (
     <Context.Provider value={value}>
       {children}
-      <VerifyEmailIntentDialog />
-      <GroupChatJoinDialog />
+      <LazyVerifyEmailIntentDialog />
+      <LazyGroupChatJoinDialog />
     </Context.Provider>
   )
 }

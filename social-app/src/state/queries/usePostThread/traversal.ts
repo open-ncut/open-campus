@@ -515,7 +515,7 @@ export function buildThread({
       } else {
         items.push(
           views.skeleton({
-            key: 'replyComposer',
+            key: 'anchor-skeleton-replyComposer',
             item: 'replyComposer',
           }),
         )

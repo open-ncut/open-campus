@@ -1,14 +1,4 @@
 {
-  "bskylink/src/routes/redirect.ts": {
-    "typescript/no-misused-promises": {
-      "count": 1
-    }
-  },
-  "bskylink/src/routes/safelinkCheck.ts": {
-    "typescript/no-misused-promises": {
-      "count": 1
-    }
-  },
   "modules/bottom-sheet/src/BottomSheetNativeComponent.tsx": {
     "typescript/no-explicit-any": {
       "count": 2
@@ -69,33 +59,9 @@
       "count": 1
     }
   },
-  "src/ageAssurance/components/RedirectOverlay.tsx": {
-    "typescript/require-await": {
-      "count": 1
-    }
-  },
   "src/alf/util/systemUI.ts": {
     "typescript/no-floating-promises": {
       "count": 2
-    }
-  },
-  "src/analytics/metrics/client.test.ts": {
-    "typescript/require-await": {
-      "count": 5
-    }
-  },
-  "src/analytics/metrics/client.ts": {
-    "typescript/no-explicit-any": {
-      "count": 5
-    },
-    "typescript/no-floating-promises": {
-      "count": 2
-    },
-    "typescript/no-unsafe-call": {
-      "count": 1
-    },
-    "typescript/no-unsafe-member-access": {
-      "count": 1
     }
   },
   "src/components/AppLanguageDropdown.tsx": {
@@ -154,25 +120,12 @@
       "count": 2
     }
   },
-  "src/components/EmojiPicker/preload.web.ts": {
-    "typescript/no-floating-promises": {
-      "count": 2
-    }
-  },
   "src/components/FeedCard.tsx": {
     "typescript/no-explicit-any": {
       "count": 1
     }
   },
   "src/components/FocusScope/index.tsx": {
-    "typescript/no-explicit-any": {
-      "count": 1
-    },
-    "typescript/no-unsafe-member-access": {
-      "count": 1
-    }
-  },
-  "src/components/InternationalPhoneCodeSelect.tsx": {
     "typescript/no-explicit-any": {
       "count": 1
     },
@@ -272,21 +225,6 @@
   },
   "src/components/StarterPack/Wizard/WizardEditListDialog.tsx": {
     "typescript/no-explicit-any": {
-      "count": 1
-    }
-  },
-  "src/components/ageAssurance/AgeAssuranceRedirectDialog.tsx": {
-    "typescript/require-await": {
-      "count": 1
-    }
-  },
-  "src/components/contacts/screens/GetContacts.tsx": {
-    "typescript/no-floating-promises": {
-      "count": 1
-    }
-  },
-  "src/components/contacts/screens/VerifyNumber.tsx": {
-    "typescript/require-await": {
       "count": 1
     }
   },
@@ -435,25 +373,9 @@
       "count": 3
     }
   },
-  "src/features/liveEvents/preferences.ts": {
-    "typescript/no-floating-promises": {
-      "count": 1
-    }
-  },
   "src/features/liveNow/index.tsx": {
     "typescript/no-explicit-any": {
       "count": 3
-    }
-  },
-  "src/geolocation/service.ts": {
-    "typescript/no-explicit-any": {
-      "count": 2
-    },
-    "typescript/no-misused-promises": {
-      "count": 1
-    },
-    "typescript/no-unsafe-member-access": {
-      "count": 2
     }
   },
   "src/lib/ScrollContext.tsx": {
@@ -568,11 +490,6 @@
       "count": 2
     }
   },
-  "src/lib/international-telephone-codes.ts": {
-    "typescript/no-explicit-any": {
-      "count": 1
-    }
-  },
   "src/lib/media/manip.ts": {
     "typescript/no-explicit-any": {
       "count": 1
@@ -654,11 +571,6 @@
     },
     "typescript/no-floating-promises": {
       "count": 1
-    }
-  },
-  "src/screens/E2E/SharedPreferencesTesterScreen.tsx": {
-    "typescript/require-await": {
-      "count": 6
     }
   },
   "src/screens/Feeds/NoFollowingFeed.tsx": {
@@ -794,20 +706,6 @@
   "src/screens/Settings/AutomationLabelSettings.tsx": {
     "typescript/no-floating-promises": {
       "count": 2
-    }
-  },
-  "src/screens/Settings/FindContactsSettings.tsx": {
-    "typescript/no-explicit-any": {
-      "count": 1
-    },
-    "typescript/no-floating-promises": {
-      "count": 3
-    },
-    "typescript/no-misused-promises": {
-      "count": 1
-    },
-    "typescript/require-await": {
-      "count": 1
     }
   },
   "src/screens/Settings/InterestsSettings.tsx": {
@@ -1044,9 +942,6 @@
     }
   },
   "src/state/queries/notifications/unread.tsx": {
-    "typescript/no-floating-promises": {
-      "count": 2
-    },
     "typescript/no-misused-promises": {
       "count": 1
     },
@@ -1362,14 +1257,6 @@
     },
     "typescript/no-unsafe-member-access": {
       "count": 1
-    }
-  },
-  "src/view/screens/Storybook/ListContained.tsx": {
-    "typescript/no-unsafe-call": {
-      "count": 1
-    },
-    "typescript/no-unsafe-member-access": {
-      "count": 2
     }
   },
   "src/view/shell/createNativeStackNavigatorWithAuth.tsx": {

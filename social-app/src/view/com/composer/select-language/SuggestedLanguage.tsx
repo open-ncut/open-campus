@@ -1,10 +1,7 @@
 import {useEffect, useEffectEvent, useMemo, useRef, useState} from 'react'
 import {Platform, Text as RNText, View} from 'react-native'
 import {parseLanguageString} from '@atproto/syntax'
-import {
-  guessLanguageAsync,
-  type LanguageResult,
-} from '@bsky.app/expo-guess-language'
+import {type LanguageResult} from '@bsky.app/expo-guess-language'
 import {RichText} from '@bsky/sdk/richtext'
 import {Trans, useLingui} from '@lingui/react/macro'
 import debounce from 'lodash.debounce'
@@ -21,7 +18,7 @@ import {Earth_Stroke2_Corner2_Rounded as EarthIcon} from '#/components/icons/Glo
 import {TimesLarge_Stroke2_Corner0_Rounded as XIcon} from '#/components/icons/Times'
 import {Text} from '#/components/Typography'
 import {useAnalytics} from '#/analytics'
-import {IS_WEB} from '#/env'
+import {IS_WEB, OPEN_CAMPUS_CLOSED} from '#/env'
 
 type LanguageDetectionPerLanguageConfig = {
   acceptanceThreshold?: number
@@ -497,6 +494,10 @@ async function guessLanguage(
   certain: LanguageResult[]
   uncertain: LanguageResult[]
 }> {
+  if (OPEN_CAMPUS_CLOSED && IS_WEB) {
+    return {certain: [], uncertain: []}
+  }
+  const {guessLanguageAsync} = await import('@bsky.app/expo-guess-language')
   const suggestions = await guessLanguageAsync(text)
   const certain: LanguageResult[] = []
   const uncertain: LanguageResult[] = []

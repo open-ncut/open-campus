@@ -18,7 +18,3 @@ social-app/ios
 social-app/.husky/_
 social-app/junit.xml
 social-app/dist
-social-app/bskyweb/static/_expo
-social-app/bskyweb/static/assets
-social-app/bskyweb/templates/scripts.html
-social-app/bskyweb/templates/fonts.html

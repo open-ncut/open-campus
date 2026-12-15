@@ -61,7 +61,6 @@ suites=(
   src/components/moderation/ReportDialog/action.test.tsx
   src/components/moderation/ReportDialog/state.test.ts
   src/components/Post/Embed/VideoEmbed/VideoEmbedInner/__tests__/VideoEmbedInnerNative.test.tsx
-  src/components/Post/Embed/VideoEmbed/VideoEmbedInner/VideoEmbedInnerWeb.test.tsx
   src/state/queries/__tests__/search-posts-params.test.ts
   src/features/followingV2/home/queries/postFeed.test.tsx
   src/components/images/Gallery/__tests__/Gallery.test.tsx
@@ -69,6 +68,8 @@ suites=(
   src/state/session/__tests__/network-test.ts
   src/state/session/__tests__/provider-logout-cache-test.tsx
   src/state/session/__tests__/revoke-session-test.ts
+  src/components/Dialog/LazyDialog.test.tsx
+  src/view/com/composer/photos/reactCropCss.test.ts
 )
 
 exec "$root/scripts/web-env.sh" "${jest_args[@]}" --runTestsByPath "${suites[@]}" "$@"

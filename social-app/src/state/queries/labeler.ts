@@ -63,10 +63,16 @@ export function useLabelersInfoQuery({dids}: {dids: string[]}) {
   })
 }
 
-export function useLabelersDetailedInfoQuery({dids}: {dids: string[]}) {
+export function useLabelersDetailedInfoQuery({
+  dids,
+  enabled,
+}: {
+  dids: string[]
+  enabled?: boolean
+}) {
   const client = useAppviewClient()
   return useQuery({
-    enabled: !!dids.length,
+    enabled: !!dids.length && enabled !== false,
     queryKey: createLabelersDetailedInfoQueryKey(dids),
     gcTime: GCTIME.INFINITY,
     staleTime: STALE.MINUTES.ONE,

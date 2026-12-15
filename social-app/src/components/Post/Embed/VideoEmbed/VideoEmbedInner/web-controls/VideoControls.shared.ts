@@ -1,8 +1,13 @@
-import type Hls from 'hls.js'
+export type HlsLike = {
+  config: {
+    maxMaxBufferLength: number
+  }
+  subtitleTrack: number
+}
 
 export type ControlsProps = {
   videoRef: React.RefObject<HTMLVideoElement | null>
-  hlsRef: React.RefObject<Hls | undefined | null>
+  hlsRef: React.RefObject<HlsLike | undefined | null>
   progressive?: boolean
   active: boolean
   setActive: () => void

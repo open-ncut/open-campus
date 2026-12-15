@@ -421,19 +421,19 @@ export function PostThread({uri}: {uri: string}) {
    */
   const [showReplySkeletons, setShowReplySkeletons] = useState(false)
   useEffect(() => {
-    if (thread.state.isPlaceholderData && !showReplySkeletons) {
+    if (thread.state.isPlaceholderData && anchor && !showReplySkeletons) {
       startTransition(() => {
         setShowReplySkeletons(true)
       })
     }
-  }, [thread.state.isPlaceholderData, showReplySkeletons])
+  }, [thread.state.isPlaceholderData, anchor, showReplySkeletons])
 
   const deferredSlices = useMemo(() => {
-    if (showReplySkeletons) return slices
+    if (showReplySkeletons || !anchor) return slices
     return slices.filter(
       item => !(item.type === 'skeleton' && item.item === 'reply'),
     )
-  }, [slices, showReplySkeletons])
+  }, [slices, showReplySkeletons, anchor])
 
   const isTombstoneView = useMemo(() => {
     if (deferredSlices.length > 1) return false
@@ -628,24 +628,26 @@ export function PostThread({uri}: {uri: string}) {
             desktopFixedHeight
             sideBorders={false}
             ListFooterComponent={
-              <ListFooter
-                /*
-                 * On native, if `deferParents` is true, we need some extra buffer to
-                 * account for the `on*ReachedThreshold` values.
-                 *
-                 * Otherwise, and on web, this value needs to be the height of
-                 * the viewport _minus_ a sensible min-post height e.g. 200, so
-                 * that there's enough scroll remaining to get the anchor post
-                 * back to the top of the screen when handling scroll.
-                 */
-                height={platform({
-                  web: defaultListFooterHeight,
-                  default: deferParents
-                    ? windowHeight * 2
-                    : defaultListFooterHeight,
-                })}
-                style={isTombstoneView ? {borderTopWidth: 0} : undefined}
-              />
+              thread.state.isPlaceholderData && !anchor ? undefined : (
+                <ListFooter
+                  /*
+                   * On native, if `deferParents` is true, we need some extra buffer to
+                   * account for the `on*ReachedThreshold` values.
+                   *
+                   * Otherwise, and on web, this value needs to be the height of
+                   * the viewport _minus_ a sensible min-post height e.g. 200, so
+                   * that there's enough scroll remaining to get the anchor post
+                   * back to the top of the screen when handling scroll.
+                   */
+                  height={platform({
+                    web: defaultListFooterHeight,
+                    default: deferParents
+                      ? windowHeight * 2
+                      : defaultListFooterHeight,
+                  })}
+                  style={isTombstoneView ? {borderTopWidth: 0} : undefined}
+                />
+              )
             }
             initialNumToRender={initialNumToRender}
             /**

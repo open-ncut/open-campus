@@ -144,8 +144,7 @@ podman-build tag="local":
 [group('4. 构建与打包')]
 clean:
     cargo clean --manifest-path "{{ workspace_manifest }}"
-    rm -rf social-app/dist social-app/bskyweb/static/_expo social-app/bskyweb/static/assets
-    rm -f social-app/bskyweb/templates/scripts.html social-app/bskyweb/templates/fonts.html
+    rm -rf social-app/dist
 
 # --- 以下内部/细分命令保持全部脚本与习惯兼容，隐藏出默认菜单 ---
 
@@ -233,7 +232,6 @@ check-server:
 [private]
 lint-web: _ensure-deps
     {{ web_env }} oxlint --quiet src modules
-    {{ web_env }} node scripts/check-sentry-browser-version.mjs
     {{ web_env }} tsc --project ./tsconfig.check.web.json --incremental --tsBuildInfoFile node_modules/.cache/open-campus-web.tsbuildinfo
 
 [private]

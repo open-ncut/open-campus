@@ -14,53 +14,20 @@ import {enUS as defaultLocale} from 'date-fns/locale/en-US'
 
 import {sanitizeAppLanguageSetting} from '#/locale/helpers'
 import {AppLanguage} from '#/locale/languages'
-import {messages as messagesAn} from '#/locale/locales/an/messages'
-import {messages as messagesAst} from '#/locale/locales/ast/messages'
-import {messages as messagesCa} from '#/locale/locales/ca/messages'
-import {messages as messagesCs} from '#/locale/locales/cs/messages'
-import {messages as messagesCy} from '#/locale/locales/cy/messages'
-import {messages as messagesDa} from '#/locale/locales/da/messages'
 import {messages as messagesDe} from '#/locale/locales/de/messages'
-import {messages as messagesEl} from '#/locale/locales/el/messages'
 import {messages as messagesEn} from '#/locale/locales/en/messages'
-import {messages as messagesEn_GB} from '#/locale/locales/en-GB/messages'
-import {messages as messagesEo} from '#/locale/locales/eo/messages'
 import {messages as messagesEs} from '#/locale/locales/es/messages'
-import {messages as messagesEu} from '#/locale/locales/eu/messages'
-import {messages as messagesFi} from '#/locale/locales/fi/messages'
 import {messages as messagesFr} from '#/locale/locales/fr/messages'
-import {messages as messagesFy} from '#/locale/locales/fy/messages'
-import {messages as messagesGa} from '#/locale/locales/ga/messages'
-import {messages as messagesGd} from '#/locale/locales/gd/messages'
-import {messages as messagesGl} from '#/locale/locales/gl/messages'
-import {messages as messagesHi} from '#/locale/locales/hi/messages'
-import {messages as messagesHu} from '#/locale/locales/hu/messages'
-import {messages as messagesIa} from '#/locale/locales/ia/messages'
-import {messages as messagesId} from '#/locale/locales/id/messages'
 import {messages as messagesIt} from '#/locale/locales/it/messages'
 import {messages as messagesJa} from '#/locale/locales/ja/messages'
-import {messages as messagesKm} from '#/locale/locales/km/messages'
 import {messages as messagesKo} from '#/locale/locales/ko/messages'
-import {messages as messagesNe} from '#/locale/locales/ne/messages'
-import {messages as messagesNl} from '#/locale/locales/nl/messages'
-import {messages as messagesPl} from '#/locale/locales/pl/messages'
 import {messages as messagesPt_BR} from '#/locale/locales/pt-BR/messages'
-import {messages as messagesPt_PT} from '#/locale/locales/pt-PT/messages'
-import {messages as messagesRo} from '#/locale/locales/ro/messages'
 import {messages as messagesRu} from '#/locale/locales/ru/messages'
-import {messages as messagesSv} from '#/locale/locales/sv/messages'
-import {messages as messagesTh} from '#/locale/locales/th/messages'
-import {messages as messagesTr} from '#/locale/locales/tr/messages'
-import {messages as messagesUk} from '#/locale/locales/uk/messages'
-import {messages as messagesVi} from '#/locale/locales/vi/messages'
 import {messages as messagesZh_CN} from '#/locale/locales/zh-CN/messages'
 import {messages as messagesZh_HK} from '#/locale/locales/zh-HK/messages'
 import {messages as messagesZh_TW} from '#/locale/locales/zh-TW/messages'
 import {useLanguagePrefs} from '#/state/preferences'
 
-/**
- * We do a dynamic import of just the catalog that we need
- */
 function activate(locale: AppLanguage, messages: Messages) {
   // Fall back to the English catalog for strings not yet translated in the
   // active locale, instead of rendering the message id (a hash in production).
@@ -69,68 +36,6 @@ function activate(locale: AppLanguage, messages: Messages) {
 
 export async function dynamicActivate(locale: AppLanguage) {
   switch (locale) {
-    case AppLanguage.an: {
-      activate(locale, messagesAn)
-      const [dateLocale] = await Promise.all([
-        import('date-fns/locale/es').then(m => m.es),
-        import('@formatjs/intl-pluralrules/locale-data/an.js'),
-        import('@formatjs/intl-numberformat/locale-data/an.js'),
-        // Aragonese locale data is missing
-        // see: https://github.com/bluesky-social/social-app/pull/11327
-        import('@formatjs/intl-displaynames/locale-data/es.js'),
-      ])
-      return dateLocale
-    }
-    case AppLanguage.ast: {
-      activate(locale, messagesAst)
-      const [dateLocale] = await Promise.all([
-        import('date-fns/locale/es').then(m => m.es),
-        import('@formatjs/intl-pluralrules/locale-data/ast.js'),
-        import('@formatjs/intl-numberformat/locale-data/ast.js'),
-        import('@formatjs/intl-displaynames/locale-data/ast.js'),
-      ])
-      return dateLocale
-    }
-    case AppLanguage.ca: {
-      activate(locale, messagesCa)
-      const [dateLocale] = await Promise.all([
-        import('date-fns/locale/ca').then(m => m.ca),
-        import('@formatjs/intl-pluralrules/locale-data/ca.js'),
-        import('@formatjs/intl-numberformat/locale-data/ca.js'),
-        import('@formatjs/intl-displaynames/locale-data/ca.js'),
-      ])
-      return dateLocale
-    }
-    case AppLanguage.cs: {
-      activate(locale, messagesCs)
-      const [dateLocale] = await Promise.all([
-        import('date-fns/locale/cs').then(m => m.cs),
-        import('@formatjs/intl-pluralrules/locale-data/cs.js'),
-        import('@formatjs/intl-numberformat/locale-data/cs.js'),
-        import('@formatjs/intl-displaynames/locale-data/cs.js'),
-      ])
-      return dateLocale
-    }
-    case AppLanguage.cy: {
-      activate(locale, messagesCy)
-      const [dateLocale] = await Promise.all([
-        import('date-fns/locale/cy').then(m => m.cy),
-        import('@formatjs/intl-pluralrules/locale-data/cy.js'),
-        import('@formatjs/intl-numberformat/locale-data/cy.js'),
-        import('@formatjs/intl-displaynames/locale-data/cy.js'),
-      ])
-      return dateLocale
-    }
-    case AppLanguage.da: {
-      activate(locale, messagesDa)
-      const [dateLocale] = await Promise.all([
-        import('date-fns/locale/da').then(m => m.da),
-        import('@formatjs/intl-pluralrules/locale-data/da.js'),
-        import('@formatjs/intl-numberformat/locale-data/da.js'),
-        import('@formatjs/intl-displaynames/locale-data/da.js'),
-      ])
-      return dateLocale
-    }
     case AppLanguage.de: {
       activate(locale, messagesDe)
       const [dateLocale] = await Promise.all([
@@ -138,36 +43,6 @@ export async function dynamicActivate(locale: AppLanguage) {
         import('@formatjs/intl-pluralrules/locale-data/de.js'),
         import('@formatjs/intl-numberformat/locale-data/de.js'),
         import('@formatjs/intl-displaynames/locale-data/de.js'),
-      ])
-      return dateLocale
-    }
-    case AppLanguage.el: {
-      activate(locale, messagesEl)
-      const [dateLocale] = await Promise.all([
-        import('date-fns/locale/el').then(m => m.el),
-        import('@formatjs/intl-pluralrules/locale-data/el.js'),
-        import('@formatjs/intl-numberformat/locale-data/el.js'),
-        import('@formatjs/intl-displaynames/locale-data/el.js'),
-      ])
-      return dateLocale
-    }
-    case AppLanguage.en_GB: {
-      activate(locale, messagesEn_GB)
-      const [dateLocale] = await Promise.all([
-        import('date-fns/locale/en-GB').then(m => m.enGB),
-        import('@formatjs/intl-pluralrules/locale-data/en.js'),
-        import('@formatjs/intl-numberformat/locale-data/en-GB.js'),
-        import('@formatjs/intl-displaynames/locale-data/en-GB.js'),
-      ])
-      return dateLocale
-    }
-    case AppLanguage.eo: {
-      activate(locale, messagesEo)
-      const [dateLocale] = await Promise.all([
-        import('date-fns/locale/eo').then(m => m.eo),
-        import('@formatjs/intl-pluralrules/locale-data/eo.js'),
-        import('@formatjs/intl-numberformat/locale-data/eo.js'),
-        import('@formatjs/intl-displaynames/locale-data/eo.js'),
       ])
       return dateLocale
     }
@@ -181,26 +56,6 @@ export async function dynamicActivate(locale: AppLanguage) {
       ])
       return dateLocale
     }
-    case AppLanguage.eu: {
-      activate(locale, messagesEu)
-      const [dateLocale] = await Promise.all([
-        import('date-fns/locale/eu').then(m => m.eu),
-        import('@formatjs/intl-pluralrules/locale-data/eu.js'),
-        import('@formatjs/intl-numberformat/locale-data/eu.js'),
-        import('@formatjs/intl-displaynames/locale-data/eu.js'),
-      ])
-      return dateLocale
-    }
-    case AppLanguage.fi: {
-      activate(locale, messagesFi)
-      const [dateLocale] = await Promise.all([
-        import('date-fns/locale/fi').then(m => m.fi),
-        import('@formatjs/intl-pluralrules/locale-data/fi.js'),
-        import('@formatjs/intl-numberformat/locale-data/fi.js'),
-        import('@formatjs/intl-displaynames/locale-data/fi.js'),
-      ])
-      return dateLocale
-    }
     case AppLanguage.fr: {
       activate(locale, messagesFr)
       const [dateLocale] = await Promise.all([
@@ -208,84 +63,6 @@ export async function dynamicActivate(locale: AppLanguage) {
         import('@formatjs/intl-pluralrules/locale-data/fr.js'),
         import('@formatjs/intl-numberformat/locale-data/fr.js'),
         import('@formatjs/intl-displaynames/locale-data/fr.js'),
-      ])
-      return dateLocale
-    }
-    case AppLanguage.fy: {
-      activate(locale, messagesFy)
-      const [dateLocale] = await Promise.all([
-        import('date-fns/locale/fy').then(m => m.fy),
-        import('@formatjs/intl-pluralrules/locale-data/fy.js'),
-        import('@formatjs/intl-numberformat/locale-data/fy.js'),
-        import('@formatjs/intl-displaynames/locale-data/fy.js'),
-      ])
-      return dateLocale
-    }
-    case AppLanguage.ga: {
-      activate(locale, messagesGa)
-      await Promise.all([
-        import('@formatjs/intl-pluralrules/locale-data/ga.js'),
-        import('@formatjs/intl-numberformat/locale-data/ga.js'),
-        import('@formatjs/intl-displaynames/locale-data/ga.js'),
-      ])
-      return undefined
-    }
-    case AppLanguage.gd: {
-      activate(locale, messagesGd)
-      const [dateLocale] = await Promise.all([
-        import('date-fns/locale/gd').then(m => m.gd),
-        import('@formatjs/intl-pluralrules/locale-data/gd.js'),
-        import('@formatjs/intl-numberformat/locale-data/gd.js'),
-        import('@formatjs/intl-displaynames/locale-data/gd.js'),
-      ])
-      return dateLocale
-    }
-    case AppLanguage.gl: {
-      activate(locale, messagesGl)
-      const [dateLocale] = await Promise.all([
-        import('date-fns/locale/gl').then(m => m.gl),
-        import('@formatjs/intl-pluralrules/locale-data/gl.js'),
-        import('@formatjs/intl-numberformat/locale-data/gl.js'),
-        import('@formatjs/intl-displaynames/locale-data/gl.js'),
-      ])
-      return dateLocale
-    }
-    case AppLanguage.hi: {
-      activate(locale, messagesHi)
-      const [dateLocale] = await Promise.all([
-        import('date-fns/locale/hi').then(m => m.hi),
-        import('@formatjs/intl-pluralrules/locale-data/hi.js'),
-        import('@formatjs/intl-numberformat/locale-data/hi.js'),
-        import('@formatjs/intl-displaynames/locale-data/hi.js'),
-      ])
-      return dateLocale
-    }
-    case AppLanguage.hu: {
-      activate(locale, messagesHu)
-      const [dateLocale] = await Promise.all([
-        import('date-fns/locale/hu').then(m => m.hu),
-        import('@formatjs/intl-pluralrules/locale-data/hu.js'),
-        import('@formatjs/intl-numberformat/locale-data/hu.js'),
-        import('@formatjs/intl-displaynames/locale-data/hu.js'),
-      ])
-      return dateLocale
-    }
-    case AppLanguage.ia: {
-      activate(locale, messagesIa)
-      await Promise.all([
-        import('@formatjs/intl-pluralrules/locale-data/ia.js'),
-        import('@formatjs/intl-numberformat/locale-data/ia.js'),
-        import('@formatjs/intl-displaynames/locale-data/ia.js'),
-      ])
-      return undefined
-    }
-    case AppLanguage.id: {
-      activate(locale, messagesId)
-      const [dateLocale] = await Promise.all([
-        import('date-fns/locale/id').then(m => m.id),
-        import('@formatjs/intl-pluralrules/locale-data/id.js'),
-        import('@formatjs/intl-numberformat/locale-data/id.js'),
-        import('@formatjs/intl-displaynames/locale-data/id.js'),
       ])
       return dateLocale
     }
@@ -309,16 +86,6 @@ export async function dynamicActivate(locale: AppLanguage) {
       ])
       return dateLocale
     }
-    case AppLanguage.km: {
-      activate(locale, messagesKm)
-      const [dateLocale] = await Promise.all([
-        import('date-fns/locale/km').then(m => m.km),
-        import('@formatjs/intl-pluralrules/locale-data/km.js'),
-        import('@formatjs/intl-numberformat/locale-data/km.js'),
-        import('@formatjs/intl-displaynames/locale-data/km.js'),
-      ])
-      return dateLocale
-    }
     case AppLanguage.ko: {
       activate(locale, messagesKo)
       const [dateLocale] = await Promise.all([
@@ -326,35 +93,6 @@ export async function dynamicActivate(locale: AppLanguage) {
         import('@formatjs/intl-pluralrules/locale-data/ko.js'),
         import('@formatjs/intl-numberformat/locale-data/ko.js'),
         import('@formatjs/intl-displaynames/locale-data/ko.js'),
-      ])
-      return dateLocale
-    }
-    case AppLanguage.ne: {
-      activate(locale, messagesNe)
-      await Promise.all([
-        import('@formatjs/intl-pluralrules/locale-data/ne.js'),
-        import('@formatjs/intl-numberformat/locale-data/ne.js'),
-        import('@formatjs/intl-displaynames/locale-data/ne.js'),
-      ])
-      return undefined
-    }
-    case AppLanguage.nl: {
-      activate(locale, messagesNl)
-      const [dateLocale] = await Promise.all([
-        import('date-fns/locale/nl').then(m => m.nl),
-        import('@formatjs/intl-pluralrules/locale-data/nl.js'),
-        import('@formatjs/intl-numberformat/locale-data/nl.js'),
-        import('@formatjs/intl-displaynames/locale-data/nl.js'),
-      ])
-      return dateLocale
-    }
-    case AppLanguage.pl: {
-      activate(locale, messagesPl)
-      const [dateLocale] = await Promise.all([
-        import('date-fns/locale/pl').then(m => m.pl),
-        import('@formatjs/intl-pluralrules/locale-data/pl.js'),
-        import('@formatjs/intl-numberformat/locale-data/pl.js'),
-        import('@formatjs/intl-displaynames/locale-data/pl.js'),
       ])
       return dateLocale
     }
@@ -368,26 +106,6 @@ export async function dynamicActivate(locale: AppLanguage) {
       ])
       return dateLocale
     }
-    case AppLanguage.pt_PT: {
-      activate(locale, messagesPt_PT)
-      const [dateLocale] = await Promise.all([
-        import('date-fns/locale/pt').then(m => m.pt),
-        import('@formatjs/intl-pluralrules/locale-data/pt-PT.js'),
-        import('@formatjs/intl-numberformat/locale-data/pt-PT.js'),
-        import('@formatjs/intl-displaynames/locale-data/pt-PT.js'),
-      ])
-      return dateLocale
-    }
-    case AppLanguage.ro: {
-      activate(locale, messagesRo)
-      const [dateLocale] = await Promise.all([
-        import('date-fns/locale/ro').then(m => m.ro),
-        import('@formatjs/intl-pluralrules/locale-data/ro.js'),
-        import('@formatjs/intl-numberformat/locale-data/ro.js'),
-        import('@formatjs/intl-displaynames/locale-data/ro.js'),
-      ])
-      return dateLocale
-    }
     case AppLanguage.ru: {
       activate(locale, messagesRu)
       const [dateLocale] = await Promise.all([
@@ -395,56 +113,6 @@ export async function dynamicActivate(locale: AppLanguage) {
         import('@formatjs/intl-pluralrules/locale-data/ru.js'),
         import('@formatjs/intl-numberformat/locale-data/ru.js'),
         import('@formatjs/intl-displaynames/locale-data/ru.js'),
-      ])
-      return dateLocale
-    }
-    case AppLanguage.sv: {
-      activate(locale, messagesSv)
-      const [dateLocale] = await Promise.all([
-        import('date-fns/locale/sv').then(m => m.sv),
-        import('@formatjs/intl-pluralrules/locale-data/sv.js'),
-        import('@formatjs/intl-numberformat/locale-data/sv.js'),
-        import('@formatjs/intl-displaynames/locale-data/sv.js'),
-      ])
-      return dateLocale
-    }
-    case AppLanguage.th: {
-      activate(locale, messagesTh)
-      const [dateLocale] = await Promise.all([
-        import('date-fns/locale/th').then(m => m.th),
-        import('@formatjs/intl-pluralrules/locale-data/th.js'),
-        import('@formatjs/intl-numberformat/locale-data/th.js'),
-        import('@formatjs/intl-displaynames/locale-data/th.js'),
-      ])
-      return dateLocale
-    }
-    case AppLanguage.tr: {
-      activate(locale, messagesTr)
-      const [dateLocale] = await Promise.all([
-        import('date-fns/locale/tr').then(m => m.tr),
-        import('@formatjs/intl-pluralrules/locale-data/tr.js'),
-        import('@formatjs/intl-numberformat/locale-data/tr.js'),
-        import('@formatjs/intl-displaynames/locale-data/tr.js'),
-      ])
-      return dateLocale
-    }
-    case AppLanguage.uk: {
-      activate(locale, messagesUk)
-      const [dateLocale] = await Promise.all([
-        import('date-fns/locale/uk').then(m => m.uk),
-        import('@formatjs/intl-pluralrules/locale-data/uk.js'),
-        import('@formatjs/intl-numberformat/locale-data/uk.js'),
-        import('@formatjs/intl-displaynames/locale-data/uk.js'),
-      ])
-      return dateLocale
-    }
-    case AppLanguage.vi: {
-      activate(locale, messagesVi)
-      const [dateLocale] = await Promise.all([
-        import('date-fns/locale/vi').then(m => m.vi),
-        import('@formatjs/intl-pluralrules/locale-data/vi.js'),
-        import('@formatjs/intl-numberformat/locale-data/vi.js'),
-        import('@formatjs/intl-displaynames/locale-data/vi.js'),
       ])
       return dateLocale
     }

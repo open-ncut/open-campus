@@ -148,4 +148,49 @@ describe('useFeedPreviews', () => {
     await act(() => hook.result.current.query.fetchNextPage())
     expect(mockFetchFeed).toHaveBeenCalledTimes(2)
   })
+
+  it('namespaces slice item keys by feed uri when the same post appears in multiple feeds', async () => {
+    jest.mocked(useModerationOpts).mockReturnValue({
+      userDid: 'did:plc:viewer',
+      prefs: {
+        adultContentEnabled: false,
+        labels: {},
+        labelers: [],
+        mutedWords: [],
+        hiddenPosts: [],
+      },
+    } as never)
+    const sharedPost = {
+      post: {
+        uri: 'at://did:plc:author/app.bsky.feed.post/shared1',
+        cid: 'bafyreishared1',
+        author: {
+          did: 'did:plc:author',
+          handle: 'author.campus.local',
+        },
+        record: {
+          $type: 'app.bsky.feed.post',
+          text: 'hello campus',
+          createdAt: '2026-12-14T00:00:00.000Z',
+        },
+        indexedAt: '2026-12-14T00:00:00.000Z',
+      },
+    }
+    mockFetchFeed.mockResolvedValue({feed: [sharedPost]})
+
+    const {hook} = setup()
+    await waitFor(() => expect(hook.result.current.query.isSuccess).toBe(true))
+    await act(() => hook.result.current.query.fetchNextPage())
+    await waitFor(() =>
+      expect(hook.result.current.query.data?.pages).toHaveLength(2),
+    )
+
+    const sliceKeys = hook.result.current.data
+      .filter(item => item.type === 'preview:sliceItem')
+      .map(item => item.key)
+    expect(sliceKeys).toHaveLength(2)
+    expect(new Set(sliceKeys).size).toBe(2)
+    expect(sliceKeys[0]).toContain(feeds[0].uri)
+    expect(sliceKeys[1]).toContain(feeds[1].uri)
+  })
 })

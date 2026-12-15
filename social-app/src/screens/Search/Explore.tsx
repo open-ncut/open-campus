@@ -672,7 +672,11 @@ export function Explore({
           key: `starterPackSkeleton-${index}`,
         }),
       )
-    } else if (suggestedSPsError || !suggestedSPs) {
+    } else if (
+      suggestedSPsError ||
+      !suggestedSPs ||
+      suggestedSPs.starterPacks.length === 0
+    ) {
       // just get rid of the section
       i.pop()
     } else {

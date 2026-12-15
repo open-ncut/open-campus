@@ -276,7 +276,7 @@ export function useFeedPreviews(
                   })
                   .map(({subItem, moderation}, i) => {
                     const feedPostSliceItem: FeedPostSliceItem = {
-                      _reactKey: `${item._reactKey}-${i}-${subItem.post.uri}`,
+                      _reactKey: `${page.feed.uri}-${item._reactKey}-${i}-${subItem.post.uri}`,
                       uri: subItem.post.uri,
                       post: subItem.post,
                       record: subItem.record,

@@ -584,7 +584,7 @@ function NotificationsHeader({
   // onLayout arrives after the first paint, so measure before it
   useLayoutEffect(() => {
     updateHeight(ref.current?.getBoundingClientRect().height ?? 0)
-  }, [updateHeight])
+  }, [updateHeight, children])
   const [pillsHeight, setPillsHeight] = useState(0)
   /*
    * Shrinks the fade from the top as the pills move up, so that it always
@@ -677,9 +677,17 @@ function NotificationsHeader({
         </Layout.Header.Outer>
       </Animated.View>
       <Animated.View
-        style={pillsStyle}
-        onLayout={event => setPillsHeight(event.nativeEvent.layout.height)}>
-        {IS_WEB && (
+        style={[
+          pillsStyle,
+          IS_WEB && pillsHeight > 0 && {minHeight: pillsHeight},
+        ]}
+        onLayout={event => {
+          const nextHeight = event.nativeEvent.layout.height
+          if (nextHeight > 0) {
+            setPillsHeight(nextHeight)
+          }
+        }}>
+        {IS_WEB && Boolean(children) && (
           <Layout.Center pointerEvents="none" style={[a.absolute, a.inset_0]}>
             <HeaderFade />
           </Layout.Center>

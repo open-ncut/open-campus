@@ -9,15 +9,14 @@ import {type VideoCompressSkipReason} from '#/lib/media/video/types'
 import {type GroupedNotificationsFeed} from '#/state/queries/notifications/grouped/types'
 import {type NotificationType} from '#/state/queries/notifications/types'
 import {type FeedDescriptor} from '#/state/queries/post-feed'
-import {
-  type AtmosphereAppMetricContext,
-  type AtmosphereContentMetricContext,
-  type AtmosphereMetricContext,
-  type AtmosphereTab,
-} from '#/screens/Atmosphere/metrics/types'
 import {type SharePlatformId} from '#/components/ShareDialog/catalog'
 import {type ShareSubjectType} from '#/components/ShareDialog/types'
 import {type LiveEventFeedMetricContext} from '#/features/liveEvents/types'
+
+type AtmosphereAppMetricContext = Record<string, unknown>
+type AtmosphereContentMetricContext = Record<string, unknown>
+type AtmosphereMetricContext = Record<string, unknown>
+type AtmosphereTab = string
 
 /** Where the system share sheet was opened from. */
 type NativeShareEntryPoint = 'ShareMenu' | 'LongPress' | 'PostMenu'
@@ -1176,6 +1175,23 @@ export type Events = {
      * more likely to have inaccurate translations.
      */
     textLength: number
+  }
+  'translate:feedback': {
+    os: Platform['OS']
+    rating: 'good' | 'bad'
+    /**
+     * The languages the content might be in, such as the user-supplied
+     * language codes on posts.
+     */
+    possibleSourceLanguages: string[] | undefined
+    /**
+     * The language the user asked the translation to be rendered in.
+     */
+    expectedTargetLanguage: string
+    /**
+     * The language the backend reported for the source text, if known.
+     */
+    sourceLanguage: string | null
   }
   'translate:override': {
     os: Platform['OS']

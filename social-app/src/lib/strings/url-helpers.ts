@@ -1,5 +1,4 @@
 import {type AtIdentifierString, AtUri, isValidRecordKey} from '@atproto/syntax'
-import {parse} from 'psl'
 import TLDs from 'tlds'
 
 import {BSKY_SERVICE, getOpenCampusWebOrigin} from '#/lib/constants'
@@ -375,14 +374,56 @@ export function isPossiblyAUrl(str: string): boolean {
   return isValidDomain(firstWord)
 }
 
+const TLD_SET = new Set(TLDs)
+const MULTI_PART_SUFFIXES = new Set([
+  'co.uk',
+  'org.uk',
+  'ac.uk',
+  'gov.uk',
+  'com.cn',
+  'edu.cn',
+  'gov.cn',
+  'org.cn',
+  'net.cn',
+  'com.hk',
+  'edu.hk',
+  'com.tw',
+  'edu.tw',
+  'org.tw',
+  'co.jp',
+  'ne.jp',
+  'or.jp',
+  'ac.jp',
+  'co.kr',
+  'or.kr',
+  'com.au',
+  'edu.au',
+  'com.br',
+  'com.sg',
+  'edu.sg',
+])
+
 export function splitApexDomain(hostname: string): [string, string] {
-  const hostnamep = parse(hostname)
-  if (hostnamep.error || !hostnamep.listed || !hostnamep.domain) {
+  const normalized = hostname.trim().toLowerCase()
+  const labels = normalized.split('.').filter(Boolean)
+  if (labels.length < 2) {
     return ['', hostname]
   }
+  const tld = labels[labels.length - 1]
+  if (!TLD_SET.has(tld)) {
+    return ['', hostname]
+  }
+  const lastTwo = `${labels[labels.length - 2]}.${tld}`
+  const suffixLen =
+    labels.length >= 3 && MULTI_PART_SUFFIXES.has(lastTwo) ? 2 : 1
+  const apexStart = labels.length - (suffixLen + 1)
+  if (apexStart <= 0) {
+    return ['', hostname]
+  }
+  const origLabels = hostname.split('.')
   return [
-    hostnamep.subdomain ? `${hostnamep.subdomain}.` : '',
-    hostnamep.domain,
+    `${origLabels.slice(0, apexStart).join('.')}.`,
+    origLabels.slice(apexStart).join('.'),
   ]
 }
 

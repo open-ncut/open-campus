@@ -72,7 +72,7 @@ export function Provider({children}: React.PropsWithChildren<{}>) {
     if (!hasSession || !checkUnreadRef.current) {
       return
     }
-    checkUnreadRef.current() // fire on init
+    void checkUnreadRef.current() // fire on init
     const interval = setInterval(
       () => checkUnreadRef.current?.({isPoll: true}),
       UPDATE_INTERVAL,
@@ -172,7 +172,7 @@ export function Provider({children}: React.PropsWithChildren<{}>) {
         setNumUnread('')
         setLastCheck(check => markUnreadCheckSeen(check, seenAt.getTime()))
         broadcast.postMessage({event: ''})
-        resetBadgeCount()
+        void resetBadgeCount()
       },
     }
   }, [client])

@@ -1,7 +1,17 @@
 import {XrpcResponseError} from '@atproto/lex'
-import {type ErrorEvent} from '@sentry/react-native'
 
 import {isNetworkError, safeStringify} from '#/lib/network-error'
+
+export type SentryErrorEvent = {
+  type?: string
+  message?: string
+  exception?: {
+    values?: Array<{
+      type?: string
+      value?: string
+    }>
+  }
+}
 
 /**
  * Upstream-unavailable statuses. Matched on the status, not the lexicon
@@ -59,9 +69,9 @@ export function isExpectedSentryNetworkError(value: unknown): boolean {
  * logger transport (already filtered) and user bug reports (never droppable).
  */
 export function dropExpectedNetworkErrors(
-  event: ErrorEvent,
+  event: SentryErrorEvent,
   hint: {originalException?: unknown},
-): ErrorEvent | null {
+): SentryErrorEvent | null {
   const exceptions = event.exception?.values
   if (!exceptions?.length) {
     return event

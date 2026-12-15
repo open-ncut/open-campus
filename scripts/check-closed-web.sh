@@ -258,7 +258,7 @@ check_pwa_html() {
 
 hits="$(
   grep -RInE "$forbidden_re" \
-    "$app/src" "$app/public" "$app/bskyweb/templates" "$app/bskyweb/static" \
+    "$app/src" "$app/public" \
     --include='*.ts' --include='*.tsx' --include='*.js' --include='*.html' 2>/dev/null \
     | grep -vE "$exclude_re" \
     || true

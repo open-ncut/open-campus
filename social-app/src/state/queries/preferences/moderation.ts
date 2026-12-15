@@ -2,6 +2,7 @@ import {useMemo} from 'react'
 import {Client} from '@atproto/lex'
 import {interpretLabelValueDefinitions} from '@bsky/sdk/moderation'
 
+import {useSession} from '#/state/session'
 import {isNonConfigurableModerationAuthority} from '#/state/session/additional-moderation-authorities'
 import {useLabelersDetailedInfoQuery} from '../labeler'
 import {usePreferencesQuery} from './index'
@@ -11,6 +12,7 @@ export function useMyLabelersQuery({
 }: {
   excludeNonConfigurableLabelers?: boolean
 } = {}) {
+  const {hasSession} = useSession()
   const prefs = usePreferencesQuery()
   let dids = Array.from(
     new Set(
@@ -22,8 +24,8 @@ export function useMyLabelersQuery({
   if (excludeNonConfigurableLabelers) {
     dids = dids.filter(did => !isNonConfigurableModerationAuthority(did))
   }
-  const labelers = useLabelersDetailedInfoQuery({dids})
-  const isLoading = prefs.isLoading || labelers.isLoading
+  const labelers = useLabelersDetailedInfoQuery({dids, enabled: hasSession})
+  const isLoading = prefs.isLoading || (hasSession && labelers.isLoading)
   const error = prefs.error || labelers.error
   return useMemo(() => {
     return {

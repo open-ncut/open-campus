@@ -501,32 +501,6 @@ module.exports = function (_config) {
          */
         './plugins/withAndroidStylesSystemBarsPlugin.js',
         ['expo-navigation-bar', {enforceContrast: false}],
-        /*
-         * Expo runs Gradle mods in reverse registration order. Keep Bitdrift
-         * before Sentry so its plugins block is prepended after Sentry's apply
-         * statement and remains at the top, as required by Gradle.
-         */
-        [
-          '@bitdrift/react-native',
-          {
-            networkInstrumentation: true,
-          },
-        ],
-        ...(USE_SENTRY
-          ? [
-              /** @type {[string, any]} */ ([
-                '@sentry/react-native/expo',
-                {
-                  organization: 'blueskyweb',
-                  project: 'app',
-                  url: 'https://sentry.io',
-                  experimental_android: {
-                    enableAndroidGradlePlugin: true,
-                  },
-                },
-              ]),
-            ]
-          : []),
         [
           'expo-build-properties',
           {
@@ -708,27 +682,6 @@ module.exports = function (_config) {
           },
         ],
         ['expo-screen-orientation'],
-        [
-          'expo-location',
-          {
-            locationWhenInUsePermission: openCampusClosed
-              ? 'Open Campus uses your approximate location via GPS to determine the content and features available in your region.'
-              : 'Bluesky uses your approximate location via GPS to determine the content and features available in your region.',
-            locationAlwaysAndWhenInUsePermission: false,
-            locationAlwaysPermission: false,
-            motionUsagePermission: false,
-            locationFullAccuracyPermission: false,
-            isIosReducedAccuracyByDefault: true,
-          },
-        ],
-        [
-          'expo-contacts',
-          {
-            contactsPermission: openCampusClosed
-              ? 'I agree to allow Open Campus to use my contacts for friend discovery until I opt out.'
-              : 'I agree to allow Bluesky to use my contacts for friend discovery until I opt out.',
-          },
-        ],
       ],
       extra: {
         eas: {

@@ -1,5 +1,4 @@
 import * as bcp47Match from 'bcp-47-match'
-import lande from 'lande'
 
 import {hasProp} from '#/lib/type-guards'
 import {app} from '#/lexicons'
@@ -105,20 +104,24 @@ export function getPostLanguage(
     return undefined
   }
 
-  // run the language model
-  let langsProbabilityMap = lande(postText)
-
-  // filter down using declared languages
-  if (candidates.length) {
-    langsProbabilityMap = langsProbabilityMap.filter(
-      ([lang, _probability]: [string, number]) =>
-        candidates.includes(code3ToCode2(lang)),
-    )
+  // Lightweight script heuristic to avoid bundling `lande` (~116 KB) on boot.
+  const guessed = detectScriptLanguage(postText)
+  if (candidates.length > 0) {
+    if (guessed && candidates.includes(guessed)) {
+      return guessed
+    }
+    return candidates[0]
   }
+  return guessed
+}
 
-  if (langsProbabilityMap[0]) {
-    return code3ToCode2(langsProbabilityMap[0][0])
-  }
+function detectScriptLanguage(text: string): string | undefined {
+  if (/[\u3040-\u30ff]/.test(text)) return 'ja'
+  if (/[\uac00-\ud7af\u1100-\u11ff]/.test(text)) return 'ko'
+  if (/[\u4e00-\u9fff]/.test(text)) return 'zh'
+  if (/[\u0400-\u04ff]/.test(text)) return 'ru'
+  if (/[A-Za-z]/.test(text)) return 'en'
+  return undefined
 }
 
 export function isPostInLanguage(
@@ -154,82 +157,22 @@ export function sanitizeAppLanguageSetting(appLanguage: string): AppLanguage {
     switch (fixLegacyLanguageCode(lang)) {
       case 'en':
         return AppLanguage.en
-      case 'an':
-        return AppLanguage.an
-      case 'ast':
-        return AppLanguage.ast
-      case 'ca':
-        return AppLanguage.ca
-      case 'cs':
-        return AppLanguage.cs
-      case 'cy':
-        return AppLanguage.cy
-      case 'da':
-        return AppLanguage.da
       case 'de':
         return AppLanguage.de
-      case 'el':
-        return AppLanguage.el
-      case 'en-GB':
-        return AppLanguage.en_GB
-      case 'eo':
-        return AppLanguage.eo
       case 'es':
         return AppLanguage.es
-      case 'eu':
-        return AppLanguage.eu
-      case 'fi':
-        return AppLanguage.fi
       case 'fr':
         return AppLanguage.fr
-      case 'fy':
-        return AppLanguage.fy
-      case 'ga':
-        return AppLanguage.ga
-      case 'gd':
-        return AppLanguage.gd
-      case 'gl':
-        return AppLanguage.gl
-      case 'hi':
-        return AppLanguage.hi
-      case 'hu':
-        return AppLanguage.hu
-      case 'ia':
-        return AppLanguage.ia
-      case 'id':
-        return AppLanguage.id
       case 'it':
         return AppLanguage.it
       case 'ja':
         return AppLanguage.ja
-      case 'km':
-        return AppLanguage.km
       case 'ko':
         return AppLanguage.ko
-      case 'ne':
-        return AppLanguage.ne
-      case 'nl':
-        return AppLanguage.nl
-      case 'pl':
-        return AppLanguage.pl
       case 'pt-BR':
         return AppLanguage.pt_BR
-      case 'pt-PT':
-        return AppLanguage.pt_PT
-      case 'ro':
-        return AppLanguage.ro
       case 'ru':
         return AppLanguage.ru
-      case 'sv':
-        return AppLanguage.sv
-      case 'th':
-        return AppLanguage.th
-      case 'tr':
-        return AppLanguage.tr
-      case 'uk':
-        return AppLanguage.uk
-      case 'vi':
-        return AppLanguage.vi
       case 'zh-Hans-CN':
         return AppLanguage.zh_CN
       case 'zh-Hant-HK':

@@ -1,9 +1,9 @@
+import {useEffect, useState} from 'react'
 import {Pressable, ScrollView, View} from 'react-native'
 import {SvgXml} from 'react-native-svg'
 import {Trans, useLingui} from '@lingui/react/macro'
 
 import {useLoggedOutViewControls} from '#/state/shell/logged-out'
-import {SPLASH_ART_SVG} from '#/view/com/auth/splashArt'
 import {
   atoms as a,
   useBreakpoints,
@@ -125,10 +125,25 @@ export function CampusAuthShell({
 
 function VisualPanel() {
   const t = useTheme()
-  const art = SPLASH_ART_SVG.replaceAll(
-    '#000000',
-    t.palette.contrast_900,
-  ).replaceAll('#FF5678', t.palette.primary_500)
+  const [rawSvg, setRawSvg] = useState<string | null>(null)
+
+  useEffect(() => {
+    let cancelled = false
+    void import('#/view/com/auth/splashArt').then(mod => {
+      if (!cancelled) {
+        setRawSvg(mod.SPLASH_ART_SVG)
+      }
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
+  const art = rawSvg
+    ? rawSvg
+        .replaceAll('#000000', t.palette.contrast_900)
+        .replaceAll('#FF5678', t.palette.primary_500)
+    : null
 
   return (
     <View
@@ -153,7 +168,7 @@ function VisualPanel() {
           a.justify_center,
           {maxWidth: 520, aspectRatio: 1024 / 768},
         ]}>
-        <SvgXml xml={art} width="100%" height="100%" />
+        {art ? <SvgXml xml={art} width="100%" height="100%" /> : null}
       </View>
     </View>
   )

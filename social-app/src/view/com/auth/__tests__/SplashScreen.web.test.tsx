@@ -203,7 +203,7 @@ describe('SplashScreen.web', () => {
     })
   })
 
-  it('renders desktop two-column layout with static visual panel, CTAs, and closed-mode footer', () => {
+  it('renders desktop two-column layout with static visual panel, CTAs, and closed-mode footer', async () => {
     const {onPressCreateAccount, onPressSignin, toJSON} = renderSplash()
 
     expect(screen.getByTestId('noSessionView')).toBeTruthy()
@@ -212,7 +212,7 @@ describe('SplashScreen.web', () => {
       screen.getByTestId('splashVisualPanel', {includeHiddenElements: true}),
     ).toBeTruthy()
     expect(
-      screen.getByTestId('mockSvgXml', {includeHiddenElements: true}),
+      await screen.findByTestId('mockSvgXml', {includeHiddenElements: true}),
     ).toBeTruthy()
     expect(
       screen.getByTestId('footerLink:/settings/legacy-accounts'),
