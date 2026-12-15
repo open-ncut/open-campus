@@ -423,7 +423,8 @@ async fn request_upstream_with_retry(
                     %error,
                     "Translation upstream request failed transiently; retrying"
                 );
-                tokio::time::sleep(Duration::from_millis(UPSTREAM_RETRY_DELAY_MS[attempt])).await;
+                let delay_ms = UPSTREAM_RETRY_DELAY_MS.get(attempt).copied().unwrap_or(0);
+                tokio::time::sleep(Duration::from_millis(delay_ms)).await;
             }
             Err(error) => return Err(error),
         }
