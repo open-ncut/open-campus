@@ -42,4 +42,42 @@ sha256sum Open-Campus-Android-X.Y.Z.apk > SHA256SUMS
 gh release upload android-vX.Y.Z Open-Campus-Android-X.Y.Z.apk SHA256SUMS --clobber
 gh release delete-asset android-vX.Y.Z Open-Campus-Android-X.Y.Z-unsigned.apk --yes
 gh release edit android-vX.Y.Z --draft=false
+
+# 5) 将完全同一份已签名 APK 发布到自建 F-Droid 源（https://fdroid.open.oak.md/repo）
+#    首次使用前需先运行一次 `just fdroid-init` 并配置 DNS（fdroid.open.oak.md -> 服务器 IP）
+just fdroid-publish Open-Campus-Android-X.Y.Z.apk
 ```
+
+> 说明：F-Droid 客户端严格以 APK 的 `versionCode` 判断更新，每次发版请确保 `versionCode` 严格递增；自建 F-Droid 仓库索引签名密钥离线保存在 `~/.secrets/open-campus/fdroid/`，切勿入库或丢失。查看指纹与一键加源链接可运行 `just fdroid-info`。
+
+## 3. Android 自建 OTA 热更新（Expo Updates v1）
+
+纯 JS/TS/UI 改动无需重打 APK，直接通过自建 OTA 端点（`https://<域名>/updates/manifest`）推送给对应原生壳包（`runtimeVersion` 默认为 `oc-1`，仅在原生依赖/SDK 变化时递增为 `oc-2`）。
+
+### 3.1 首次初始化签名密钥（只需执行一次）
+
+```bash
+# 生成 RSA-2048 私钥（~/.secrets/open-campus/ota-private-key.pem，离线妥善保管）
+# 以及内置到 APK 的公钥证书（open-campus/social-app/code-signing/open-campus-certificate.pem）
+just ota-keygen
+```
+
+生成公钥证书并提交后，用 `just android-apk` 重新打包并签名一次带证书的 `oc-1` 基础壳包（上传到自建 F-Droid 仓库或 GitHub Release）。
+
+### 3.2 日常秒级推送与回滚
+
+```bash
+# 1) 推到预发通道验证（staging.open.oak.md）
+just deploy-ota --staging
+
+# 2) 推到生产（零重启、自动验签并校验 /updates/manifest）
+just deploy-ota
+
+# 3) 查看历史快照 / 秒级回滚
+just ota-list
+just rollback-ota                # 回滚到上一个版本
+just rollback-ota <release-id>   # 回滚到指定快照
+```
+
+> 说明：若仅更新了服务端 API 与 Web，先执行 `just deploy`（首次上线 OTA 路由时因 `nginx.conf` 变更，`deploy-web` 会自动重建 edge 镜像），再执行 `just deploy-ota`。
+> 若升级了原生模块或 React Native/Expo SDK，将 `OPEN_CAMPUS_RUNTIME_VERSION` 递增为 `oc-2` 并新发一次壳包。
