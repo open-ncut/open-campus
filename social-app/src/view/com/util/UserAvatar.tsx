@@ -26,6 +26,7 @@ import {resolveLocalAssetUrl} from '#/lib/media/localAsset'
 import {compressIfNeeded} from '#/lib/media/manip'
 import {openCamera, openCropper, openPicker} from '#/lib/media/picker'
 import {type PickerImage} from '#/lib/media/picker.shared'
+import {buildResponsiveAvatarSource} from '#/lib/media/responsiveBlob'
 import {convertCdnPreset} from '#/lib/media/util'
 import {makeProfileLink} from '#/lib/routes/links'
 import {sanitizeDisplayName} from '#/lib/strings/display-names'
@@ -330,9 +331,10 @@ let UserAvatar = ({
           testID="userAvatarImage"
           style={aviStyle}
           contentFit="cover"
-          source={{
-            uri: hackModifyThumbnailPath(resolvedAvatar, size < 90),
-          }}
+          source={buildResponsiveAvatarSource(
+            hackModifyThumbnailPath(resolvedAvatar, size < 90),
+            size,
+          )}
           blurRadius={moderation?.blur ? BLUR_AMOUNT : 0}
           onLoad={onLoad}
           useAppleWebpCodec

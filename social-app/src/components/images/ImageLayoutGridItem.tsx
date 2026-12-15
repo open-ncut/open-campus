@@ -6,6 +6,7 @@ import {useLingui} from '@lingui/react'
 import {Trans} from '@lingui/react/macro'
 
 import {resolveLocalAssetUrl} from '#/lib/media/localAsset'
+import {buildResponsiveThumbSource} from '#/lib/media/responsiveBlob'
 import {type Dimensions} from '#/lib/media/types'
 import {useLargeAltBadgeEnabled} from '#/state/preferences/large-alt-badge'
 import {atoms as a, tokens, useTheme} from '#/alf'
@@ -117,7 +118,7 @@ export function GalleryItem({
           accessibilityLabel={image.alt || _(msg`Image`)}
           accessibilityHint="">
           <Image
-            source={{uri: thumbUri}}
+            source={buildResponsiveThumbSource(thumbUri, 'grid')}
             style={[a.flex_1]}
             accessible={true}
             accessibilityLabel={image.alt}

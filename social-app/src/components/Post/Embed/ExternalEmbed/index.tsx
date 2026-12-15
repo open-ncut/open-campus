@@ -4,6 +4,7 @@ import {useLingui} from '@lingui/react'
 
 import {useHaptics} from '#/lib/haptics'
 import {resolveLocalAssetUrl} from '#/lib/media/localAsset'
+import {buildResponsiveThumbSource} from '#/lib/media/responsiveBlob'
 import {shareUrl} from '#/lib/sharing'
 import {toNiceDomain} from '#/lib/strings/url-helpers'
 import {atoms as a, useTheme} from '#/alf'
@@ -74,7 +75,11 @@ export const ExternalEmbed = ({
           {imageUri ? (
             <Image
               style={[a.aspect_card]}
-              source={{uri: imageUri}}
+              source={
+                buildResponsiveThumbSource(imageUri, 'single') ?? {
+                  uri: imageUri,
+                }
+              }
               accessibilityIgnoresInvertColors
               loading="lazy"
               useAppleWebpCodec

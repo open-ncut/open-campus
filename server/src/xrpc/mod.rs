@@ -1,5 +1,6 @@
 pub mod actor;
 mod auxiliary;
+mod blob_thumb;
 mod bookmark;
 pub(crate) mod chat;
 pub(crate) mod discover;

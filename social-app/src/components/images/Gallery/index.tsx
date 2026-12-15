@@ -10,6 +10,7 @@ import debounce from 'lodash.debounce'
 
 import {useNonReactiveCallback} from '#/lib/hooks/useNonReactiveCallback'
 import {resolveLocalAssetUrl} from '#/lib/media/localAsset'
+import {buildResponsiveThumbSource} from '#/lib/media/responsiveBlob'
 import {type Dimensions} from '#/lib/media/types'
 import {useA11y} from '#/state/a11y'
 import {useLargeAltBadgeEnabled} from '#/state/preferences/large-alt-badge'
@@ -338,7 +339,7 @@ function GalleryImage({
             ]),
           ]}>
           <Image
-            source={{uri: thumbUri}}
+            source={buildResponsiveThumbSource(thumbUri, 'single')}
             contentFit="cover"
             accessible={true}
             accessibilityLabel={image.alt}

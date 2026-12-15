@@ -137,17 +137,25 @@ pub async fn all_sync_status(State(state): State<AppState>) -> XrpcResult<Json<A
     Ok(Json(load_all_sync_status(&state).await?))
 }
 
+#[derive(Debug, Default, Deserialize)]
+pub struct BlobPathQuery {
+    pub w: Option<u32>,
+}
+
 pub async fn serve_blob_path(
     State(state): State<AppState>,
     Path(cid): Path<String>,
+    Query(q): Query<BlobPathQuery>,
     request: Request,
 ) -> XrpcResult<Response> {
-    serve_blob_inner(&state, cid, request).await
+    serve_blob_inner(&state, cid, q.w, request).await
 }
 
 #[derive(Debug, Deserialize)]
 pub struct GetBlobQuery {
     pub cid: String,
+    #[serde(default)]
+    pub w: Option<u32>,
 }
 
 pub async fn serve_blob_xrpc(
@@ -155,10 +163,15 @@ pub async fn serve_blob_xrpc(
     Query(q): Query<GetBlobQuery>,
     request: Request,
 ) -> XrpcResult<Response> {
-    serve_blob_inner(&state, q.cid, request).await
+    serve_blob_inner(&state, q.cid, q.w, request).await
 }
 
-async fn serve_blob_inner(state: &AppState, cid: String, request: Request) -> XrpcResult<Response> {
+async fn serve_blob_inner(
+    state: &AppState,
+    cid: String,
+    requested_w: Option<u32>,
+    request: Request,
+) -> XrpcResult<Response> {
     match state.config.require_login {
         RequireLogin::Off => {}
         RequireLogin::On => {
@@ -173,19 +186,20 @@ async fn serve_blob_inner(state: &AppState, cid: String, request: Request) -> Xr
         return Err(XrpcError::not_found("Blob not found"));
     }
     let fallback = state.config.blob_dir.join(&cid);
+    let cid_query = cid.clone();
     let (mime, path): (String, String) = state
         .db
         .read(move |conn| {
             conn.query_row(
                 "SELECT mime_type, file_path FROM blobs WHERE cid = ?1",
-                [cid],
+                [cid_query],
                 |row| Ok((row.get(0)?, row.get(1)?)),
             )
             .optional()?
             .ok_or_else(|| XrpcError::not_found("Blob not found"))
         })
         .await?;
-    let path = if tokio::fs::metadata(&path)
+    let orig_path = if tokio::fs::metadata(&path)
         .await
         .is_ok_and(|meta| meta.is_file())
     {
@@ -193,10 +207,30 @@ async fn serve_blob_inner(state: &AppState, cid: String, request: Request) -> Xr
     } else {
         fallback
     };
-    let mime = mime
+
+    let mut serve_path = orig_path.clone();
+    let mut serve_mime = mime.clone();
+    if let Some(w) = requested_w {
+        let want_webp = super::blob_thumb::accepts_webp(request.headers());
+        if let Some((variant_path, variant_mime)) = super::blob_thumb::resolve_blob_variant(
+            &state.config.blob_dir,
+            &cid,
+            &orig_path,
+            &mime,
+            w,
+            want_webp,
+        )
+        .await
+        {
+            serve_path = variant_path;
+            serve_mime = variant_mime.to_string();
+        }
+    }
+
+    let mime = serve_mime
         .parse()
         .unwrap_or_else(|_| "application/octet-stream".parse().expect("valid MIME"));
-    let mut response = ServeFile::new_with_mime(path, &mime)
+    let mut response = ServeFile::new_with_mime(serve_path, &mime)
         .try_call(request)
         .await
         .map_err(|error| {
@@ -214,6 +248,9 @@ async fn serve_blob_inner(state: &AppState, cid: String, request: Request) -> Xr
             header::CACHE_CONTROL,
             HeaderValue::from_static("private, no-store"),
         );
+    }
+    if requested_w.is_some() {
+        headers.insert(header::VARY, HeaderValue::from_static("Accept"));
     }
     headers.insert(
         header::X_CONTENT_TYPE_OPTIONS,

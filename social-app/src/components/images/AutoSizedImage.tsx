@@ -10,6 +10,7 @@ import {useLingui} from '@lingui/react'
 import {Trans} from '@lingui/react/macro'
 
 import {resolveLocalAssetUrl} from '#/lib/media/localAsset'
+import {buildResponsiveThumbSource} from '#/lib/media/responsiveBlob'
 import {type Dimensions} from '#/lib/media/types'
 import {useLargeAltBadgeEnabled} from '#/state/preferences/large-alt-badge'
 import {atoms as a, useTheme, web} from '#/alf'
@@ -153,7 +154,7 @@ export function AutoSizedImage({
         <Image
           contentFit={isContain ? 'contain' : 'cover'}
           style={[a.w_full, a.h_full]}
-          source={thumbUri}
+          source={buildResponsiveThumbSource(thumbUri, 'single')}
           accessible={true} // Must set for `accessibilityLabel` to work
           accessibilityIgnoresInvertColors
           accessibilityLabel={image.alt}
