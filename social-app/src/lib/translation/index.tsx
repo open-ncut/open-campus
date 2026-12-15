@@ -194,7 +194,9 @@ export function Provider({children}: React.PropsWithChildren<unknown>) {
           throw new Error('Empty translation result')
         }
         const sourceLanguage =
-          result.sourceLanguage ?? expectedSourceLanguage ?? guessLanguage(text)
+          result.sourceLanguage ??
+          expectedSourceLanguage ??
+          (await guessLanguage(text))
         const targetLanguage = result.targetLanguage || expectedTargetLanguage
 
         ax.metric('translate:result', {

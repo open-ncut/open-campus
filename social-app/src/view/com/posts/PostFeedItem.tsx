@@ -493,12 +493,6 @@ let PostContent = ({
   )
   const showPostNumber = useHasThreadItemPostNumber(postNumbering)
 
-  const record = useMemo<app.bsky.feed.post.Main | undefined>(
-    () =>
-      bsky.matches(app.bsky.feed.post, post.record) ? post.record : undefined,
-    [post],
-  )
-
   const onPressShowMore = useCallback(() => {
     setLimitLines(false)
   }, [setLimitLines])
@@ -515,37 +509,38 @@ let PostContent = ({
         style={[a.pb_xs]}
         additionalCauses={additionalPostAlerts}
       />
-      {richText.text ? (
-        <View style={[a.mb_2xs]}>
-          <RichText
-            enableTags
-            testID="postText"
-            value={richText}
-            numberOfLines={limitLines ? MAX_POST_LINES : undefined}
-            style={[a.flex_1, a.text_md]}
-            authorHandle={postAuthor.handle}
-            shouldProxyLinks={true}
-            suffixOffset={POST_NUMBER_INLINE_OFFSET}
-            suffix={
-              !limitLines && showPostNumber ? (
-                <ThreadItemPostNumber value={postNumbering} />
-              ) : undefined
-            }
-          />
-          {limitLines && (
-            <View style={[a.flex_row, a.align_center, a.gap_xs]}>
-              <ShowMoreTextButton
-                style={[a.text_md]}
-                onPress={onPressShowMore}
-              />
-              <ThreadItemPostNumber inline={false} value={postNumbering} />
-            </View>
-          )}
-        </View>
-      ) : (
-        <ThreadItemPostNumber inline={false} value={postNumbering} />
-      )}
-      {record && <TranslatedPost hideTranslateLink post={post} />}
+      <TranslatedPost hideTranslateLink post={post}>
+        {richText.text ? (
+          <View style={[a.mb_2xs]}>
+            <RichText
+              enableTags
+              testID="postText"
+              value={richText}
+              numberOfLines={limitLines ? MAX_POST_LINES : undefined}
+              style={[a.flex_1, a.text_md]}
+              authorHandle={postAuthor.handle}
+              shouldProxyLinks={true}
+              suffixOffset={POST_NUMBER_INLINE_OFFSET}
+              suffix={
+                !limitLines && showPostNumber ? (
+                  <ThreadItemPostNumber value={postNumbering} />
+                ) : undefined
+              }
+            />
+            {limitLines && (
+              <View style={[a.flex_row, a.align_center, a.gap_xs]}>
+                <ShowMoreTextButton
+                  style={[a.text_md]}
+                  onPress={onPressShowMore}
+                />
+                <ThreadItemPostNumber inline={false} value={postNumbering} />
+              </View>
+            )}
+          </View>
+        ) : (
+          <ThreadItemPostNumber inline={false} value={postNumbering} />
+        )}
+      </TranslatedPost>
       {postEmbed ? (
         <View
           style={[

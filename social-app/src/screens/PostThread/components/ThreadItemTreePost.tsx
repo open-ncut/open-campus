@@ -357,42 +357,45 @@ const ThreadItemTreePostInner = memo(function ThreadItemTreePostInner({
                     style={[a.pb_2xs]}
                     additionalCauses={additionalPostAlerts}
                   />
-                  {richText?.text ? (
-                    <View style={[a.mb_2xs]}>
-                      <RichText
-                        enableTags
-                        value={richText}
-                        style={[a.flex_1, a.text_md]}
-                        numberOfLines={limitLines ? MAX_POST_LINES : undefined}
-                        authorHandle={post.author.handle}
-                        shouldProxyLinks={true}
-                        suffixOffset={POST_NUMBER_INLINE_OFFSET}
-                        suffix={
-                          !limitLines && showPostNumber ? (
-                            <ThreadItemPostNumber value={postNumbering} />
-                          ) : undefined
-                        }
+                  <TranslatedPost hideTranslateLink post={post}>
+                    {richText?.text ? (
+                      <View style={[a.mb_2xs]}>
+                        <RichText
+                          enableTags
+                          value={richText}
+                          style={[a.flex_1, a.text_md]}
+                          numberOfLines={
+                            limitLines ? MAX_POST_LINES : undefined
+                          }
+                          authorHandle={post.author.handle}
+                          shouldProxyLinks={true}
+                          suffixOffset={POST_NUMBER_INLINE_OFFSET}
+                          suffix={
+                            !limitLines && showPostNumber ? (
+                              <ThreadItemPostNumber value={postNumbering} />
+                            ) : undefined
+                          }
+                        />
+                        {limitLines && (
+                          <View style={[a.flex_row, a.align_center, a.gap_xs]}>
+                            <ShowMoreTextButton
+                              style={[a.text_md]}
+                              onPress={onPressShowMore}
+                            />
+                            <ThreadItemPostNumber
+                              inline={false}
+                              value={postNumbering}
+                            />
+                          </View>
+                        )}
+                      </View>
+                    ) : (
+                      <ThreadItemPostNumber
+                        inline={false}
+                        value={postNumbering}
                       />
-                      {limitLines && (
-                        <View style={[a.flex_row, a.align_center, a.gap_xs]}>
-                          <ShowMoreTextButton
-                            style={[a.text_md]}
-                            onPress={onPressShowMore}
-                          />
-                          <ThreadItemPostNumber
-                            inline={false}
-                            value={postNumbering}
-                          />
-                        </View>
-                      )}
-                    </View>
-                  ) : (
-                    <ThreadItemPostNumber
-                      inline={false}
-                      value={postNumbering}
-                    />
-                  )}
-                  <TranslatedPost hideTranslateLink post={post} />
+                    )}
+                  </TranslatedPost>
                   {post.embed && (
                     <View style={[a.pb_xs]}>
                       <Embed

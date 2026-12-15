@@ -220,26 +220,27 @@ function PostInner({
                 modui={moderation.ui('contentView')}
                 style={[a.pb_xs]}
               />
-              {richText.text ? (
-                <View style={[a.mb_2xs]}>
-                  <RichText
-                    enableTags
-                    testID="postText"
-                    value={richText}
-                    numberOfLines={limitLines ? MAX_POST_LINES : undefined}
-                    style={[a.flex_1, a.text_md]}
-                    authorHandle={post.author.handle}
-                    shouldProxyLinks={true}
-                  />
-                  {limitLines && (
-                    <ShowMoreTextButton
-                      style={[a.text_md]}
-                      onPress={onPressShowMore}
+              <TranslatedPost hideTranslateLink post={post}>
+                {richText.text ? (
+                  <View style={[a.mb_2xs]}>
+                    <RichText
+                      enableTags
+                      testID="postText"
+                      value={richText}
+                      numberOfLines={limitLines ? MAX_POST_LINES : undefined}
+                      style={[a.flex_1, a.text_md]}
+                      authorHandle={post.author.handle}
+                      shouldProxyLinks={true}
                     />
-                  )}
-                </View>
-              ) : undefined}
-              <TranslatedPost hideTranslateLink post={post} />
+                    {limitLines && (
+                      <ShowMoreTextButton
+                        style={[a.text_md]}
+                        onPress={onPressShowMore}
+                      />
+                    )}
+                  </View>
+                ) : undefined}
+              </TranslatedPost>
               {post.embed ? (
                 <View
                   style={maybeApplyGalleryOffsetStyles('embed', {

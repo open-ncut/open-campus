@@ -365,25 +365,26 @@ const ThreadItemAnchorInner = memo(function ThreadItemAnchorInner({
                 style={[a.pb_sm]}
                 additionalCauses={additionalPostAlerts}
               />
-              {richText?.text ? (
-                <RichText
-                  enableTags
-                  selectable
-                  value={richText}
-                  style={[a.flex_1, a.text_lg]}
-                  authorHandle={post.author.handle}
-                  shouldProxyLinks={true}
-                  suffixOffset={POST_NUMBER_INLINE_OFFSET}
-                  suffix={
-                    showPostNumber ? (
-                      <ThreadItemPostNumber value={postNumbering} />
-                    ) : undefined
-                  }
-                />
-              ) : (
-                <ThreadItemPostNumber inline={false} value={postNumbering} />
-              )}
-              <TranslatedPost post={post} postTextStyle={[a.text_lg]} />
+              <TranslatedPost post={post} postTextStyle={[a.text_lg]}>
+                {richText?.text ? (
+                  <RichText
+                    enableTags
+                    selectable
+                    value={richText}
+                    style={[a.flex_1, a.text_lg]}
+                    authorHandle={post.author.handle}
+                    shouldProxyLinks={true}
+                    suffixOffset={POST_NUMBER_INLINE_OFFSET}
+                    suffix={
+                      showPostNumber ? (
+                        <ThreadItemPostNumber value={postNumbering} />
+                      ) : undefined
+                    }
+                  />
+                ) : (
+                  <ThreadItemPostNumber inline={false} value={postNumbering} />
+                )}
+              </TranslatedPost>
               {post.embed && (
                 <View style={[richText?.text ? a.py_xs : []]}>
                   <Embed
