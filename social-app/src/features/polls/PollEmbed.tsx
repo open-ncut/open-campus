@@ -6,10 +6,11 @@ import {useQueryClient} from '@tanstack/react-query'
 
 import {useHaptics} from '#/lib/haptics'
 import {resolveLocalAssetUrl} from '#/lib/media/localAsset'
+import {buildResponsiveThumbSource} from '#/lib/media/responsiveBlob'
 import {updatePostShadow} from '#/state/cache/post-shadow'
 import {useGetPost} from '#/state/queries/post'
 import {useRequireAuth, useSession} from '#/state/session'
-import {atoms as a, useTheme, utils} from '#/alf'
+import {atoms as a, useTheme} from '#/alf'
 import {useFormatDistance} from '#/components/hooks/dates'
 import {
   type CommonProps,
@@ -58,7 +59,12 @@ export function PollEmbed({
     if (!uri) return undefined
     const key = `${index}:${uri}`
     if (failedImageKeys[key]) return undefined
-    return {uri, key}
+    return {
+      uri,
+      key,
+      cardSource: buildResponsiveThumbSource(uri, 'grid') ?? {uri},
+      thumbSource: buildResponsiveThumbSource(uri, 'grid') ?? {uri},
+    }
   })
 
   const hasOptionImages = optionImages.some(Boolean)
@@ -72,7 +78,6 @@ export function PollEmbed({
   const isReadOnly = Boolean(readOnly || isWithinQuote || isShareCard)
   const canVote = !isReadOnly && !isClosed && !!post
   const canEnd = !!post && isAuthor && !isClosed && !isReadOnly
-  const maxVotes = Math.max(0, ...view.options.map(option => option.votes ?? 0))
 
   let distance = ''
   if (!isClosed) {
@@ -185,13 +190,12 @@ export function PollEmbed({
   )
 
   return (
-    <View style={[a.mt_sm, a.gap_sm, style]}>
+    <View style={[a.mt_sm, a.gap_md, style]}>
       <PollOptionsView
         view={view}
         optionImages={optionImages}
         hasOptionImages={hasOptionImages}
         totalVotes={totalVotes}
-        maxVotes={maxVotes}
         showResults={showResults}
         isClosed={isClosed}
         canVote={canVote}
@@ -217,20 +221,8 @@ export function PollEmbed({
             accessibilityHint={l`Closes the poll for everyone`}
             hitSlop={8}
             onPress={onEndPoll}
-            style={({pressed}) => [
-              a.px_sm,
-              a.py_2xs,
-              a.rounded_xs,
-              pressed && {
-                backgroundColor: utils.alpha(t.palette.primary_500, 0.12),
-              },
-            ]}>
-            <Text
-              style={[
-                a.text_sm,
-                a.font_medium,
-                {color: t.palette.primary_500},
-              ]}>
+            style={[a.py_2xs]}>
+            <Text style={[a.text_sm, {color: t.palette.primary_500}]}>
               <Trans>End poll</Trans>
             </Text>
           </Pressable>

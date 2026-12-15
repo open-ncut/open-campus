@@ -1,229 +1,49 @@
-import {createElement as mockCreateElement} from 'react'
 import {
   StyleSheet,
-  Text as mockText,
   type TextStyle,
   type ViewStyle,
 } from 'react-native'
-import {setupI18n} from '@lingui/core'
-import {I18nProvider} from '@lingui/react'
-import {fireEvent, render, screen} from '@testing-library/react-native'
+import {fireEvent, screen} from '@testing-library/react-native'
 
-import {PostEmbedViewContext} from '#/components/Post/Embed/types'
-import {PollEmbed} from '#/features/polls/PollEmbed'
-import {type app} from '#/lexicons'
-import {type EmbedType} from '#/types/bsky/post'
-
-const CID_A = 'bafkreibq3lmclwphfiidatqr3jkvwrrxpcj3k27kb2zyx4gd4wngevqmta'
-const CID_B = 'bafkreihdwdcefgh4dqkjv67uzcmw7ojee6xedzdetojuzjevtenxquvyku'
-const LOCAL_BLOB_A = `http://localhost:3000/blobs/${CID_A}`
-const LOCAL_BLOB_B = `http://localhost:3000/blobs/${CID_B}`
-
-const i18n = setupI18n({locale: 'en', messages: {en: {}}})
-
-const mockVoteMutate = jest.fn<
-  void,
-  [{post: string; option: number}, {onError?: () => void} | undefined]
->()
-const mockEndMutate = jest.fn()
-const mockToastShow = jest.fn()
-const mockGetPost = jest.fn()
-const mockUpdatePostShadow = jest.fn()
-const mockPromptOpen = jest.fn()
-
-let mockVotePending = false
-let mockCurrentAccount: {did: string} | undefined = {
-  did: 'did:plc:viewer12345678901234567',
-}
-
-jest.mock('@tanstack/react-query', () => ({
-  useQueryClient: () => ({}),
-}))
-
-jest.mock('#/lib/haptics', () => ({
-  useHaptics: () => ({
-    tap: jest.fn(),
-    confirm: jest.fn(),
-    error: jest.fn(),
-    success: jest.fn(),
-  }),
-}))
-
-jest.mock('#/state/cache/post-shadow', () => ({
-  updatePostShadow: (...args: unknown[]) => mockUpdatePostShadow(...args),
-}))
-
-jest.mock('#/features/polls/queries', () => ({
-  useVotePollMutation: () => ({
-    mutate: mockVoteMutate,
-    isPending: mockVotePending,
-  }),
-  useEndPollMutation: () => ({
-    mutate: mockEndMutate,
-    isPending: false,
-  }),
-}))
-
-jest.mock('#/state/queries/post', () => ({
-  useGetPost: () => mockGetPost,
-}))
-
-jest.mock('#/state/session', () => ({
-  useSession: () => ({currentAccount: mockCurrentAccount}),
-  useRequireAuth: () => (fn: () => void) => fn(),
-}))
-
-jest.mock('#/components/hooks/dates', () => ({
-  useFormatDistance: () => () => '2 hours',
-}))
-
-jest.mock('#/components/Prompt', () => ({
-  usePromptControl: () => ({open: mockPromptOpen, close: jest.fn()}),
-  Basic: () => null,
-}))
-
-jest.mock('#/components/Toast', () => ({
-  show: (...args: unknown[]) => mockToastShow(...args),
-}))
-
-jest.mock('#/components/icons/Circle', () => ({
-  CircleCheck_Stroke2_Corner0_Rounded: (props: Record<string, unknown>) =>
-    mockCreateElement('MockCircleCheckIcon', {
-      testID: 'pollCheckIcon',
-      ...props,
-    }),
-}))
-
-jest.mock('#/components/icons/Image', () => ({
-  Image_Stroke2_Corner2_Rounded: (props: Record<string, unknown>) =>
-    mockCreateElement('MockImageIcon', props),
-}))
-
-jest.mock('#/components/Typography', () => ({
-  Text: mockText,
-}))
-
-jest.mock('#/alf', () => {
-  const atomsMap: Record<string, object> = {
-    border: {borderWidth: 1},
-    font_bold: {fontWeight: '700'},
-    rounded_full: {borderRadius: 999},
-    rounded_md: {borderRadius: 12},
-    rounded_sm: {borderRadius: 8},
-    rounded_xs: {borderRadius: 4},
-  }
-  const atoms = new Proxy(atomsMap, {
-    get: (target, prop: string) => target[prop] ?? {},
-  })
-  const paletteMap: Record<string, string> = {
-    black: '#000000',
-    white: '#ffffff',
-    contrast_100: '#dce2ea',
-    contrast_200: '#313f54',
-    contrast_400: '#6f8197',
-    primary_500: '#1083fe',
-  }
-  const palette = new Proxy(paletteMap, {
-    get: (target, prop: string) => target[prop] ?? '#000000',
-  })
-  const themeAtomsMap: Record<string, object> = {
-    text: {color: '#000000'},
-    bg_contrast_25: {backgroundColor: '#f9fafb'},
-    bg_contrast_50: {backgroundColor: '#eff2f6'},
-    border_contrast_low: {borderColor: '#d4dbe4'},
-  }
-  const theme = {
-    scheme: 'light',
-    name: 'light',
-    palette,
-    atoms: new Proxy(themeAtomsMap, {
-      get: (target, prop: string) => target[prop] ?? {},
-    }),
-  }
-  return {
-    atoms,
-    useTheme: () => theme,
-    utils: {
-      alpha: (color: string, opacity: number) => `${color}@${opacity}`,
-    },
-  }
-})
-
-jest.mock('expo-image', () => ({
-  Image: (props: Record<string, unknown>) =>
-    mockCreateElement('ExpoImage', props),
-}))
-
-const basePost = {
-  uri: 'at://did:plc:author12345678901234567/app.bsky.feed.post/3poll1',
-  cid: 'bafyreipollpostcid',
-  author: {
-    did: 'did:plc:author12345678901234567',
-    handle: 'author.campus.test',
-  },
-  record: {
-    $type: 'app.bsky.feed.post',
-    text: 'Lunch?',
-    createdAt: '2026-12-03T12:00:00.000Z',
-  },
-  indexedAt: '2026-12-03T12:00:00.000Z',
-} as unknown as app.bsky.feed.defs.PostView
-
-function makePollEmbed(
-  overrides: Partial<EmbedType<'poll'>['view']> = {},
-): EmbedType<'poll'> {
-  return {
-    type: 'poll',
-    view: {
-      $type: 'social.opencampus.embed.poll#view',
-      options: [{text: 'Canteen 1'}, {text: 'Canteen 2'}],
-      closesAt: '2026-12-05T12:00:00.000Z',
-      isClosed: false,
-      showResults: false,
-      ...overrides,
-    },
-  }
-}
-
-function renderPoll(
-  embed: EmbedType<'poll'>,
-  props: {
-    isWithinQuote?: boolean
-    readOnly?: boolean
-    viewContext?: PostEmbedViewContext
-  } = {},
-) {
-  return render(
-    <I18nProvider i18n={i18n}>
-      <PollEmbed embed={embed} post={basePost} {...props} />
-    </I18nProvider>,
-  )
-}
-
-beforeEach(() => {
-  jest.useFakeTimers()
-  jest.clearAllMocks()
-  mockVotePending = false
-  mockCurrentAccount = {did: 'did:plc:viewer12345678901234567'}
-})
-
-afterEach(() => {
-  jest.clearAllTimers()
-  jest.useRealTimers()
-})
+import {
+  basePost,
+  I18nProvider,
+  i18n,
+  LOCAL_BLOB_A,
+  LOCAL_BLOB_B,
+  makePollEmbed,
+  mockToastShow,
+  mockVoteMutate,
+  PollEmbed,
+  PostEmbedViewContext,
+  renderPoll,
+  setMockCurrentAccount,
+} from './PollEmbedTestSetup'
 
 describe('PollEmbed', () => {
-  it('renders 4px sharp option buttons for polls without images', () => {
+  it('renders X-style outlined pills for polls without images', () => {
     renderPoll(makePollEmbed())
 
     expect(screen.queryByTestId('pollImageGrid')).toBeNull()
     expect(screen.queryByTestId('pollOptionCard-0')).toBeNull()
+    expect(screen.getByTestId('pollOptionList')).toBeTruthy()
 
     const btn0Style = StyleSheet.flatten(
       screen.getByTestId('pollOptionBtn-0').props.style,
     ) as ViewStyle
-    expect(btn0Style.borderRadius).toBe(4)
-    expect(btn0Style.borderColor).toBe('#1083fe')
+    expect(btn0Style.borderRadius).toBe(999)
+    expect(btn0Style.borderWidth).toBe(1)
+    expect(btn0Style.borderColor).toBe('#d4dbe4')
+    expect(btn0Style.minHeight).toBe(36)
+    expect(btn0Style.paddingHorizontal).toBe(16)
+    expect(btn0Style.paddingVertical).toBe(8)
+    expect(btn0Style.backgroundColor).toBeUndefined()
+
+    const labelStyle = StyleSheet.flatten(
+      screen.getByText('Canteen 1').props.style,
+    ) as TextStyle
+    expect(labelStyle.color).toBe('#1083fe')
+    expect(labelStyle.fontWeight).toBe('700')
 
     expect(screen.getByText('Canteen 1')).toBeTruthy()
     expect(screen.getByText('Canteen 2')).toBeTruthy()
@@ -236,7 +56,7 @@ describe('PollEmbed', () => {
     )
   })
 
-  it('renders 4px sharp image cards before voting and votes when pressing a card', () => {
+  it('renders the horizontal 240px image carousel with separate vote pills', () => {
     renderPoll(
       makePollEmbed({
         options: [
@@ -252,10 +72,21 @@ describe('PollEmbed', () => {
     )
 
     expect(screen.getByTestId('pollImageGrid')).toBeTruthy()
-    const card0 = screen.getByTestId('pollOptionCard-0')
-    const card1 = screen.getByTestId('pollOptionCard-1')
-    expect((StyleSheet.flatten(card0.props.style) as ViewStyle).borderRadius).toBe(4)
-    expect((StyleSheet.flatten(card1.props.style) as ViewStyle).borderRadius).toBe(4)
+    expect(screen.queryByTestId('pollOptionList')).toBeNull()
+
+    const card0Style = StyleSheet.flatten(
+      screen.getByTestId('pollOptionCard-0').props.style,
+    ) as ViewStyle
+    expect(card0Style.width).toBe(240)
+
+    const imageButtonStyle = StyleSheet.flatten(
+      screen.getByTestId('pollOptionImageButton-0').props.style,
+    ) as ViewStyle
+    expect(imageButtonStyle.borderRadius).toBe(32)
+    expect(imageButtonStyle.borderWidth).toBe(1)
+    expect(imageButtonStyle.borderColor).toBe('#d4dbe4')
+    expect(imageButtonStyle.aspectRatio).toBe(1)
+    expect(imageButtonStyle.overflow).toBe('hidden')
 
     const image = screen.getByTestId('pollOptionImage-0')
     expect(image.props.source).toEqual({uri: LOCAL_BLOB_A})
@@ -263,12 +94,25 @@ describe('PollEmbed', () => {
     expect(image.props.accessibilityLabel).toBe('Canteen 1')
     expect(screen.queryByTestId('pollOptionImage-1')).toBeNull()
 
+    const pill0Style = StyleSheet.flatten(
+      screen.getByTestId('pollOptionBtn-0').props.style,
+    ) as ViewStyle
+    expect(pill0Style.borderRadius).toBe(999)
+    expect(pill0Style.borderWidth).toBe(1)
+    expect(pill0Style.borderColor).toBe('#d4dbe4')
+    expect(pill0Style.minHeight).toBe(36)
+    expect(pill0Style.marginTop).toBe(8)
+
+    expect(screen.getByTestId('pollOptionBtn-1')).toBeTruthy()
     expect(screen.getByText('Canteen 1')).toBeTruthy()
     expect(screen.getByText('Canteen 2')).toBeTruthy()
     expect(screen.queryByText(/%/)).toBeNull()
     expect(screen.getByText(/Vote to see results/)).toBeTruthy()
 
-    fireEvent.press(card0)
+    fireEvent.press(screen.getByTestId('pollOptionImageButton-0'))
+    expect(mockVoteMutate).not.toHaveBeenCalled()
+
+    fireEvent.press(screen.getByTestId('pollOptionBtn-0'))
     expect(mockVoteMutate).toHaveBeenCalledWith(
       {post: basePost.uri, option: 0},
       expect.any(Object),
@@ -283,7 +127,7 @@ describe('PollEmbed', () => {
     )
   })
 
-  it('renders 4px sharp bordered result tracks and highlights the selected option in text-only polls', () => {
+  it('renders compact 36px borderless square text progress bars with final-results winner emphasis', () => {
     renderPoll(
       makePollEmbed({
         options: [
@@ -298,18 +142,21 @@ describe('PollEmbed', () => {
       }),
     )
 
-    const row0 = screen.getByTestId('pollResultRow-0')
-    const row0Style = StyleSheet.flatten(row0.props.style) as ViewStyle
-    expect(row0Style.minHeight).toBe(38)
-    expect(row0Style.borderRadius).toBe(4)
-    expect(row0Style.borderWidth).toBe(1)
-    expect(row0Style.borderColor).toBe('#d4dbe4')
+    expect(screen.getByTestId('pollResultList')).toBeTruthy()
 
-    const row1Style = StyleSheet.flatten(
-      screen.getByTestId('pollResultRow-1').props.style,
+    const row0Style = StyleSheet.flatten(
+      screen.getByTestId('pollResultRow-0').props.style,
     ) as ViewStyle
-    expect(row1Style.borderRadius).toBe(4)
-    expect(row1Style.borderColor).toBe('#1083fe')
+    expect(row0Style.gap).toBe(8)
+
+    const pill0Style = StyleSheet.flatten(
+      screen.getByTestId('pollResultPill-0').props.style,
+    ) as ViewStyle
+    expect(pill0Style.minHeight).toBe(36)
+    expect(pill0Style.borderRadius).toBe(4)
+    expect(pill0Style.borderWidth).toBeUndefined()
+    expect(pill0Style.borderColor).toBeUndefined()
+    expect(pill0Style.overflow).toBe('hidden')
 
     const bar0Style = StyleSheet.flatten(
       screen.getByTestId('pollResultBar-0').props.style,
@@ -320,11 +167,17 @@ describe('PollEmbed', () => {
     const bar2Style = StyleSheet.flatten(
       screen.getByTestId('pollResultBar-2').props.style,
     ) as ViewStyle
-    expect(bar0Style.backgroundColor).toBe('#dce2ea')
-    expect(bar1Style.backgroundColor).toBe('#1083fe@0.18')
-    expect(bar2Style.backgroundColor).toBe('#1083fe@0.34')
+    expect(bar0Style.width).toBe('26%')
+    expect(bar1Style.width).toBe('36%')
+    expect(bar2Style.width).toBe('38%')
+    expect(bar0Style.backgroundColor).toBe('#000000@0.3')
+    expect(bar1Style.backgroundColor).toBe('#000000@0.3')
+    expect(bar2Style.backgroundColor).toBe('#1083fe@0.58')
 
-    expect(screen.getByTestId('pollCheckIcon')).toBeTruthy()
+    const checks = screen.getAllByTestId('pollCheckIcon')
+    expect(checks).toHaveLength(1)
+    expect(checks[0].props.fill).toBe('#1083fe')
+
     expect(screen.getByText('26%')).toBeTruthy()
     expect(screen.getByText('36%')).toBeTruthy()
     expect(screen.getByText('38%')).toBeTruthy()
@@ -332,18 +185,52 @@ describe('PollEmbed', () => {
     const winnerTextStyle = StyleSheet.flatten(
       screen.getByText('No difference').props.style,
     ) as TextStyle
+    const winnerPercentStyle = StyleSheet.flatten(
+      screen.getByText('38%').props.style,
+    ) as TextStyle
     const selectedTextStyle = StyleSheet.flatten(
       screen.getByText('Worse').props.style,
     ) as TextStyle
-    const loserTextStyle = StyleSheet.flatten(
-      screen.getByText('Better').props.style,
+    const loserPercentStyle = StyleSheet.flatten(
+      screen.getByText('26%').props.style,
     ) as TextStyle
     expect(winnerTextStyle.fontWeight).toBe('700')
-    expect(selectedTextStyle.color).toBe('#1083fe')
-    expect(loserTextStyle.fontWeight).toBeUndefined()
+    expect(winnerPercentStyle.fontWeight).toBe('700')
+    expect(selectedTextStyle.fontWeight).toBeUndefined()
+    expect(loserPercentStyle.fontWeight).toBeUndefined()
+    expect(selectedTextStyle.color).toBe('#000000')
   })
 
-  it('renders 4px sharp image result cards with flush 60px thumbnails, selected border, percentages, and winner styling', () => {
+  it('keeps open-poll results neutral without winner emphasis', () => {
+    renderPoll(
+      makePollEmbed({
+        options: [
+          {text: 'Better', votes: 2},
+          {text: 'Worse', votes: 1},
+        ],
+        totalVotes: 3,
+        showResults: true,
+        isClosed: false,
+        viewerVote: 1,
+      }),
+    )
+
+    const bar0Style = StyleSheet.flatten(
+      screen.getByTestId('pollResultBar-0').props.style,
+    ) as ViewStyle
+    const bar1Style = StyleSheet.flatten(
+      screen.getByTestId('pollResultBar-1').props.style,
+    ) as ViewStyle
+    expect(bar0Style.backgroundColor).toBe('#000000@0.3')
+    expect(bar1Style.backgroundColor).toBe('#000000@0.3')
+
+    const leadingTextStyle = StyleSheet.flatten(
+      screen.getByText('Better').props.style,
+    ) as TextStyle
+    expect(leadingTextStyle.fontWeight).toBeUndefined()
+  })
+
+  it('renders image result rows with flush 48px thumbnails and borderless square progress bars', () => {
     renderPoll(
       makePollEmbed({
         options: [
@@ -368,25 +255,56 @@ describe('PollEmbed', () => {
     expect(screen.queryByTestId('pollImageGrid')).toBeNull()
 
     const row0 = screen.getByTestId('pollResultRow-0')
-    const row0Style = StyleSheet.flatten(row0.props.style) as ViewStyle
-    expect(row0Style.minHeight).toBe(60)
-    expect(row0Style.borderRadius).toBe(4)
     expect(row0.props.accessibilityLabel).toBe('Canteen 1: 60%, 12 votes')
+    const row0Style = StyleSheet.flatten(row0.props.style) as ViewStyle
+    expect(row0Style.gap).toBe(8)
 
-    const row1 = screen.getByTestId('pollResultRow-1')
-    const row1Style = StyleSheet.flatten(row1.props.style) as ViewStyle
-    expect(row1Style.borderRadius).toBe(4)
-    expect(row1Style.borderColor).toBe('#1083fe')
+    const pill0Style = StyleSheet.flatten(
+      screen.getByTestId('pollResultPill-0').props.style,
+    ) as ViewStyle
+    const pill1Style = StyleSheet.flatten(
+      screen.getByTestId('pollResultPill-1').props.style,
+    ) as ViewStyle
+    expect(pill0Style.minHeight).toBe(48)
+    expect(pill0Style.borderRadius).toBe(4)
+    expect(pill0Style.borderWidth).toBeUndefined()
+    expect(pill0Style.borderColor).toBeUndefined()
+    expect(pill1Style.borderRadius).toBe(4)
+    expect(pill1Style.borderWidth).toBeUndefined()
+    expect(pill1Style.borderColor).toBeUndefined()
 
     const thumb0 = screen.getByTestId('pollResultThumb-0')
     expect(thumb0.props.source).toEqual({uri: LOCAL_BLOB_A})
     expect(thumb0.props.contentFit).toBe('cover')
+    const thumb0Style = StyleSheet.flatten(thumb0.props.style) as ViewStyle
+    expect(thumb0Style.width).toBe('100%')
+    expect(thumb0Style.height).toBe('100%')
+
+    const thumbButtonStyle = StyleSheet.flatten(
+      screen.getByTestId('pollResultThumbButton-0').props.style,
+    ) as ViewStyle
+    expect(thumbButtonStyle.width).toBe(48)
+    expect(thumbButtonStyle.height).toBe(48)
+    expect(thumbButtonStyle.borderRadius).toBe(20)
 
     expect(screen.getByTestId('pollResultThumb-1')).toBeTruthy()
-    expect(screen.getByTestId('pollCheckIcon')).toBeTruthy()
+    const checks = screen.getAllByTestId('pollCheckIcon')
+    expect(checks).toHaveLength(1)
+    expect(checks[0].props.fill).toBe('#1083fe')
     expect(screen.getByText('60%')).toBeTruthy()
     expect(screen.getByText('40%')).toBeTruthy()
     expect(screen.getByText(/Final results/)).toBeTruthy()
+
+    const bar0Style = StyleSheet.flatten(
+      screen.getByTestId('pollResultBar-0').props.style,
+    ) as ViewStyle
+    const bar1Style = StyleSheet.flatten(
+      screen.getByTestId('pollResultBar-1').props.style,
+    ) as ViewStyle
+    expect(bar0Style.width).toBe('60%')
+    expect(bar0Style.backgroundColor).toBe('#1083fe@0.58')
+    expect(bar1Style.width).toBe('40%')
+    expect(bar1Style.backgroundColor).toBe('#000000@0.3')
 
     const winnerTextStyle = StyleSheet.flatten(
       screen.getByText('Canteen 1').props.style,
@@ -398,8 +316,27 @@ describe('PollEmbed', () => {
     expect(loserTextStyle.fontWeight).toBeUndefined()
   })
 
+  it('formats result percentages with up to one decimal like X', () => {
+    renderPoll(
+      makePollEmbed({
+        options: [
+          {text: 'One', votes: 3},
+          {text: 'Two', votes: 2},
+          {text: 'Three', votes: 1},
+          {text: 'Four', votes: 1},
+        ],
+        totalVotes: 7,
+        showResults: true,
+      }),
+    )
+
+    expect(screen.getByText('42.9%')).toBeTruthy()
+    expect(screen.getByText('28.6%')).toBeTruthy()
+    expect(screen.getAllByText('14.3%')).toHaveLength(2)
+  })
+
   it('keeps quoted and ShareCard polls non-interactive without fading or leaking End poll', () => {
-    mockCurrentAccount = {did: basePost.author.did}
+    setMockCurrentAccount({did: basePost.author.did})
 
     const {rerender} = renderPoll(
       makePollEmbed({
@@ -421,7 +358,7 @@ describe('PollEmbed', () => {
     expect(screen.getByText(/Open the original post to vote/)).toBeTruthy()
     expect(screen.queryByText('End poll')).toBeNull()
 
-    fireEvent.press(screen.getByTestId('pollOptionCard-0'))
+    fireEvent.press(screen.getByTestId('pollOptionBtn-0'))
     expect(mockVoteMutate).not.toHaveBeenCalled()
 
     rerender(
@@ -459,8 +396,15 @@ describe('PollEmbed', () => {
     )
 
     expect(screen.queryByTestId('pollImageGrid')).toBeNull()
+    expect(screen.getByTestId('pollOptionList')).toBeTruthy()
     expect(screen.UNSAFE_queryAllByType('ExpoImage' as never)).toHaveLength(0)
+    fireEvent.press(screen.getByLabelText('Vote for Canteen 1'))
+    expect(mockVoteMutate).toHaveBeenCalledWith(
+      {post: basePost.uri, option: 0},
+      expect.any(Object),
+    )
 
+    mockVoteMutate.mockClear()
     rerender(
       <I18nProvider i18n={i18n}>
         <PollEmbed
@@ -482,8 +426,9 @@ describe('PollEmbed', () => {
     fireEvent(screen.getByTestId('pollOptionImage-0'), 'error')
 
     expect(screen.queryByTestId('pollImageGrid')).toBeNull()
+    expect(screen.getByTestId('pollOptionList')).toBeTruthy()
     expect(screen.UNSAFE_queryAllByType('ExpoImage' as never)).toHaveLength(0)
-    fireEvent.press(screen.getByLabelText('Vote for Canteen 1'))
+    fireEvent.press(screen.getByTestId('pollOptionBtn-0'))
     expect(mockVoteMutate).toHaveBeenCalledWith(
       {post: basePost.uri, option: 0},
       expect.any(Object),
