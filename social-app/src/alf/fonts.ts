@@ -1,7 +1,5 @@
 import {useEffect, useState} from 'react'
 import {type FontVariant, type TextStyle} from 'react-native'
-import {decode as decodeBase85} from 'base85'
-import {Buffer} from 'buffer'
 
 import {IS_ANDROID, IS_WEB} from '#/env'
 import {type Device, device} from '#/storage'
@@ -194,26 +192,12 @@ export function applyFonts(
       }
       if (
         customFontDataCache != null &&
-        styleElement.dataset.hash !== customFontDataCache[2]
+        styleElement.dataset.hash !== customFontDataCache[1]
       ) {
-        let decoded = decodeBase85(customFontDataCache[0], 'z85')
-        if (!decoded) {
-          styleElement.dataset.hash = ''
-          styleElement.textContent = ''
-        } else {
-          if (decoded.length !== customFontDataCache[1]) {
-            const resized = Buffer.alloc(customFontDataCache[1])
-            decoded.copy(resized, 0, 0, customFontDataCache[1])
-            decoded = resized
-          }
-          if (oldCustomFontUrl) {
-            URL.revokeObjectURL(oldCustomFontUrl)
-          }
-          const url = URL.createObjectURL(new Blob([new Uint8Array(decoded)]))
-          oldCustomFontUrl = url
-          styleElement.dataset.hash = customFontDataCache[2]
-          styleElement.textContent = `@font-face{font-family:"BsIdbCustomFont";src:url(${url})}`
-        }
+        const url = URL.createObjectURL(new Blob([new Uint8Array(customFontDataCache[0])]))
+        oldCustomFontUrl = url
+        styleElement.dataset.hash = customFontDataCache[1]
+        styleElement.textContent = `@font-face{font-family:"BsIdbCustomFont";src:url(${url})}`
       }
     }
 

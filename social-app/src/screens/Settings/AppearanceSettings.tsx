@@ -9,8 +9,6 @@ import Animated, {
 import {msg} from '@lingui/core/macro'
 import {useLingui} from '@lingui/react'
 import {Trans} from '@lingui/react/macro'
-import {encode as encodeBase85} from 'base85'
-import {Buffer} from 'buffer'
 import {sha256} from 'js-sha256'
 
 import {
@@ -222,24 +220,8 @@ export function AppearanceSettingsScreen({}: Props) {
                                 const hash = sha256(
                                   reader.result as ArrayBuffer,
                                 )
-                                let result = Buffer.from(
-                                  reader.result as ArrayBuffer,
-                                )
-                                const originalSize = result.length
-                                if (originalSize % 4 !== 0) {
-                                  const resized = Buffer.alloc(
-                                    Math.floor(originalSize / 4) * 4 + 4,
-                                  )
-                                  result.copy(resized)
-                                  result = resized
-                                }
-                                const encoded = encodeBase85(result, 'z85')
                                 try {
-                                  await onChangeCustomFontData([
-                                    encoded,
-                                    originalSize,
-                                    hash,
-                                  ])
+                                  await onChangeCustomFontData([reader.result as ArrayBuffer, hash])
                                   setCustomFontWriteFailed(false)
                                 } catch (e) {
                                   console.warn(e)
