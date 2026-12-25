@@ -23,7 +23,7 @@ should_skip() {
   esac
 
   case "$ext" in
-    .png|.jpg|.jpeg|.gif|.webp|.ico|.icns|.svg|\
+    .png|.jpg|.jpeg|.gif|.webp|.avif|.ico|.icns|.svg|\
     .ttf|.otf|.woff|.woff2|\
     .aiff|.mp3|.mp4|.mov|.wav|\
     .pdf|.pem|.zip|.tar|.gz|.br|.wasm|.bin|.car|.sqlite|.db|\

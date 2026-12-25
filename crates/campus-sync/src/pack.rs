@@ -64,6 +64,7 @@ impl Attachment {
             "image/png" => Some("png"),
             "image/gif" => Some("gif"),
             "image/webp" => Some("webp"),
+            "image/avif" => Some("avif"),
             _ => None,
         }
     }

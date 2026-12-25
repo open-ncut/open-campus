@@ -211,14 +211,14 @@ async fn serve_blob_inner(
     let mut serve_path = orig_path.clone();
     let mut serve_mime = mime.clone();
     if let Some(w) = requested_w {
-        let want_webp = super::blob_thumb::accepts_webp(request.headers());
+        let accept = super::blob_thumb::parse_thumb_accept(request.headers());
         if let Some((variant_path, variant_mime)) = super::blob_thumb::resolve_blob_variant(
             &state.config.blob_dir,
             &cid,
             &orig_path,
             &mime,
             w,
-            want_webp,
+            accept,
         )
         .await
         {

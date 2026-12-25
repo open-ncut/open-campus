@@ -7,7 +7,7 @@ The icons in this directory are the marks of third-party services that appear in
 | `Offprint.svg` | [Offprint](https://offprint.net) |
 | `Pckt.svg`, `PcktFull.svg` | [pckt](https://pckt.blog) |
 | `StandardSite.svg` | [Standard.site](https://standard.site) |
-| `germ_logo.webp` | [Germ Network](https://germnetwork.com) |
+| `germ_logo.avif` | [Germ Network](https://germnetwork.com) |
 | `BigCartel.svg` | [Big Cartel](https://www.bigcartel.com) |
 | `Boosty.svg` | [Boosty](https://boosty.to) |
 | `Booth.svg` | [BOOTH](https://booth.pm) |

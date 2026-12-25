@@ -30,12 +30,11 @@ const MIN_DURATION_HOURS: i64 = 1;
 const MAX_DURATION_HOURS: i64 = 7 * 24;
 const MAX_ACTIVE_POLLS: i64 = 3;
 const MAX_POLLS_PER_DAY: i64 = 5;
-const ALLOWED_IMAGE_MIMES: &[&str] = &["image/jpeg", "image/png", "image/webp"];
+const ALLOWED_IMAGE_MIMES: &[&str] = &["image/jpeg", "image/png", "image/webp", "image/avif"];
 const MAX_IMAGE_BYTES: i64 = 2_000_000;
 const MAX_IMAGE_DIMENSION: u32 = 10_000;
 
-/// How a post is being written. Poll validation differs between a normal
-/// author write, a post update and a repository import.
+/// Write mode controlling poll validation.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum WriteMode {
     Create,
@@ -178,7 +177,7 @@ fn validate_option_image(
     })?;
     if !is_allowed_image_mime(&blob.mime_type) {
         return Err(invalid(format!(
-            "Poll option {option_number} image must be JPEG, PNG, or WebP"
+            "Poll option {option_number} image must be JPEG, PNG, WebP, or AVIF"
         )));
     }
     if !is_allowed_image_size(blob.size) {

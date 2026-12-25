@@ -181,6 +181,7 @@ fn asset_content_type(asset_key: &str) -> &'static str {
         "png" => "image/png",
         "jpg" | "jpeg" => "image/jpeg",
         "webp" => "image/webp",
+        "avif" => "image/avif",
         "gif" => "image/gif",
         "svg" => "image/svg+xml",
         "ttf" => "font/ttf",

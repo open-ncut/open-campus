@@ -42,7 +42,7 @@
       "properties": {
         "image": {
           "type": "blob",
-          "accept": ["image/jpeg", "image/png", "image/webp"],
+          "accept": ["image/jpeg", "image/png", "image/webp", "image/avif"],
           "maxSize": 2000000
         },
         "aspectRatio": {

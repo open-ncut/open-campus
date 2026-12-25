@@ -40,7 +40,7 @@ Assets are scoped by directory wherever possible, so that adding a file to a car
 
 **`assets/illustrations/`**
 
-The landing-screen illustration, in light and dark variants, used by `src/view/com/auth/NativeSplashScreen.tsx`. Each comes as a phone version extended with extra sky and ground (`assets/illustrations/illustration-mobile.webp` and `assets/illustrations/illustration-mobile-dark.webp`) and an unextended version for wider screens (`assets/illustrations/illustration-mobile-safe.webp` and `assets/illustrations/illustration-mobile-dark-safe.webp`).
+The landing-screen illustration, in light and dark variants, used by `src/view/com/auth/NativeSplashScreen.tsx`. Each comes as a phone version extended with extra sky and ground (`assets/illustrations/illustration-mobile.avif` and `assets/illustrations/illustration-mobile-dark.avif`) and an unextended version for wider screens (`assets/illustrations/illustration-mobile-safe.avif` and `assets/illustrations/illustration-mobile-dark-safe.avif`).
 
 **Open Campus note:** these files are kept for reference but are no longer imported by the app. `CampusAuthShell` (`src/components/auth/CampusAuthShell.tsx`) renders the CC0 Open Doodles SVG from [`assets/illustrations-neutral/`](./assets/illustrations-neutral/README.md) via `src/view/com/auth/splashArt.ts`, replacing its ink and accent colors at runtime. Do not modify the commissioned files.
 
@@ -125,7 +125,7 @@ These marks belong to other companies. We include them to identify their service
 - `assets/icons/community/Offprint.svg` — **Offprint**
 - `assets/icons/community/Pckt.svg` and `assets/icons/community/PcktFull.svg` — **pckt**
 - `assets/icons/community/StandardSite.svg` — **Standard.site**
-- `assets/icons/community/germ_logo.webp` — **Germ Network**
+- `assets/icons/community/germ_logo.avif` — **Germ Network**
 
 The share sheet's app row uses these:
 

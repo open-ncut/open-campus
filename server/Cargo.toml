@@ -37,7 +37,7 @@ urlencoding = "2"
 unicode-segmentation = "1"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
-image = { version = "0.25", default-features = false, features = ["jpeg", "png", "gif", "webp"] }
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "gif", "webp", "avif"] }
 webp = "0.3"
 
 [dev-dependencies]

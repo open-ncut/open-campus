@@ -1,7 +1,11 @@
+#[path = "media_sniff.rs"]
+mod sniff;
+
 use crate::config::MediaConfig;
 use crate::store::cid::cid_from_bytes;
 use anyhow::{Context, Result, bail};
 use reqwest::Client;
+use sniff::sniff_image_info;
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -547,127 +551,6 @@ fn is_forbidden_host(host: Option<&str>) -> bool {
     false
 }
 
-#[derive(Debug, Default)]
-struct ImageInfo {
-    mime: Option<&'static str>,
-    width: Option<u32>,
-    height: Option<u32>,
-}
-
-/// Lightweight magic-byte & dimension sniffer for PNG, GIF, JPEG, and WebP.
-fn sniff_image_info(data: &[u8]) -> ImageInfo {
-    // PNG: 8-byte signature + IHDR chunk (width @ 16..20, height @ 20..24)
-    if data.len() >= 24 && &data[0..8] == b"\x89PNG\r\n\x1a\n" && &data[12..16] == b"IHDR" {
-        let w = u32::from_be_bytes([data[16], data[17], data[18], data[19]]);
-        let h = u32::from_be_bytes([data[20], data[21], data[22], data[23]]);
-        return ImageInfo {
-            mime: Some("image/png"),
-            width: (w > 0).then_some(w),
-            height: (h > 0).then_some(h),
-        };
-    }
-
-    // GIF: "GIF87a" or "GIF89a", little-endian u16 width @ 6..8, height @ 8..10
-    if data.len() >= 10 && (&data[0..6] == b"GIF87a" || &data[0..6] == b"GIF89a") {
-        let w = u32::from(u16::from_le_bytes([data[6], data[7]]));
-        let h = u32::from(u16::from_le_bytes([data[8], data[9]]));
-        return ImageInfo {
-            mime: Some("image/gif"),
-            width: (w > 0).then_some(w),
-            height: (h > 0).then_some(h),
-        };
-    }
-
-    // WebP: "RIFF" <4> "WEBP"
-    if data.len() >= 30 && &data[0..4] == b"RIFF" && &data[8..12] == b"WEBP" {
-        let (width, height) = parse_webp_dimensions(data);
-        return ImageInfo {
-            mime: Some("image/webp"),
-            width,
-            height,
-        };
-    }
-
-    // JPEG: starts with 0xFF 0xD8
-    if data.len() >= 4 && data[0] == 0xFF && data[1] == 0xD8 {
-        let (width, height) = parse_jpeg_dimensions(data);
-        return ImageInfo {
-            mime: Some("image/jpeg"),
-            width,
-            height,
-        };
-    }
-
-    ImageInfo::default()
-}
-
-fn parse_jpeg_dimensions(data: &[u8]) -> (Option<u32>, Option<u32>) {
-    let mut i = 2usize;
-    while i + 3 < data.len() {
-        if data[i] != 0xFF {
-            i += 1;
-            continue;
-        }
-        while i < data.len() && data[i] == 0xFF {
-            i += 1;
-        }
-        if i >= data.len() {
-            break;
-        }
-        let marker = data[i];
-        i += 1;
-        if marker == 0xD9 || marker == 0xDA {
-            break;
-        }
-        if (0xD0..=0xD7).contains(&marker) || marker == 0x01 {
-            continue;
-        }
-        if i + 2 > data.len() {
-            break;
-        }
-        let seg_len = usize::from(u16::from_be_bytes([data[i], data[i + 1]]));
-        if seg_len < 2 || i + seg_len > data.len() {
-            break;
-        }
-        // SOF0..SOF3, SOF5..SOF7, SOF9..SOF11, SOF13..SOF15
-        let is_sof = matches!(
-            marker,
-            0xC0..=0xC3 | 0xC5..=0xC7 | 0xC9..=0xCB | 0xCD..=0xCF
-        );
-        if is_sof && seg_len >= 7 {
-            let h = u32::from(u16::from_be_bytes([data[i + 3], data[i + 4]]));
-            let w = u32::from(u16::from_be_bytes([data[i + 5], data[i + 6]]));
-            return ((w > 0).then_some(w), (h > 0).then_some(h));
-        }
-        i += seg_len;
-    }
-    (None, None)
-}
-
-fn parse_webp_dimensions(data: &[u8]) -> (Option<u32>, Option<u32>) {
-    match &data[12..16] {
-        b"VP8X" if data.len() >= 30 => {
-            let w = 1
-                + (u32::from(data[24]) | (u32::from(data[25]) << 8) | (u32::from(data[26]) << 16));
-            let h = 1
-                + (u32::from(data[27]) | (u32::from(data[28]) << 8) | (u32::from(data[29]) << 16));
-            (Some(w), Some(h))
-        }
-        b"VP8 " if data.len() >= 30 && &data[23..26] == b"\x9d\x01\x2a" => {
-            let w = u32::from(u16::from_le_bytes([data[26], data[27]]) & 0x3FFF);
-            let h = u32::from(u16::from_le_bytes([data[28], data[29]]) & 0x3FFF);
-            ((w > 0).then_some(w), (h > 0).then_some(h))
-        }
-        b"VP8L" if data.len() >= 25 && data[20] == 0x2F => {
-            let bits = u32::from_le_bytes([data[21], data[22], data[23], data[24]]);
-            let w = (bits & 0x3FFF) + 1;
-            let h = ((bits >> 14) & 0x3FFF) + 1;
-            (Some(w), Some(h))
-        }
-        _ => (None, None),
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -698,20 +581,6 @@ mod tests {
         }
         let public = reqwest::Url::parse("https://img.example.com/a.jpg").unwrap();
         assert!(media_target(&public, false).is_ok());
-    }
-
-    #[test]
-    fn sniffs_png_and_gif_dimensions() {
-        let info = sniff_image_info(SAMPLE_PNG);
-        assert_eq!(info.mime, Some("image/png"));
-        assert_eq!(info.width, Some(2));
-        assert_eq!(info.height, Some(3));
-
-        let gif = b"GIF89a\x20\x01\xf0\x00";
-        let ginfo = sniff_image_info(gif);
-        assert_eq!(ginfo.mime, Some("image/gif"));
-        assert_eq!(ginfo.width, Some(288));
-        assert_eq!(ginfo.height, Some(240));
     }
 
     #[tokio::test]

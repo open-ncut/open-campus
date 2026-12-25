@@ -17,14 +17,15 @@ async function replaceRasters(files, render) {
     const original = join(app, file)
     const {width, height} = await sharp(original).metadata()
     const image = await render(file, width, height)
-    await image.toFormat(extname(file).slice(1)).toFile(original + '.new')
+    const fmt = extname(file).slice(1).toLowerCase()
+    await image.toFormat(fmt, fmt === 'avif' ? {quality: 60} : undefined).toFile(original + '.new')
     renameSync(original + '.new', original)
   }
 }
 
 await replaceRasters([
-  ...globSync('assets/illustrations/*.webp', {cwd: app}),
-  ...globSync('assets/images/**/*.{webp,png,jpg}', {cwd: app}),
+  ...globSync('assets/illustrations/*.{avif,webp}', {cwd: app}),
+  ...globSync('assets/images/**/*.{avif,webp,png,jpg}', {cwd: app}),
 ], async (file, originalWidth, originalHeight) => {
   const scale = Math.min(1, 1440 / Math.max(originalWidth, originalHeight))
   const width = Math.max(1, Math.round(originalWidth * scale))

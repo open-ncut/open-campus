@@ -119,6 +119,8 @@ function contentTypeForExt(ext) {
       return 'image/jpeg'
     case 'webp':
       return 'image/webp'
+    case 'avif':
+      return 'image/avif'
     case 'gif':
       return 'image/gif'
     case 'svg':

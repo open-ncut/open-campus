@@ -570,20 +570,20 @@ async fn poll_with_option_images_returns_images_before_and_after_voting() {
     let jpeg = upload_blob(&app, &alice_token, "image/jpeg", b"jpeg-opt-1".to_vec()).await;
     let png = upload_blob(&app, &alice_token, "image/png", b"png-opt-2".to_vec()).await;
     let webp = upload_blob(&app, &alice_token, "image/webp", b"webp-opt-3".to_vec()).await;
-    let max_size_jpeg = upload_blob(&app, &alice_token, "image/jpeg", vec![0xAB; 2_000_000]).await;
+    let max_size_avif = upload_blob(&app, &alice_token, "image/avif", vec![0xAB; 2_000_000]).await;
 
     let jpeg_cid = jpeg["ref"]["$link"].as_str().unwrap().to_owned();
     let png_cid = png["ref"]["$link"].as_str().unwrap().to_owned();
     let webp_cid = webp["ref"]["$link"].as_str().unwrap().to_owned();
-    let max_cid = max_size_jpeg["ref"]["$link"].as_str().unwrap().to_owned();
+    let max_cid = max_size_avif["ref"]["$link"].as_str().unwrap().to_owned();
 
-    // 4 options with images (covering JPEG/PNG/WebP, 2 MB boundary, with and without aspectRatio).
+    // 4 options with images (JPEG/PNG/WebP/AVIF, 2 MB boundary, with and without aspectRatio).
     let embed_four = poll_embed_options(
         vec![
             option_with_image("一食堂", jpeg.clone(), Some((1200, 900))),
             option_with_image("二食堂", png, None),
             option_with_image("三食堂", webp, Some((800, 800))),
-            option_with_image("四食堂", max_size_jpeg, Some((10_000, 1))),
+            option_with_image("四食堂", max_size_avif, Some((10_000, 1))),
         ],
         Utc::now() + Duration::hours(2),
     );
