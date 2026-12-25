@@ -16,6 +16,9 @@ use serde_json::{Value, json};
 use tower::ServiceExt;
 use urlencoding::encode;
 
+#[path = "moderation_and_security/profile_labels.rs"]
+mod profile_labels;
+
 const ALICE: &str = "did:web:alice.test";
 const BOB: &str = "did:web:bob.test";
 const CAROL: &str = "did:web:carol.test";

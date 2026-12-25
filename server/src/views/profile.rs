@@ -1,5 +1,6 @@
 use super::{UserRow, visibility};
 use crate::config::Config;
+use crate::xrpc::actor;
 use rusqlite::{Connection, params};
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -44,6 +45,17 @@ pub fn build_profile_basic(
     user: &UserRow,
     viewer_did: Option<&str>,
 ) -> ProfileView {
+    let record = actor::profile_record(conn, &user.did);
+    build_profile_base(conn, cfg, user, viewer_did, record.as_ref())
+}
+
+fn build_profile_base(
+    conn: &Connection,
+    cfg: &Config,
+    user: &UserRow,
+    viewer_did: Option<&str>,
+    record: Option<&Value>,
+) -> ProfileView {
     let (following_uri, followed_by_uri): (Option<String>, Option<String>) = viewer_did
         .and_then(|v| {
             conn.query_row(
@@ -73,7 +85,23 @@ pub fn build_profile_basic(
         viewer["followedBy"] = json!(fb);
     }
 
-    let labels = crate::labels::get_active_labels(conn, &user.did);
+    let mut labels = crate::labels::get_active_labels(conn, &user.did);
+    // Only the bot badge can be self-applied. Campus and moderation labels
+    // must still come from the labeler, never from user-supplied profile data.
+    if let Some(self_labels) = record.and_then(|r| r.get("labels"))
+        && self_labels["$type"] == "com.atproto.label.defs#selfLabels"
+        && let Some(values) = self_labels["values"].as_array()
+        && values.iter().any(|label| label["val"] == "bot")
+    {
+        // Self-labels have no timestamp. Use the stable account creation time.
+        labels.push(json!({
+            "ver": 1,
+            "src": user.did,
+            "uri": user.did,
+            "val": "bot",
+            "cts": user.created_at,
+        }));
+    }
     let associated = match crate::xrpc::chat::profile_declaration(conn, &user.did) {
         Ok(declaration) => Some(json!({ "chat": declaration })),
         Err(error) => {
@@ -176,7 +204,8 @@ pub fn build_profile_detailed(
     user: &UserRow,
     viewer_did: Option<&str>,
 ) -> ProfileView {
-    let mut obj = build_profile_basic(conn, cfg, user, viewer_did);
+    let record = actor::profile_record(conn, &user.did);
+    let mut obj = build_profile_base(conn, cfg, user, viewer_did, record.as_ref());
     let (followers_count, follows_count, posts_count): (i64, i64, i64) = conn
         .query_row(
             "SELECT
@@ -197,7 +226,7 @@ pub fn build_profile_detailed(
         .banner_url
         .as_deref()
         .and_then(|raw| cfg.local_asset_url(raw));
-    if let Err(error) = crate::xrpc::actor::add_profile_details(conn, cfg, &user.did, &mut obj) {
+    if let Err(error) = actor::add_profile_details(conn, cfg, record.as_ref(), &mut obj) {
         tracing::error!(%error, "failed to load profile record details");
     }
     obj
