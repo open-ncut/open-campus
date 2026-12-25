@@ -1002,24 +1002,41 @@ impl From<AdminInviteRow> for InviteRowView {
 }
 
 #[derive(Template)]
-#[template(path = "admin/invites.html")]
+#[template(path = "admin/invites.html", blocks = ["panel"])]
 struct InvitesTemplate<'a> {
     nav: &'static str,
     admin_handle: &'a str,
     status: &'static str,
-    invites: Vec<InviteRowView>,
+    did: &'a str,
+    filter_query: String,
+    invites: Result<Vec<InviteRowView>, String>,
     issued_codes: Vec<AdminIssuedInvite>,
-    flash_ok: Option<String>,
     flash_error: Option<String>,
 }
 
-#[derive(Template)]
-#[template(path = "admin/partials/invites_panel.html")]
-struct InvitesPanelTemplate {
-    invites: Vec<InviteRowView>,
-    issued_codes: Vec<AdminIssuedInvite>,
-    flash_ok: Option<String>,
-    flash_error: Option<String>,
+impl InvitesPageQuery {
+    fn status(&self) -> AdminListStatus {
+        self.status
+            .as_deref()
+            .and_then(|s| AdminListStatus::parse(s).ok())
+            .unwrap_or(AdminListStatus::All)
+    }
+
+    fn did(&self) -> &str {
+        self.did.as_deref().unwrap_or_default().trim()
+    }
+
+    fn suffix(&self) -> String {
+        match (self.status(), self.did()) {
+            (AdminListStatus::All, "") => String::new(),
+            (status, "") => format!("?status={}", invite_status_str(status)),
+            (status, did) => format!(
+                "?status={}&did={}",
+                invite_status_str(status),
+                urlencoding::encode(did)
+            ),
+        }
+    }
 }
 
 fn invite_status_str(status: AdminListStatus) -> &'static str {
@@ -1058,25 +1075,42 @@ async fn invites_page(
     Extension(session): Extension<AdminSession>,
     Query(query): Query<InvitesPageQuery>,
 ) -> Response {
-    let status = query
-        .status
-        .as_deref()
-        .and_then(|s| AdminListStatus::parse(s).ok())
-        .unwrap_or(AdminListStatus::All);
-    match load_invite_rows(&state, status, query.did).await {
-        Ok(invites) => render_template(
-            StatusCode::OK,
-            InvitesTemplate {
-                nav: "invites",
-                admin_handle: &session.handle,
-                status: invite_status_str(status),
-                invites,
-                issued_codes: vec![],
-                flash_ok: None,
-                flash_error: None,
-            },
-        ),
-        Err(msg) => (StatusCode::INTERNAL_SERVER_ERROR, msg).into_response(),
+    render_invites(&state, &session, query, false, Ok(vec![])).await
+}
+
+async fn render_invites(
+    state: &AppState,
+    session: &AdminSession,
+    query: InvitesPageQuery,
+    htmx: bool,
+    result: XrpcResult<Vec<AdminIssuedInvite>>,
+) -> Response {
+    let (mut status, issued_codes, flash_error) = match result {
+        Ok(codes) => (StatusCode::OK, codes, None),
+        Err(err) => (err.status, vec![], Some(err.message)),
+    };
+    let invites = load_invite_rows(state, query.status(), query.did.clone()).await;
+    // A failed list refresh must not hide one-time codes already committed.
+    if let Err(err) = &invites {
+        tracing::error!(%err, "Failed to load admin invite list");
+        if issued_codes.is_empty() && flash_error.is_none() {
+            status = StatusCode::INTERNAL_SERVER_ERROR;
+        }
+    }
+    let template = InvitesTemplate {
+        nav: "invites",
+        admin_handle: &session.handle,
+        status: invite_status_str(query.status()),
+        did: query.did(),
+        filter_query: query.suffix(),
+        invites,
+        issued_codes,
+        flash_error,
+    };
+    if htmx {
+        render_template(status, template.as_panel())
+    } else {
+        render_template(status, template)
     }
 }
 
@@ -1094,6 +1128,7 @@ async fn invites_issue_submit(
     State(state): State<AppState>,
     Extension(session): Extension<AdminSession>,
     headers: HeaderMap,
+    Query(query): Query<InvitesPageQuery>,
     Form(form): Form<InviteIssueForm>,
 ) -> Response {
     let htmx = is_htmx(&headers);
@@ -1154,68 +1189,14 @@ async fn invites_issue_submit(
         })
         .await;
 
-    match issue_res {
-        Ok(issued) => {
-            let count_issued = issued.codes.len();
-            let invites = load_invite_rows(&state, AdminListStatus::All, None)
-                .await
-                .unwrap_or_default();
-            let flash_ok = Some(format!("已签发 {count_issued} 个邀请码。"));
-            if htmx {
-                render_template(
-                    StatusCode::OK,
-                    InvitesPanelTemplate {
-                        invites,
-                        issued_codes: issued.codes,
-                        flash_ok,
-                        flash_error: None,
-                    },
-                )
-            } else {
-                render_template(
-                    StatusCode::OK,
-                    InvitesTemplate {
-                        nav: "invites",
-                        admin_handle: &session.handle,
-                        status: "all",
-                        invites,
-                        issued_codes: issued.codes,
-                        flash_ok,
-                        flash_error: None,
-                    },
-                )
-            }
-        }
-        Err(err) => {
-            let invites = load_invite_rows(&state, AdminListStatus::All, None)
-                .await
-                .unwrap_or_default();
-            if htmx {
-                render_template(
-                    err.status,
-                    InvitesPanelTemplate {
-                        invites,
-                        issued_codes: vec![],
-                        flash_ok: None,
-                        flash_error: Some(err.message),
-                    },
-                )
-            } else {
-                render_template(
-                    err.status,
-                    InvitesTemplate {
-                        nav: "invites",
-                        admin_handle: &session.handle,
-                        status: "all",
-                        invites,
-                        issued_codes: vec![],
-                        flash_ok: None,
-                        flash_error: Some(err.message),
-                    },
-                )
-            }
-        }
-    }
+    render_invites(
+        &state,
+        &session,
+        query,
+        htmx,
+        issue_res.map(|issued| issued.codes),
+    )
+    .await
 }
 
 #[derive(Deserialize)]
@@ -1228,6 +1209,7 @@ struct InviteRevokeForm {
 async fn invites_revoke_submit(
     State(state): State<AppState>,
     Extension(session): Extension<AdminSession>,
+    Query(query): Query<InvitesPageQuery>,
     Form(form): Form<InviteRevokeForm>,
 ) -> Response {
     let actor_did = session.did.clone();
@@ -1267,24 +1249,8 @@ async fn invites_revoke_submit(
         .await;
 
     match revoke_res {
-        Ok(_) => Redirect::to("/admin/ui/invites").into_response(),
-        Err(err) => {
-            let invites = load_invite_rows(&state, AdminListStatus::All, None)
-                .await
-                .unwrap_or_default();
-            render_template(
-                err.status,
-                InvitesTemplate {
-                    nav: "invites",
-                    admin_handle: &session.handle,
-                    status: "all",
-                    invites,
-                    issued_codes: vec![],
-                    flash_ok: None,
-                    flash_error: Some(err.message),
-                },
-            )
-        }
+        Ok(_) => Redirect::to(&format!("/admin/ui/invites{}", query.suffix())).into_response(),
+        Err(err) => render_invites(&state, &session, query, false, Err(err)).await,
     }
 }
 

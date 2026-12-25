@@ -1007,3 +1007,53 @@ async fn notice_broadcast_requires_explicit_confirmation_and_empty_recipients() 
         assert_eq!(scope, "all");
     });
 }
+
+#[tokio::test]
+async fn invite_mutations_keep_the_list_filter_separate_from_the_issued_owner() {
+    let fx = setup().await;
+    let filter = "?status=active&did=did%3Aplc%3Auserbob";
+    let issue = format!("/admin/ui/invites/issue{filter}");
+    let first = post_form(&fx, &issue, "did=did:plc:userbob&note=target-batch", true).await;
+    assert_eq!(first.status, StatusCode::OK);
+    assert!(first.body.contains("target-batch"));
+    let second = post_form(&fx, &issue, "did=did:plc:adminalice&note=other-batch", true).await;
+    assert_eq!(second.status, StatusCode::OK);
+    assert!(second.body.contains("已签发 1 个邀请码"));
+    assert!(second.body.contains("target-batch"));
+    assert!(!second.body.contains("other-batch"));
+    let invalid = post_form(&fx, &issue, "did=unknown", true).await;
+    assert_eq!(invalid.status, StatusCode::BAD_REQUEST);
+    assert!(invalid.body.contains("target-batch"));
+    assert!(!invalid.body.contains("other-batch"));
+    let id: String = fx.db.with_conn(|conn| {
+        conn.query_row(
+            "SELECT id FROM invite_codes WHERE inviter_did=?1",
+            [USER_DID],
+            |r| r.get(0),
+        )
+        .unwrap()
+    });
+    let revoked = post_form(
+        &fx,
+        &format!("/admin/ui/invites/revoke{filter}"),
+        &format!("id={id}"),
+        false,
+    )
+    .await;
+    assert_eq!(revoked.status, StatusCode::SEE_OTHER);
+    assert_eq!(
+        revoked.location(),
+        Some(format!("/admin/ui/invites{filter}").as_str())
+    );
+    let full = post_form(
+        &fx,
+        "/admin/ui/invites/issue?status=revoked",
+        "count=1&note=active-batch",
+        false,
+    )
+    .await;
+    assert_eq!(full.status, StatusCode::OK);
+    assert!(full.body.contains("target-batch"));
+    assert!(!full.body.contains("active-batch"));
+    assert!(full.body.contains("仅显示一次"));
+}
