@@ -84,10 +84,10 @@ fn serialize_draft(draft: &Value) -> XrpcResult<String> {
     for post in posts {
         post.get("text")
             .and_then(Value::as_str)
-            .filter(|text| text.len() <= 10_000 && text.graphemes(true).take(1001).count() <= 1000)
+            .filter(|text| text.len() <= 20_000 && text.graphemes(true).take(2001).count() <= 2000)
             .ok_or_else(|| {
                 XrpcError::bad_request(
-                    "Draft posts require text of at most 1000 graphemes and 10000 bytes",
+                    "Draft posts require text of at most 2000 graphemes and 20000 bytes",
                 )
             })?;
     }

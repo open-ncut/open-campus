@@ -36,10 +36,19 @@ struct Campus {
 
 impl Campus {
     fn new() -> Self {
+        Self::with_config(|_| {})
+    }
+
+    fn with_synced_discover() -> Self {
+        Self::with_config(|cfg| cfg.discover_include_synced = true)
+    }
+
+    fn with_config(configure: impl FnOnce(&mut Config)) -> Self {
         let mut cfg = Config::from_env();
         cfg.public_url = "https://campus.test".to_owned();
         cfg.sync_stale_minutes = 15;
         cfg.discover_mode = DiscoverMode::Ranked;
+        configure(&mut cfg);
         let db = Db::open_in_memory().unwrap();
         let token = issue_tokens(VIEWER, &cfg.jwt_secret).unwrap().0;
         let app = build_router(AppState::new(cfg, db.clone()));
@@ -145,7 +154,7 @@ fn discover_continuation(response: &Value, limit: usize) -> String {
 
 #[tokio::test]
 async fn discover_uses_home_school_and_distinct_local_participants() {
-    let c = Campus::new();
+    let c = Campus::with_synced_discover();
     let now = hours_ago(2);
     let reply_time = hours_ago(1);
     let cfg = Config::from_env();
@@ -232,7 +241,7 @@ async fn discover_uses_home_school_and_distinct_local_participants() {
 
 #[tokio::test]
 async fn discover_reserves_organic_slots_and_keeps_the_snapshot_when_paging() {
-    let c = Campus::new();
+    let c = Campus::with_synced_discover();
     let school = Config::from_env().xym_school_id as i64;
     let original_time = hours_ago(46);
     let now = hours_ago(1);
@@ -325,7 +334,7 @@ async fn discover_reserves_organic_slots_and_keeps_the_snapshot_when_paging() {
 
 #[tokio::test]
 async fn discover_reads_historical_originals_after_its_first_week() {
-    let c = Campus::new();
+    let c = Campus::with_synced_discover();
     let school = Config::from_env().xym_school_id as i64;
     let older: Vec<_> = (0..4)
         .map(|n| {
@@ -364,7 +373,7 @@ async fn discover_reads_historical_originals_after_its_first_week() {
 
 #[tokio::test]
 async fn discover_keeps_author_overflow_and_resumes_an_exhausted_cursor() {
-    let c = Campus::new();
+    let c = Campus::with_synced_discover();
     let recent = hours_ago(4);
     let originals: Vec<_> = (0..5)
         .map(|n| c.post(FRIEND, &format!("post-{n}"), &recent, "校园原创", 0))
@@ -468,6 +477,7 @@ async fn discover_chronological_mode_rejects_ranked_cursor() {
     let mut c = Campus::new();
     let mut cfg = Config::from_env();
     cfg.discover_mode = DiscoverMode::Ranked;
+    cfg.discover_include_synced = true;
     c.app = build_router(AppState::new(cfg.clone(), c.db.clone()));
     let original = c.post(FRIEND, "original", &hours_ago(5), "原创新帖", 0);
     let mirror = c.post(VIEWER, "sync", &hours_ago(2), "本校同步", 0);
@@ -493,9 +503,12 @@ async fn discover_chronological_mode_rejects_ranked_cursor() {
     assert_eq!(body["error"], "InvalidDiscoverCursor");
 }
 
+#[path = "discovery_and_ops/synced_default.rs"]
+mod synced_default;
+
 #[tokio::test]
 async fn discover_ranks_external_engagement_and_demotes_low_value_synced_posts() {
-    let c = Campus::new();
+    let c = Campus::with_synced_discover();
     let school = Config::from_env().xym_school_id as i64;
     let dlxy = Config::from_env().dlxy_school_id as i64;
 
@@ -539,7 +552,7 @@ async fn discover_ranks_external_engagement_and_demotes_low_value_synced_posts()
 
 #[tokio::test]
 async fn discover_is_page_size_invariant_and_spaces_repeated_authors() {
-    let c = Campus::new();
+    let c = Campus::with_synced_discover();
     let school = Config::from_env().xym_school_id as i64;
     let now = hours_ago(2);
 

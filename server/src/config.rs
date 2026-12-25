@@ -164,6 +164,7 @@ pub struct Config {
     pub dlxy_school_id: u64,
     pub xym_school_id: u64,
     pub discover_mode: DiscoverMode,
+    pub discover_include_synced: bool,
     pub require_login: RequireLogin,
     pub invite_required: bool,
     pub(crate) feed_rules: Arc<BTreeMap<String, FeedSpec>>,
@@ -338,6 +339,10 @@ impl Config {
                 }
                 _ => DiscoverMode::Ranked,
             },
+            discover_include_synced: std::env::var("OPEN_CAMPUS_DISCOVER_INCLUDE_SYNCED")
+                .ok()
+                .map(|v| parse_enabled_flag(&v))
+                .unwrap_or(false),
             require_login,
             invite_required,
             feed_rules: Arc::default(),

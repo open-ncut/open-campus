@@ -400,6 +400,9 @@ async fn drafts_round_trip_page_and_stay_private() {
     assert_eq!(page["drafts"].as_array().unwrap().len(), 1);
 }
 
+#[path = "account_and_drafts/draft_limits.rs"]
+mod draft_limits;
+
 #[tokio::test]
 async fn identity_tracks_handle_changes_and_deactivated_sessions_cannot_write() {
     let config = Config::from_env();

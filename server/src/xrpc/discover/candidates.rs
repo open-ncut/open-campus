@@ -21,7 +21,7 @@ fn eligible_sql() -> String {
         AND NOT EXISTS (SELECT 1 FROM moderation_inbox_removed_posts WHERE uri = p.uri)
         AND (
             (p.source = 'local' AND p.external_id IS NULL AND {active_author})
-            OR (p.source IN ('dlxy', 'xym') AND (
+            OR (:include_synced AND p.source IN ('dlxy', 'xym') AND (
                 (p.source_key IS NOT NULL AND s.enabled = 1 AND s.driver = p.source
                     AND s.school_id = CASE p.source WHEN 'dlxy' THEN :dlxy ELSE :xym END
                     AND (p.school_id IS NULL OR p.school_id = s.school_id))
@@ -116,6 +116,7 @@ pub(super) fn load(
         ":viewer": viewer,
         ":dlxy": cfg.dlxy_school_id as i64,
         ":xym": cfg.xym_school_id as i64,
+        ":include_synced": cfg.discover_include_synced,
         ":anchor": now.to_rfc3339(),
         ":coarse_since": (older_since - TimeDelta::days(1)).format("%Y-%m-%d").to_string(),
         ":older_since": older_since.to_rfc3339(),
@@ -231,6 +232,7 @@ pub(super) fn history(
         ":viewer": viewer,
         ":dlxy": cfg.dlxy_school_id as i64,
         ":xym": cfg.xym_school_id as i64,
+        ":include_synced": cfg.discover_include_synced,
         ":created_at": before.created_at,
         ":uri": before.uri,
         ":limit": sql_limit(limit),
@@ -339,6 +341,7 @@ pub(super) fn visible_page(
                 ":viewer": viewer,
                 ":dlxy": cfg.dlxy_school_id as i64,
                 ":xym": cfg.xym_school_id as i64,
+                ":include_synced": cfg.discover_include_synced,
                 ":uris": serde_json::to_string(uris).expect("string arrays are serializable"),
                 ":sync_since": (now - RECENT_SYNC).to_rfc3339(),
                 ":limit": sql_limit(limit),

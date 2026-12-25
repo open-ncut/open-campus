@@ -39,6 +39,7 @@
 | `OPEN_CAMPUS_ADMIN_ORIGIN` | 未设置 | `http://localhost:8443` | 允许 SSH 隧道访问 `/admin/ui/` 的本机回环 Origin |
 | `OPEN_CAMPUS_REQUIRE_LOGIN` | `off` | `on` | 全站登录墙（匿名请求除登录/身份白名单外一律 `401`） |
 | `OPEN_CAMPUS_INVITE_REQUIRED` | `off` | `on` | 注册与迁移创建本地账号要求有效邀请码 |
+| `OPEN_CAMPUS_DISCOVER_INCLUDE_SYNCED` | `off` | `off`（恢复时设 `on`） | Discover 是否包含 dlxy/xym 同步内容；默认仅站内原创 |
 | `OPEN_CAMPUS_TRUSTED_PROXIES` | `127.0.0.1/32,::1/128` | 容器含 `10.89.0.0/24` | 受信任反代网段（从右向左剥离 `X-Forwarded-For`） |
 | `OPEN_CAMPUS_MAIL_FROM` | 未设置 | `no-reply@campus.example.edu` | 邮件发件人（配合 `OPEN_CAMPUS_RESEND_API_KEY` 或 `OPEN_CAMPUS_SENDMAIL`） |
 | `OPEN_CAMPUS_RESEND_URL` | `https://api.resend.com/emails` | 容器 `http://open-campus-edge:8081/resend/emails` | Resend 发信地址（无外网 API 容器走 edge 内部中继） |

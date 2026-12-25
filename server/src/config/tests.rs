@@ -106,6 +106,14 @@ fn invite_required_parsing_is_case_insensitive_and_defaults_false() {
 }
 
 #[test]
+fn discover_excludes_synced_posts_unless_explicitly_enabled() {
+    let cfg = Config::from_env();
+    if std::env::var_os("OPEN_CAMPUS_DISCOVER_INCLUDE_SYNCED").is_none() {
+        assert!(!cfg.discover_include_synced);
+    }
+}
+
+#[test]
 fn translate_config_redacts_token_and_defaults_none() {
     let cfg = Config::from_env();
     if std::env::var_os("OPEN_CAMPUS_TRANSLATE_URL").is_none()

@@ -106,7 +106,11 @@ impl FeedFilter<'_> {
                 if cursor.is_some_and(|raw| parse_time_key(raw).is_none()) {
                     return Err(discover::invalid_cursor());
                 }
-                return Self::default_all(cfg).page(conn, viewer, cursor, limit);
+                return if cfg.discover_include_synced {
+                    Self::default_all(cfg).page(conn, viewer, cursor, limit)
+                } else {
+                    Self::Local.page(conn, viewer, cursor, limit)
+                };
             }
             FeedFilter::Hot => return hot_page(conn, viewer, cursor, limit),
             FeedFilter::Rule(rule) => return rules::page(conn, rule, viewer, cursor, limit),

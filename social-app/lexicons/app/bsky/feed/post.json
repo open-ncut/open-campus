@@ -23,9 +23,9 @@
           },
           "text": {
             "type": "string",
-            "maxLength": 3000,
+            "maxLength": 20000,
             "description": "The primary post content. May be an empty string, if there are embeds.",
-            "maxGraphemes": 300
+            "maxGraphemes": 2000
           },
           "embed": {
             "refs": [
