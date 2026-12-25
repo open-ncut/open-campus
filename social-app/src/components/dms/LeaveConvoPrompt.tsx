@@ -9,7 +9,9 @@ import {useLeaveConvo} from '#/state/queries/messages/leave-conversation'
 import {type DialogOuterProps} from '#/components/Dialog'
 import * as Prompt from '#/components/Prompt'
 import * as Toast from '#/components/Toast'
-import {chat} from '#/lexicons'
+import {
+  main as chatBskyConvoLeaveConvo,
+} from '#/lexicons/chat/bsky/convo/leaveConvo'
 
 export function LeaveConvoPrompt({
   control,
@@ -42,7 +44,7 @@ export function LeaveConvoPrompt({
       if (isNetworkError(error)) {
         errorMessage = l`A network error occurred. Please check your internet connection.`
       } else {
-        switch (matchXrpcError(error, chat.bsky.convo.leaveConvo)) {
+        switch (matchXrpcError(error, chatBskyConvoLeaveConvo)) {
           case 'InvalidConvo':
             errorMessage = l`Conversation not found.`
             break

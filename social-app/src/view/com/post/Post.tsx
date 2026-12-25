@@ -18,7 +18,7 @@ import {useModerationOpts} from '#/state/preferences/moderation-opts'
 import {unstableCacheProfileView} from '#/state/queries/profile'
 import {Link} from '#/view/com/util/Link'
 import {PostMeta} from '#/view/com/util/PostMeta'
-import {PreviewableUserAvatar} from '#/view/com/util/UserAvatar'
+import {PreviewableUserAvatar} from '#/view/com/util/UserAvatarInteractive'
 import {atoms as a, select, useTheme} from '#/alf'
 import {
   GalleryBleed,
@@ -34,7 +34,8 @@ import {TranslatedPost} from '#/components/Post/Translated'
 import {PostControls} from '#/components/PostControls'
 import {RichText} from '#/components/RichText'
 import {SubtleHover} from '#/components/SubtleHover'
-import {app} from '#/lexicons'
+import {type app} from '#/lexicons'
+import {main as appBskyFeedPost} from '#/lexicons/app/bsky/feed/post'
 import * as bsky from '#/types/bsky'
 
 export function Post({
@@ -53,7 +54,7 @@ export function Post({
   const moderationOpts = useModerationOpts()
   const record = useMemo<app.bsky.feed.post.Main | undefined>(
     () =>
-      bsky.matches(app.bsky.feed.post, post.record) ? post.record : undefined,
+      bsky.matches(appBskyFeedPost, post.record) ? post.record : undefined,
     [post],
   )
   const postShadowed = usePostShadow(post)

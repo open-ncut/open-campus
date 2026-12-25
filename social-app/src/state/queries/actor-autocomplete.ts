@@ -6,7 +6,10 @@ import {isJustAMute, moduiContainsHideableOffense} from '#/lib/moderation'
 import {logger} from '#/logger'
 import {STALE} from '#/state/queries'
 import {useAppviewClient} from '#/state/session'
-import {app} from '#/lexicons'
+import {type app} from '#/lexicons'
+import {
+  main as appBskyActorSearchActorsTypeahead,
+} from '#/lexicons/app/bsky/actor/searchActorsTypeahead'
 import {useModerationOpts} from '../preferences/moderation-opts'
 import {DEFAULT_LOGGED_OUT_PREFERENCES} from './preferences'
 
@@ -37,7 +40,7 @@ export function useActorAutocompleteQuery(
     queryKey: RQKEY(prefix || ''),
     async queryFn() {
       const data = prefix
-        ? await client.call(app.bsky.actor.searchActorsTypeahead, {
+        ? await client.call(appBskyActorSearchActorsTypeahead, {
             q: prefix,
             limit: limit || 8,
           })
@@ -74,7 +77,7 @@ export function useActorAutocompleteFn() {
             staleTime: STALE.MINUTES.ONE,
             queryKey: RQKEY(query || ''),
             queryFn: () =>
-              client.call(app.bsky.actor.searchActorsTypeahead, {
+              client.call(appBskyActorSearchActorsTypeahead, {
                 q: query,
                 limit,
               }),

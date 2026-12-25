@@ -49,7 +49,10 @@ import {
   isFollowingV2Eligible,
   isFollowingV2HomeDotEnabled,
 } from '#/features/followingV2/eligibility'
-import {app} from '#/lexicons'
+import {type app} from '#/lexicons'
+import {
+  contentModeVideo as appBskyFeedDefsContentModeVideo,
+} from '#/lexicons/app/bsky/feed/defs'
 
 const POLL_FREQ = 60e3 // 60sec
 
@@ -91,7 +94,7 @@ export function FeedPage({
   const isVideoFeed = useMemo(() => {
     const isBskyVideoFeed = VIDEO_FEED_URIS.includes(feedInfo.uri)
     const feedIsVideoMode =
-      feedInfo.contentMode === app.bsky.feed.defs.contentModeVideo.value
+      feedInfo.contentMode === appBskyFeedDefsContentModeVideo.value
     const _isVideoFeed = isBskyVideoFeed || feedIsVideoMode
     return IS_NATIVE && _isVideoFeed
   }, [feedInfo])

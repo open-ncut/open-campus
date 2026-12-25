@@ -1,4 +1,10 @@
-import {type app, type com, site} from '#/lexicons'
+import {type app, type com} from '#/lexicons'
+import {
+  $type as siteStandardDocumentType,
+} from '#/lexicons/site/standard/document'
+import {
+  $type as siteStandardPublicationType,
+} from '#/lexicons/site/standard/publication'
 import {
   getPublicationTheme,
   isStandardSiteDocumentUri,
@@ -28,7 +34,7 @@ describe('isStandardSiteEmbed', () => {
     expect(
       isStandardSiteEmbed(
         makeArticle({
-          associatedRefs: [ref(site.standard.publication.$type)],
+          associatedRefs: [ref(siteStandardPublicationType)],
         }),
       ),
     ).toBe(true)
@@ -49,21 +55,21 @@ describe('isStandardSiteEmbed', () => {
 
 describe('StandardSite record refs', () => {
   it('matches the exact document collection', () => {
-    expect(isStandardSiteDocumentUri(ref(site.standard.document.$type))).toBe(
+    expect(isStandardSiteDocumentUri(ref(siteStandardDocumentType))).toBe(
       true,
     )
     expect(
-      isStandardSiteDocumentUri(ref(`${site.standard.document.$type}.other`)),
+      isStandardSiteDocumentUri(ref(`${siteStandardDocumentType}.other`)),
     ).toBe(false)
   })
 
   it('matches the exact publication collection', () => {
     expect(
-      isStandardSitePublicationUri(ref(site.standard.publication.$type)),
+      isStandardSitePublicationUri(ref(siteStandardPublicationType)),
     ).toBe(true)
     expect(
       isStandardSitePublicationUri(
-        ref(`${site.standard.publication.$type}.other`),
+        ref(`${siteStandardPublicationType}.other`),
       ),
     ).toBe(false)
   })

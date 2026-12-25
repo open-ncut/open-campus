@@ -1,5 +1,7 @@
 import {
   createContext,
+  lazy,
+  Suspense,
   useCallback,
   useContext,
   useEffect,
@@ -18,18 +20,32 @@ import {useProfileQuery} from '#/state/queries/profile'
 import {type SessionAccount, useSession} from '#/state/session'
 import {useOnboardingState} from '#/state/shell'
 import {
-  enabled as isGroupChatsAnnouncementEnabled,
-  GroupChatsAnnouncement,
-} from '#/components/dialogs/nuxs/GroupChatsAnnouncement'
-import {
   enabled as isInviteFriendsAnnouncementEnabled,
   InviteFriendsAnnouncement,
 } from '#/components/dialogs/nuxs/InviteFriendsAnnouncement'
 import {isSnoozed, snooze, unsnooze} from '#/components/dialogs/nuxs/snoozing'
-import {type EnabledCheckProps} from '#/components/dialogs/nuxs/utils'
+import {
+  type EnabledCheckProps,
+  isExistingUserAsOf,
+} from '#/components/dialogs/nuxs/utils'
 import {useAnalytics} from '#/analytics'
+import {IS_E2E} from '#/env'
 import {useGeolocation} from '#/geolocation'
 import {type app} from '#/lexicons'
+
+const LazyGroupChatsAnnouncement = lazy(() =>
+  import('#/components/dialogs/nuxs/GroupChatsAnnouncement').then(m => ({
+    default: m.GroupChatsAnnouncement,
+  })),
+)
+
+const isGroupChatsAnnouncementEnabled: (props: EnabledCheckProps) => boolean =
+  props =>
+    !IS_E2E &&
+    isExistingUserAsOf(
+      '2026-06-11T00:00:00.000Z',
+      props.currentProfile.createdAt,
+    )
 
 type Context = {
   activeNux: Nux | undefined
@@ -195,7 +211,11 @@ function Inner({
   return (
     <Context.Provider value={ctx}>
       {/*For example, activeNux === Nux.NeueTypography && <NeueTypography />*/}
-      {activeNux === Nux.GroupChatsAnnouncement && <GroupChatsAnnouncement />}
+      {activeNux === Nux.GroupChatsAnnouncement && (
+        <Suspense fallback={null}>
+          <LazyGroupChatsAnnouncement />
+        </Suspense>
+      )}
       {/*
         Mounted unconditionally: it gates the announcement on `activeNux`
         internally, so it can keep the invite-friends dialog mounted across

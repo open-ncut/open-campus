@@ -4,7 +4,9 @@ import {useMutation} from '@tanstack/react-query'
 import {checkAndFormatResetCode} from '#/lib/strings/password'
 import {usePdsClient, useSessionApi} from '#/state/session'
 import {useRequestEmailUpdate} from '#/components/dialogs/EmailDialog/data/useRequestEmailUpdate'
-import {com} from '#/lexicons'
+import {
+  main as comAtprotoServerUpdateEmail,
+} from '#/lexicons/com/atproto/server/updateEmail'
 
 async function updateEmailAndRefreshSession(
   pdsClient: Client,
@@ -12,7 +14,7 @@ async function updateEmailAndRefreshSession(
   email: string,
   token?: string,
 ) {
-  await pdsClient.call(com.atproto.server.updateEmail, {
+  await pdsClient.call(comAtprotoServerUpdateEmail, {
     email: email.trim(),
     token: token ? checkAndFormatResetCode(token) || token : token,
   })

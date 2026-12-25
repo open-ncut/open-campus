@@ -22,6 +22,7 @@ import {
   shouldHideFeedItem,
 } from '#/lib/content-filters'
 import {cleanError} from '#/lib/strings/errors'
+import {registerPostShadowScanner,registerProfileShadowScanner} from '#/state/cache/shadow-scanners'
 import {useModerationOpts} from '#/state/preferences/moderation-opts'
 import {STALE} from '#/state/queries'
 import {useContentFilterPrefQuery} from '#/state/queries/content-filters'
@@ -36,7 +37,10 @@ import {
   getEmbeddedPost,
 } from '#/state/queries/util'
 import {useAppviewClient} from '#/state/session'
-import {app} from '#/lexicons'
+import {type app} from '#/lexicons'
+import {
+  postView as appBskyFeedDefsPostView,
+} from '#/lexicons/app/bsky/feed/defs'
 import * as bsky from '#/types/bsky'
 
 const RQKEY_ROOT = 'feed-previews'
@@ -422,7 +426,7 @@ export function* findAllPostsInQueryData(
           yield embedViewRecordToPostView(quotedPost)
         }
 
-        if (bsky.isType(app.bsky.feed.defs.postView, item.reply?.parent)) {
+        if (bsky.isType(appBskyFeedDefsPostView, item.reply?.parent)) {
           if (didOrHandleUriMatches(atUri, item.reply.parent)) {
             yield item.reply.parent
           }
@@ -436,7 +440,7 @@ export function* findAllPostsInQueryData(
           }
         }
 
-        if (bsky.isType(app.bsky.feed.defs.postView, item.reply?.root)) {
+        if (bsky.isType(appBskyFeedDefsPostView, item.reply?.root)) {
           if (didOrHandleUriMatches(atUri, item.reply.root)) {
             yield item.reply.root
           }
@@ -506,13 +510,13 @@ export function* findAllProfilesInQueryData(
           yield quotedPost.author
         }
         if (
-          bsky.isType(app.bsky.feed.defs.postView, item.reply?.parent) &&
+          bsky.isType(appBskyFeedDefsPostView, item.reply?.parent) &&
           item.reply?.parent?.author.did === did
         ) {
           yield item.reply.parent.author
         }
         if (
-          bsky.isType(app.bsky.feed.defs.postView, item.reply?.root) &&
+          bsky.isType(appBskyFeedDefsPostView, item.reply?.root) &&
           item.reply?.root?.author.did === did
         ) {
           yield item.reply.root.author
@@ -521,3 +525,6 @@ export function* findAllProfilesInQueryData(
     }
   }
 }
+
+registerProfileShadowScanner(findAllProfilesInQueryData)
+registerPostShadowScanner(findAllPostsInQueryData)

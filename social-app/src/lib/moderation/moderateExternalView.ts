@@ -5,7 +5,9 @@ import {
   type ModerationSubjectExternalView,
 } from '@bsky/sdk/moderation'
 
-import {app} from '#/lexicons'
+import {
+  viewGalleryImage as appBskyEmbedExternalViewGalleryImage,
+} from '#/lexicons/app/bsky/embed/external'
 import * as bsky from '#/types/bsky'
 
 /**
@@ -29,8 +31,8 @@ function getRenderedTexts(view: ModerationSubjectExternalView): string[] {
   if ('items' in view) {
     for (const item of view.items) {
       if (
-        bsky.isType(app.bsky.embed.external.viewGalleryImage, item) &&
-        bsky.matches(app.bsky.embed.external.viewGalleryImage, item) &&
+        bsky.isType(appBskyEmbedExternalViewGalleryImage, item) &&
+        bsky.matches(appBskyEmbedExternalViewGalleryImage, item) &&
         item.alt
       ) {
         texts.push(item.alt)

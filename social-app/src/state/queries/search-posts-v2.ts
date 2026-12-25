@@ -12,11 +12,15 @@ import {
   getSyncedFilterFetchLimit,
   shouldHideSyncedPost,
 } from '#/lib/content-filters'
+import {registerPostShadowScanner} from '#/state/cache/shadow-scanners'
 import {useModerationOpts} from '#/state/preferences/moderation-opts'
 import {useContentFilterPrefQuery} from '#/state/queries/content-filters'
 import {useAppviewClient} from '#/state/session'
 import {type SearchFilters} from '#/screens/Search/searchParams'
-import {app} from '#/lexicons'
+import {type app} from '#/lexicons'
+import {
+  main as appBskyFeedSearchPostsV2,
+} from '#/lexicons/app/bsky/feed/searchPostsV2'
 import {
   appendFromMe,
   buildSearchPostsV2Filters,
@@ -101,7 +105,7 @@ export function useSearchPostsV2Query({
         filters,
       ) as app.bsky.feed.searchPostsV2.$Params
       const finalQuery = appendFromMe(q, filters?.from === 'me')
-      return await client.call(app.bsky.feed.searchPostsV2, {
+      return await client.call(appBskyFeedSearchPostsV2, {
         ...builtFilters,
         query: finalQuery,
         limit: getSyncedFilterFetchLimit(25, contentFilterPref, 40),
@@ -224,3 +228,5 @@ export function* findAllPostsInQueryData(
     }
   }
 }
+
+registerPostShadowScanner(findAllPostsInQueryData)

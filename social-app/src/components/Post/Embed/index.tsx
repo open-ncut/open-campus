@@ -1,4 +1,4 @@
-import {useCallback, useMemo} from 'react'
+import {lazy, Suspense, useCallback, useMemo} from 'react'
 import {View} from 'react-native'
 import {type $Typed} from '@atproto/lex'
 import {AtUri} from '@atproto/syntax'
@@ -30,31 +30,51 @@ import {GalleryBleed} from '#/components/images/Gallery'
 import {ContentHider} from '#/components/moderation/ContentHider'
 import {PostAlerts} from '#/components/moderation/PostAlerts'
 import * as ReportDialogMetadataContext from '#/components/moderation/ReportDialog/ReportDialogMetadataContext'
-import {AtCard} from '#/components/Post/Embed/AtCard'
 import {getAtCardProvider} from '#/components/Post/Embed/AtCard/providers'
-import {StandardSiteEmbed} from '#/components/Post/Embed/StandardSiteEmbed'
 import {isStandardSiteEmbed} from '#/components/Post/Embed/StandardSiteEmbed/utils'
 import {RichText} from '#/components/RichText'
-import {Embed as StarterPackCard} from '#/components/StarterPack/StarterPackCard'
 import {SubtleHover} from '#/components/SubtleHover'
 import {PollEmbed} from '#/features/polls/PollEmbed'
-import {app} from '#/lexicons'
+import {type app} from '#/lexicons'
+import {main as appBskyFeedPost} from '#/lexicons/app/bsky/feed/post'
 import * as bsky from '#/types/bsky'
 import {
   type Embed as TEmbed,
   type EmbedType,
   parseEmbed,
 } from '#/types/bsky/post'
-import {ChatInviteEmbed} from './ChatInviteEmbed'
-import {ExternalEmbed} from './ExternalEmbed'
-import {ModeratedFeedEmbed} from './FeedEmbed'
 import {ImageEmbed} from './ImageEmbed'
-import {ModeratedListEmbed} from './ListEmbed'
 import {PostPlaceholder as PostPlaceholderText} from './PostPlaceholder'
 import {type CommonProps, type EmbedProps, PostEmbedViewContext} from './types'
 import {VideoEmbed} from './VideoEmbed'
 
 export {PostEmbedViewContext} from './types'
+
+const LazyModeratedFeedEmbed = lazy(() =>
+  import('./FeedEmbed').then(m => ({default: m.ModeratedFeedEmbed})),
+)
+const LazyModeratedListEmbed = lazy(() =>
+  import('./ListEmbed').then(m => ({default: m.ModeratedListEmbed})),
+)
+const LazyStarterPackCard = lazy(() =>
+  import('#/components/StarterPack/StarterPackCard').then(m => ({
+    default: m.Embed,
+  })),
+)
+const LazyAtCard = lazy(() =>
+  import('#/components/Post/Embed/AtCard').then(m => ({default: m.AtCard})),
+)
+const LazyStandardSiteEmbed = lazy(() =>
+  import('#/components/Post/Embed/StandardSiteEmbed').then(m => ({
+    default: m.StandardSiteEmbed,
+  })),
+)
+const LazyChatInviteEmbed = lazy(() =>
+  import('./ChatInviteEmbed').then(m => ({default: m.ChatInviteEmbed})),
+)
+const LazyExternalEmbed = lazy(() =>
+  import('./ExternalEmbed').then(m => ({default: m.ExternalEmbed})),
+)
 
 export function Embed({embed: rawEmbed, ...rest}: EmbedProps) {
   const embed = parseEmbed(rawEmbed)
@@ -135,7 +155,7 @@ function MediaEmbed({
         return (
           <ExternalCardEmbed
             embed={embed}
-            Card={atProvider ? AtCard : StandardSiteEmbed}
+            Card={atProvider ? LazyAtCard : LazyStandardSiteEmbed}
             {...rest}
           />
         )
@@ -146,12 +166,14 @@ function MediaEmbed({
           <ContentHider
             modui={rest.moderation?.ui('contentMedia')}
             activeStyle={[a.mt_sm]}>
-            <ChatInviteEmbed
-              code={chatInviteCode}
-              link={embed.view.external}
-              onOpen={rest.onOpen}
-              style={rest.style}
-            />
+            <Suspense fallback={null}>
+              <LazyChatInviteEmbed
+                code={chatInviteCode}
+                link={embed.view.external}
+                onOpen={rest.onOpen}
+                style={rest.style}
+              />
+            </Suspense>
           </ContentHider>
         )
       }
@@ -159,12 +181,14 @@ function MediaEmbed({
         <ContentHider
           modui={rest.moderation?.ui('contentMedia')}
           activeStyle={[a.mt_sm]}>
-          <ExternalEmbed
-            link={embed.view.external}
-            onOpen={rest.onOpen}
-            post={rest.post}
-            style={[a.mt_sm, rest.style]}
-          />
+          <Suspense fallback={null}>
+            <LazyExternalEmbed
+              link={embed.view.external}
+              onOpen={rest.onOpen}
+              post={rest.post}
+              style={[a.mt_sm, rest.style]}
+            />
+          </Suspense>
         </ContentHider>
       )
     }
@@ -200,7 +224,7 @@ function ExternalCardEmbed({
   ...rest
 }: CommonProps & {
   embed: EmbedType<'link'>
-  Card: typeof AtCard | typeof StandardSiteEmbed
+  Card: typeof LazyAtCard | typeof LazyStandardSiteEmbed
 }) {
   const postModerationDecision = rest.moderation
   const moderationOpts = useModerationOpts()
@@ -219,12 +243,14 @@ function ExternalCardEmbed({
 
   return (
     <ContentHider modui={mergeModUIResults(...moduis)} activeStyle={[a.mt_sm]}>
-      <Card
-        view={external}
-        authorDid={getEmbedCreator(rest.post?.record, external.uri)}
-        onEmbedInteractionCallback={rest.onOpen}
-        style={[a.mt_sm, rest.style]}
-      />
+      <Suspense fallback={null}>
+        <Card
+          view={external}
+          authorDid={getEmbedCreator(rest.post?.record, external.uri)}
+          onEmbedInteractionCallback={rest.onOpen}
+          style={[a.mt_sm, rest.style]}
+        />
+      </Suspense>
     </ContentHider>
   )
 }
@@ -239,21 +265,27 @@ function RecordEmbed({
     case 'feed': {
       return (
         <View style={a.mt_sm}>
-          <ModeratedFeedEmbed embed={embed} {...rest} />
+          <Suspense fallback={null}>
+            <LazyModeratedFeedEmbed embed={embed} {...rest} />
+          </Suspense>
         </View>
       )
     }
     case 'list': {
       return (
         <View style={a.mt_sm}>
-          <ModeratedListEmbed embed={embed} />
+          <Suspense fallback={null}>
+            <LazyModeratedListEmbed embed={embed} />
+          </Suspense>
         </View>
       )
     }
     case 'starter_pack': {
       return (
         <View style={a.mt_sm}>
-          <StarterPackCard starterPack={embed.view} />
+          <Suspense fallback={null}>
+            <LazyStarterPackCard starterPack={embed.view} />
+          </Suspense>
         </View>
       )
     }
@@ -360,7 +392,7 @@ export function QuoteEmbed({
   const showPostNumber = useHasThreadItemPostNumber(embed.view)
 
   const richText = useMemo(() => {
-    if (!bsky.isType(app.bsky.feed.post, quote.record)) return undefined
+    if (!bsky.isType(appBskyFeedPost, quote.record)) return undefined
     const {text, facets} = quote.record
     return text.trim()
       ? new RichTextAPI({text: text, facets: facets})

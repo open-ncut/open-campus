@@ -1,7 +1,12 @@
 import {act} from 'react'
 import {fireEvent, render, screen} from '@testing-library/react-native'
 
-import {com} from '#/lexicons'
+import {
+  main as comAtprotoServerRequestEmailUpdate,
+} from '#/lexicons/com/atproto/server/requestEmailUpdate'
+import {
+  main as comAtprotoServerUpdateEmail,
+} from '#/lexicons/com/atproto/server/updateEmail'
 import {DisableEmail2FADialog} from '../DisableEmail2FADialog'
 
 const mockCall = jest.fn()
@@ -133,7 +138,7 @@ describe('DisableEmail2FADialog', () => {
     fireEvent.press(screen.getByTestId('sendEmailButton'))
     expect(await screen.findByTestId('confirmationCode')).toBeTruthy()
     expect(mockCall).toHaveBeenCalledTimes(1)
-    expect(mockCall).toHaveBeenCalledWith(com.atproto.server.requestEmailUpdate)
+    expect(mockCall).toHaveBeenCalledWith(comAtprotoServerRequestEmailUpdate)
   })
 
   it('reveals the code field without requesting an email via "I have a code"', () => {
@@ -154,7 +159,7 @@ describe('DisableEmail2FADialog', () => {
       fireEvent.press(screen.getByTestId('confirmBtn'))
       await Promise.resolve()
     })
-    expect(mockCall).toHaveBeenCalledWith(com.atproto.server.updateEmail, {
+    expect(mockCall).toHaveBeenCalledWith(comAtprotoServerUpdateEmail, {
       email: 'alice@example.com',
       token: 'ABCDE-23456',
       emailAuthFactor: false,
@@ -173,7 +178,7 @@ describe('DisableEmail2FADialog', () => {
       fireEvent(getInput(), 'submitEditing')
       await Promise.resolve()
     })
-    expect(mockCall).toHaveBeenCalledWith(com.atproto.server.updateEmail, {
+    expect(mockCall).toHaveBeenCalledWith(comAtprotoServerUpdateEmail, {
       email: 'alice@example.com',
       token: 'ABCDE-23456',
       emailAuthFactor: false,

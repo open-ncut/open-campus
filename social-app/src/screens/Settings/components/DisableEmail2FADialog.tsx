@@ -18,7 +18,12 @@ import {Loader} from '#/components/Loader'
 import * as Toast from '#/components/Toast'
 import {P, Text} from '#/components/Typography'
 import {IS_NATIVE} from '#/env'
-import {com} from '#/lexicons'
+import {
+  main as comAtprotoServerRequestEmailUpdate,
+} from '#/lexicons/com/atproto/server/requestEmailUpdate'
+import {
+  main as comAtprotoServerUpdateEmail,
+} from '#/lexicons/com/atproto/server/updateEmail'
 
 enum Stages {
   Email,
@@ -46,7 +51,7 @@ export function DisableEmail2FADialog({
     setError('')
     setIsProcessing(true)
     try {
-      await pdsClient.call(com.atproto.server.requestEmailUpdate)
+      await pdsClient.call(comAtprotoServerRequestEmailUpdate)
       setStage(Stages.ConfirmCode)
     } catch (e) {
       setError(cleanError(String(e)))
@@ -60,7 +65,7 @@ export function DisableEmail2FADialog({
     try {
       if (currentAccount?.email) {
         const token = confirmationCode.trim()
-        await pdsClient.call(com.atproto.server.updateEmail, {
+        await pdsClient.call(comAtprotoServerUpdateEmail, {
           email: currentAccount.email,
           token: checkAndFormatResetCode(token) || token,
           emailAuthFactor: false,
@@ -75,7 +80,7 @@ export function DisableEmail2FADialog({
        * declares that case as `InvalidToken`, so match the code instead.
        */
       if (
-        matchXrpcError(e, com.atproto.server.updateEmail) === 'InvalidToken'
+        matchXrpcError(e, comAtprotoServerUpdateEmail) === 'InvalidToken'
       ) {
         setError(_(msg`Invalid 2FA confirmation code.`))
       } else {

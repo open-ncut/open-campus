@@ -731,6 +731,9 @@ module.exports = function (_config) {
       },
       experiments: {
         baseUrl: '/static',
+        chunking: {
+          mode: 'granular',
+        },
         buildCacheProvider: USE_LOCAL_BUILD_CACHE
           ? {
               /*

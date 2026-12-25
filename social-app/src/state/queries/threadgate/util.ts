@@ -1,7 +1,14 @@
 import {type AtUriString, toDatetimeString} from '@atproto/syntax'
 
 import {type ThreadgateAllowUISetting} from '#/state/queries/threadgate/types'
-import {app} from '#/lexicons'
+import {type app} from '#/lexicons'
+import {
+  followerRule as appBskyFeedThreadgateFollowerRule,
+  followingRule as appBskyFeedThreadgateFollowingRule,
+  listRule as appBskyFeedThreadgateListRule,
+  main as appBskyFeedThreadgate,
+  mentionRule as appBskyFeedThreadgateMentionRule,
+} from '#/lexicons/app/bsky/feed/threadgate'
 import * as bsky from '#/types/bsky'
 
 /*
@@ -14,7 +21,7 @@ export function threadgateViewToAllowUISetting(
   // Validate the record for clarity, since backwards compat code is a little confusing
   const threadgate =
     threadgateView &&
-    bsky.matches(app.bsky.feed.threadgate, threadgateView.record)
+    bsky.matches(appBskyFeedThreadgate, threadgateView.record)
       ? threadgateView.record
       : undefined
   return threadgateRecordToAllowUISetting(threadgate)
@@ -45,13 +52,13 @@ export function threadgateRecordToAllowUISetting(
   const settings: ThreadgateAllowUISetting[] = threadgate.allow
     .map(allow => {
       let setting: ThreadgateAllowUISetting | undefined
-      if (bsky.isType(app.bsky.feed.threadgate.mentionRule, allow)) {
+      if (bsky.isType(appBskyFeedThreadgateMentionRule, allow)) {
         setting = {type: 'mention'}
-      } else if (bsky.isType(app.bsky.feed.threadgate.followingRule, allow)) {
+      } else if (bsky.isType(appBskyFeedThreadgateFollowingRule, allow)) {
         setting = {type: 'following'}
-      } else if (bsky.isType(app.bsky.feed.threadgate.listRule, allow)) {
+      } else if (bsky.isType(appBskyFeedThreadgateListRule, allow)) {
         setting = {type: 'list', list: allow.list}
-      } else if (bsky.isType(app.bsky.feed.threadgate.followerRule, allow)) {
+      } else if (bsky.isType(appBskyFeedThreadgateFollowerRule, allow)) {
         setting = {type: 'followers'}
       }
       return setting

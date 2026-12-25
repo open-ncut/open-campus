@@ -110,7 +110,7 @@ export function BookmarksAnnouncement() {
               ]}>
               <Image
                 accessibilityIgnoresInvertColors
-                source={require('../../../../assets/images/bookmarks_announcement_nux.webp')}
+                source={require('../../../../assets/images/bookmarks_announcement_nux.avif')}
                 style={[
                   a.w_full,
                   {

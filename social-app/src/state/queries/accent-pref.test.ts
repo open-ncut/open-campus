@@ -1,11 +1,13 @@
 import {describe, expect, it} from '@jest/globals'
 
-import {social} from '#/lexicons'
+import {
+  accentPref as socialOpencampusDefsAccentPref,
+} from '#/lexicons/social/opencampus/defs'
 import {ACCENT_PREF_TYPE, parseAccentPref} from './accent-pref-core'
 
 describe('accent preference', () => {
   it('matches the lexicon type', () => {
-    expect(ACCENT_PREF_TYPE).toBe(social.opencampus.defs.accentPref.$type)
+    expect(ACCENT_PREF_TYPE).toBe(socialOpencampusDefsAccentPref.$type)
   })
 
   it('reports missing entries', () => {

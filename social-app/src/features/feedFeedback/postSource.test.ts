@@ -8,11 +8,10 @@ import {
   usePostSource,
 } from './postSource'
 
-// The real modules pull in Reanimated and the feed list, which need native code.
+// The real module pulls in Reanimated, which needs its native half.
 jest.mock('#/state/queries/feed', () => ({
   isFeedSourceFeedInfo: () => false,
 }))
-jest.mock('#/view/com/posts/PostFeed', () => ({getItemsForFeedback: () => []}))
 jest.mock('#/state/session', () => ({useAppviewClient: () => ({})}))
 jest.mock('#/analytics', () => ({useAnalytics: () => ({})}))
 

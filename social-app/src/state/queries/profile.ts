@@ -8,135 +8,48 @@ import {
   toDatetimeString,
 } from '@atproto/syntax'
 import {
-  deleteFollow,
-  follow,
-  muteActor,
-  unmuteActor,
-  upsertProfile,
-} from '@bsky/sdk'
-import {
   type InfiniteData,
-  keepPreviousData,
-  type QueryClient,
   useMutation,
-  useQuery,
   useQueryClient,
 } from '@tanstack/react-query'
 
-import {uploadBlob} from '#/lib/api'
+import {uploadBlob} from '#/lib/api/upload-blob'
 import {until} from '#/lib/async/until'
 import {useToggleMutationQueue} from '#/lib/hooks/useToggleMutationQueue'
 import {updateProfileShadow} from '#/state/cache/profile-shadow'
 import {type Shadow} from '#/state/cache/types'
 import {type ImageMeta} from '#/state/gallery'
-import {STALE} from '#/state/queries'
 import {invalidateContentFilteredLists} from '#/state/queries/content-filters'
-import {resetProfilePostsQueries} from '#/state/queries/post-feed'
+import {resetProfilePostsQueries} from '#/state/queries/post-feed-reset'
 import {RQKEY as PROFILE_FOLLOWS_RQKEY} from '#/state/queries/profile-follows'
 import {
-  unstableCacheProfileView,
-  useUnstableProfileViewCache,
-} from '#/state/queries/unstable-profile-cache'
+  findProfileQueryData,
+  profilesQueryKeyRoot,
+  RQKEY,
+} from '#/state/queries/profile-query'
 import {useUpdateProfileVerificationCache} from '#/state/queries/verification/useUpdateProfileVerificationCache'
 import {useAppviewClient, usePdsClient, useSession} from '#/state/session'
 import * as userActionHistory from '#/state/userActionHistory'
 import {useAnalytics} from '#/analytics'
 import {type Metrics, toClout} from '#/analytics/metrics'
-import {app} from '#/lexicons'
+import {type app} from '#/lexicons'
+import {
+  main as appBskyActorGetProfile,
+} from '#/lexicons/app/bsky/actor/getProfile'
+import {main as appBskyGraphBlock} from '#/lexicons/app/bsky/graph/block'
+import {
+  main as appBskyGraphGetSuggestedFollowsByActor,
+} from '#/lexicons/app/bsky/graph/getSuggestedFollowsByActor'
 import type * as bsky from '#/types/bsky'
 import {
   ProgressGuideAction,
   useProgressGuideControls,
 } from '../shell/progress-guide'
-import {RQKEY_ROOT as RQKEY_LIST_CONVOS} from './messages/list-conversations'
+import {CONVO_LIST_RQKEY_ROOT as RQKEY_LIST_CONVOS} from './messages/convo-list-key'
 import {RQKEY as RQKEY_MY_BLOCKED} from './my-blocked-accounts'
 import {RQKEY as RQKEY_MY_MUTED} from './my-muted-accounts'
 
-export * from '#/state/queries/unstable-profile-cache'
-/**
- * @deprecated use {@link unstableCacheProfileView} instead
- */
-export const precacheProfile = unstableCacheProfileView
-
-const RQKEY_ROOT = 'profile'
-export const RQKEY = (did: string) => [RQKEY_ROOT, did]
-
-export const profilesQueryKeyRoot = 'profiles'
-export const profilesQueryKey = (handles: string[]) => [
-  profilesQueryKeyRoot,
-  handles,
-]
-
-export function useProfileQuery({
-  did,
-  staleTime = STALE.SECONDS.FIFTEEN,
-}: {
-  did: string | undefined
-  staleTime?: number
-}) {
-  const client = useAppviewClient()
-  const {getUnstableProfile} = useUnstableProfileViewCache()
-  return useQuery<app.bsky.actor.defs.ProfileViewDetailed>({
-    // WARNING
-    // this staleTime is load-bearing
-    // if you remove it, the UI infinite-loops
-    // -prf
-    staleTime,
-    refetchOnWindowFocus: true,
-    queryKey: RQKEY(did ?? ''),
-    queryFn: async () => {
-      return await client.call(app.bsky.actor.getProfile, {
-        actor: (did ?? '') as AtIdentifierString,
-      })
-    },
-    placeholderData: () => {
-      if (!did) return
-      return getUnstableProfile(did) as app.bsky.actor.defs.ProfileViewDetailed
-    },
-    enabled: !!did,
-  })
-}
-
-export function useProfilesQuery({
-  handles,
-  maintainData,
-}: {
-  handles: string[]
-  maintainData?: boolean
-}) {
-  const client = useAppviewClient()
-  return useQuery({
-    enabled: handles.length > 0,
-    staleTime: STALE.MINUTES.FIVE,
-    queryKey: profilesQueryKey(handles),
-    queryFn: async () => {
-      return await client.call(app.bsky.actor.getProfiles, {
-        actors: handles as AtIdentifierString[],
-      })
-    },
-    placeholderData: maintainData ? keepPreviousData : undefined,
-  })
-}
-
-export function usePrefetchProfileQuery() {
-  const client = useAppviewClient()
-  const queryClient = useQueryClient()
-  const prefetchProfileQuery = useCallback(
-    async (did: string) => {
-      await queryClient.prefetchQuery({
-        staleTime: STALE.SECONDS.THIRTY,
-        queryKey: RQKEY(did),
-        queryFn: async () => {
-          return await client.call(app.bsky.actor.getProfile, {
-            actor: (did || '') as AtIdentifierString,
-          })
-        },
-      })
-    },
-    [queryClient, client],
-  )
-  return prefetchProfileQuery
-}
+export * from '#/state/queries/profile-query'
 
 interface ProfileUpdateParams {
   profile: app.bsky.actor.defs.ProfileViewDetailed
@@ -181,6 +94,7 @@ export function useProfileUpdateMutation() {
           newUserBanner.mime,
         )
       }
+      const {upsertProfile} = await import('@bsky/sdk')
       await pdsClient.call(upsertProfile, async existing => {
         let next: Un$Typed<app.bsky.actor.profile.Main> = existing || {}
         if (typeof updates === 'function') {
@@ -361,7 +275,7 @@ export function useProfileFollowMutationQueue(
 
       if (finalFollowingUri) {
         void client
-          .call(app.bsky.graph.getSuggestedFollowsByActor, {
+          .call(appBskyGraphGetSuggestedFollowsByActor, {
             actor: did,
           })
           .then(res => {
@@ -429,6 +343,7 @@ function useProfileFollowMutation(
         position,
         contextProfileDid,
       })
+      const {follow} = await import('@bsky/sdk')
       return await pdsClient.call(follow, {did: did as DidString})
     },
   })
@@ -442,6 +357,7 @@ function useProfileUnfollowMutation(
   return useMutation<void, Error, {did: string; followUri: string}>({
     mutationFn: async ({followUri}) => {
       ax.metric('profile:unfollow', {logContext})
+      const {deleteFollow} = await import('@bsky/sdk')
       return await pdsClient.call(deleteFollow, followUri as AtUriString)
     },
   })
@@ -560,6 +476,7 @@ function useProfileMuteMutation() {
   const appviewClient = useAppviewClient()
   return useMutation({
     mutationFn: async ({did}: {did: DidString}) => {
+      const {muteActor} = await import('@bsky/sdk')
       await appviewClient.call(muteActor, {actor: did})
     },
     onSuccess() {
@@ -574,6 +491,7 @@ function useProfileMuteRepostsMutation() {
   const appviewClient = useAppviewClient()
   return useMutation({
     mutationFn: async ({did}: {did: DidString}) => {
+      const {muteActor} = await import('@bsky/sdk')
       await appviewClient.call(muteActor, {
         actor: did,
         onlyReposts: true,
@@ -591,6 +509,7 @@ function useProfileUnmuteMutation() {
   const appviewClient = useAppviewClient()
   return useMutation({
     mutationFn: async ({did}: {did: DidString}) => {
+      const {unmuteActor} = await import('@bsky/sdk')
       await appviewClient.call(unmuteActor, {actor: did})
     },
     onSuccess() {
@@ -671,7 +590,7 @@ function useProfileBlockMutation() {
       if (!currentAccount) {
         throw new Error('Not signed in')
       }
-      return await pdsClient.create(app.bsky.graph.block, {
+      return await pdsClient.create(appBskyGraphBlock, {
         // the mutation takes the did as a plain string
         subject: did as DidString,
         createdAt: toDatetimeString(new Date()),
@@ -694,7 +613,7 @@ function useProfileUnblockMutation() {
         throw new Error('Not signed in')
       }
       const {rkeySafe: rkey} = new AtUri(blockUri)
-      await pdsClient.delete(app.bsky.graph.block, {
+      await pdsClient.delete(appBskyGraphBlock, {
         repo: currentAccount.did,
         rkey,
       })
@@ -718,49 +637,8 @@ async function whenAppViewReady(
     1e3, // 1s delay between tries
     fn,
     async () =>
-      await client.call(app.bsky.actor.getProfile, {
+      await client.call(appBskyActorGetProfile, {
         actor: actor as AtIdentifierString,
       }),
-  )
-}
-
-export function* findAllProfilesInQueryData(
-  queryClient: QueryClient,
-  did: string,
-): Generator<app.bsky.actor.defs.ProfileViewDetailed, void> {
-  const profileQueryDatas =
-    queryClient.getQueriesData<app.bsky.actor.defs.ProfileViewDetailed>({
-      queryKey: [RQKEY_ROOT],
-    })
-  for (const [_queryKey, queryData] of profileQueryDatas) {
-    if (!queryData) {
-      continue
-    }
-    if (queryData.did === did) {
-      yield queryData
-    }
-  }
-  const profilesQueryDatas =
-    queryClient.getQueriesData<app.bsky.actor.getProfiles.$OutputBody>({
-      queryKey: [profilesQueryKeyRoot],
-    })
-  for (const [_queryKey, queryData] of profilesQueryDatas) {
-    if (!queryData) {
-      continue
-    }
-    for (let profile of queryData.profiles) {
-      if (profile.did === did) {
-        yield profile
-      }
-    }
-  }
-}
-
-export function findProfileQueryData(
-  queryClient: QueryClient,
-  did: string,
-): app.bsky.actor.defs.ProfileViewDetailed | undefined {
-  return queryClient.getQueryData<app.bsky.actor.defs.ProfileViewDetailed>(
-    RQKEY(did),
   )
 }

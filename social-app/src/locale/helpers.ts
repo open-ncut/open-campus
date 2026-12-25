@@ -1,36 +1,11 @@
 import * as bcp47Match from 'bcp-47-match'
 
 import {hasProp} from '#/lib/type-guards'
-import {app} from '#/lexicons'
+import {type app} from '#/lexicons'
+import {main as appBskyFeedPost} from '#/lexicons/app/bsky/feed/post'
 import * as bsky from '#/types/bsky'
-import {
-  AppLanguage,
-  type Language,
-  LANGUAGES_MAP_CODE2,
-  LANGUAGES_MAP_CODE3,
-} from './languages'
+import {AppLanguage, type Language} from './languages'
 
-export function code2ToCode3(lang: string): string {
-  if (lang.length === 2) {
-    return LANGUAGES_MAP_CODE2[lang]?.code3 || lang
-  }
-  return lang
-}
-
-export function code3ToCode2(lang: string): string {
-  if (lang.length === 3) {
-    return LANGUAGES_MAP_CODE3[lang]?.code2 || lang
-  }
-  return lang
-}
-
-export function code3ToCode2Strict(lang: string): string | undefined {
-  if (lang.length === 3) {
-    return LANGUAGES_MAP_CODE3[lang]?.code2
-  }
-
-  return undefined
-}
 
 const displayNamesCache = new Map<string, Intl.DisplayNames>()
 
@@ -62,7 +37,7 @@ function getLocalizedLanguage(
 }
 
 export function getPostLanguageTags(post: app.bsky.feed.defs.PostView) {
-  return bsky.isType(app.bsky.feed.post, post.record) &&
+  return bsky.isType(appBskyFeedPost, post.record) &&
     hasProp(post.record, 'langs') &&
     Array.isArray(post.record.langs)
     ? post.record.langs
@@ -76,13 +51,6 @@ export function languageName(language: Language, appLang: string): string {
   }
 
   return getLocalizedLanguage(language.code2, appLang) || language.name
-}
-
-export function codeToLanguageName(lang2or3: string, appLang: string): string {
-  const code2 = code3ToCode2(lang2or3)
-  const knownLanguage = LANGUAGES_MAP_CODE2[code2]
-
-  return knownLanguage ? languageName(knownLanguage, appLang) : code2
 }
 
 export function getPostLanguage(

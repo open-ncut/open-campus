@@ -8,7 +8,9 @@ import {getContentLanguages} from '#/state/preferences/languages'
 import {STALE} from '#/state/queries'
 import {usePreferencesQuery} from '#/state/queries/preferences'
 import {useAppviewClient} from '#/state/session'
-import {app} from '#/lexicons'
+import {
+  main as appBskyUnspeccedGetOnboardingSuggestedStarterPacks,
+} from '#/lexicons/app/bsky/unspecced/getOnboardingSuggestedStarterPacks'
 
 export const createOnboardingSuggestedStarterPacksQueryKey = (
   interests?: string[],
@@ -31,7 +33,7 @@ export function useOnboardingSuggestedStarterPacksQuery({
     queryKey: createOnboardingSuggestedStarterPacksQueryKey(overrideInterests),
     queryFn: async () => {
       const data = await client.call(
-        app.bsky.unspecced.getOnboardingSuggestedStarterPacks,
+        appBskyUnspeccedGetOnboardingSuggestedStarterPacks,
         {limit: 6},
         {
           headers: {

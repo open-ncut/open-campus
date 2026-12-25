@@ -7,15 +7,15 @@ import {
   useState,
 } from 'react'
 
-import {usePrefetchJoinLinkPreviews} from '#/state/queries/join-links'
+import {usePrefetchJoinLinkPreviews} from '#/state/queries/usePrefetchJoinLinkPreviews'
 import {useSession} from '#/state/session'
 import {
   useActiveGroupChatJoinRequest,
   useSetActiveLanding,
 } from '#/state/shell/landing'
-import * as Dialog from '#/components/Dialog'
-import {type DialogControlProps} from '#/components/Dialog'
+import {useDialogControl} from '#/components/Dialog/context'
 import {createLazyDialog} from '#/components/Dialog/LazyDialog'
+import {type DialogControlProps} from '#/components/Dialog/types'
 
 function useVerifyEmailDialogControl() {
   return useIntentDialogs().verifyEmailDialogControl
@@ -54,11 +54,11 @@ Context.displayName = 'IntentDialogsContext'
 export const useIntentDialogs = () => useContext(Context)
 
 export function Provider({children}: {children: React.ReactNode}) {
-  const verifyEmailDialogControl = Dialog.useDialogControl()
+  const verifyEmailDialogControl = useDialogControl()
   const [verifyEmailState, setVerifyEmailState] = useState<
     {code: string} | undefined
   >()
-  const groupChatJoinDialogControl = Dialog.useDialogControl()
+  const groupChatJoinDialogControl = useDialogControl()
   const [groupChatJoinState, setGroupChatJoinState] = useState<
     {code: string} | undefined
   >()

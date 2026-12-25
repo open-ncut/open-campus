@@ -14,14 +14,19 @@ import {RemoveScrollBar} from 'react-remove-scroll-bar'
 
 import {useIntentHandler} from '#/lib/hooks/useIntentHandler'
 import {type NavigationProp} from '#/lib/routes/types'
+import {STALE} from '#/state/queries'
+import {usePreferencesQuery} from '#/state/queries/preferences'
+import {useProfileQuery} from '#/state/queries/profile-query'
 import {useSession} from '#/state/session'
 import {useIsDrawerOpen, useSetDrawerOpen} from '#/state/shell'
+import {useComposerState} from '#/state/shell/composer'
 import {useCloseAllActiveElements} from '#/state/util'
 import {ErrorBoundary} from '#/view/com/util/ErrorBoundary'
 import {atoms as a, select, useBreakpoints, useTheme, utils} from '#/alf'
 import {AgeAssuranceRedirectDialog} from '#/components/ageAssurance/AgeAssuranceRedirectDialog'
 import {createLazyDialog} from '#/components/Dialog/LazyDialog'
 import {useGlobalDialogsControlContext} from '#/components/dialogs/Context'
+import {isSnoozed} from '#/components/dialogs/nuxs/snoozing'
 import {useWelcomeModal} from '#/components/hooks/useWelcomeModal'
 import {useLightbox} from '#/components/Lightbox/state'
 import {
@@ -33,8 +38,10 @@ import {useAgeAssurance} from '#/ageAssurance'
 import {RedirectOverlay} from '#/ageAssurance/components/RedirectOverlay'
 import {PassiveAnalytics} from '#/analytics/PassiveAnalytics'
 import {FlatNavigator, RoutesContainer} from '#/Navigation'
-import {Composer} from './Composer'
 
+const LazyComposer = lazy(() =>
+  import('./Composer').then(m => ({default: m.Composer})),
+)
 const LazyDeactivated = lazy(() =>
   import('#/screens/Deactivated').then(m => ({default: m.Deactivated})),
 )
@@ -64,6 +71,18 @@ const LazyLightbox = lazy(() =>
   import('#/components/Lightbox').then(m => ({default: m.Lightbox})),
 )
 
+function LazyComposerSlot() {
+  const composerState = useComposerState()
+  if (!composerState) {
+    return null
+  }
+  return (
+    <Suspense fallback={null}>
+      <LazyComposer />
+    </Suspense>
+  )
+}
+
 function LazyLightboxSlot() {
   const {activeLightbox} = useLightbox()
   if (!activeLightbox) {
@@ -72,6 +91,38 @@ function LazyLightboxSlot() {
   return (
     <Suspense fallback={null}>
       <LazyLightbox />
+    </Suspense>
+  )
+}
+
+const GROUP_CHATS_NUX_CUTOFF_MS = Date.parse('2026-06-11T00:00:00.000Z')
+
+function LazyNuxDialogsSlot() {
+  const {currentAccount} = useSession()
+  const {data: preferences} = usePreferencesQuery()
+  const {data: profile} = useProfileQuery({
+    did: currentAccount?.did,
+    staleTime: STALE.INFINITY,
+  })
+  if (
+    !preferences ||
+    !profile?.createdAt ||
+    profile.createdAt === '0001-01-01T00:00:00.000Z'
+  ) {
+    return null
+  }
+  if (Date.parse(profile.createdAt) > GROUP_CHATS_NUX_CUTOFF_MS) {
+    return null
+  }
+  const completed = preferences.bskyAppState?.nuxs?.some(
+    n => n.id === 'GroupChatsAnnouncement' && n.completed,
+  )
+  if (completed || isSnoozed()) {
+    return null
+  }
+  return (
+    <Suspense fallback={null}>
+      <LazyNuxDialogs />
     </Suspense>
   )
 }
@@ -144,18 +195,14 @@ function ShellInner() {
       <ErrorBoundary>
         <FlatNavigator layout={drawerLayout} />
       </ErrorBoundary>
-      <Composer />
+      <LazyComposerSlot />
       <LazyMutedWordsDialog />
       <LazySigninDialog />
       <LazyEmailDialog />
       <AgeAssuranceRedirectDialog />
       <LazyLinkWarningDialog />
       <LazyLightboxSlot />
-      {hasSession && (
-        <Suspense fallback={null}>
-          <LazyNuxDialogs />
-        </Suspense>
-      )}
+      {hasSession && <LazyNuxDialogsSlot />}
       <LazyGlobalReportDialog />
 
       {welcomeModalControl.isOpen && (

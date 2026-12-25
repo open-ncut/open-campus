@@ -14,7 +14,21 @@ import {
   Unlock_Stroke2_Corner2_Rounded as UnlockIcon,
 } from '#/components/icons/Lock'
 import {PencilLine_Stroke2_Corner0_Rounded as PencilIcon} from '#/components/icons/Pencil'
-import {chat} from '#/lexicons'
+import {type chat} from '#/lexicons'
+import {
+  systemMessageDataAddMember as chatBskyConvoDefsSystemMessageDataAddMember,
+  systemMessageDataCreateJoinLink as chatBskyConvoDefsSystemMessageDataCreateJoinLink,
+  systemMessageDataDisableJoinLink as chatBskyConvoDefsSystemMessageDataDisableJoinLink,
+  systemMessageDataEditGroup as chatBskyConvoDefsSystemMessageDataEditGroup,
+  systemMessageDataEditJoinLink as chatBskyConvoDefsSystemMessageDataEditJoinLink,
+  systemMessageDataEnableJoinLink as chatBskyConvoDefsSystemMessageDataEnableJoinLink,
+  systemMessageDataLockConvo as chatBskyConvoDefsSystemMessageDataLockConvo,
+  systemMessageDataLockConvoPermanently as chatBskyConvoDefsSystemMessageDataLockConvoPermanently,
+  systemMessageDataMemberJoin as chatBskyConvoDefsSystemMessageDataMemberJoin,
+  systemMessageDataMemberLeave as chatBskyConvoDefsSystemMessageDataMemberLeave,
+  systemMessageDataRemoveMember as chatBskyConvoDefsSystemMessageDataRemoveMember,
+  systemMessageDataUnlockConvo as chatBskyConvoDefsSystemMessageDataUnlockConvo,
+} from '#/lexicons/chat/bsky/convo/defs'
 import * as bsky from '#/types/bsky'
 
 export type SystemMessageAction =
@@ -49,7 +63,7 @@ export function getSystemMessageInfo(
   relatedProfiles: Map<string, chat.bsky.actor.defs.ProfileViewBasic>,
   opts = {short: false},
 ): SystemMessageInfo | null {
-  if (bsky.isType(chat.bsky.convo.defs.systemMessageDataAddMember, data)) {
+  if (bsky.isType(chatBskyConvoDefsSystemMessageDataAddMember, data)) {
     const action = getProfileAction(data.member, relatedProfiles)
     return {
       Icon: JoinIcon,
@@ -63,7 +77,7 @@ export function getSystemMessageInfo(
       action: action ?? undefined,
     }
   } else if (
-    bsky.isType(chat.bsky.convo.defs.systemMessageDataRemoveMember, data)
+    bsky.isType(chatBskyConvoDefsSystemMessageDataRemoveMember, data)
   ) {
     const action = getProfileAction(data.member, relatedProfiles)
     return {
@@ -78,7 +92,7 @@ export function getSystemMessageInfo(
       action: action ?? undefined,
     }
   } else if (
-    bsky.isType(chat.bsky.convo.defs.systemMessageDataMemberJoin, data)
+    bsky.isType(chatBskyConvoDefsSystemMessageDataMemberJoin, data)
   ) {
     const action = getProfileAction(data.member, relatedProfiles)
     return {
@@ -93,7 +107,7 @@ export function getSystemMessageInfo(
       action: action ?? undefined,
     }
   } else if (
-    bsky.isType(chat.bsky.convo.defs.systemMessageDataMemberLeave, data)
+    bsky.isType(chatBskyConvoDefsSystemMessageDataMemberLeave, data)
   ) {
     const action = getProfileAction(data.member, relatedProfiles)
     return {
@@ -108,22 +122,22 @@ export function getSystemMessageInfo(
       action: action ?? undefined,
     }
   } else if (
-    bsky.isType(chat.bsky.convo.defs.systemMessageDataLockConvo, data)
+    bsky.isType(chatBskyConvoDefsSystemMessageDataLockConvo, data)
   ) {
     return {Icon: LockIcon, message: msg`Chat locked`}
   } else if (
-    bsky.isType(chat.bsky.convo.defs.systemMessageDataUnlockConvo, data)
+    bsky.isType(chatBskyConvoDefsSystemMessageDataUnlockConvo, data)
   ) {
     return {Icon: UnlockIcon, message: msg`Chat unlocked`}
   } else if (
     bsky.isType(
-      chat.bsky.convo.defs.systemMessageDataLockConvoPermanently,
+      chatBskyConvoDefsSystemMessageDataLockConvoPermanently,
       data,
     )
   ) {
     return {Icon: LockIcon, message: msg`Chat ended`}
   } else if (
-    bsky.isType(chat.bsky.convo.defs.systemMessageDataEditGroup, data)
+    bsky.isType(chatBskyConvoDefsSystemMessageDataEditGroup, data)
   ) {
     return {
       Icon: PencilIcon,
@@ -133,7 +147,7 @@ export function getSystemMessageInfo(
           : msg`Chat title changed`,
     }
   } else if (
-    bsky.isType(chat.bsky.convo.defs.systemMessageDataCreateJoinLink, data)
+    bsky.isType(chatBskyConvoDefsSystemMessageDataCreateJoinLink, data)
   ) {
     return {
       Icon: ChainLinkIcon,
@@ -141,7 +155,7 @@ export function getSystemMessageInfo(
       action: {kind: 'inviteLink'},
     }
   } else if (
-    bsky.isType(chat.bsky.convo.defs.systemMessageDataEditJoinLink, data)
+    bsky.isType(chatBskyConvoDefsSystemMessageDataEditJoinLink, data)
   ) {
     return {
       Icon: ChainLinkIcon,
@@ -149,7 +163,7 @@ export function getSystemMessageInfo(
       action: {kind: 'inviteLink'},
     }
   } else if (
-    bsky.isType(chat.bsky.convo.defs.systemMessageDataEnableJoinLink, data)
+    bsky.isType(chatBskyConvoDefsSystemMessageDataEnableJoinLink, data)
   ) {
     return {
       Icon: ChainLinkIcon,
@@ -157,7 +171,7 @@ export function getSystemMessageInfo(
       action: {kind: 'inviteLink'},
     }
   } else if (
-    bsky.isType(chat.bsky.convo.defs.systemMessageDataDisableJoinLink, data)
+    bsky.isType(chatBskyConvoDefsSystemMessageDataDisableJoinLink, data)
   ) {
     return {
       Icon: ChainLinkBrokenIcon,

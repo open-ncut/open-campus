@@ -16,8 +16,8 @@ import {
   useListMetadataMutation,
 } from '#/state/queries/list'
 import {useAppviewClient} from '#/state/session'
+import {EditableUserAvatar} from '#/view/com/util/EditableUserAvatar'
 import {ErrorMessage} from '#/view/com/util/error/ErrorMessage'
-import {EditableUserAvatar} from '#/view/com/util/UserAvatar'
 import {atoms as a, useTheme, web} from '#/alf'
 import {Button, ButtonIcon, ButtonText} from '#/components/Button'
 import * as Dialog from '#/components/Dialog'

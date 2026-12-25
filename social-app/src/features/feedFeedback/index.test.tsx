@@ -4,7 +4,6 @@ import {act, renderHook} from '@testing-library/react-native'
 import {DISCOVER_FEED_URI} from '#/lib/constants'
 import {type FeedSourceFeedInfo} from '#/state/queries/feed'
 import {type FeedPostSliceItem} from '#/state/queries/post-feed'
-import {getItemsForFeedback} from '#/view/com/posts/PostFeed'
 import {
   FeedFeedbackProvider,
   type FeedFeedbackViewContext,
@@ -15,7 +14,11 @@ import {
   useFeedFeedbackCore,
   useFeedItemFeedback,
 } from '#/features/feedFeedback'
-import {app} from '#/lexicons'
+import {getItemsForFeedback} from '#/features/feedFeedback/items'
+import {type app} from '#/lexicons'
+import {
+  main as appBskyFeedSendInteractions,
+} from '#/lexicons/app/bsky/feed/sendInteractions'
 
 const mockCall = jest.fn((..._args: unknown[]) => Promise.resolve())
 const mockAnalytics = {
@@ -32,8 +35,10 @@ jest.mock('#/state/session', () => ({
   }),
 }))
 jest.mock('#/analytics', () => ({useAnalytics: () => mockAnalytics}))
-// Only used by onItemSeen, and importing it pulls in the whole feed list.
-jest.mock('#/view/com/posts/PostFeed', () => ({getItemsForFeedback: jest.fn()}))
+// Only used by onItemSeen, so stub out its mapping for these hook tests.
+jest.mock('#/features/feedFeedback/items', () => ({
+  getItemsForFeedback: jest.fn(),
+}))
 // The real module imports Reanimated, which needs its native half.
 jest.mock('#/state/queries/feed', () => ({
   isFeedSourceFeedInfo: (feed: {type: string}) => feed.type === 'feed',
@@ -84,7 +89,7 @@ function flush(feedInfo: FeedSourceFeedInfo = discover) {
   if (mockCall.mock.calls.length === 0) return []
   expect(mockCall).toHaveBeenCalledTimes(1)
   const [method, input, options] = mockCall.mock.calls[0]
-  expect(method).toBe(app.bsky.feed.sendInteractions)
+  expect(method).toBe(appBskyFeedSendInteractions)
   expect(input).toMatchObject({feed: feedInfo.uri})
   expect(options).toEqual({service: `${feedInfo.view?.did}#bsky_fg`})
   return (input as app.bsky.feed.sendInteractions.$InputBody).interactions

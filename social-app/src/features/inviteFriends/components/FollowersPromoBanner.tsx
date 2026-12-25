@@ -67,7 +67,7 @@ export function FollowersPromoBanner({
           ]}>
           <Image
             accessibilityIgnoresInvertColors
-            source={require('../../../../assets/images/invite_friends_promo_banner.webp')}
+            source={require('../../../../assets/images/invite_friends_promo_banner.avif')}
             style={{width: 126, height: 64, marginRight: 16}}
             contentFit="contain"
           />

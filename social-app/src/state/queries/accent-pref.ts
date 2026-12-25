@@ -1,12 +1,13 @@
 import {type Client, type Unknown$TypedObject} from '@atproto/lex'
-import {updatePreferences} from '@bsky/sdk'
-import {useMutation} from '@tanstack/react-query'
+import {useMutation, useQueryClient} from '@tanstack/react-query'
 
 import {logger} from '#/logger'
+import {rawPreferencesQueryKey} from '#/state/queries/raw-preferences'
 import {usePdsClient} from '#/state/session'
 import {getAccentThemes} from '#/alf/accent'
 import {type AccentId} from '#/alf/accentPresets'
-import {app, social} from '#/lexicons'
+import {main as appBskyActorGetPreferences} from '#/lexicons/app/bsky/actor/getPreferences'
+import {accentPref as socialOpencampusDefsAccentPref} from '#/lexicons/social/opencampus/defs'
 import {
   ACCENT_PREF_TYPE,
   parseAccentPref,
@@ -33,21 +34,36 @@ function isAccentPrefEntry(
  */
 export function useSetAccentPrefMutation() {
   const client = usePdsClient()
+  const queryClient = useQueryClient()
 
   return useMutation({
     mutationFn: async (accent: AccentId) => {
       if (!client.did) return
 
+      let nextEntry: Unknown$TypedObject | undefined
+
+      const {updatePreferences} = await import('@bsky/sdk')
       await client.call(updatePreferences, prefs => {
         const existing = prefs.find(isAccentPrefEntry)
         const color = getAccentThemes(accent).light.palette.primary_500
         const entry = {
           ...existing,
-          ...social.opencampus.defs.accentPref.$build({accent, color}),
+          ...socialOpencampusDefsAccentPref.$build({accent, color}),
         } as Unknown$TypedObject
+        nextEntry = entry
 
         return [...prefs.filter(p => !isAccentPrefEntry(p)), entry]
       })
+
+      if (nextEntry) {
+        queryClient.setQueryData<readonly unknown[] | undefined>(
+          rawPreferencesQueryKey,
+          preferences =>
+            preferences
+              ? [...preferences.filter(p => !isAccentPrefEntry(p)), nextEntry]
+              : preferences,
+        )
+      }
     },
     onError: error => {
       logger.warn('Failed to sync accent preference', {
@@ -64,6 +80,6 @@ export function useSetAccentPrefMutation() {
 export async function readAccentPref(
   client: Client,
 ): Promise<ParsedAccentPref> {
-  const res = await client.call(app.bsky.actor.getPreferences)
+  const res = await client.call(appBskyActorGetPreferences)
   return parseAccentPref(res.preferences)
 }

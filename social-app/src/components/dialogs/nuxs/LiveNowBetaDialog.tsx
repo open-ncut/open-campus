@@ -136,7 +136,7 @@ export function LiveNowBetaDialog() {
               ]}>
               <Image
                 accessibilityIgnoresInvertColors
-                source={require('../../../../assets/images/live_now_beta.webp')}
+                source={require('../../../../assets/images/live_now_beta.avif')}
                 style={[
                   a.w_full,
                   {

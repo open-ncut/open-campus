@@ -32,7 +32,15 @@ import {useAppviewClient, useSession} from '#/state/session'
 import {useMergeThreadgateHiddenReplies} from '#/state/threadgate-hidden-replies'
 import {useBreakpoints} from '#/alf'
 import {IS_WEB} from '#/env'
-import {app} from '#/lexicons'
+import {
+  threadItemPost as appBskyUnspeccedDefsThreadItemPost,
+} from '#/lexicons/app/bsky/unspecced/defs'
+import {
+  main as appBskyUnspeccedGetPostThreadOtherV2,
+} from '#/lexicons/app/bsky/unspecced/getPostThreadOtherV2'
+import {
+  main as appBskyUnspeccedGetPostThreadV2,
+} from '#/lexicons/app/bsky/unspecced/getPostThreadV2'
 import * as bsky from '#/types/bsky'
 
 export * from '#/state/queries/usePostThread/context'
@@ -75,7 +83,7 @@ export function usePostThread({anchor}: {anchor?: string}) {
     queryKey: postThreadQueryKey,
     async queryFn(ctx) {
       const placeholder = getThreadPlaceholder(qc, anchor!)
-      const data = await client.call(app.bsky.unspecced.getPostThreadV2, {
+      const data = await client.call(appBskyUnspeccedGetPostThreadV2, {
         anchor: anchor! as AtUriString,
         branchingFactor: view === 'linear' ? LINEAR_VIEW_BF : TREE_VIEW_BF,
         below,
@@ -84,7 +92,7 @@ export function usePostThread({anchor}: {anchor?: string}) {
 
       const cachedKnownLikers =
         placeholder &&
-        bsky.isType(app.bsky.unspecced.defs.threadItemPost, placeholder.value)
+        bsky.isType(appBskyUnspeccedDefsThreadItemPost, placeholder.value)
           ? placeholder.value.post.viewer?.knownLikers
           : undefined
       if (cachedKnownLikers?.actors.length) {
@@ -92,7 +100,7 @@ export function usePostThread({anchor}: {anchor?: string}) {
         if (
           anchorItem &&
           bsky.isType(
-            app.bsky.unspecced.defs.threadItemPost,
+            appBskyUnspeccedDefsThreadItemPost,
             anchorItem.value,
           ) &&
           !anchorItem.value.post.viewer?.knownLikers?.actors.length
@@ -193,7 +201,7 @@ export function usePostThread({anchor}: {anchor?: string}) {
     enabled: additionalQueryEnabled,
     queryKey: postThreadOtherQueryKey,
     async queryFn() {
-      return await client.call(app.bsky.unspecced.getPostThreadOtherV2, {
+      return await client.call(appBskyUnspeccedGetPostThreadOtherV2, {
         anchor: anchor! as AtUriString,
       })
     },

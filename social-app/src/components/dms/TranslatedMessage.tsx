@@ -3,7 +3,7 @@ import {Trans, useLingui} from '@lingui/react/macro'
 
 import {HITSLOP_30} from '#/lib/constants'
 import {useTranslate} from '#/lib/translation'
-import {codeToLanguageName} from '#/locale/helpers'
+import {codeToLanguageName} from '#/locale/languageMapHelpers'
 import {useLanguagePrefs} from '#/state/preferences'
 import {atoms as a, native, useTheme, web} from '#/alf'
 import {Button} from '#/components/Button'

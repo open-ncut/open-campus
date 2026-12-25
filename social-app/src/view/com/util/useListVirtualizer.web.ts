@@ -1,14 +1,15 @@
 import {useCallback, useEffect, useLayoutEffect, useRef, useState} from 'react'
 
 /** Height assumed for a row until this list has measured any of its rows. */
-const DEFAULT_ESTIMATED_ROW_HEIGHT = 200
+const DEFAULT_ESTIMATED_ROW_HEIGHT = 280
+const ESTIMATE_PRIOR_WEIGHT = 3
 /** How far past each edge of the viewport the window extends, in viewports. */
-const OVERSCAN = 1.5
+const OVERSCAN = 0.75
 /**
  * The window is only moved once the viewport gets this close to one of its
  * edges, in viewports, so scrolling re-renders in chunks rather than per row.
  */
-const MIN_OVERSCAN = 0.5
+const MIN_OVERSCAN = 0.25
 const HEIGHT_CACHE_LIMIT = 5000
 
 /**
@@ -130,11 +131,17 @@ export function useListVirtualizer({
    */
   let start = 0
   let end = Math.min(itemCount, initialNumToRender)
-  if (range) {
-    start = range.start
-    end = range.end
+  const activeRange =
+    range && range.startKey === 'loading' && !keys.includes('loading')
+      ? null
+      : range
+  if (activeRange) {
+    start = activeRange.start
+    end = activeRange.end
     const shiftedStart =
-      range.startKey === undefined ? -1 : keys.indexOf(range.startKey)
+      activeRange.startKey === undefined
+        ? -1
+        : keys.indexOf(activeRange.startKey)
     if (shiftedStart !== -1 && shiftedStart !== start) {
       end += shiftedStart - start
       start = shiftedStart
@@ -435,7 +442,13 @@ export function useListVirtualizer({
   // Pick up heights measured by an earlier mount of the same rows.
   useLayoutEffect(() => {
     if (!enabled) return
-    const seeded = seedHeights(heightsRef.current, keys, widthRef.current)
+    let baseHeights = heightsRef.current
+    if (baseHeights.has('loading') && !keys.includes('loading')) {
+      const next = new Map(baseHeights)
+      next.delete('loading')
+      baseHeights = next
+    }
+    const seeded = seedHeights(baseHeights, keys, widthRef.current)
     if (seeded !== heightsRef.current) {
       heightsRef.current = seeded
       setHeights(seeded)
@@ -511,6 +524,12 @@ function getEstimate(heights: ReadonlyMap<string, number>) {
   if (heights.size === 0) return DEFAULT_ESTIMATED_ROW_HEIGHT
   let total = 0
   for (const height of heights.values()) total += height
+  if (heights.size < ESTIMATE_PRIOR_WEIGHT) {
+    const missing = ESTIMATE_PRIOR_WEIGHT - heights.size
+    return (
+      (total + DEFAULT_ESTIMATED_ROW_HEIGHT * missing) / ESTIMATE_PRIOR_WEIGHT
+    )
+  }
   return total / heights.size
 }
 

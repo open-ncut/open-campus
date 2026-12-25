@@ -1,9 +1,13 @@
 import {type QueryClient, useQuery} from '@tanstack/react-query'
 
+import {registerProfileShadowScanner} from '#/state/cache/shadow-scanners'
 import {STALE} from '#/state/queries'
 import {createQueryKey} from '#/state/queries/util'
 import {useChatClient} from '#/state/session'
-import {chat} from '#/lexicons'
+import {type chat} from '#/lexicons'
+import {
+  main as chatBskyConvoGetConvoMembers,
+} from '#/lexicons/chat/bsky/convo/getConvoMembers'
 
 export const RQKEY_ROOT = 'listConvoMembers'
 export const listConvoMembersQueryKey = (convoId: string) =>
@@ -35,7 +39,7 @@ export function useListConvoMembersQuery({
       let cursor: string | undefined
 
       do {
-        const data = await client.call(chat.bsky.convo.getConvoMembers, {
+        const data = await client.call(chatBskyConvoGetConvoMembers, {
           convoId,
           cursor,
           limit: LIMIT,
@@ -69,3 +73,5 @@ export function* findAllProfilesInQueryData(
     }
   }
 }
+
+registerProfileShadowScanner(findAllProfilesInQueryData)

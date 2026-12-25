@@ -5,20 +5,27 @@ import {
   type ThreadItem,
   type TraversalMetadata,
 } from '#/state/queries/usePostThread/types'
-import {app} from '#/lexicons'
+import {type app} from '#/lexicons'
+import {main as appBskyFeedPost} from '#/lexicons/app/bsky/feed/post'
+import {
+  main as appBskyFeedThreadgate,
+} from '#/lexicons/app/bsky/feed/threadgate'
+import {
+  threadItemPost as appBskyUnspeccedDefsThreadItemPost,
+} from '#/lexicons/app/bsky/unspecced/defs'
 import {isDevMode} from '#/storage/hooks/dev-mode'
 import * as bsky from '#/types/bsky'
 
 export function getThreadgateRecord(
   view: app.bsky.unspecced.getPostThreadV2.$OutputBody['threadgate'],
 ) {
-  return bsky.isType(app.bsky.feed.threadgate, view?.record)
+  return bsky.isType(appBskyFeedThreadgate, view?.record)
     ? view?.record
     : undefined
 }
 
 export function getRootPostAtUri(post: app.bsky.feed.defs.PostView) {
-  if (bsky.isType(app.bsky.feed.post, post.record)) {
+  if (bsky.isType(appBskyFeedPost, post.record)) {
     /**
      * If the record has no `reply` field, it is a root post.
      */
@@ -46,7 +53,7 @@ export function getTraversalMetadata({
   nextItem?: ApiThreadItem
   parentMetadata?: TraversalMetadata
 }): TraversalMetadata {
-  if (!bsky.isType(app.bsky.unspecced.defs.threadItemPost, item.value)) {
+  if (!bsky.isType(appBskyUnspeccedDefsThreadItemPost, item.value)) {
     throw new Error(`Expected thread item to be a post`)
   }
   const repliesCount = item.value.post.replyCount || 0

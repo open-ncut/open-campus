@@ -34,7 +34,13 @@ import {RichText} from '#/components/RichText'
 import {Text} from '#/components/Typography'
 import {useAnalytics} from '#/analytics'
 import {IS_WEB, IS_WEB_MOBILE_ANDROID} from '#/env'
-import {app} from '#/lexicons'
+import {type app} from '#/lexicons'
+import {
+  starterPackView as appBskyGraphDefsStarterPackView,
+} from '#/lexicons/app/bsky/graph/defs'
+import {
+  main as appBskyGraphStarterpack,
+} from '#/lexicons/app/bsky/graph/starterpack'
 import * as bsky from '#/types/bsky'
 
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable)
@@ -69,8 +75,8 @@ export function LandingScreen({
   const isValid =
     starterPack &&
     starterPack.list &&
-    bsky.matches(app.bsky.graph.defs.starterPackView, starterPack) &&
-    bsky.matches(app.bsky.graph.starterpack, starterPack.record)
+    bsky.matches(appBskyGraphDefsStarterPackView, starterPack) &&
+    bsky.matches(appBskyGraphStarterpack, starterPack.record)
 
   useEffect(() => {
     if (isErrorStarterPack || (starterPack && !isValid)) {
@@ -83,7 +89,7 @@ export function LandingScreen({
   }
 
   // Just for types, this cannot be hit
-  if (!bsky.isType(app.bsky.graph.starterpack, starterPack.record)) {
+  if (!bsky.isType(appBskyGraphStarterpack, starterPack.record)) {
     return null
   }
 

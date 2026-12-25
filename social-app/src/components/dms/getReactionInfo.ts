@@ -3,7 +3,10 @@ import {msg} from '@lingui/core/macro'
 
 import {createSanitizedDisplayName} from '#/lib/moderation/create-sanitized-display-name'
 import {isDidBlockedInConvo} from '#/components/dms/getMessageInfo'
-import {chat} from '#/lexicons'
+import {type chat} from '#/lexicons'
+import {
+  messageAndReactionView as chatBskyConvoDefsMessageAndReactionView,
+} from '#/lexicons/chat/bsky/convo/defs'
 import * as bsky from '#/types/bsky'
 
 export type UserReactionInfo = {
@@ -25,7 +28,7 @@ export function getReactionInfo({
 }): UserReactionInfo | null {
   if (
     !bsky.isType(
-      chat.bsky.convo.defs.messageAndReactionView,
+      chatBskyConvoDefsMessageAndReactionView,
       convo.lastReaction,
     )
   ) {

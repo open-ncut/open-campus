@@ -1,4 +1,3 @@
-import {chunkArray} from '@atproto/common-web'
 import {type Client} from '@atproto/lex'
 import {type AtUriString, toDatetimeString} from '@atproto/syntax'
 import {msg} from '@lingui/core/macro'
@@ -6,11 +5,28 @@ import {useLingui} from '@lingui/react'
 import {useMutation} from '@tanstack/react-query'
 
 import {until} from '#/lib/async/until'
+import {chunkArray} from '#/lib/atprotoCommonWeb'
 import {sanitizeDisplayName} from '#/lib/strings/display-names'
 import {sanitizeHandle} from '#/lib/strings/handles'
 import {enforceLen} from '#/lib/strings/helpers'
 import {useAppviewClient, usePdsClient} from '#/state/session'
-import {app, com} from '#/lexicons'
+import {type app, type com} from '#/lexicons'
+import {
+  main as appBskyActorGetProfile,
+} from '#/lexicons/app/bsky/actor/getProfile'
+import {
+  main as appBskyActorSearchActors,
+} from '#/lexicons/app/bsky/actor/searchActors'
+import {
+  main as appBskyGraphGetStarterPack,
+} from '#/lexicons/app/bsky/graph/getStarterPack'
+import {main as appBskyGraphList} from '#/lexicons/app/bsky/graph/list'
+import {
+  main as appBskyGraphStarterpack,
+} from '#/lexicons/app/bsky/graph/starterpack'
+import {
+  main as comAtprotoRepoApplyWrites,
+} from '#/lexicons/com/atproto/repo/applyWrites'
 import type * as bsky from '#/types/bsky'
 
 export const createStarterPackList = async ({
@@ -28,7 +44,7 @@ export const createStarterPackList = async ({
 }): Promise<{uri: string; cid: string}> => {
   if (profiles.length === 0) throw new Error('No profiles given')
 
-  const list = await client.create(app.bsky.graph.list, {
+  const list = await client.create(appBskyGraphList, {
     name,
     description,
     descriptionFacets,
@@ -38,7 +54,7 @@ export const createStarterPackList = async ({
   })
   if (!list) throw new Error('List creation failed')
   for (const profilesChunk of chunkArray(profiles, 200)) {
-    await client.call(com.atproto.repo.applyWrites, {
+    await client.call(comAtprotoRepoApplyWrites, {
       repo: client.assertDid,
       writes: profilesChunk.map(p =>
         createListItem({did: p.did, listUri: list.uri}),
@@ -67,13 +83,13 @@ export function useGenerateStarterPackMutation({
 
       await Promise.all([
         (async () => {
-          profile = await appviewClient.call(app.bsky.actor.getProfile, {
+          profile = await appviewClient.call(appBskyActorGetProfile, {
             actor: pdsClient.assertDid,
           })
         })(),
         (async () => {
           profiles = (
-            await appviewClient.call(app.bsky.actor.searchActors, {
+            await appviewClient.call(appBskyActorSearchActors, {
               q: encodeURIComponent('*'),
               limit: 49,
             })
@@ -105,7 +121,7 @@ export function useGenerateStarterPackMutation({
         client: pdsClient,
       })
 
-      return await pdsClient.create(app.bsky.graph.starterpack, {
+      return await pdsClient.create(appBskyGraphStarterpack, {
         name: starterPackName,
         // `create` returns a plain string uri
         list: list.uri as AtUriString,
@@ -156,7 +172,7 @@ async function whenAppViewReady(
     1e3, // 1s delay between tries
     fn,
     () =>
-      client.call(app.bsky.graph.getStarterPack, {
+      client.call(appBskyGraphGetStarterPack, {
         starterPack: uri as AtUriString,
       }),
   )

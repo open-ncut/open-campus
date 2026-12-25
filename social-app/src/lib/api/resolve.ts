@@ -25,7 +25,21 @@ import {createComposerImage} from '#/state/gallery'
 import {type ChatInvitePreview} from '#/state/queries/join-links'
 import {OPEN_CAMPUS_CLOSED} from '#/env'
 import {type Gif} from '#/features/gifPicker/types'
-import {app, chat, com} from '#/lexicons'
+import {type app, type com} from '#/lexicons'
+import {
+  main as appBskyFeedGetFeedGenerator,
+} from '#/lexicons/app/bsky/feed/getFeedGenerator'
+import {main as appBskyFeedGetPosts} from '#/lexicons/app/bsky/feed/getPosts'
+import {main as appBskyGraphGetList} from '#/lexicons/app/bsky/graph/getList'
+import {
+  main as appBskyGraphGetStarterPack,
+} from '#/lexicons/app/bsky/graph/getStarterPack'
+import {
+  main as chatBskyGroupGetJoinLinkPreviews,
+} from '#/lexicons/chat/bsky/group/getJoinLinkPreviews'
+import {
+  main as comAtprotoIdentityResolveHandle,
+} from '#/lexicons/com/atproto/identity/resolveHandle'
 import {createGIFDescription} from '../gif-alt-text'
 
 type ResolvedExternalLink = {
@@ -134,7 +148,7 @@ export async function resolveLink(
       .filter(Boolean)
     const did = await fetchDid(handleOrDid)
     const feed = makeRecordUri(did, 'app.bsky.feed.generator', rkey)
-    const data = await appviewClient.call(app.bsky.feed.getFeedGenerator, {
+    const data = await appviewClient.call(appBskyFeedGetFeedGenerator, {
       feed: feed,
     })
     return {
@@ -153,7 +167,7 @@ export async function resolveLink(
       .filter(Boolean)
     const did = await fetchDid(handleOrDid)
     const list = makeRecordUri(did, 'app.bsky.graph.list', rkey)
-    const data = await appviewClient.call(app.bsky.graph.getList, {
+    const data = await appviewClient.call(appBskyGraphGetList, {
       list: list,
     })
     return {
@@ -168,7 +182,7 @@ export async function resolveLink(
   }
   const chatInviteCode = getChatInviteCodeFromUrl(uri)
   if (chatInviteCode) {
-    const data = await chatClient.call(chat.bsky.group.getJoinLinkPreviews, {
+    const data = await chatClient.call(chatBskyGroupGetJoinLinkPreviews, {
       codes: [chatInviteCode],
     })
     return {
@@ -187,7 +201,7 @@ export async function resolveLink(
     }
     const did = await fetchDid(parsed.name)
     const starterPack = createStarterPackUri({did, rkey: parsed.rkey})
-    const data = await appviewClient.call(app.bsky.graph.getStarterPack, {
+    const data = await appviewClient.call(appBskyGraphGetStarterPack, {
       starterPack: starterPack as AtUriString,
     })
     return {
@@ -207,12 +221,12 @@ export async function resolveLink(
     const urip = new AtUri(uri)
     if (!urip.host.startsWith('did:')) {
       const data = await appviewClient.call(
-        com.atproto.identity.resolveHandle,
+        comAtprotoIdentityResolveHandle,
         {handle: urip.host as HandleString},
       )
       urip.host = data.did
     }
-    const data = await appviewClient.call(app.bsky.feed.getPosts, {
+    const data = await appviewClient.call(appBskyFeedGetPosts, {
       uris: [urip.toString()],
     })
     if (data.posts[0]) {
@@ -226,7 +240,7 @@ export async function resolveLink(
     let identifier = handleOrDid
     if (!identifier.startsWith('did:')) {
       const data = await appviewClient.call(
-        com.atproto.identity.resolveHandle,
+        comAtprotoIdentityResolveHandle,
         {handle: identifier as HandleString},
       )
       identifier = data.did

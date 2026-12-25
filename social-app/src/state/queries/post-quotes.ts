@@ -6,8 +6,14 @@ import {
   useInfiniteQuery,
 } from '@tanstack/react-query'
 
+import {registerPostShadowScanner,registerProfileShadowScanner} from '#/state/cache/shadow-scanners'
 import {useAppviewClient} from '#/state/session'
-import {app} from '#/lexicons'
+import {type app} from '#/lexicons'
+import {
+  view as appBskyEmbedRecordView,
+  viewDetached as appBskyEmbedRecordViewDetached,
+} from '#/lexicons/app/bsky/embed/record'
+import {main as appBskyFeedGetQuotes} from '#/lexicons/app/bsky/feed/getQuotes'
 import * as bsky from '#/types/bsky'
 import {
   didOrHandleUriMatches,
@@ -60,7 +66,7 @@ export function usePostQuotesQuery(
   >({
     queryKey: RQKEY(resolvedUri || '', quoteSort),
     async queryFn({pageParam}: {pageParam: RQPageParam}) {
-      return await client.call(app.bsky.feed.getQuotes, {
+      return await client.call(appBskyFeedGetQuotes, {
         // the enabled flag prevents this from running until resolvedUri is set
         uri: (resolvedUri || '') as AtUriString,
         limit: PAGE_SIZE,
@@ -86,8 +92,8 @@ function selectPostQuotes(
       posts: page.posts.filter(post => {
         if (
           post.embed &&
-          bsky.isType(app.bsky.embed.record.view, post.embed) &&
-          bsky.isType(app.bsky.embed.record.viewDetached, post.embed.record)
+          bsky.isType(appBskyEmbedRecordView, post.embed) &&
+          bsky.isType(appBskyEmbedRecordViewDetached, post.embed.record)
         ) {
           return false
         }
@@ -175,3 +181,6 @@ export function* findAllPostsInQueryData(
     }
   }
 }
+
+registerProfileShadowScanner(findAllProfilesInQueryData)
+registerPostShadowScanner(findAllPostsInQueryData)

@@ -25,7 +25,8 @@ import {InlineLinkText} from '#/components/Link'
 import {Text} from '#/components/Typography'
 import {useAnalytics} from '#/analytics'
 import {IS_NATIVE, IS_WEB} from '#/env'
-import {app} from '#/lexicons'
+import {type app} from '#/lexicons'
+import {main as appBskyFeedPost} from '#/lexicons/app/bsky/feed/post'
 import * as bsky from '#/types/bsky'
 
 interface WhoCanReplyProps {
@@ -58,7 +59,7 @@ export function WhoCanReply({
    * unexpectedly, we should check to make sure it's for sure the root URI.
    */
   const rootUri =
-    bsky.isType(app.bsky.feed.post, post.record) && post.record.reply?.root
+    bsky.isType(appBskyFeedPost, post.record) && post.record.reply?.root
       ? post.record.reply.root.uri
       : post.uri
   const settings = useMemo(() => {

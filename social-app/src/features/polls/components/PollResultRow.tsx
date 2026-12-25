@@ -128,14 +128,17 @@ export function PollResultRow({
           <View
             testID={`pollResultBar-${index}`}
             pointerEvents="none"
-            style={{
-              position: 'absolute',
-              top: 0,
-              bottom: 0,
-              left: 0,
-              width: `${share * 100}%`,
-              backgroundColor: resultFill,
-            }}
+            style={[
+              a.rounded_xs,
+              {
+                position: 'absolute',
+                top: 0,
+                bottom: 0,
+                left: 0,
+                width: `${share * 100}%`,
+                backgroundColor: resultFill,
+              },
+            ]}
           />
         ) : null}
 

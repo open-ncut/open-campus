@@ -13,7 +13,7 @@ import {Image} from '#/components/images/AuthenticatedImage'
 import {Text} from '#/components/Typography'
 import {useAnalytics} from '#/analytics'
 import {IS_E2E, IS_NATIVE, IS_WEB, OPEN_CAMPUS_CLOSED} from '#/env'
-import {InviteFriendsDialog} from '#/features/inviteFriends'
+import {InviteFriendsDialog} from '#/features/inviteFriends/InviteFriendsDialog'
 import {createIsEnabledCheck} from './utils'
 
 export const enabled = createIsEnabledCheck(() => {
@@ -106,7 +106,7 @@ function Announcement({
             {/* The image is the full header background; the tag sits on top of it. */}
             <Image
               accessibilityIgnoresInvertColors
-              source={require('../../../../assets/images/invite_friends_announcement_nux.webp')}
+              source={require('../../../../assets/images/invite_friends_announcement_nux.avif')}
               style={[a.w_full, {aspectRatio: 754 / 440}]}
               alt={l`An illustration of the Bluesky app with a paper airplane flying out of it, representing inviting friends`}
             />

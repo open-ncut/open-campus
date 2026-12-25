@@ -95,7 +95,8 @@ async fn get_json(
 #[tokio::test]
 async fn profile_post_and_list_self_labels_round_trip_and_reject_reserved() {
     let (app, _db, _state) = setup_app();
-    let (alice_did, alice_jwt) = register_user(&app, "alice.campus.local", "alice@campus.local").await;
+    let (alice_did, alice_jwt) =
+        register_user(&app, "alice.campus.local", "alice@campus.local").await;
 
     // 1. Profile self-labels: bot + !no-unauthenticated
     let (status, _) = post_json(
@@ -202,8 +203,16 @@ async fn profile_post_and_list_self_labels_round_trip_and_reject_reserved() {
     assert_eq!(status, StatusCode::OK);
     let post = &posts_res["posts"][0];
     let post_labels = post["labels"].as_array().unwrap();
-    assert!(post_labels.iter().any(|l| l["val"] == "porn" && l["src"] == alice_did));
-    assert!(post_labels.iter().any(|l| l["val"] == "!warn" && l["src"] == alice_did));
+    assert!(
+        post_labels
+            .iter()
+            .any(|l| l["val"] == "porn" && l["src"] == alice_did)
+    );
+    assert!(
+        post_labels
+            .iter()
+            .any(|l| l["val"] == "!warn" && l["src"] == alice_did)
+    );
     assert!(
         post["author"]["labels"]
             .as_array()
@@ -242,7 +251,12 @@ async fn profile_post_and_list_self_labels_round_trip_and_reject_reserved() {
         None,
     )
     .await;
-    assert!(posts_res["posts"][0]["labels"].as_array().unwrap().is_empty());
+    assert!(
+        posts_res["posts"][0]["labels"]
+            .as_array()
+            .unwrap()
+            .is_empty()
+    );
 
     // Reserved self-label on post is rejected
     let (status, _) = post_json(
@@ -407,11 +421,18 @@ async fn bot_self_label_follows_profile_edits_on_profiles_and_existing_posts() {
     assert_eq!(status, StatusCode::OK);
     assert_eq!(owner["pronouns"], "they/them");
     let labels_arr = owner["labels"].as_array().unwrap();
-    assert_eq!(labels_arr.len(), 2, "expected spam + deduplicated bot: {labels_arr:?}");
+    assert_eq!(
+        labels_arr.len(),
+        2,
+        "expected spam + deduplicated bot: {labels_arr:?}"
+    );
     assert!(labels_arr.contains(&original[0]));
     let bot = labels_arr.iter().find(|l| l["val"] == "bot").unwrap();
     assert_eq!(bot["src"], bob_did);
-    assert_eq!(bot["uri"], format!("at://{bob_did}/app.bsky.actor.profile/self"));
+    assert_eq!(
+        bot["uri"],
+        format!("at://{bob_did}/app.bsky.actor.profile/self")
+    );
     assert!(bot["cid"].as_str().is_some_and(|c| !c.is_empty()));
     assert!(chrono::DateTime::parse_from_rfc3339(bot["cts"].as_str().unwrap()).is_ok());
 

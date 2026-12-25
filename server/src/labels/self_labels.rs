@@ -133,7 +133,15 @@ mod tests {
         assert!(validate_self_labels(&valid).is_ok());
         assert!(validate_self_labels(&json!({})).is_ok());
 
-        for bad in ["!takedown", "!hide", "!suspend", "!no-promote", "UPPER", "", "bad space"] {
+        for bad in [
+            "!takedown",
+            "!hide",
+            "!suspend",
+            "!no-promote",
+            "UPPER",
+            "",
+            "bad space",
+        ] {
             let rec = json!({
                 "labels": {
                     "$type": SELF_LABELS_TYPE,

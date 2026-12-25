@@ -15,7 +15,8 @@ import {
   RQKEY_ALL as LIST_MEMBERS_ALL_RQKEY,
 } from '#/state/queries/list-members'
 import {usePdsClient, useSession} from '#/state/session'
-import {app} from '#/lexicons'
+import {type app} from '#/lexicons'
+import {main as appBskyGraphListitem} from '#/lexicons/app/bsky/graph/listitem'
 import type * as bsky from '#/types/bsky'
 import {RQKEY_WITH_MEMBERSHIP as STARTER_PACKS_WITH_MEMBERSHIPS_RKEY} from './actor-starter-packs'
 
@@ -47,7 +48,7 @@ export function useListMembershipAddMutation({
        * The mutation takes the list uri and actor did as plain strings, so they
        * are asserted to their branded forms here.
        */
-      const res = await pdsClient.create(app.bsky.graph.listitem, {
+      const res = await pdsClient.create(appBskyGraphListitem, {
         subject: actorDid as DidString,
         list: listUri as AtUriString,
         createdAt: toDatetimeString(new Date()),
@@ -144,7 +145,7 @@ export function useListMembershipRemoveMutation({
         throw new Error('Not signed in')
       }
       const membershipUrip = new AtUri(membershipUri)
-      await pdsClient.delete(app.bsky.graph.listitem, {
+      await pdsClient.delete(appBskyGraphListitem, {
         repo: currentAccount.did,
         rkey: membershipUrip.rkeySafe,
       })

@@ -16,7 +16,21 @@ import {
   POSTGATE_COLLECTION,
 } from '#/state/queries/postgate/util'
 import {usePdsClient} from '#/state/session'
-import {app, com} from '#/lexicons'
+import {type app} from '#/lexicons'
+import {view as appBskyEmbedRecordView} from '#/lexicons/app/bsky/embed/record'
+import {
+  view as appBskyEmbedRecordWithMediaView,
+} from '#/lexicons/app/bsky/embed/recordWithMedia'
+import {main as appBskyFeedPostgate} from '#/lexicons/app/bsky/feed/postgate'
+import {
+  main as comAtprotoIdentityResolveHandle,
+} from '#/lexicons/com/atproto/identity/resolveHandle'
+import {
+  main as comAtprotoRepoGetRecord,
+} from '#/lexicons/com/atproto/repo/getRecord'
+import {
+  main as comAtprotoRepoPutRecord,
+} from '#/lexicons/com/atproto/repo/putRecord'
 import * as bsky from '#/types/bsky'
 
 export async function getPostgateRecord({
@@ -29,7 +43,7 @@ export async function getPostgateRecord({
   const urip = new AtUri(postUri)
 
   if (!urip.host.startsWith('did:')) {
-    const {did} = await pdsClient.call(com.atproto.identity.resolveHandle, {
+    const {did} = await pdsClient.call(comAtprotoIdentityResolveHandle, {
       handle: urip.host as HandleString,
     })
     urip.host = did
@@ -50,14 +64,14 @@ export async function getPostgateRecord({
         return true
       },
       () =>
-        pdsClient.call(com.atproto.repo.getRecord, {
+        pdsClient.call(comAtprotoRepoGetRecord, {
           repo: urip.host,
           collection: POSTGATE_COLLECTION,
           rkey: urip.rkeySafe,
         }),
     )
 
-    if (data.value && bsky.matches(app.bsky.feed.postgate, data.value)) {
+    if (data.value && bsky.matches(appBskyFeedPostgate, data.value)) {
       return data.value
     } else {
       return undefined
@@ -88,7 +102,7 @@ export async function writePostgateRecord({
   const postUrip = new AtUri(postUri)
 
   await networkRetry(2, () =>
-    pdsClient.call(com.atproto.repo.putRecord, {
+    pdsClient.call(comAtprotoRepoPutRecord, {
       repo: pdsClient.assertDid,
       collection: POSTGATE_COLLECTION,
       rkey: postUrip.rkeySafe,
@@ -242,8 +256,8 @@ export function useToggleQuoteDetachmentMutation() {
       if (action === 'detach' && prevEmbed.current) {
         // detach failed, add the embed back
         if (
-          bsky.isType(app.bsky.embed.record.view, prevEmbed.current) ||
-          bsky.isType(app.bsky.embed.recordWithMedia.view, prevEmbed.current)
+          bsky.isType(appBskyEmbedRecordView, prevEmbed.current) ||
+          bsky.isType(appBskyEmbedRecordWithMediaView, prevEmbed.current)
         ) {
           updatePostShadow(queryClient, post.uri, {
             embed: prevEmbed.current,

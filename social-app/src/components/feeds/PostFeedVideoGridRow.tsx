@@ -2,21 +2,18 @@ import {View} from 'react-native'
 
 import {type FeedPostSliceItem} from '#/state/queries/post-feed'
 import {type VideoFeedSourceContext} from '#/screens/VideoFeed/types'
-import {atoms as a, useBreakpoints, useGutters} from '#/alf'
+import {atoms as a, useGutters} from '#/alf'
 import * as Grid from '#/components/Grid'
 import {
   VideoPostCard,
   VideoPostCardPlaceholder,
 } from '#/components/VideoPostCard'
 import {useAnalytics} from '#/analytics'
-import {app} from '#/lexicons'
+import {view as appBskyEmbedVideoView} from '#/lexicons/app/bsky/embed/video'
 import * as bsky from '#/types/bsky'
+import {useVideoGridColumns} from './useVideoGridColumns'
 
-/** Keep feed batching, card widths, and placeholders on the same breakpoint. */
-export function useVideoGridColumns() {
-  const {gtMobile} = useBreakpoints()
-  return gtMobile ? 3 : 2
-}
+export {useVideoGridColumns} from './useVideoGridColumns'
 
 export function PostFeedVideoGridRow({
   items: slices,
@@ -29,7 +26,7 @@ export function PostFeedVideoGridRow({
   const columns = useVideoGridColumns()
   const gutters = useGutters(['base', 'base', 0, 'base'])
   const posts = slices
-    .filter(slice => bsky.isType(app.bsky.embed.video.view, slice.post.embed))
+    .filter(slice => bsky.isType(appBskyEmbedVideoView, slice.post.embed))
     .map(slice => ({
       post: slice.post,
       moderation: slice.moderation,

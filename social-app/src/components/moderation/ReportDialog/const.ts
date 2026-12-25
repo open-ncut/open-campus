@@ -3,7 +3,58 @@ import {applicationId} from 'expo-application'
 import {HELP_DESK_URL} from '#/lib/constants'
 import {type ParsedReportSubject} from '#/components/moderation/ReportDialog/types'
 import {IS_ANDROID, IS_IOS, IS_WEB, OPEN_CAMPUS_CLOSED} from '#/env'
-import {com, tools} from '#/lexicons'
+import {type com, type tools} from '#/lexicons'
+import {
+  reasonAppeal as comAtprotoModerationDefsReasonAppeal,
+  reasonMisleading as comAtprotoModerationDefsReasonMisleading,
+  reasonOther as comAtprotoModerationDefsReasonOther,
+  reasonRude as comAtprotoModerationDefsReasonRude,
+  reasonSexual as comAtprotoModerationDefsReasonSexual,
+  reasonSpam as comAtprotoModerationDefsReasonSpam,
+  reasonViolation as comAtprotoModerationDefsReasonViolation,
+} from '#/lexicons/com/atproto/moderation/defs'
+import {
+  reasonAppeal as toolsOzoneReportDefsReasonAppeal,
+  reasonChildSafetyCSAM as toolsOzoneReportDefsReasonChildSafetyCSAM,
+  reasonChildSafetyGroom as toolsOzoneReportDefsReasonChildSafetyGroom,
+  reasonChildSafetyHarassment as toolsOzoneReportDefsReasonChildSafetyHarassment,
+  reasonChildSafetyOther as toolsOzoneReportDefsReasonChildSafetyOther,
+  reasonChildSafetyPrivacy as toolsOzoneReportDefsReasonChildSafetyPrivacy,
+  reasonHarassmentDoxxing as toolsOzoneReportDefsReasonHarassmentDoxxing,
+  reasonHarassmentHateSpeech as toolsOzoneReportDefsReasonHarassmentHateSpeech,
+  reasonHarassmentOther as toolsOzoneReportDefsReasonHarassmentOther,
+  reasonHarassmentTargeted as toolsOzoneReportDefsReasonHarassmentTargeted,
+  reasonHarassmentTroll as toolsOzoneReportDefsReasonHarassmentTroll,
+  reasonMisleadingBot as toolsOzoneReportDefsReasonMisleadingBot,
+  reasonMisleadingElections as toolsOzoneReportDefsReasonMisleadingElections,
+  reasonMisleadingImpersonation as toolsOzoneReportDefsReasonMisleadingImpersonation,
+  reasonMisleadingOther as toolsOzoneReportDefsReasonMisleadingOther,
+  reasonMisleadingScam as toolsOzoneReportDefsReasonMisleadingScam,
+  reasonMisleadingSpam as toolsOzoneReportDefsReasonMisleadingSpam,
+  reasonOther as toolsOzoneReportDefsReasonOther,
+  reasonRuleBanEvasion as toolsOzoneReportDefsReasonRuleBanEvasion,
+  reasonRuleOther as toolsOzoneReportDefsReasonRuleOther,
+  reasonRuleProhibitedSales as toolsOzoneReportDefsReasonRuleProhibitedSales,
+  reasonRuleSiteSecurity as toolsOzoneReportDefsReasonRuleSiteSecurity,
+  reasonSelfHarmContent as toolsOzoneReportDefsReasonSelfHarmContent,
+  reasonSelfHarmED as toolsOzoneReportDefsReasonSelfHarmED,
+  reasonSelfHarmOther as toolsOzoneReportDefsReasonSelfHarmOther,
+  reasonSelfHarmStunts as toolsOzoneReportDefsReasonSelfHarmStunts,
+  reasonSelfHarmSubstances as toolsOzoneReportDefsReasonSelfHarmSubstances,
+  reasonSexualAbuseContent as toolsOzoneReportDefsReasonSexualAbuseContent,
+  reasonSexualAnimal as toolsOzoneReportDefsReasonSexualAnimal,
+  reasonSexualDeepfake as toolsOzoneReportDefsReasonSexualDeepfake,
+  reasonSexualNCII as toolsOzoneReportDefsReasonSexualNCII,
+  reasonSexualOther as toolsOzoneReportDefsReasonSexualOther,
+  reasonSexualUnlabeled as toolsOzoneReportDefsReasonSexualUnlabeled,
+  reasonViolenceAnimal as toolsOzoneReportDefsReasonViolenceAnimal,
+  reasonViolenceExtremistContent as toolsOzoneReportDefsReasonViolenceExtremistContent,
+  reasonViolenceGlorification as toolsOzoneReportDefsReasonViolenceGlorification,
+  reasonViolenceGraphicContent as toolsOzoneReportDefsReasonViolenceGraphicContent,
+  reasonViolenceOther as toolsOzoneReportDefsReasonViolenceOther,
+  reasonViolenceThreats as toolsOzoneReportDefsReasonViolenceThreats,
+  reasonViolenceTrafficking as toolsOzoneReportDefsReasonViolenceTrafficking,
+} from '#/lexicons/tools/ozone/report/defs'
 
 export const DMCA_LINK = OPEN_CAMPUS_CLOSED
   ? HELP_DESK_URL
@@ -38,93 +89,93 @@ export const NEW_TO_OLD_REASONS_MAP: Record<
   tools.ozone.report.defs.ReasonType,
   com.atproto.moderation.defs.ReasonType
 > = {
-  [tools.ozone.report.defs.reasonAppeal.value]:
-    com.atproto.moderation.defs.reasonAppeal.value,
-  [tools.ozone.report.defs.reasonOther.value]:
-    com.atproto.moderation.defs.reasonOther.value,
+  [toolsOzoneReportDefsReasonAppeal.value]:
+    comAtprotoModerationDefsReasonAppeal.value,
+  [toolsOzoneReportDefsReasonOther.value]:
+    comAtprotoModerationDefsReasonOther.value,
 
-  [tools.ozone.report.defs.reasonViolenceAnimal.value]:
-    com.atproto.moderation.defs.reasonViolation.value,
-  [tools.ozone.report.defs.reasonViolenceThreats.value]:
-    com.atproto.moderation.defs.reasonViolation.value,
-  [tools.ozone.report.defs.reasonViolenceGraphicContent.value]:
-    com.atproto.moderation.defs.reasonViolation.value,
-  [tools.ozone.report.defs.reasonViolenceGlorification.value]:
-    com.atproto.moderation.defs.reasonViolation.value,
-  [tools.ozone.report.defs.reasonViolenceExtremistContent.value]:
-    com.atproto.moderation.defs.reasonViolation.value,
-  [tools.ozone.report.defs.reasonViolenceTrafficking.value]:
-    com.atproto.moderation.defs.reasonViolation.value,
-  [tools.ozone.report.defs.reasonViolenceOther.value]:
-    com.atproto.moderation.defs.reasonViolation.value,
+  [toolsOzoneReportDefsReasonViolenceAnimal.value]:
+    comAtprotoModerationDefsReasonViolation.value,
+  [toolsOzoneReportDefsReasonViolenceThreats.value]:
+    comAtprotoModerationDefsReasonViolation.value,
+  [toolsOzoneReportDefsReasonViolenceGraphicContent.value]:
+    comAtprotoModerationDefsReasonViolation.value,
+  [toolsOzoneReportDefsReasonViolenceGlorification.value]:
+    comAtprotoModerationDefsReasonViolation.value,
+  [toolsOzoneReportDefsReasonViolenceExtremistContent.value]:
+    comAtprotoModerationDefsReasonViolation.value,
+  [toolsOzoneReportDefsReasonViolenceTrafficking.value]:
+    comAtprotoModerationDefsReasonViolation.value,
+  [toolsOzoneReportDefsReasonViolenceOther.value]:
+    comAtprotoModerationDefsReasonViolation.value,
 
-  [tools.ozone.report.defs.reasonSexualAbuseContent.value]:
-    com.atproto.moderation.defs.reasonSexual.value,
-  [tools.ozone.report.defs.reasonSexualNCII.value]:
-    com.atproto.moderation.defs.reasonSexual.value,
-  [tools.ozone.report.defs.reasonSexualDeepfake.value]:
-    com.atproto.moderation.defs.reasonSexual.value,
-  [tools.ozone.report.defs.reasonSexualAnimal.value]:
-    com.atproto.moderation.defs.reasonSexual.value,
-  [tools.ozone.report.defs.reasonSexualUnlabeled.value]:
-    com.atproto.moderation.defs.reasonSexual.value,
-  [tools.ozone.report.defs.reasonSexualOther.value]:
-    com.atproto.moderation.defs.reasonSexual.value,
+  [toolsOzoneReportDefsReasonSexualAbuseContent.value]:
+    comAtprotoModerationDefsReasonSexual.value,
+  [toolsOzoneReportDefsReasonSexualNCII.value]:
+    comAtprotoModerationDefsReasonSexual.value,
+  [toolsOzoneReportDefsReasonSexualDeepfake.value]:
+    comAtprotoModerationDefsReasonSexual.value,
+  [toolsOzoneReportDefsReasonSexualAnimal.value]:
+    comAtprotoModerationDefsReasonSexual.value,
+  [toolsOzoneReportDefsReasonSexualUnlabeled.value]:
+    comAtprotoModerationDefsReasonSexual.value,
+  [toolsOzoneReportDefsReasonSexualOther.value]:
+    comAtprotoModerationDefsReasonSexual.value,
 
-  [tools.ozone.report.defs.reasonChildSafetyCSAM.value]:
-    com.atproto.moderation.defs.reasonViolation.value,
-  [tools.ozone.report.defs.reasonChildSafetyGroom.value]:
-    com.atproto.moderation.defs.reasonViolation.value,
-  [tools.ozone.report.defs.reasonChildSafetyPrivacy.value]:
-    com.atproto.moderation.defs.reasonViolation.value,
-  [tools.ozone.report.defs.reasonChildSafetyHarassment.value]:
-    com.atproto.moderation.defs.reasonViolation.value,
-  [tools.ozone.report.defs.reasonChildSafetyOther.value]:
-    com.atproto.moderation.defs.reasonViolation.value,
+  [toolsOzoneReportDefsReasonChildSafetyCSAM.value]:
+    comAtprotoModerationDefsReasonViolation.value,
+  [toolsOzoneReportDefsReasonChildSafetyGroom.value]:
+    comAtprotoModerationDefsReasonViolation.value,
+  [toolsOzoneReportDefsReasonChildSafetyPrivacy.value]:
+    comAtprotoModerationDefsReasonViolation.value,
+  [toolsOzoneReportDefsReasonChildSafetyHarassment.value]:
+    comAtprotoModerationDefsReasonViolation.value,
+  [toolsOzoneReportDefsReasonChildSafetyOther.value]:
+    comAtprotoModerationDefsReasonViolation.value,
 
-  [tools.ozone.report.defs.reasonHarassmentTroll.value]:
-    com.atproto.moderation.defs.reasonRude.value,
-  [tools.ozone.report.defs.reasonHarassmentTargeted.value]:
-    com.atproto.moderation.defs.reasonRude.value,
-  [tools.ozone.report.defs.reasonHarassmentHateSpeech.value]:
-    com.atproto.moderation.defs.reasonRude.value,
-  [tools.ozone.report.defs.reasonHarassmentDoxxing.value]:
-    com.atproto.moderation.defs.reasonRude.value,
-  [tools.ozone.report.defs.reasonHarassmentOther.value]:
-    com.atproto.moderation.defs.reasonRude.value,
+  [toolsOzoneReportDefsReasonHarassmentTroll.value]:
+    comAtprotoModerationDefsReasonRude.value,
+  [toolsOzoneReportDefsReasonHarassmentTargeted.value]:
+    comAtprotoModerationDefsReasonRude.value,
+  [toolsOzoneReportDefsReasonHarassmentHateSpeech.value]:
+    comAtprotoModerationDefsReasonRude.value,
+  [toolsOzoneReportDefsReasonHarassmentDoxxing.value]:
+    comAtprotoModerationDefsReasonRude.value,
+  [toolsOzoneReportDefsReasonHarassmentOther.value]:
+    comAtprotoModerationDefsReasonRude.value,
 
-  [tools.ozone.report.defs.reasonMisleadingBot.value]:
-    com.atproto.moderation.defs.reasonMisleading.value,
-  [tools.ozone.report.defs.reasonMisleadingImpersonation.value]:
-    com.atproto.moderation.defs.reasonMisleading.value,
-  [tools.ozone.report.defs.reasonMisleadingSpam.value]:
-    com.atproto.moderation.defs.reasonSpam.value,
-  [tools.ozone.report.defs.reasonMisleadingScam.value]:
-    com.atproto.moderation.defs.reasonMisleading.value,
-  [tools.ozone.report.defs.reasonMisleadingElections.value]:
-    com.atproto.moderation.defs.reasonMisleading.value,
-  [tools.ozone.report.defs.reasonMisleadingOther.value]:
-    com.atproto.moderation.defs.reasonMisleading.value,
+  [toolsOzoneReportDefsReasonMisleadingBot.value]:
+    comAtprotoModerationDefsReasonMisleading.value,
+  [toolsOzoneReportDefsReasonMisleadingImpersonation.value]:
+    comAtprotoModerationDefsReasonMisleading.value,
+  [toolsOzoneReportDefsReasonMisleadingSpam.value]:
+    comAtprotoModerationDefsReasonSpam.value,
+  [toolsOzoneReportDefsReasonMisleadingScam.value]:
+    comAtprotoModerationDefsReasonMisleading.value,
+  [toolsOzoneReportDefsReasonMisleadingElections.value]:
+    comAtprotoModerationDefsReasonMisleading.value,
+  [toolsOzoneReportDefsReasonMisleadingOther.value]:
+    comAtprotoModerationDefsReasonMisleading.value,
 
-  [tools.ozone.report.defs.reasonRuleSiteSecurity.value]:
-    com.atproto.moderation.defs.reasonViolation.value,
-  [tools.ozone.report.defs.reasonRuleProhibitedSales.value]:
-    com.atproto.moderation.defs.reasonViolation.value,
-  [tools.ozone.report.defs.reasonRuleBanEvasion.value]:
-    com.atproto.moderation.defs.reasonViolation.value,
-  [tools.ozone.report.defs.reasonRuleOther.value]:
-    com.atproto.moderation.defs.reasonViolation.value,
+  [toolsOzoneReportDefsReasonRuleSiteSecurity.value]:
+    comAtprotoModerationDefsReasonViolation.value,
+  [toolsOzoneReportDefsReasonRuleProhibitedSales.value]:
+    comAtprotoModerationDefsReasonViolation.value,
+  [toolsOzoneReportDefsReasonRuleBanEvasion.value]:
+    comAtprotoModerationDefsReasonViolation.value,
+  [toolsOzoneReportDefsReasonRuleOther.value]:
+    comAtprotoModerationDefsReasonViolation.value,
 
-  [tools.ozone.report.defs.reasonSelfHarmContent.value]:
-    com.atproto.moderation.defs.reasonViolation.value,
-  [tools.ozone.report.defs.reasonSelfHarmED.value]:
-    com.atproto.moderation.defs.reasonViolation.value,
-  [tools.ozone.report.defs.reasonSelfHarmStunts.value]:
-    com.atproto.moderation.defs.reasonViolation.value,
-  [tools.ozone.report.defs.reasonSelfHarmSubstances.value]:
-    com.atproto.moderation.defs.reasonViolation.value,
-  [tools.ozone.report.defs.reasonSelfHarmOther.value]:
-    com.atproto.moderation.defs.reasonViolation.value,
+  [toolsOzoneReportDefsReasonSelfHarmContent.value]:
+    comAtprotoModerationDefsReasonViolation.value,
+  [toolsOzoneReportDefsReasonSelfHarmED.value]:
+    comAtprotoModerationDefsReasonViolation.value,
+  [toolsOzoneReportDefsReasonSelfHarmStunts.value]:
+    comAtprotoModerationDefsReasonViolation.value,
+  [toolsOzoneReportDefsReasonSelfHarmSubstances.value]:
+    comAtprotoModerationDefsReasonViolation.value,
+  [toolsOzoneReportDefsReasonSelfHarmOther.value]:
+    comAtprotoModerationDefsReasonViolation.value,
 }
 
 /**
@@ -138,26 +189,26 @@ export const OLD_TO_NEW_REASONS_MAP: Record<
   >,
   tools.ozone.report.defs.ReasonType
 > = {
-  [com.atproto.moderation.defs.reasonSpam.value]: [
-    tools.ozone.report.defs.reasonMisleadingSpam.value,
+  [comAtprotoModerationDefsReasonSpam.value]: [
+    toolsOzoneReportDefsReasonMisleadingSpam.value,
   ],
-  [com.atproto.moderation.defs.reasonViolation.value]: [
-    tools.ozone.report.defs.reasonRuleOther.value,
+  [comAtprotoModerationDefsReasonViolation.value]: [
+    toolsOzoneReportDefsReasonRuleOther.value,
   ],
-  [com.atproto.moderation.defs.reasonMisleading.value]: [
-    tools.ozone.report.defs.reasonMisleadingOther.value,
+  [comAtprotoModerationDefsReasonMisleading.value]: [
+    toolsOzoneReportDefsReasonMisleadingOther.value,
   ],
-  [com.atproto.moderation.defs.reasonSexual.value]: [
-    tools.ozone.report.defs.reasonSexualUnlabeled.value,
+  [comAtprotoModerationDefsReasonSexual.value]: [
+    toolsOzoneReportDefsReasonSexualUnlabeled.value,
   ],
-  [com.atproto.moderation.defs.reasonRude.value]: [
-    tools.ozone.report.defs.reasonHarassmentOther.value,
+  [comAtprotoModerationDefsReasonRude.value]: [
+    toolsOzoneReportDefsReasonHarassmentOther.value,
   ],
-  [com.atproto.moderation.defs.reasonOther.value]: [
-    tools.ozone.report.defs.reasonOther.value,
+  [comAtprotoModerationDefsReasonOther.value]: [
+    toolsOzoneReportDefsReasonOther.value,
   ],
-  [com.atproto.moderation.defs.reasonAppeal.value]: [
-    tools.ozone.report.defs.reasonAppeal.value,
+  [comAtprotoModerationDefsReasonAppeal.value]: [
+    toolsOzoneReportDefsReasonAppeal.value,
   ],
 }
 
@@ -167,14 +218,14 @@ export const OLD_TO_NEW_REASONS_MAP: Record<
  */
 export const OTHER_REPORT_REASONS: Set<tools.ozone.report.defs.ReasonType> =
   new Set([
-    tools.ozone.report.defs.reasonViolenceOther.value,
-    tools.ozone.report.defs.reasonSexualOther.value,
-    tools.ozone.report.defs.reasonChildSafetyOther.value,
-    tools.ozone.report.defs.reasonHarassmentOther.value,
-    tools.ozone.report.defs.reasonMisleadingOther.value,
-    tools.ozone.report.defs.reasonRuleOther.value,
-    tools.ozone.report.defs.reasonSelfHarmOther.value,
-    tools.ozone.report.defs.reasonOther.value,
+    toolsOzoneReportDefsReasonViolenceOther.value,
+    toolsOzoneReportDefsReasonSexualOther.value,
+    toolsOzoneReportDefsReasonChildSafetyOther.value,
+    toolsOzoneReportDefsReasonHarassmentOther.value,
+    toolsOzoneReportDefsReasonMisleadingOther.value,
+    toolsOzoneReportDefsReasonRuleOther.value,
+    toolsOzoneReportDefsReasonSelfHarmOther.value,
+    toolsOzoneReportDefsReasonOther.value,
   ])
 
 /**
@@ -182,10 +233,10 @@ export const OTHER_REPORT_REASONS: Set<tools.ozone.report.defs.ReasonType> =
  */
 export const BSKY_LABELER_ONLY_REPORT_REASONS: Set<tools.ozone.report.defs.ReasonType> =
   new Set([
-    tools.ozone.report.defs.reasonChildSafetyCSAM.value,
-    tools.ozone.report.defs.reasonChildSafetyGroom.value,
-    tools.ozone.report.defs.reasonChildSafetyOther.value,
-    tools.ozone.report.defs.reasonViolenceExtremistContent.value,
+    toolsOzoneReportDefsReasonChildSafetyCSAM.value,
+    toolsOzoneReportDefsReasonChildSafetyGroom.value,
+    toolsOzoneReportDefsReasonChildSafetyOther.value,
+    toolsOzoneReportDefsReasonViolenceExtremistContent.value,
   ])
 
 /**

@@ -111,7 +111,10 @@ The item opens `ShareCardDialog` with a preview and platform actions.
 - Web: `view-shot` captures to a data URI and the dialog downloads it as a PNG.
   Web capture relies on html2canvas and can fail for cross-origin images or
   unsupported SVG paint. On failure the dialog copies the public post link and
-  shows a warning toast.
+  shows a warning toast. Because html2canvas clones the page into an
+  `about:blank` iframe, the dialog temporarily detaches the CSP `<meta>` while
+  capturing (and restores it afterwards), so Firefox does not block same-origin
+  `/blobs` images such as poll option thumbnails in the clone.
 
 Avatar, top-level image/gallery media, poll option thumbnails, and video-poster
 URLs are prefetched when the dialog opens. Because the embed renderer owns its

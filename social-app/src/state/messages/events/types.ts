@@ -77,3 +77,16 @@ export type MessagesEventBusEvent =
        */
       type: 'gap'
     }
+
+export interface MessagesEventBusInterface {
+  updateClient(chatClient: Client): void
+  requestPollInterval(interval: number): () => void
+  getLatestRev(): string | undefined
+  on(
+    handler: (event: MessagesEventBusEvent) => void,
+    options: {convoId?: string},
+  ): () => void
+  background(): void
+  suspend(): void
+  resume(): void
+}

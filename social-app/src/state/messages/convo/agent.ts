@@ -33,14 +33,61 @@ import {
   type ConvoState,
   ConvoStatus,
 } from '#/state/messages/convo/types'
-import {type MessagesEventBus} from '#/state/messages/events/agent'
-import {type MessagesEventBusError} from '#/state/messages/events/types'
+import {
+  type MessagesEventBusError,
+  type MessagesEventBusInterface as MessagesEventBus,
+} from '#/state/messages/events/types'
 import {
   type ConvoWithDetails,
   type GroupConvoMember,
   parseConvoView,
 } from '#/components/dms/util'
-import {type app, chat} from '#/lexicons'
+import {type app, type chat} from '#/lexicons'
+import {
+  main as chatBskyConvoAddReaction,
+} from '#/lexicons/chat/bsky/convo/addReaction'
+import {
+  deletedMessageView as chatBskyConvoDefsDeletedMessageView,
+  logAddMember as chatBskyConvoDefsLogAddMember,
+  logAddReaction as chatBskyConvoDefsLogAddReaction,
+  logCreateJoinLink as chatBskyConvoDefsLogCreateJoinLink,
+  logCreateMessage as chatBskyConvoDefsLogCreateMessage,
+  logDeleteMessage as chatBskyConvoDefsLogDeleteMessage,
+  logDisableJoinLink as chatBskyConvoDefsLogDisableJoinLink,
+  logEditGroup as chatBskyConvoDefsLogEditGroup,
+  logEditJoinLink as chatBskyConvoDefsLogEditJoinLink,
+  logEnableJoinLink as chatBskyConvoDefsLogEnableJoinLink,
+  logLockConvo as chatBskyConvoDefsLogLockConvo,
+  logLockConvoPermanently as chatBskyConvoDefsLogLockConvoPermanently,
+  logMemberJoin as chatBskyConvoDefsLogMemberJoin,
+  logMemberLeave as chatBskyConvoDefsLogMemberLeave,
+  logRemoveMember as chatBskyConvoDefsLogRemoveMember,
+  logRemoveReaction as chatBskyConvoDefsLogRemoveReaction,
+  logUnlockConvo as chatBskyConvoDefsLogUnlockConvo,
+  messageView as chatBskyConvoDefsMessageView,
+  systemMessageView as chatBskyConvoDefsSystemMessageView,
+} from '#/lexicons/chat/bsky/convo/defs'
+import {
+  main as chatBskyConvoDeleteMessageForSelf,
+} from '#/lexicons/chat/bsky/convo/deleteMessageForSelf'
+import {
+  main as chatBskyConvoGetConvo,
+} from '#/lexicons/chat/bsky/convo/getConvo'
+import {
+  main as chatBskyConvoGetConvoMembers,
+} from '#/lexicons/chat/bsky/convo/getConvoMembers'
+import {
+  main as chatBskyConvoGetMessages,
+} from '#/lexicons/chat/bsky/convo/getMessages'
+import {
+  main as chatBskyConvoRemoveReaction,
+} from '#/lexicons/chat/bsky/convo/removeReaction'
+import {
+  main as chatBskyConvoSendMessage,
+} from '#/lexicons/chat/bsky/convo/sendMessage'
+import {
+  main as chatBskyConvoSendMessageBatch,
+} from '#/lexicons/chat/bsky/convo/sendMessageBatch'
 import * as bsky from '#/types/bsky'
 
 const logger = Logger.create(Logger.Context.ConversationAgent)
@@ -60,18 +107,18 @@ function toSystemMessageView(
   ev: chat.bsky.convo.getLog.$OutputBody['logs'][number],
 ): chat.bsky.convo.defs.SystemMessageView | null {
   const isSystem =
-    bsky.isType(chat.bsky.convo.defs.logAddMember, ev) ||
-    bsky.isType(chat.bsky.convo.defs.logRemoveMember, ev) ||
-    bsky.isType(chat.bsky.convo.defs.logMemberJoin, ev) ||
-    bsky.isType(chat.bsky.convo.defs.logMemberLeave, ev) ||
-    bsky.isType(chat.bsky.convo.defs.logLockConvo, ev) ||
-    bsky.isType(chat.bsky.convo.defs.logUnlockConvo, ev) ||
-    bsky.isType(chat.bsky.convo.defs.logLockConvoPermanently, ev) ||
-    bsky.isType(chat.bsky.convo.defs.logEditGroup, ev) ||
-    bsky.isType(chat.bsky.convo.defs.logCreateJoinLink, ev) ||
-    bsky.isType(chat.bsky.convo.defs.logEditJoinLink, ev) ||
-    bsky.isType(chat.bsky.convo.defs.logEnableJoinLink, ev) ||
-    bsky.isType(chat.bsky.convo.defs.logDisableJoinLink, ev)
+    bsky.isType(chatBskyConvoDefsLogAddMember, ev) ||
+    bsky.isType(chatBskyConvoDefsLogRemoveMember, ev) ||
+    bsky.isType(chatBskyConvoDefsLogMemberJoin, ev) ||
+    bsky.isType(chatBskyConvoDefsLogMemberLeave, ev) ||
+    bsky.isType(chatBskyConvoDefsLogLockConvo, ev) ||
+    bsky.isType(chatBskyConvoDefsLogUnlockConvo, ev) ||
+    bsky.isType(chatBskyConvoDefsLogLockConvoPermanently, ev) ||
+    bsky.isType(chatBskyConvoDefsLogEditGroup, ev) ||
+    bsky.isType(chatBskyConvoDefsLogCreateJoinLink, ev) ||
+    bsky.isType(chatBskyConvoDefsLogEditJoinLink, ev) ||
+    bsky.isType(chatBskyConvoDefsLogEnableJoinLink, ev) ||
+    bsky.isType(chatBskyConvoDefsLogDisableJoinLink, ev)
   if (!isSystem) return null
   return ev.message
 }
@@ -736,7 +783,7 @@ export class Convo {
     this.pendingFetchConvo = (async () => {
       try {
         const response = await networkRetry(2, () => {
-          return this.chatClient.call(chat.bsky.convo.getConvo, {
+          return this.chatClient.call(chatBskyConvoGetConvo, {
             convoId: this.convoId,
           })
         })
@@ -778,7 +825,7 @@ export class Convo {
     let cursor: string | undefined
     do {
       const result = await networkRetry(2, () => {
-        return this.chatClient.call(chat.bsky.convo.getConvoMembers, {
+        return this.chatClient.call(chatBskyConvoGetConvoMembers, {
           convoId: this.convoId,
           limit: 50,
           cursor,
@@ -822,7 +869,7 @@ export class Convo {
 
       const nextCursor = this.oldestRev // for TS
       const response = await networkRetry(2, () => {
-        return this.chatClient.call(chat.bsky.convo.getMessages, {
+        return this.chatClient.call(chatBskyConvoGetMessages, {
           cursor: nextCursor,
           convoId: this.convoId,
           limit: HISTORY_PAGE_SIZE,
@@ -853,9 +900,9 @@ export class Convo {
 
       for (const message of messages) {
         if (
-          bsky.isType(chat.bsky.convo.defs.messageView, message) ||
-          bsky.isType(chat.bsky.convo.defs.deletedMessageView, message) ||
-          bsky.isType(chat.bsky.convo.defs.systemMessageView, message)
+          bsky.isType(chatBskyConvoDefsMessageView, message) ||
+          bsky.isType(chatBskyConvoDefsDeletedMessageView, message) ||
+          bsky.isType(chatBskyConvoDefsSystemMessageView, message)
         ) {
           /*
            * If this message is already in new messages, it was added by the
@@ -986,7 +1033,7 @@ export class Convo {
 
     try {
       const {cursor, messages, relatedProfiles} = await networkRetry(2, () => {
-        return this.chatClient.call(chat.bsky.convo.getMessages, {
+        return this.chatClient.call(chatBskyConvoGetMessages, {
           convoId: this.convoId,
           limit: HISTORY_PAGE_SIZE,
         })
@@ -1009,9 +1056,9 @@ export class Convo {
       this.pastMessages = new Map()
       for (const message of messages) {
         if (
-          bsky.isType(chat.bsky.convo.defs.messageView, message) ||
-          bsky.isType(chat.bsky.convo.defs.deletedMessageView, message) ||
-          bsky.isType(chat.bsky.convo.defs.systemMessageView, message)
+          bsky.isType(chatBskyConvoDefsMessageView, message) ||
+          bsky.isType(chatBskyConvoDefsDeletedMessageView, message) ||
+          bsky.isType(chatBskyConvoDefsSystemMessageView, message)
         ) {
           this.pastMessages.set(message.id, message)
         }
@@ -1090,8 +1137,8 @@ export class Convo {
           }
 
           if (
-            bsky.isType(chat.bsky.convo.defs.logCreateMessage, ev) &&
-            bsky.isType(chat.bsky.convo.defs.messageView, ev.message)
+            bsky.isType(chatBskyConvoDefsLogCreateMessage, ev) &&
+            bsky.isType(chatBskyConvoDefsMessageView, ev.message)
           ) {
             /*
              * If this message is already in past messages, the initial
@@ -1116,8 +1163,8 @@ export class Convo {
             }
             needsCommit = true
           } else if (
-            bsky.isType(chat.bsky.convo.defs.logDeleteMessage, ev) &&
-            bsky.isType(chat.bsky.convo.defs.deletedMessageView, ev.message)
+            bsky.isType(chatBskyConvoDefsLogDeleteMessage, ev) &&
+            bsky.isType(chatBskyConvoDefsDeletedMessageView, ev.message)
           ) {
             /*
              * Remove the message itself, and keep its id in `deletedMessages`
@@ -1133,9 +1180,9 @@ export class Convo {
             this.updatesDuringResync?.set(ev.message.id, null)
             needsCommit = true
           } else if (
-            (bsky.isType(chat.bsky.convo.defs.logAddReaction, ev) ||
-              bsky.isType(chat.bsky.convo.defs.logRemoveReaction, ev)) &&
-            bsky.isType(chat.bsky.convo.defs.messageView, ev.message)
+            (bsky.isType(chatBskyConvoDefsLogAddReaction, ev) ||
+              bsky.isType(chatBskyConvoDefsLogRemoveReaction, ev)) &&
+            bsky.isType(chatBskyConvoDefsMessageView, ev.message)
           ) {
             /*
              * Replace the message wholesale if we have it in state. A resync's
@@ -1308,7 +1355,7 @@ export class Convo {
 
       const {id, message} = pendingMessage
 
-      const res = await this.chatClient.call(chat.bsky.convo.sendMessage, {
+      const res = await this.chatClient.call(chatBskyConvoSendMessage, {
         convoId: this.convoId,
         message,
       })
@@ -1408,7 +1455,7 @@ export class Convo {
 
     try {
       const {items} = await this.chatClient.call(
-        chat.bsky.convo.sendMessageBatch,
+        chatBskyConvoSendMessageBatch,
         {
           items: messageArray.map(({message}) => ({
             convoId: this.convoId,
@@ -1449,7 +1496,7 @@ export class Convo {
 
     try {
       await networkRetry(2, () => {
-        return this.chatClient.call(chat.bsky.convo.deleteMessageForSelf, {
+        return this.chatClient.call(chatBskyConvoDeleteMessageForSelf, {
           convoId: this.convoId,
           messageId,
         })
@@ -1487,7 +1534,7 @@ export class Convo {
   ): chat.bsky.convo.defs.MessageView {
     const {replyTo} = m
     if (
-      !bsky.isType(chat.bsky.convo.defs.messageView, replyTo) ||
+      !bsky.isType(chatBskyConvoDefsMessageView, replyTo) ||
       !this.deletedMessages.has(replyTo.id)
     ) {
       return m
@@ -1502,19 +1549,19 @@ export class Convo {
     const items: ConvoItem[] = []
 
     this.pastMessages.forEach(m => {
-      if (bsky.isType(chat.bsky.convo.defs.messageView, m)) {
+      if (bsky.isType(chatBskyConvoDefsMessageView, m)) {
         items.unshift({
           type: 'message',
           key: m.id,
           message: this.tombstoneDeletedReplyTo(m),
         })
-      } else if (bsky.isType(chat.bsky.convo.defs.deletedMessageView, m)) {
+      } else if (bsky.isType(chatBskyConvoDefsDeletedMessageView, m)) {
         items.unshift({
           type: 'deleted-message',
           key: m.id,
           message: m,
         })
-      } else if (bsky.isType(chat.bsky.convo.defs.systemMessageView, m)) {
+      } else if (bsky.isType(chatBskyConvoDefsSystemMessageView, m)) {
         items.unshift({
           type: 'system-message',
           key: m.id,
@@ -1535,19 +1582,19 @@ export class Convo {
     }
 
     this.newMessages.forEach(m => {
-      if (bsky.isType(chat.bsky.convo.defs.messageView, m)) {
+      if (bsky.isType(chatBskyConvoDefsMessageView, m)) {
         items.push({
           type: 'message',
           key: m.id,
           message: this.tombstoneDeletedReplyTo(m),
         })
-      } else if (bsky.isType(chat.bsky.convo.defs.deletedMessageView, m)) {
+      } else if (bsky.isType(chatBskyConvoDefsDeletedMessageView, m)) {
         items.push({
           type: 'deleted-message',
           key: m.id,
           message: m,
         })
-      } else if (bsky.isType(chat.bsky.convo.defs.systemMessageView, m)) {
+      } else if (bsky.isType(chatBskyConvoDefsSystemMessageView, m)) {
         items.push({
           type: 'system-message',
           key: m.id,
@@ -1622,7 +1669,7 @@ export class Convo {
     if (this.pastMessages.has(messageId)) {
       const prevMessage = this.pastMessages.get(messageId)
       if (
-        bsky.isType(chat.bsky.convo.defs.messageView, prevMessage) &&
+        bsky.isType(chatBskyConvoDefsMessageView, prevMessage) &&
         // skip optimistic update if reaction already exists
         !prevMessage.reactions?.find(
           reaction =>
@@ -1652,7 +1699,7 @@ export class Convo {
     } else if (this.newMessages.has(messageId)) {
       const prevMessage = this.newMessages.get(messageId)
       if (
-        bsky.isType(chat.bsky.convo.defs.messageView, prevMessage) &&
+        bsky.isType(chatBskyConvoDefsMessageView, prevMessage) &&
         !prevMessage.reactions?.find(reaction => reaction.value === emoji)
       ) {
         if (prevMessage.reactions && prevMessage.reactions.length >= 5)
@@ -1671,12 +1718,12 @@ export class Convo {
 
     try {
       logger.debug(`Adding reaction ${emoji} to message ${messageId}`)
-      const data = await this.chatClient.call(chat.bsky.convo.addReaction, {
+      const data = await this.chatClient.call(chatBskyConvoAddReaction, {
         messageId,
         value: emoji,
         convoId: this.convoId,
       })
-      if (bsky.isType(chat.bsky.convo.defs.messageView, data.message)) {
+      if (bsky.isType(chatBskyConvoDefsMessageView, data.message)) {
         if (this.pastMessages.has(messageId)) {
           this.pastMessages.set(messageId, data.message)
           this.commit()
@@ -1701,7 +1748,7 @@ export class Convo {
     let restore: null | (() => void) = null
     if (this.pastMessages.has(messageId)) {
       const prevMessage = this.pastMessages.get(messageId)
-      if (bsky.isType(chat.bsky.convo.defs.messageView, prevMessage)) {
+      if (bsky.isType(chatBskyConvoDefsMessageView, prevMessage)) {
         this.pastMessages.set(messageId, {
           ...prevMessage,
           reactions: prevMessage.reactions?.filter(
@@ -1718,7 +1765,7 @@ export class Convo {
       }
     } else if (this.newMessages.has(messageId)) {
       const prevMessage = this.newMessages.get(messageId)
-      if (bsky.isType(chat.bsky.convo.defs.messageView, prevMessage)) {
+      if (bsky.isType(chatBskyConvoDefsMessageView, prevMessage)) {
         this.newMessages.set(messageId, {
           ...prevMessage,
           reactions: prevMessage.reactions?.filter(
@@ -1737,7 +1784,7 @@ export class Convo {
 
     try {
       logger.debug(`Removing reaction ${emoji} from message ${messageId}`)
-      await this.chatClient.call(chat.bsky.convo.removeReaction, {
+      await this.chatClient.call(chatBskyConvoRemoveReaction, {
         messageId,
         value: emoji,
         convoId: this.convoId,

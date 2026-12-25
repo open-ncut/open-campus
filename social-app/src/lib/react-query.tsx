@@ -16,7 +16,7 @@ import {OPEN_CAMPUS_SERVICE} from '#/lib/constants'
 import {createPersistedQueryStorage} from '#/lib/persisted-query-storage'
 import {listenNetworkConfirmed, listenNetworkLost} from '#/state/events'
 import {preferencesQueryKey} from '#/state/queries/preferences'
-import {isQueryPersisted} from '#/state/queries/util'
+import {isQueryPersisted} from '#/state/queries/query-key'
 import * as env from '#/env'
 import {IS_NATIVE, IS_WEB} from '#/env'
 import {

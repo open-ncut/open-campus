@@ -21,7 +21,17 @@ import {RQKEY as listQueryKey} from '#/state/queries/list'
 import {usePreferencesQuery} from '#/state/queries/preferences'
 import {createQueryKey} from '#/state/queries/util'
 import {useAppviewClient, useSession} from '#/state/session'
-import {app} from '#/lexicons'
+import {type app} from '#/lexicons'
+import {
+  main as appBskyFeedGetFeedGenerator,
+} from '#/lexicons/app/bsky/feed/getFeedGenerator'
+import {
+  main as appBskyFeedGetFeedGenerators,
+} from '#/lexicons/app/bsky/feed/getFeedGenerators'
+import {main as appBskyGraphGetList} from '#/lexicons/app/bsky/graph/getList'
+import {
+  main as appBskyUnspeccedGetPopularFeedGenerators,
+} from '#/lexicons/app/bsky/unspecced/getPopularFeedGenerators'
 import {router} from '#/routes'
 import {useModerationOpts} from '../preferences/moderation-opts'
 import {type FeedDescriptor} from './post-feed'
@@ -190,12 +200,12 @@ export function useFeedSourceInfoQuery({uri}: {uri: string}) {
       let view: FeedSourceInfo
 
       if (type === 'feed') {
-        const data = await client.call(app.bsky.feed.getFeedGenerator, {
+        const data = await client.call(appBskyFeedGetFeedGenerator, {
           feed: uri as AtUriString,
         })
         view = hydrateFeedGenerator(data.view)
       } else {
-        const data = await client.call(app.bsky.graph.getList, {
+        const data = await client.call(appBskyGraphGetList, {
           list: uri as AtUriString,
           limit: 1,
         })
@@ -255,7 +265,7 @@ export function useGetPopularFeedsQuery(options?: GetPopularFeedsOptions) {
     queryKey: createGetPopularFeedsQueryKey(options),
     queryFn: async ({pageParam}) => {
       const data = await client.call(
-        app.bsky.unspecced.getPopularFeedGenerators,
+        appBskyUnspeccedGetPopularFeedGenerators,
         {
           limit,
           cursor: pageParam,
@@ -344,7 +354,7 @@ export function useSearchPopularFeedsMutation() {
   return useMutation({
     mutationFn: async (query: string) => {
       const data = await client.call(
-        app.bsky.unspecced.getPopularFeedGenerators,
+        appBskyUnspeccedGetPopularFeedGenerators,
         {
           limit: 10,
           query: query,
@@ -385,7 +395,7 @@ export function usePopularFeedsSearch({
     queryKey: createPopularFeedsSearchQueryKey(query),
     queryFn: async ({pageParam}) => {
       const data = await client.call(
-        app.bsky.unspecced.getPopularFeedGenerators,
+        appBskyUnspeccedGetPopularFeedGenerators,
         {
           limit: 15,
           query: query,
@@ -485,7 +495,7 @@ export function usePinnedFeedsInfos() {
       let feedsPromise = Promise.resolve()
       if (pinnedFeeds.length > 0) {
         feedsPromise = client
-          .call(app.bsky.feed.getFeedGenerators, {
+          .call(appBskyFeedGetFeedGenerators, {
             feeds: pinnedFeeds.map(f => f.value as AtUriString),
           })
           .then(data => {
@@ -500,7 +510,7 @@ export function usePinnedFeedsInfos() {
       const pinnedLists = pinnedItems.filter(feed => feed.type === 'list')
       const listsPromises = pinnedLists.map(list =>
         client
-          .call(app.bsky.graph.getList, {
+          .call(appBskyGraphGetList, {
             list: list.value as AtUriString,
             limit: 1,
           })
@@ -600,7 +610,7 @@ export function useSavedFeeds() {
       let feedsPromise = Promise.resolve()
       if (savedFeeds.length > 0) {
         feedsPromise = client
-          .call(app.bsky.feed.getFeedGenerators, {
+          .call(appBskyFeedGetFeedGenerators, {
             feeds: savedFeeds.map(f => f.value as AtUriString),
           })
           .then(data => {
@@ -612,7 +622,7 @@ export function useSavedFeeds() {
 
       const listsPromises = savedLists.map(list =>
         client
-          .call(app.bsky.graph.getList, {
+          .call(appBskyGraphGetList, {
             list: list.value as AtUriString,
             limit: 1,
           })
@@ -683,7 +693,7 @@ export function useFeedInfo(feedUri: string | undefined) {
         return null
       }
 
-      const data = await client.call(app.bsky.feed.getFeedGenerator, {
+      const data = await client.call(appBskyFeedGetFeedGenerator, {
         feed: feedUri as AtUriString,
       })
 

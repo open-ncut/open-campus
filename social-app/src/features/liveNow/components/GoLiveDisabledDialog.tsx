@@ -14,7 +14,10 @@ import * as Dialog from '#/components/Dialog'
 import {Loader} from '#/components/Loader'
 import * as Toast from '#/components/Toast'
 import {Text} from '#/components/Typography'
-import {type app, tools} from '#/lexicons'
+import {type app} from '#/lexicons'
+import {
+  main as toolsOzoneInboxAppealActionedSubject,
+} from '#/lexicons/tools/ozone/inbox/appealActionedSubject'
 
 export function GoLiveDisabledDialog({
   control,
@@ -57,7 +60,7 @@ export function DialogInner({
         })
       } else {
         await client.call(
-          tools.ozone.inbox.appealActionedSubject,
+          toolsOzoneInboxAppealActionedSubject,
           {
             subject: {
               $type: 'com.atproto.repo.strongRef',

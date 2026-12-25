@@ -29,7 +29,10 @@ import {RQKEY_ROOT as ListConvosQueryKeyRoot} from '#/state/queries/messages/lis
 import {RQKEY as createProfileQueryKey} from '#/state/queries/profile'
 import {useChatClient} from '#/state/session'
 import {type GroupConvoMember} from '#/components/dms/util'
-import {chat} from '#/lexicons'
+import {type chat} from '#/lexicons'
+import {
+  groupConvo as chatBskyConvoDefsGroupConvo,
+} from '#/lexicons/chat/bsky/convo/defs'
 import * as bsky from '#/types/bsky'
 
 export * from '#/state/messages/convo/util'
@@ -159,7 +162,7 @@ export function ConvoProvider({
         }
         if (
           data &&
-          bsky.isType(chat.bsky.convo.defs.groupConvo, data.kind) &&
+          bsky.isType(chatBskyConvoDefsGroupConvo, data.kind) &&
           convo.convo?.kind === 'group'
         ) {
           if (data.kind.name !== convo.convo.details.name) {
@@ -181,7 +184,7 @@ export function ConvoProvider({
         }
         if (
           data &&
-          bsky.isType(chat.bsky.convo.defs.groupConvo, data.kind) &&
+          bsky.isType(chatBskyConvoDefsGroupConvo, data.kind) &&
           convo.convo?.kind === 'group' &&
           (membersChanged(data.members, convo.convo.members) ||
             data.kind.memberCount !== convo.convo.details.memberCount)

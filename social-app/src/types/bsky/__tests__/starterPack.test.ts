@@ -1,7 +1,10 @@
 /* Full schema matching exercises CID validation, so use the real CID parser. */
 jest.unmock('multiformats/cid')
 
-import {app} from '#/lexicons'
+import {type app} from '#/lexicons'
+import {
+  starterPackView as appBskyGraphDefsStarterPackView,
+} from '#/lexicons/app/bsky/graph/defs'
 import {
   type AnyStarterPackView,
   isBasicView,
@@ -105,7 +108,7 @@ describe('types/bsky/starterPack guards', () => {
 
     it('accepts a typed synthetic view with placeholder fields', () => {
       expect(
-        app.bsky.graph.defs.starterPackView.matches(syntheticFullView),
+        appBskyGraphDefsStarterPackView.matches(syntheticFullView),
       ).toBe(false)
       expect(isTrustedView(syntheticFullView)).toBe(true)
     })

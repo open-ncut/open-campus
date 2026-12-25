@@ -7,7 +7,8 @@ import {
 } from '@tanstack/react-query'
 
 import {useAppviewClient} from '#/state/session'
-import {app} from '#/lexicons'
+import {type app} from '#/lexicons'
+import {main as appBskyGraphGetLists} from '#/lexicons/app/bsky/graph/getLists'
 import {useModerationOpts} from '../preferences/moderation-opts'
 
 const PAGE_SIZE = 30
@@ -29,7 +30,7 @@ export function useProfileListsQuery(did: string, opts?: {enabled?: boolean}) {
   >({
     queryKey: RQKEY(did),
     async queryFn({pageParam}: {pageParam: RQPageParam}) {
-      return await client.call(app.bsky.graph.getLists, {
+      return await client.call(appBskyGraphGetLists, {
         actor: did as DidString,
         limit: PAGE_SIZE,
         cursor: pageParam,

@@ -24,7 +24,7 @@ import {useDialogControl} from '#/components/Dialog'
 import {
   EmailDialogScreenID,
   useEmailDialogControl,
-} from '#/components/dialogs/EmailDialog'
+} from '#/components/dialogs/EmailDialog/useEmailDialogControl'
 import {AfterReportConversationDialog} from '#/components/dms/AfterReportConversationDialog'
 import {AfterReportDialog} from '#/components/dms/AfterReportDialog'
 import {

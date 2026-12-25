@@ -28,7 +28,7 @@ import {JOIN_REQUESTS_THRESHOLD} from '#/state/queries/messages/list-join-reques
 import {unstableCacheProfileView} from '#/state/queries/profile'
 import {useSession} from '#/state/session'
 import {TimeElapsed} from '#/view/com/util/TimeElapsed'
-import {PreviewableUserAvatar} from '#/view/com/util/UserAvatar'
+import {PreviewableUserAvatar} from '#/view/com/util/UserAvatarInteractive'
 import {atoms as a, useBreakpoints, useTheme, web} from '#/alf'
 import * as tokens from '#/alf/tokens'
 import {AvatarBubbles} from '#/components/AvatarBubbles'
@@ -52,7 +52,13 @@ import {ProfileBadges} from '#/components/ProfileBadges'
 import {Text} from '#/components/Typography'
 import {useAnalytics} from '#/analytics'
 import {IS_NATIVE} from '#/env'
-import {chat} from '#/lexicons'
+import {type chat} from '#/lexicons'
+import {
+  deletedMessageView as chatBskyConvoDefsDeletedMessageView,
+  messageAndReactionView as chatBskyConvoDefsMessageAndReactionView,
+  messageView as chatBskyConvoDefsMessageView,
+  systemMessageView as chatBskyConvoDefsSystemMessageView,
+} from '#/lexicons/chat/bsky/convo/defs'
 import * as bsky from '#/types/bsky'
 import {useIsWithinSplitView} from './splitView/context'
 
@@ -316,7 +322,7 @@ function BaseChatItem({
     // Deleted message
     if (
       bsky.isType(
-        chat.bsky.convo.defs.deletedMessageView,
+        chatBskyConvoDefsDeletedMessageView,
         convo.view.lastMessage,
       )
     ) {
@@ -328,7 +334,7 @@ function BaseChatItem({
     }
 
     // Message
-    if (bsky.isType(chat.bsky.convo.defs.messageView, convo.view.lastMessage)) {
+    if (bsky.isType(chatBskyConvoDefsMessageView, convo.view.lastMessage)) {
       const info = getMessageInfo({
         convo: convo.view,
         currentAccountDid: currentAccount?.did,
@@ -346,7 +352,7 @@ function BaseChatItem({
     // Reaction
     if (
       bsky.isType(
-        chat.bsky.convo.defs.messageAndReactionView,
+        chatBskyConvoDefsMessageAndReactionView,
         convo.view.lastReaction,
       )
     ) {
@@ -370,7 +376,7 @@ function BaseChatItem({
     // System message
     if (
       bsky.isType(
-        chat.bsky.convo.defs.systemMessageView,
+        chatBskyConvoDefsSystemMessageView,
         convo.view.lastMessage,
       )
     ) {

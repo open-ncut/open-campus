@@ -4,15 +4,13 @@ import {type QueryClient} from '@tanstack/react-query'
 import {EventEmitter} from 'eventemitter3'
 
 import {batchedUpdates} from '#/lib/batchedUpdates'
-import {findAllPostsInQueryData as findAllPostsInBookmarksQueryData} from '#/state/queries/bookmarks/useBookmarksQuery'
-import {findAllPostsInQueryData as findAllPostsInExploreFeedPreviewsQueryData} from '#/state/queries/explore-feed-previews'
-import {findAllPostsInQueryData as findAllPostsInNotifsQueryData} from '#/state/queries/notifications/grouped'
-import {findAllPostsInQueryData as findAllPostsInFeedQueryData} from '#/state/queries/post-feed'
-import {findAllPostsInQueryData as findAllPostsInQuoteQueryData} from '#/state/queries/post-quotes'
-import {findAllPostsInQueryData as findAllPostsInSearchQueryData} from '#/state/queries/search-posts-v2'
-import {findAllPostsInQueryData as findAllPostsInThreadV2QueryData} from '#/state/queries/usePostThread/queryCache'
-import {app, type social} from '#/lexicons'
+import {type app, type social} from '#/lexicons'
+import {view as appBskyEmbedRecordView} from '#/lexicons/app/bsky/embed/record'
+import {
+  view as appBskyEmbedRecordWithMediaView,
+} from '#/lexicons/app/bsky/embed/recordWithMedia'
 import * as bsky from '#/types/bsky'
+import {getPostShadowScanners} from './shadow-scanners'
 import {castAsShadow, type Shadow} from './types'
 export type {Shadow} from './types'
 
@@ -129,10 +127,10 @@ function mergeShadow(
   let embed: typeof post.embed
   if ('embed' in shadow) {
     if (
-      (bsky.isType(app.bsky.embed.record.view, post.embed) &&
-        bsky.isType(app.bsky.embed.record.view, shadow.embed)) ||
-      (bsky.isType(app.bsky.embed.recordWithMedia.view, post.embed) &&
-        bsky.isType(app.bsky.embed.recordWithMedia.view, shadow.embed))
+      (bsky.isType(appBskyEmbedRecordView, post.embed) &&
+        bsky.isType(appBskyEmbedRecordView, shadow.embed)) ||
+      (bsky.isType(appBskyEmbedRecordWithMediaView, post.embed) &&
+        bsky.isType(appBskyEmbedRecordWithMediaView, shadow.embed))
     ) {
       /*
        * `isType` asserts a present, matching `$type` at runtime but narrows to
@@ -196,28 +194,7 @@ function* findPostsInCache(
   if (direct) {
     yield direct
   }
-  for (let post of findAllPostsInFeedQueryData(queryClient, uri)) {
-    yield post
-  }
-  for (let post of findAllPostsInNotifsQueryData(queryClient, uri)) {
-    yield post
-  }
-  for (let post of findAllPostsInThreadV2QueryData(queryClient, uri)) {
-    yield post
-  }
-  for (let post of findAllPostsInSearchQueryData(queryClient, uri)) {
-    yield post
-  }
-  for (let post of findAllPostsInQuoteQueryData(queryClient, uri)) {
-    yield post
-  }
-  for (let post of findAllPostsInExploreFeedPreviewsQueryData(
-    queryClient,
-    uri,
-  )) {
-    yield post
-  }
-  for (let post of findAllPostsInBookmarksQueryData(queryClient, uri)) {
-    yield post
+  for (const scan of getPostShadowScanners()) {
+    yield* scan(queryClient, uri)
   }
 }

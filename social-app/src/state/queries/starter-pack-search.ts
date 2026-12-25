@@ -7,7 +7,10 @@ import {
 
 import {STALE} from '#/state/queries'
 import {useAppviewClient} from '#/state/session'
-import {app} from '#/lexicons'
+import {type app} from '#/lexicons'
+import {
+  main as appBskyGraphSearchStarterPacksV2,
+} from '#/lexicons/app/bsky/graph/searchStarterPacksV2'
 
 export const RQKEY_ROOT = 'starter-pack-search'
 export const RQKEY = (query: string, limit?: number) => [
@@ -38,7 +41,7 @@ export function useStarterPackSearch({
     staleTime: STALE.MINUTES.FIVE,
     queryKey: RQKEY(query, limit),
     queryFn: async ({pageParam}) => {
-      return await client.call(app.bsky.graph.searchStarterPacksV2, {
+      return await client.call(appBskyGraphSearchStarterPacksV2, {
         q: query,
         limit,
         cursor: pageParam,

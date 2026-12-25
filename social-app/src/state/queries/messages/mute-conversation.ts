@@ -1,7 +1,13 @@
 import {useMutation, useQueryClient} from '@tanstack/react-query'
 
 import {useChatClient} from '#/state/session'
-import {chat} from '#/lexicons'
+import {type chat} from '#/lexicons'
+import {
+  main as chatBskyConvoMuteConvo,
+} from '#/lexicons/chat/bsky/convo/muteConvo'
+import {
+  main as chatBskyConvoUnmuteConvo,
+} from '#/lexicons/chat/bsky/convo/unmuteConvo'
 import {
   rollbackConvoOptimistic,
   updateConvoOptimistic,
@@ -24,9 +30,9 @@ export function useMuteConvo(
     mutationFn: async ({mute}: {mute: boolean}) => {
       if (!convoId) throw new Error('No convoId provided')
       if (mute) {
-        return await client.call(chat.bsky.convo.muteConvo, {convoId})
+        return await client.call(chatBskyConvoMuteConvo, {convoId})
       } else {
-        return await client.call(chat.bsky.convo.unmuteConvo, {convoId})
+        return await client.call(chatBskyConvoUnmuteConvo, {convoId})
       }
     },
     onMutate: ({mute}) => {

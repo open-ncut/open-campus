@@ -23,7 +23,10 @@ import {
   clearShareCardId,
   getShareCardId,
 } from '#/features/shareCard/attribution'
-import {com} from '#/lexicons'
+import {type com} from '#/lexicons'
+import {
+  main as comAtprotoServerCreateAccount,
+} from '#/lexicons/com/atproto/server/createAccount'
 
 export type ServiceDescription = com.atproto.server.describeServer.$OutputBody
 
@@ -273,7 +276,7 @@ export const useSignupContext = () => useContext(SignupContext)
  * failure is unexpected and should be reported to Sentry.
  */
 function classifyExpectedSignupError(e: unknown): string | undefined {
-  const code = matchXrpcError(e, com.atproto.server.createAccount)
+  const code = matchXrpcError(e, comAtprotoServerCreateAccount)
   switch (code) {
     case 'InvalidHandle':
     case 'HandleNotAvailable':
@@ -398,7 +401,7 @@ export function useSubmitSignup() {
       } catch (err) {
         const e = err as Error
         if (
-          matchXrpcError(e, com.atproto.server.createAccount) ===
+          matchXrpcError(e, comAtprotoServerCreateAccount) ===
           'InvalidInviteCode'
         ) {
           dispatch({

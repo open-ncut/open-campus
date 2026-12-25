@@ -3,7 +3,10 @@ import {useMutation, useQueryClient} from '@tanstack/react-query'
 
 import {logger} from '#/logger'
 import {useChatClient} from '#/state/session'
-import {chat} from '#/lexicons'
+import {type chat} from '#/lexicons'
+import {
+  main as chatBskyGroupCreateGroup,
+} from '#/lexicons/chat/bsky/group/createGroup'
 import {precacheConvoQuery} from './conversation'
 
 export function useCreateGroupChat({
@@ -18,7 +21,7 @@ export function useCreateGroupChat({
 
   return useMutation({
     mutationFn: async ({name, members}: {name: string; members: string[]}) => {
-      return await client.call(chat.bsky.group.createGroup, {
+      return await client.call(chatBskyGroupCreateGroup, {
         name,
         // callers pass already-resolved actor dids
         members: members as DidString[],

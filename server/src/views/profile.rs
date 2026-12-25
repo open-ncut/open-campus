@@ -231,12 +231,9 @@ pub fn build_profile_detailed(
         .banner_url
         .as_deref()
         .and_then(|raw| cfg.local_asset_url(raw));
-    if let Err(error) = actor::add_profile_details(
-        conn,
-        cfg,
-        record.as_ref().map(|(_, value)| value),
-        &mut obj,
-    ) {
+    if let Err(error) =
+        actor::add_profile_details(conn, cfg, record.as_ref().map(|(_, value)| value), &mut obj)
+    {
         tracing::error!(%error, "failed to load profile record details");
     }
     obj

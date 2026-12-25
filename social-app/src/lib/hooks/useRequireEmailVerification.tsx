@@ -8,7 +8,7 @@ import {
   EmailDialogScreenID,
   type Screen,
   useEmailDialogControl,
-} from '#/components/dialogs/EmailDialog'
+} from '#/components/dialogs/EmailDialog/useEmailDialogControl'
 
 export function useRequireEmailVerification() {
   const {currentAccount} = useSession()

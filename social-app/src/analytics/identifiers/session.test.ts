@@ -20,7 +20,6 @@ const mockOnAppStateChange = jest.fn((listener: (state: string) => void) => {
 })
 const mockUuidV4 = jest.fn<unknown, []>()
 let mockIsNative = true
-let sessionValidation: jest.Mock
 
 jest.mock('react-native-uuid', () => ({
   __esModule: true,
@@ -75,25 +74,6 @@ function emitAppState(state: string) {
 function loadSession(): typeof import('./session') {
   let session: typeof import('./session') | undefined
   jest.isolateModules(() => {
-    const actualZod = jest.requireActual<typeof import('zod')>('zod')
-    sessionValidation = jest.fn()
-    jest.doMock('zod', () => ({
-      ...actualZod,
-      z: {
-        ...actualZod.z,
-        object: (...args: Parameters<typeof actualZod.z.object>) => {
-          const schema = actualZod.z.object(...args)
-          const origSafeParse = schema.safeParse.bind(schema)
-          schema.safeParse = (
-            ...parseArgs: Parameters<typeof origSafeParse>
-          ) => {
-            sessionValidation(...parseArgs)
-            return origSafeParse(...parseArgs)
-          }
-          return schema
-        },
-      },
-    }))
     session = require('./session')
   })
   return session!
@@ -122,12 +102,10 @@ describe('native analytics sessions', () => {
     const {getSessionId} = loadSession()
     getSessionId()
     mockDeviceGetRaw.mockClear()
-    sessionValidation.mockClear()
     const parse = jest.spyOn(JSON, 'parse')
 
     for (let i = 0; i < 100; i++) getSessionId()
 
-    expect(sessionValidation).not.toHaveBeenCalled()
     expect(parse).not.toHaveBeenCalled()
     expect(mockDeviceGetRaw).toHaveBeenCalledTimes(isNative ? 0 : 100)
   })
@@ -136,7 +114,6 @@ describe('native analytics sessions', () => {
     const {getSessionId} = loadSession()
     getSessionId()
     mockDeviceGetRaw.mockClear()
-    sessionValidation.mockClear()
     const parse = jest.spyOn(JSON, 'parse')
 
     setStoredSession('other-runtime-session', Date.now())
@@ -144,9 +121,22 @@ describe('native analytics sessions', () => {
     expect(getSessionId()).toBe('other-runtime-session')
 
     expect(parse).toHaveBeenCalledTimes(1)
-    expect(sessionValidation).toHaveBeenCalledTimes(1)
     expect(mockDeviceGetRaw).toHaveBeenCalledTimes(isNative ? 1 : 2)
     expect(mockDeviceSubscribe).toHaveBeenCalledTimes(isNative ? 1 : 0)
+  })
+
+  it('validates a changed raw value once even when storage changes timestamp only', () => {
+    const {getSessionId} = loadSession()
+    expect(getSessionId()).toBe('session-a')
+    mockDeviceGetRaw.mockClear()
+    const parse = jest.spyOn(JSON, 'parse')
+
+    setStoredSession('session-a', NOW.getTime() - ttl)
+    expect(getSessionId()).toBe('session-a')
+    expect(getSessionId()).toBe('session-a')
+
+    expect(parse).toHaveBeenCalledTimes(1)
+    expect(mockDeviceGetRaw).toHaveBeenCalledTimes(isNative ? 1 : 2)
   })
 
   it('observes timestamp-only changes before deciding whether to rotate', () => {

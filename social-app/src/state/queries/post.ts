@@ -1,7 +1,6 @@
 import {useCallback} from 'react'
 import {type Client} from '@atproto/lex'
 import {AtUri, type AtUriString, type HandleString} from '@atproto/syntax'
-import {deleteLike, deletePost, deleteRepost, like, repost} from '@bsky/sdk'
 import {
   type QueryClient,
   useMutation,
@@ -16,7 +15,17 @@ import {useAppviewClient, usePdsClient, useSession} from '#/state/session'
 import * as userActionHistory from '#/state/userActionHistory'
 import {useAnalytics} from '#/analytics'
 import {type Metrics, toClout} from '#/analytics/metrics'
-import {app, com} from '#/lexicons'
+import {type app} from '#/lexicons'
+import {main as appBskyFeedGetPosts} from '#/lexicons/app/bsky/feed/getPosts'
+import {
+  main as appBskyGraphMuteThread,
+} from '#/lexicons/app/bsky/graph/muteThread'
+import {
+  main as appBskyGraphUnmuteThread,
+} from '#/lexicons/app/bsky/graph/unmuteThread'
+import {
+  main as comAtprotoIdentityResolveHandle,
+} from '#/lexicons/com/atproto/identity/resolveHandle'
 import {useIsThreadMuted, useSetThreadMute} from '../cache/thread-mutes'
 import {findProfileQueryData} from './profile'
 
@@ -55,13 +64,13 @@ async function fetchPost(
   const urip = new AtUri(uri)
 
   if (!urip.host.startsWith('did:')) {
-    const data = await client.call(com.atproto.identity.resolveHandle, {
+    const data = await client.call(comAtprotoIdentityResolveHandle, {
       handle: urip.host as HandleString,
     })
     urip.host = data.did
   }
 
-  const data = await client.call(app.bsky.feed.getPosts, {
+  const data = await client.call(appBskyFeedGetPosts, {
     uris: [urip.toString()],
   })
   return data.posts[0]
@@ -104,7 +113,7 @@ export function useGetPosts() {
       return queryClient.fetchQuery({
         queryKey: RQKEY(uris.join(',') || ''),
         async queryFn() {
-          const data = await client.call(app.bsky.feed.getPosts, {
+          const data = await client.call(appBskyFeedGetPosts, {
             uris: uris as AtUriString[],
           })
           // See the note on `fetchPost` about the view shapes.
@@ -193,7 +202,7 @@ function usePostLikeMutation(
     Error,
     {uri: string; cid: string; via?: {uri: string; cid: string}} // the post's uri and cid, and the repost uri/cid if present
   >({
-    mutationFn: ({uri, cid, via}) => {
+    mutationFn: async ({uri, cid, via}) => {
       let ownProfile: app.bsky.actor.defs.ProfileViewDetailed | undefined
       if (currentAccount) {
         ownProfile = findProfileQueryData(queryClient, currentAccount.did)
@@ -217,6 +226,7 @@ function usePostLikeMutation(
             : undefined,
         feedDescriptor: feedDescriptor,
       })
+      const {like} = await import('@bsky/sdk')
       return pdsClient.call(like, {
         uri: uri as AtUriString,
         cid: cid,
@@ -234,13 +244,14 @@ function usePostUnlikeMutation(
   const pdsClient = usePdsClient()
   const ax = useAnalytics()
   return useMutation<void, Error, {postUri: string; likeUri: string}>({
-    mutationFn: ({postUri, likeUri}) => {
+    mutationFn: async ({postUri, likeUri}) => {
       ax.metric('post:unlike', {
         uri: postUri,
         authorDid: post.author.did,
         logContext,
         feedDescriptor,
       })
+      const {deleteLike} = await import('@bsky/sdk')
       return pdsClient.call(deleteLike, likeUri as AtUriString)
     },
   })
@@ -322,13 +333,14 @@ function usePostRepostMutation(
     Error,
     {uri: string; cid: string; via?: {uri: string; cid: string}} // the post's uri and cid, and the repost uri/cid if present
   >({
-    mutationFn: ({uri, cid, via}) => {
+    mutationFn: async ({uri, cid, via}) => {
       ax.metric('post:repost', {
         uri,
         authorDid: post.author.did,
         logContext,
         feedDescriptor,
       })
+      const {repost} = await import('@bsky/sdk')
       return pdsClient.call(repost, {
         uri: uri as AtUriString,
         cid: cid,
@@ -346,13 +358,14 @@ function usePostUnrepostMutation(
   const pdsClient = usePdsClient()
   const ax = useAnalytics()
   return useMutation<void, Error, {postUri: string; repostUri: string}>({
-    mutationFn: ({postUri, repostUri}) => {
+    mutationFn: async ({postUri, repostUri}) => {
       ax.metric('post:unrepost', {
         uri: postUri,
         authorDid: post.author.did,
         logContext,
         feedDescriptor,
       })
+      const {deleteRepost} = await import('@bsky/sdk')
       return pdsClient.call(deleteRepost, repostUri as AtUriString)
     },
   })
@@ -363,6 +376,7 @@ export function usePostDeleteMutation() {
   const pdsClient = usePdsClient()
   return useMutation<void, Error, {uri: string}>({
     mutationFn: async ({uri}) => {
+      const {deletePost} = await import('@bsky/sdk')
       await pdsClient.call(deletePost, uri as AtUriString)
     },
     onSuccess(_, variables) {
@@ -424,7 +438,7 @@ function useThreadMuteMutation() {
     {uri: string} // the root post's uri
   >({
     mutationFn: async ({uri}) => {
-      await appviewClient.call(app.bsky.graph.muteThread, {
+      await appviewClient.call(appBskyGraphMuteThread, {
         root: uri as AtUriString,
       })
       return {}
@@ -436,7 +450,7 @@ function useThreadUnmuteMutation() {
   const appviewClient = useAppviewClient()
   return useMutation<{}, Error, {uri: string}>({
     mutationFn: async ({uri}) => {
-      await appviewClient.call(app.bsky.graph.unmuteThread, {
+      await appviewClient.call(appBskyGraphUnmuteThread, {
         root: uri as AtUriString,
       })
       return {}

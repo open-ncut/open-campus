@@ -1,4 +1,3 @@
-import {removeNuxs, upsertNux} from '@bsky/sdk'
 import {useMutation, useQueryClient} from '@tanstack/react-query'
 
 import {type AppNux, type Nux} from '#/state/queries/nuxs/definitions'
@@ -106,6 +105,7 @@ export function useSaveNux() {
     mutationKey: saveNuxMutationKey,
     retry: 3,
     mutationFn: async (nux: AppNux) => {
+      const {upsertNux} = await import('@bsky/sdk')
       await pdsClient.call(upsertNux, serializeAppNux(nux))
       // triggers a refetch
       await queryClient.invalidateQueries({
@@ -122,6 +122,7 @@ export function useResetNuxs() {
   return useMutation({
     retry: 3,
     mutationFn: async (ids: string[]) => {
+      const {removeNuxs} = await import('@bsky/sdk')
       await pdsClient.call(removeNuxs, ids)
       // triggers a refetch
       await queryClient.invalidateQueries({

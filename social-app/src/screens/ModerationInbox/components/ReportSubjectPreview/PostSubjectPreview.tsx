@@ -19,7 +19,12 @@ import {Loader} from '#/components/Loader'
 import {ContentHider} from '#/components/moderation/ContentHider'
 import {PostAlerts} from '#/components/moderation/PostAlerts'
 import {Text} from '#/components/Typography'
-import {app, social, type tools} from '#/lexicons'
+import {type tools} from '#/lexicons'
+import {main as appBskyFeedPost} from '#/lexicons/app/bsky/feed/post'
+import {
+  main as socialOpencampusEmbedPoll,
+  view as socialOpencampusEmbedPollView,
+} from '#/lexicons/social/opencampus/embed/poll'
 import * as bsky from '#/types/bsky'
 import {canShowBskyRecordSnapshot} from './bskyRecordSnapshot'
 import {BskyRecordSnapshotPreview} from './BskyRecordSnapshotPreview'
@@ -122,11 +127,11 @@ export function PostSubjectPreview({
   const record =
     cidMatch === 'embed' &&
     post &&
-    bsky.matches(app.bsky.feed.post, post.record, {strict: false})
+    bsky.matches(appBskyFeedPost, post.record, {strict: false})
       ? post.record
-      : bsky.matches(app.bsky.feed.post, report.record)
+      : bsky.matches(appBskyFeedPost, report.record)
         ? report.record
-        : post && bsky.matches(app.bsky.feed.post, post.record, {strict: false})
+        : post && bsky.matches(appBskyFeedPost, post.record, {strict: false})
           ? post.record
           : undefined
   /*
@@ -137,13 +142,13 @@ export function PostSubjectPreview({
     allowOwnRecordSnapshot &&
     hasSession &&
     uri.host === currentAccount?.did &&
-    bsky.matches(app.bsky.feed.post, report.record)
+    bsky.matches(appBskyFeedPost, report.record)
   const poll =
-    record && bsky.isType(social.opencampus.embed.poll, record.embed)
+    record && bsky.isType(socialOpencampusEmbedPoll, record.embed)
       ? record.embed
       : undefined
   const pollView =
-    post && bsky.isType(social.opencampus.embed.poll.view, post.embed)
+    post && bsky.isType(socialOpencampusEmbedPollView, post.embed)
       ? post.embed
       : undefined
   const parentUri =

@@ -7,37 +7,52 @@ import {type BlobRef, type Client, type EncodingString} from '@atproto/lex'
 type UploadBlobResult = {blob: BlobRef}
 
 /**
- * @note It is recommended, on web, to use the `file` instance of the file
- * selector input element, rather than a `data:` URL, to avoid
- * loading the file into memory. `File` extends `Blob` "file" instances can
- * be passed directly to this function.
+ * Web implementation of {@link uploadBlob}. It avoids importing
+ * `expo-file-system` for the native `file://` copy/rename workaround.
  *
- * @param encoding Passed as the lex upload option (NEVER a content-type header
- * - lex-client throws if the encoding is set via headers).
+ * @param encoding Allows overriding the blob's type. Passed as the lex upload
+ * option (NEVER a content-type header - lex-client throws if the encoding is
+ * set via headers).
  */
 export async function uploadBlob(
   client: Client,
   input: string | Blob,
   encoding?: string,
 ): Promise<UploadBlobResult> {
-  /*
-   * The lex encoding option is a branded mime string (`${string}/${string}`);
-   * callers pass a plain mime string, so assert the brand here.
-   */
-  const enc = encoding as EncodingString | undefined
-  if (
-    typeof input === 'string' &&
-    (input.startsWith('data:') || input.startsWith('blob:'))
-  ) {
-    const blob = await fetch(input).then(r => r.blob())
-    const res = await client.uploadBlob(blob, {encoding: enc})
-    return {blob: res.body.blob}
+  if (input instanceof Blob) {
+    return uploadBlobResult(client, input, encoding)
   }
 
-  if (input instanceof Blob) {
-    const res = await client.uploadBlob(input, {encoding: enc})
-    return {blob: res.body.blob}
+  if (typeof input === 'string') {
+    if (input.startsWith('data:') || input.startsWith('blob:')) {
+      const blob = await fetch(input).then(r => r.blob())
+      return uploadBlobResult(client, blob, encoding)
+    }
+    if (input.startsWith('file:') || input.startsWith('/')) {
+      const uri = input.startsWith('/') ? `file://${input}` : input
+      const blob = await new Promise<Blob>((resolve, reject) => {
+        const xhr = new XMLHttpRequest()
+        xhr.onload = () => resolve(xhr.response)
+        xhr.onerror = () => reject(new Error('Failed to load blob'))
+        xhr.responseType = 'blob'
+        xhr.open('GET', uri, true)
+        xhr.send(null)
+      })
+      return uploadBlobResult(client, blob, encoding)
+    }
   }
 
   throw new TypeError(`Invalid uploadBlob input: ${typeof input}`)
+}
+
+async function uploadBlobResult(
+  client: Client,
+  blob: Blob,
+  encoding?: string,
+): Promise<UploadBlobResult> {
+  const res = await client.uploadBlob(blob, {
+    encoding: encoding as EncodingString | undefined,
+    maxRetries: 2,
+  })
+  return {blob: res.body.blob}
 }

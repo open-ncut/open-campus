@@ -3,7 +3,14 @@ import {type QueryClient, useQuery} from '@tanstack/react-query'
 import {accumulate} from '#/lib/async/accumulate'
 import {STALE} from '#/state/queries'
 import {useAppviewClient, useSession} from '#/state/session'
-import {app} from '#/lexicons'
+import {type app} from '#/lexicons'
+import {
+  main as appBskyGraphGetListBlocks,
+} from '#/lexicons/app/bsky/graph/getListBlocks'
+import {
+  main as appBskyGraphGetListMutes,
+} from '#/lexicons/app/bsky/graph/getListMutes'
+import {main as appBskyGraphGetLists} from '#/lexicons/app/bsky/graph/getLists'
 
 export type MyListsFilter =
   'all' | 'curate' | 'mod' | 'all-including-subscribed'
@@ -22,7 +29,7 @@ export function useMyListsQuery(filter: MyListsFilter) {
       const promises = [
         accumulate(cursor =>
           client
-            .call(app.bsky.graph.getLists, {
+            .call(appBskyGraphGetLists, {
               actor: currentAccount!.did,
               cursor,
               limit: 50,
@@ -37,7 +44,7 @@ export function useMyListsQuery(filter: MyListsFilter) {
         promises.push(
           accumulate(cursor =>
             client
-              .call(app.bsky.graph.getListMutes, {
+              .call(appBskyGraphGetListMutes, {
                 cursor,
                 limit: 50,
               })
@@ -50,7 +57,7 @@ export function useMyListsQuery(filter: MyListsFilter) {
         promises.push(
           accumulate(cursor =>
             client
-              .call(app.bsky.graph.getListBlocks, {
+              .call(appBskyGraphGetListBlocks, {
                 cursor,
                 limit: 50,
               })

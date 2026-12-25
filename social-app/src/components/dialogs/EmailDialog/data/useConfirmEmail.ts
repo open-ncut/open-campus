@@ -2,7 +2,9 @@ import {useMutation} from '@tanstack/react-query'
 
 import {checkAndFormatResetCode} from '#/lib/strings/password'
 import {usePdsClient, useSession, useSessionApi} from '#/state/session'
-import {com} from '#/lexicons'
+import {
+  main as comAtprotoServerConfirmEmail,
+} from '#/lexicons/com/atproto/server/confirmEmail'
 
 export function useConfirmEmail({
   onSuccess,
@@ -18,7 +20,7 @@ export function useConfirmEmail({
         throw new Error('No email found for the current account')
       }
 
-      await pdsClient.call(com.atproto.server.confirmEmail, {
+      await pdsClient.call(comAtprotoServerConfirmEmail, {
         email: currentAccount.email.trim(),
         token: checkAndFormatResetCode(token) || token.trim(),
       })

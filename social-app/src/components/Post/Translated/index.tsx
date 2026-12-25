@@ -1,4 +1,4 @@
-import {type ReactNode, useState} from 'react'
+import {lazy, type ReactNode, Suspense, useState} from 'react'
 import {type StyleProp, type TextStyle, View} from 'react-native'
 
 import {type TranslationFunctionParams, useTranslate} from '#/lib/translation'
@@ -6,15 +6,27 @@ import {getPostLanguageTags, isPostInLanguage} from '#/locale/helpers'
 import {useLanguagePrefs} from '#/state/preferences'
 import {atoms as a, flatten, useTheme} from '#/alf'
 import {Text} from '#/components/Typography'
-import {app} from '#/lexicons'
+import {type app} from '#/lexicons'
+import {main as appBskyFeedPost} from '#/lexicons/app/bsky/feed/post'
 import * as bsky from '#/types/bsky'
-import {
-  TranslationErrorRow,
-  TranslationIdleHeader,
-  TranslationLoadingHeader,
-  TranslationSuccessHeader,
-} from './TranslationHeader'
 import {TranslationRating} from './TranslationRating'
+
+const TranslationErrorRow = lazy(() =>
+  import('./TranslationHeader').then(m => ({default: m.TranslationErrorRow})),
+)
+const TranslationIdleHeader = lazy(() =>
+  import('./TranslationHeader').then(m => ({default: m.TranslationIdleHeader})),
+)
+const TranslationLoadingHeader = lazy(() =>
+  import('./TranslationHeader').then(m => ({
+    default: m.TranslationLoadingHeader,
+  })),
+)
+const TranslationSuccessHeader = lazy(() =>
+  import('./TranslationHeader').then(m => ({
+    default: m.TranslationSuccessHeader,
+  })),
+)
 
 export type TranslatedPostProps = {
   /**
@@ -50,7 +62,7 @@ export function TranslatedPost({
   })
   const [targetLanguage, setTargetLanguage] = useState<string | null>(null)
 
-  const record = bsky.isType(app.bsky.feed.post, post.record)
+  const record = bsky.isType(appBskyFeedPost, post.record)
     ? post.record
     : undefined
   const initialTranslationParams: TranslationFunctionParams = {
@@ -93,7 +105,9 @@ export function TranslatedPost({
   if (translationState.status === 'loading') {
     return (
       <>
-        <TranslationLoadingHeader />
+        <Suspense fallback={null}>
+          <TranslationLoadingHeader />
+        </Suspense>
         {children}
       </>
     )
@@ -106,12 +120,14 @@ export function TranslatedPost({
       langPrefs.primaryLanguage
     return (
       <>
-        <TranslationSuccessHeader
-          sourceLanguage={translationState.sourceLanguage ?? null}
-          onShowOriginal={handleShowOriginal}
-          onSelectLanguage={translatePost}
-          targetLanguage={activeTargetLanguage}
-        />
+        <Suspense fallback={null}>
+          <TranslationSuccessHeader
+            sourceLanguage={translationState.sourceLanguage ?? null}
+            onShowOriginal={handleShowOriginal}
+            onSelectLanguage={translatePost}
+            targetLanguage={activeTargetLanguage}
+          />
+        </Suspense>
         <TranslatedPostBody
           testID="translatedPostText"
           postTextStyle={postTextStyle}
@@ -133,11 +149,13 @@ export function TranslatedPost({
   if (translationState.status === 'error') {
     return (
       <>
-        <TranslationErrorRow
-          message={translationState.message}
-          onRetry={handleRetry}
-          onDismiss={handleShowOriginal}
-        />
+        <Suspense fallback={null}>
+          <TranslationErrorRow
+            message={translationState.message}
+            onRetry={handleRetry}
+            onDismiss={handleShowOriginal}
+          />
+        </Suspense>
         {children}
       </>
     )
@@ -146,11 +164,13 @@ export function TranslatedPost({
   return (
     <>
       {needsTranslation ? (
-        <TranslationIdleHeader
-          onTranslate={handleShowTranslation}
-          onSelectLanguage={translatePost}
-          targetLanguage={targetLanguage ?? langPrefs.primaryLanguage}
-        />
+        <Suspense fallback={null}>
+          <TranslationIdleHeader
+            onTranslate={handleShowTranslation}
+            onSelectLanguage={translatePost}
+            targetLanguage={targetLanguage ?? langPrefs.primaryLanguage}
+          />
+        </Suspense>
       ) : null}
       {children}
     </>

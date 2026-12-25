@@ -7,7 +7,8 @@ import {useFeedSourceInfoQuery} from '#/state/queries/feed'
 import {useSubjectPreviewProfile} from '#/screens/ModerationInbox/components/hooks/useSubjectPreviewProfile'
 import {atoms as a} from '#/alf'
 import {Text} from '#/components/Typography'
-import {app, type tools} from '#/lexicons'
+import {type tools} from '#/lexicons'
+import {main as appBskyFeedGenerator} from '#/lexicons/app/bsky/feed/generator'
 import * as bsky from '#/types/bsky'
 import {canShowBskyRecordSnapshot} from './bskyRecordSnapshot'
 import {BskyRecordSnapshotPreview} from './BskyRecordSnapshotPreview'
@@ -37,7 +38,7 @@ export function FeedSubjectPreview({
   // A newer revision must not stand in for the reported feed.
   const matches =
     view && 'cid' in report.subject && view.cid === report.subject.cid
-  const record = bsky.matches(app.bsky.feed.generator, report.record)
+  const record = bsky.matches(appBskyFeedGenerator, report.record)
     ? report.record
     : undefined
   const moderation =

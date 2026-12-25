@@ -13,7 +13,7 @@ import {useQueryClient} from '@tanstack/react-query'
 
 import {useNonReactiveCallback} from '#/lib/hooks/useNonReactiveCallback'
 import {postUriToRelativePath, toBskyAppUrl} from '#/lib/strings/url-helpers'
-import {purgeTemporaryImageFiles} from '#/state/gallery'
+import {logger} from '#/logger'
 import {
   precacheResolveLinkQuery,
   RQKEY_GIF_ROOT,
@@ -91,8 +91,10 @@ export function Provider({children}: React.PropsWithChildren<{}>) {
   const [state, setState] = useState<StateContext>()
   const queryClient = useQueryClient()
   const pendingPurgeRef = useRef<number | undefined>(undefined)
+  const purgeGenerationRef = useRef(0)
 
   function cancelPendingPurge() {
+    purgeGenerationRef.current++
     if (pendingPurgeRef.current !== undefined) {
       cancelPurge(pendingPurgeRef.current)
       pendingPurgeRef.current = undefined
@@ -101,6 +103,7 @@ export function Provider({children}: React.PropsWithChildren<{}>) {
 
   useEffect(() => {
     return () => {
+      purgeGenerationRef.current++
       if (pendingPurgeRef.current !== undefined) {
         cancelPurge(pendingPurgeRef.current)
       }
@@ -155,15 +158,31 @@ export function Provider({children}: React.PropsWithChildren<{}>) {
     if (wasOpen) {
       setState(undefined)
       cancelPendingPurge()
+      const generation = purgeGenerationRef.current
       pendingPurgeRef.current = schedulePurge(() => {
         pendingPurgeRef.current = undefined
-        purgeTemporaryImageFiles()
-        // Purging deletes cached thumbnails on disk, so remove the query
-        // caches that may hold references to those now-deleted file paths.
-        // Without this, restoring a draft would serve stale ResolvedLink
-        // data pointing at missing files, causing "Failed to load blob".
-        queryClient.removeQueries({queryKey: [RQKEY_LINK_ROOT]})
-        queryClient.removeQueries({queryKey: [RQKEY_GIF_ROOT]})
+        void (async () => {
+          try {
+            if (generation !== purgeGenerationRef.current) return
+            const {purgeTemporaryImageFiles} = await import('#/state/gallery')
+            if (generation !== purgeGenerationRef.current) return
+            purgeTemporaryImageFiles()
+            if (generation !== purgeGenerationRef.current) return
+            // Purging deletes cached thumbnails on disk, so remove the query
+            // caches that may hold references to those now-deleted file paths.
+            // Without this, restoring a draft would serve stale ResolvedLink
+            // data pointing at missing files, causing "Failed to load blob".
+            queryClient.removeQueries({queryKey: [RQKEY_LINK_ROOT]})
+            queryClient.removeQueries({queryKey: [RQKEY_GIF_ROOT]})
+          } catch (error) {
+            if (generation === purgeGenerationRef.current) {
+              logger.warn('Failed to purge temporary image files', {
+                safeMessage:
+                  error instanceof Error ? error.message : String(error),
+              })
+            }
+          }
+        })()
       })
     }
 

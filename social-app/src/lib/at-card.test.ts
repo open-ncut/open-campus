@@ -1,6 +1,6 @@
 import {type UriString} from '@atproto/syntax'
 
-import {app} from '#/lexicons'
+import {main as appBskyFeedPost} from '#/lexicons/app/bsky/feed/post'
 import * as bsky from '#/types/bsky'
 import {getEmbedCreator, withCreator} from './at-card'
 
@@ -13,7 +13,7 @@ const embed = {
 }
 
 it('retains the creator through post validation and JSON round-trip', () => {
-  const record = bsky.parse(app.bsky.feed.post, {
+  const record = bsky.parse(appBskyFeedPost, {
     $type: 'app.bsky.feed.post',
     text: uri,
     createdAt: '2026-09-23T00:00:00.000Z',

@@ -33,7 +33,10 @@ import * as Toast from '#/components/Toast'
 import {Text} from '#/components/Typography'
 import {useAnalytics} from '#/analytics'
 import {IS_WEB} from '#/env'
-import {app} from '#/lexicons'
+import {type app} from '#/lexicons'
+import {
+  main as appBskyNotificationPutActivitySubscription,
+} from '#/lexicons/app/bsky/notification/putActivitySubscription'
 import type * as bsky from '#/types/bsky'
 
 export function SubscribeProfileDialog({
@@ -119,7 +122,7 @@ function DialogInner({
     mutationFn: async (
       activitySubscription: Un$Typed<app.bsky.notification.defs.ActivitySubscription>,
     ) => {
-      await client.call(app.bsky.notification.putActivitySubscription, {
+      await client.call(appBskyNotificationPutActivitySubscription, {
         subject: profile.did,
         activitySubscription,
       })

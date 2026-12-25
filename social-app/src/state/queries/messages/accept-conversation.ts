@@ -2,7 +2,10 @@ import {useMutation, useQueryClient} from '@tanstack/react-query'
 
 import {logger} from '#/logger'
 import {useChatClient} from '#/state/session'
-import {chat} from '#/lexicons'
+import {type chat} from '#/lexicons'
+import {
+  main as chatBskyConvoAcceptConvo,
+} from '#/lexicons/chat/bsky/convo/acceptConvo'
 import {
   type ConvoRequestListQueryData,
   optimisticDelete as optimisticDeleteRequest,
@@ -34,7 +37,7 @@ export function useAcceptConversation(
 
   return useMutation({
     mutationFn: async () => {
-      return await client.call(chat.bsky.convo.acceptConvo, {convoId})
+      return await client.call(chatBskyConvoAcceptConvo, {convoId})
     },
     onMutate: () => {
       // snapshot every convo-list cache up front so onError can restore them

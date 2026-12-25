@@ -23,7 +23,7 @@ import {
   web,
 } from '#/alf'
 import {shouldCenterNativeTabletContent} from '#/alf/breakpoints.shared'
-import {useDialogContext} from '#/components/Dialog'
+import {useDialogContext} from '#/components/Dialog/context'
 import {
   CENTER_COLUMN_OFFSET,
   CENTER_COLUMN_WIDTH,

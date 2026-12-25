@@ -1,4 +1,3 @@
-import {setPostInteractionSettings} from '@bsky/sdk'
 import {useMutation, useQueryClient} from '@tanstack/react-query'
 
 import {preferencesQueryKey} from '#/state/queries/preferences'
@@ -16,6 +15,7 @@ export function usePostInteractionSettingsMutation({
   const client = usePdsClient()
   return useMutation({
     async mutationFn(props: app.bsky.actor.defs.PostInteractionSettingsPref) {
+      const {setPostInteractionSettings} = await import('@bsky/sdk')
       await client.call(setPostInteractionSettings, props)
     },
     async onSuccess() {

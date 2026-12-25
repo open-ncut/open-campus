@@ -3,7 +3,8 @@ import {type Client} from '@atproto/lex'
 
 import {DISCOVER_FEED_URI} from '#/lib/constants'
 import {getContentLanguages} from '#/state/preferences/languages'
-import {app} from '#/lexicons'
+import {type app} from '#/lexicons'
+import {main as appBskyFeedGetFeed} from '#/lexicons/app/bsky/feed/getFeed'
 import {device} from '#/storage'
 import {MergeFeedAPI} from './merge'
 
@@ -36,7 +37,7 @@ describe('MergeFeedAPI', () => {
 
       expect(call).toHaveBeenCalledTimes(2)
       expect(call).toHaveBeenCalledWith(
-        app.bsky.feed.getFeed,
+        appBskyFeedGetFeed,
         expect.objectContaining({feed: DISCOVER_FEED_URI}),
         {
           headers: {
@@ -51,7 +52,7 @@ describe('MergeFeedAPI', () => {
         },
       )
       expect(call).toHaveBeenCalledWith(
-        app.bsky.feed.getFeed,
+        appBskyFeedGetFeed,
         expect.objectContaining({feed: thirdPartyFeed}),
         {headers: {'Accept-Language': getContentLanguages().join(',')}},
       )

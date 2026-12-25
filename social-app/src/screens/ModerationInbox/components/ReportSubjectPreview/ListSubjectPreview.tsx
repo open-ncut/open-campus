@@ -8,7 +8,8 @@ import {useListQuery} from '#/state/queries/list'
 import {useSubjectPreviewProfile} from '#/screens/ModerationInbox/components/hooks/useSubjectPreviewProfile'
 import {atoms as a} from '#/alf'
 import {Text} from '#/components/Typography'
-import {app, type tools} from '#/lexicons'
+import {type tools} from '#/lexicons'
+import {main as appBskyGraphList} from '#/lexicons/app/bsky/graph/list'
 import * as bsky from '#/types/bsky'
 import {canShowBskyRecordSnapshot} from './bskyRecordSnapshot'
 import {BskyRecordSnapshotPreview} from './BskyRecordSnapshotPreview'
@@ -38,7 +39,7 @@ export function ListSubjectPreview({
   // A newer revision must not stand in for the reported list.
   const matches =
     view && 'cid' in report.subject && view.cid === report.subject.cid
-  const record = bsky.matches(app.bsky.graph.list, report.record)
+  const record = bsky.matches(appBskyGraphList, report.record)
     ? report.record
     : undefined
   const moderation =

@@ -10,7 +10,14 @@ import {useDebouncedValue} from '#/lib/hooks/useDebouncedValue'
 import {createServiceClient} from '#/lib/lexClient'
 import {createFullHandle} from '#/lib/strings/handles'
 import {useAnalytics} from '#/analytics'
-import {com} from '#/lexicons'
+import {
+  main as comAtprotoIdentityResolveHandle,
+} from '#/lexicons/com/atproto/identity/resolveHandle'
+import {
+  main as comAtprotoTempCheckHandleAvailability,
+  resultAvailable as comAtprotoTempCheckHandleAvailabilityResultAvailable,
+  resultUnavailable as comAtprotoTempCheckHandleAvailabilityResultUnavailable,
+} from '#/lexicons/com/atproto/temp/checkHandleAvailability'
 import * as bsky from '#/types/bsky'
 
 export const RQKEY_handleAvailability = (
@@ -88,7 +95,7 @@ export async function checkHandleAvailability(
      */
     const client = createServiceClient(BSKY_SERVICE)
     // entryway has a special API for handle availability
-    const data = await client.call(com.atproto.temp.checkHandleAvailability, {
+    const data = await client.call(comAtprotoTempCheckHandleAvailability, {
       // the caller assembles this from a validated username and domain
       handle: handle as HandleString,
       // callers pass an ISO date string built from the birth-date picker
@@ -98,14 +105,14 @@ export async function checkHandleAvailability(
 
     if (
       bsky.isType(
-        com.atproto.temp.checkHandleAvailability.resultAvailable,
+        comAtprotoTempCheckHandleAvailabilityResultAvailable,
         data.result,
       )
     ) {
       return {available: true} as const
     } else if (
       bsky.isType(
-        com.atproto.temp.checkHandleAvailability.resultUnavailable,
+        comAtprotoTempCheckHandleAvailabilityResultUnavailable,
         data.result,
       )
     ) {
@@ -126,7 +133,7 @@ export async function checkHandleAvailability(
      */
     const client = createServiceClient(PUBLIC_BSKY_SERVICE)
     try {
-      const data = await client.call(com.atproto.identity.resolveHandle, {
+      const data = await client.call(comAtprotoIdentityResolveHandle, {
         handle: handle as HandleString,
       })
 

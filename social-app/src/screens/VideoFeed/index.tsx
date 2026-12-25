@@ -121,7 +121,9 @@ import {
   useFeedItemFeedback,
 } from '#/features/feedFeedback'
 import {usePostFeedQuery as useFollowingV2PostFeedQuery} from '#/features/followingV2/home/queries/postFeed'
-import {app} from '#/lexicons'
+import {type app} from '#/lexicons'
+import {view as appBskyEmbedVideoView} from '#/lexicons/app/bsky/embed/video'
+import {main as appBskyFeedPost} from '#/lexicons/app/bsky/feed/post'
 import * as bsky from '#/types/bsky'
 import {Scrubber, VIDEO_PLAYER_BOTTOM_INSET} from './components/Scrubber'
 
@@ -278,7 +280,7 @@ function Feed() {
           )
           if (
             feedPost &&
-            bsky.isType(app.bsky.embed.video.view, feedPost.post.embed)
+            bsky.isType(appBskyEmbedVideoView, feedPost.post.embed)
           ) {
             const embed = feedPost.post.embed
             const playlist = resolveLocalAssetUrl(embed.playlist)
@@ -987,7 +989,7 @@ function Overlay({
   )
 
   const rkey = new AtUri(post.uri).rkey
-  const record = bsky.isType(app.bsky.feed.post, post.record)
+  const record = bsky.isType(appBskyFeedPost, post.record)
     ? post.record
     : undefined
   const richText = new RichTextAPI({

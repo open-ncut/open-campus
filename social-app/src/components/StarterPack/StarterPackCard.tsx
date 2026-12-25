@@ -17,7 +17,9 @@ import {
   type LinkProps as BaseLinkProps,
 } from '#/components/Link'
 import {Text} from '#/components/Typography'
-import {app} from '#/lexicons'
+import {
+  main as appBskyGraphStarterpack,
+} from '#/lexicons/app/bsky/graph/starterpack'
 import * as bsky from '#/types/bsky'
 
 export function Default({
@@ -45,7 +47,7 @@ export function Card({
   const {currentAccount} = useSession()
   const isOwnStarterPack = creator?.did === currentAccount?.did
 
-  if (!bsky.isType(app.bsky.graph.starterpack, record)) {
+  if (!bsky.isType(appBskyGraphStarterpack, record)) {
     return null
   }
 
@@ -105,7 +107,7 @@ export function useStarterPackLink({
 
   return {
     to: `/starter-pack/${handleOrDid}/${rkey}`,
-    label: bsky.isType(app.bsky.graph.starterpack, view.record)
+    label: bsky.isType(appBskyGraphStarterpack, view.record)
       ? l`Navigate to ${view.record.name}`
       : l`Navigate to Starter Pack`,
     precache,
@@ -129,7 +131,7 @@ export function Link({
     return {rkey, handleOrDid: creator.handle || creator.did}
   }, [starterPack])
 
-  if (!bsky.isType(app.bsky.graph.starterpack, record)) {
+  if (!bsky.isType(appBskyGraphStarterpack, record)) {
     return null
   }
 

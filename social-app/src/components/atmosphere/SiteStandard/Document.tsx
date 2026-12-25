@@ -18,7 +18,10 @@ import {Link} from '#/components/Link'
 import {Text} from '#/components/Typography'
 import {useAnalytics} from '#/analytics'
 import {IS_NATIVE} from '#/env'
-import {type app, site} from '#/lexicons'
+import {type app} from '#/lexicons'
+import {
+  $type as siteStandardDocumentType,
+} from '#/lexicons/site/standard/document'
 
 export function Document({
   preview,
@@ -178,7 +181,7 @@ export function Document({
         <AtmosphereCardMenu
           type="article"
           item={view}
-          reportableTypes={[site.standard.document.$type]}
+          reportableTypes={[siteStandardDocumentType]}
           author={view.associatedProfiles?.[0]}
           offsetY={a.p_sm.padding}
           offsetX={a.p_sm.padding}

@@ -15,7 +15,9 @@ import {
   type TrendingWidgetCopy,
   updateTrendingWidgetSnapshot,
 } from '#/features/trendingWidget/Snapshot'
-import {app} from '#/lexicons'
+import {
+  main as appBskyUnspeccedGetTrends,
+} from '#/lexicons/app/bsky/unspecced/getTrends'
 
 const TASK_NAME = 'bluesky-trending-widget-refresh'
 const CONFIG_KEY = 'bluesky-trending-widget-background-config'
@@ -44,7 +46,7 @@ TaskManager.defineTask(TASK_NAME, async () => {
 
     const config: BackgroundConfig = JSON.parse(storedConfig)
     const data = await getPublicAppviewClient().call(
-      app.bsky.unspecced.getTrends,
+      appBskyUnspeccedGetTrends,
       {limit: DEFAULT_FETCH_LIMIT},
       {
         headers: {

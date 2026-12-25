@@ -54,6 +54,12 @@ export function Pager({
   testID,
 }: React.PropsWithChildren<Props>) {
   const [selectedPage, setSelectedPage] = useState(initialPage)
+  const [mountedPages, setMountedPages] = useState<ReadonlySet<number>>(
+    () => new Set([initialPage]),
+  )
+  if (!mountedPages.has(selectedPage)) {
+    setMountedPages(prev => new Set(prev).add(selectedPage))
+  }
   const scrollYs = useRef<Array<number | null>>([])
   const anchorRef = useRef(null)
 
@@ -84,6 +90,9 @@ export function Pager({
       }
       flushSync(() => {
         setSelectedPage(index)
+        setMountedPages(prev =>
+          prev.has(index) ? prev : new Set(prev).add(index),
+        )
         onPageSelected?.(index)
       })
       if (isSticking) {
@@ -113,13 +122,14 @@ export function Pager({
         dragProgress,
         dragState,
       })}
-      {Children.map(children, (child, i) => (
-        <View
-          style={selectedPage === i ? a.flex_1 : a.hidden}
-          key={`page-${i}`}>
-          {child}
-        </View>
-      ))}
+      {Children.map(children, (child, i) => {
+        const isSelected = selectedPage === i
+        return (
+          <View style={isSelected ? a.flex_1 : a.hidden} key={`page-${i}`}>
+            {isSelected || mountedPages.has(i) ? child : null}
+          </View>
+        )
+      })}
     </View>
   )
 }

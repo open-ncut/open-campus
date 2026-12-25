@@ -129,7 +129,7 @@ jest.mock('#/view/shell/NavSignupCard', () => ({NavSignupCard: () => null}))
 jest.mock('#/features/inviteFriends', () => ({
   InviteFriendsDialog: () => null,
 }))
-jest.mock('#/features/liveNow', () => ({
+jest.mock('#/features/liveNow/status', () => ({
   useActorStatus: () => ({isActive: false}),
 }))
 

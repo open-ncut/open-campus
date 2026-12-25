@@ -5,7 +5,7 @@ import {Trans, useLingui} from '@lingui/react/macro'
 import {PressableScale} from '#/lib/custom-animations/PressableScale'
 import {useCallOnce} from '#/lib/once'
 // import {makeProfileLink} from '#/lib/routes/links'
-import {makeRecordUri} from '#/lib/strings/url-helpers'
+import {getTrendingTopicFeedUri} from '#/lib/trending-topics'
 import {atoms as a, native, useTheme} from '#/alf'
 import {Link as InternalLink, type LinkProps} from '#/components/Link'
 import * as Prompt from '#/components/Prompt'
@@ -117,19 +117,7 @@ export function useTrendingTopicSeen(
   }, [trackSeen])
 }
 
-export function getTrendingTopicFeedUri(
-  topic: Pick<app.bsky.unspecced.defs.TrendView, 'link'>,
-): string | undefined {
-  const match = topic.link.match(/^\/profile\/([^/]+)\/feed\/([^/?#]+)/)
-
-  if (!match) return undefined
-
-  return makeRecordUri(
-    decodeURIComponent(match[1]),
-    'app.bsky.feed.generator',
-    decodeURIComponent(match[2]),
-  )
-}
+export {getTrendingTopicFeedUri} from '#/lib/trending-topics'
 
 type ParsedTrendingTopic =
   | {

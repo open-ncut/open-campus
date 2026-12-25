@@ -1,6 +1,9 @@
 import {type Client, type XrpcRequestParams} from '@atproto/lex'
 
-import {app} from '#/lexicons'
+import {type app} from '#/lexicons'
+import {
+  main as appBskyFeedGetActorLikes,
+} from '#/lexicons/app/bsky/feed/getActorLikes'
 import {type FeedAPI, type FeedAPIResponse} from './types'
 
 type GetActorLikesParams = XrpcRequestParams<
@@ -23,7 +26,7 @@ export class LikesFeedAPI implements FeedAPI {
   }
 
   async peekLatest(): Promise<app.bsky.feed.defs.FeedViewPost> {
-    const data = await this.client.call(app.bsky.feed.getActorLikes, {
+    const data = await this.client.call(appBskyFeedGetActorLikes, {
       ...this.params,
       limit: 1,
     })
@@ -43,7 +46,7 @@ export class LikesFeedAPI implements FeedAPI {
      * way - its `success` flag was only ever true - so the empty-page branch
      * this replaces was unreachable.
      */
-    const data = await this.client.call(app.bsky.feed.getActorLikes, {
+    const data = await this.client.call(appBskyFeedGetActorLikes, {
       ...this.params,
       cursor,
       limit,

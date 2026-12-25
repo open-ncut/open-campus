@@ -20,7 +20,30 @@ import {invalidateActorStarterPacksQuery} from '#/state/queries/actor-starter-pa
 import {STALE} from '#/state/queries/index'
 import {invalidateListMembersQuery} from '#/state/queries/list-members'
 import {useAppviewClient, usePdsClient} from '#/state/session'
-import {app, com} from '#/lexicons'
+import {type app, type com} from '#/lexicons'
+import {
+  generatorView as appBskyFeedDefsGeneratorView,
+} from '#/lexicons/app/bsky/feed/defs'
+import {
+  starterPackView as appBskyGraphDefsStarterPackView,
+  starterPackViewBasic as appBskyGraphDefsStarterPackViewBasic,
+} from '#/lexicons/app/bsky/graph/defs'
+import {
+  main as appBskyGraphGetStarterPack,
+} from '#/lexicons/app/bsky/graph/getStarterPack'
+import {main as appBskyGraphList} from '#/lexicons/app/bsky/graph/list'
+import {
+  main as appBskyGraphReferencelistoptout,
+} from '#/lexicons/app/bsky/graph/referencelistoptout'
+import {
+  main as appBskyGraphStarterpack,
+} from '#/lexicons/app/bsky/graph/starterpack'
+import {
+  main as comAtprotoRepoApplyWrites,
+} from '#/lexicons/com/atproto/repo/applyWrites'
+import {
+  main as comAtprotoRepoPutRecord,
+} from '#/lexicons/com/atproto/repo/putRecord'
 import * as bsky from '#/types/bsky'
 
 const RQKEY_ROOT = 'starter-pack'
@@ -62,7 +85,7 @@ export function useStarterPackQuery({
         atUri = httpStarterPackUriToAtUri(atUri) as string
       }
 
-      const res = await client.call(app.bsky.graph.getStarterPack, {
+      const res = await client.call(appBskyGraphGetStarterPack, {
         starterPack: atUri as AtUriString,
       })
       return res.starterPack
@@ -104,13 +127,13 @@ export function useReferenceListOptOutMutation({
       let nextOptOut: AtUriString | undefined
       if (referenceListOptOut) {
         const {rkeySafe: rkey} = new AtUri(referenceListOptOut)
-        await pdsClient.delete(app.bsky.graph.referencelistoptout, {
+        await pdsClient.delete(appBskyGraphReferencelistoptout, {
           repo: pdsClient.assertDid,
           rkey,
         })
       } else {
         const result = await pdsClient.create(
-          app.bsky.graph.referencelistoptout,
+          appBskyGraphReferencelistoptout,
           {
             subject: starterPack.list.uri,
             createdAt: toDatetimeString(new Date()),
@@ -140,7 +163,7 @@ export function useReferenceListOptOutMutation({
           return didObserveRequestedState
         },
         async () =>
-          await appviewClient.call(app.bsky.graph.getStarterPack, {
+          await appviewClient.call(appBskyGraphGetStarterPack, {
             starterPack: starterPack.uri,
           }),
       )
@@ -272,7 +295,7 @@ export function useCreateStarterPackMutation({
         client: pdsClient,
       })
 
-      return await pdsClient.create(app.bsky.graph.starterpack, {
+      return await pdsClient.create(appBskyGraphStarterpack, {
         name,
         description,
         descriptionFacets,
@@ -332,7 +355,7 @@ export function useEditStarterPackMutation({
         descriptionFacets = rt.facets
       }
 
-      if (!bsky.isType(app.bsky.graph.starterpack, currentStarterPack.record)) {
+      if (!bsky.isType(appBskyGraphStarterpack, currentStarterPack.record)) {
         throw new Error('Invalid Starter Pack')
       }
 
@@ -344,7 +367,7 @@ export function useEditStarterPackMutation({
       if (removedItems.length !== 0) {
         const chunks = chunk(removedItems, 50)
         for (const chunk of chunks) {
-          await pdsClient.call(com.atproto.repo.applyWrites, {
+          await pdsClient.call(comAtprotoRepoApplyWrites, {
             repo: pdsClient.assertDid,
             writes: chunk.map(
               (
@@ -365,7 +388,7 @@ export function useEditStarterPackMutation({
       if (addedProfiles.length > 0) {
         const chunks = chunk(addedProfiles, 50)
         for (const chunk of chunks) {
-          await pdsClient.call(com.atproto.repo.applyWrites, {
+          await pdsClient.call(comAtprotoRepoApplyWrites, {
             repo: pdsClient.assertDid,
             writes: chunk.map(
               (
@@ -386,7 +409,7 @@ export function useEditStarterPackMutation({
       }
 
       const rkey = parseStarterPackUri(currentStarterPack.uri)!.rkey
-      await pdsClient.call(com.atproto.repo.putRecord, {
+      await pdsClient.call(comAtprotoRepoPutRecord, {
         repo: pdsClient.assertDid,
         collection: 'app.bsky.graph.starterpack',
         rkey,
@@ -452,12 +475,12 @@ export function useDeleteStarterPackMutation({
       const did = pdsClient.assertDid
 
       if (listUri) {
-        await pdsClient.delete(app.bsky.graph.list, {
+        await pdsClient.delete(appBskyGraphList, {
           repo: did,
           rkey: new AtUri(listUri).rkeySafe,
         })
       }
-      await pdsClient.delete(app.bsky.graph.starterpack, {
+      await pdsClient.delete(appBskyGraphStarterpack, {
         repo: did,
         rkey,
       })
@@ -510,7 +533,7 @@ async function whenAppViewReady(
     1e3, // 1s delay between tries
     fn,
     () =>
-      client.call(app.bsky.graph.getStarterPack, {
+      client.call(appBskyGraphGetStarterPack, {
         starterPack: uri as AtUriString,
       }),
   )
@@ -522,16 +545,16 @@ export function precacheStarterPack(
     | app.bsky.graph.defs.StarterPackViewBasic
     | app.bsky.graph.defs.StarterPackView,
 ) {
-  if (!bsky.isType(app.bsky.graph.starterpack, starterPack.record)) {
+  if (!bsky.isType(appBskyGraphStarterpack, starterPack.record)) {
     return
   }
 
   let starterPackView: app.bsky.graph.defs.StarterPackView | undefined
-  if (bsky.isType(app.bsky.graph.defs.starterPackView, starterPack)) {
+  if (bsky.isType(appBskyGraphDefsStarterPackView, starterPack)) {
     starterPackView = starterPack
   } else if (
-    bsky.isType(app.bsky.graph.defs.starterPackViewBasic, starterPack) &&
-    bsky.matches(app.bsky.graph.starterpack, starterPack.record)
+    bsky.isType(appBskyGraphDefsStarterPackViewBasic, starterPack) &&
+    bsky.matches(appBskyGraphStarterpack, starterPack.record)
   ) {
     let feeds: app.bsky.feed.defs.GeneratorView[] | undefined
     if (starterPack.record.feeds) {
@@ -539,7 +562,7 @@ export function precacheStarterPack(
       for (const feed of starterPack.record.feeds) {
         // note: types are wrong? claims to be `FeedItem`, but we actually
         // get un$typed `GeneratorView` objects here -sfn
-        if (bsky.matches(app.bsky.feed.defs.generatorView, feed)) {
+        if (bsky.matches(appBskyFeedDefsGeneratorView, feed)) {
           feeds.push(feed)
         }
       }

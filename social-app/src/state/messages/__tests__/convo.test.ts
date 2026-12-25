@@ -6,7 +6,16 @@ import {HISTORY_PAGE_SIZE} from '#/state/messages/convo/const'
 import {ConvoStatus} from '#/state/messages/convo/types'
 import {type MessagesEventBus} from '#/state/messages/events/agent'
 import {type MessagesEventBusEvent} from '#/state/messages/events/types'
-import {chat} from '#/lexicons'
+import {type chat} from '#/lexicons'
+import {
+  main as chatBskyConvoGetConvo,
+} from '#/lexicons/chat/bsky/convo/getConvo'
+import {
+  main as chatBskyConvoGetConvoMembers,
+} from '#/lexicons/chat/bsky/convo/getConvoMembers'
+import {
+  main as chatBskyConvoGetMessages,
+} from '#/lexicons/chat/bsky/convo/getMessages'
 
 /*
  * The real modules pull in most of the app (Reanimated, GrowthBook, every
@@ -100,11 +109,11 @@ function createFakeChatService({latest}: {latest: number}) {
 
   const call = jest.fn(
     async (method: unknown, params: {cursor?: string; limit?: number}) => {
-      if (method === chat.bsky.convo.getConvo) return {convo: convoView}
-      if (method === chat.bsky.convo.getConvoMembers) {
+      if (method === chatBskyConvoGetConvo) return {convo: convoView}
+      if (method === chatBskyConvoGetConvoMembers) {
         return {members: convoView.members}
       }
-      if (method === chat.bsky.convo.getMessages) {
+      if (method === chatBskyConvoGetMessages) {
         const newest = params.cursor ? Number(params.cursor) - 1 : state.latest
         const oldest = Math.max(1, newest - params.limit! + 1)
         const messages = []
@@ -123,7 +132,7 @@ function createFakeChatService({latest}: {latest: number}) {
     state,
     getMessagesCalls() {
       return call.mock.calls.filter(
-        ([method]) => method === chat.bsky.convo.getMessages,
+        ([method]) => method === chatBskyConvoGetMessages,
       )
     },
     release() {

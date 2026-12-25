@@ -9,9 +9,16 @@ import {
 } from '@tanstack/react-query'
 
 import {isRecordNotFoundError} from '#/lib/xrpc-error'
+import {registerProfileShadowScanner} from '#/state/cache/shadow-scanners'
 import {useAppviewClient, usePdsClient, useSession} from '#/state/session'
 import * as Toast from '#/components/Toast'
-import {app} from '#/lexicons'
+import {type app} from '#/lexicons'
+import {
+  main as appBskyNotificationDeclaration,
+} from '#/lexicons/app/bsky/notification/declaration'
+import {
+  main as appBskyNotificationListActivitySubscriptions,
+} from '#/lexicons/app/bsky/notification/listActivitySubscriptions'
 
 export const RQKEY_getActivitySubscriptions = ['activity-subscriptions']
 export const RQKEY_getNotificationDeclaration = ['notification-declaration']
@@ -23,7 +30,7 @@ export function useActivitySubscriptionsQuery() {
     queryKey: RQKEY_getActivitySubscriptions,
     queryFn: async ({pageParam}) => {
       return await client.call(
-        app.bsky.notification.listActivitySubscriptions,
+        appBskyNotificationListActivitySubscriptions,
         {cursor: pageParam},
       )
     },
@@ -39,7 +46,7 @@ export function useNotificationDeclarationQuery() {
     queryKey: RQKEY_getNotificationDeclaration,
     queryFn: async () => {
       try {
-        const response = await client.get(app.bsky.notification.declaration, {
+        const response = await client.get(appBskyNotificationDeclaration, {
           repo: currentAccount!.did,
           rkey: 'self',
         })
@@ -67,7 +74,7 @@ export function useNotificationDeclarationMutation() {
   return useMutation({
     mutationFn: async (record: app.bsky.notification.declaration.Main) => {
       const response = await client.put(
-        app.bsky.notification.declaration,
+        appBskyNotificationDeclaration,
         record,
         {
           repo: currentAccount!.did,
@@ -122,3 +129,5 @@ export function* findAllProfilesInQueryData(
     }
   }
 }
+
+registerProfileShadowScanner(findAllProfilesInQueryData)

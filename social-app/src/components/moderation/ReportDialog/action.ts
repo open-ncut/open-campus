@@ -1,14 +1,17 @@
 import {type AtUriString, type DidString} from '@atproto/syntax'
-import {api} from '@bsky/sdk'
 import {msg} from '@lingui/core/macro'
 import {useLingui} from '@lingui/react'
 import {useMutation} from '@tanstack/react-query'
 
+import {BLUESKY_MODERATION_DID} from '#/lib/constants'
 import {logger} from '#/logger'
 import {useModerationInboxCacheMutation} from '#/state/queries/moderation-inbox'
 import {useAppviewClient} from '#/state/session'
 import {OPEN_CAMPUS_CLOSED} from '#/env'
-import {com} from '#/lexicons'
+import {type com} from '#/lexicons'
+import {
+  main as comAtprotoModerationCreateReport,
+} from '#/lexicons/com/atproto/moderation/createReport'
 import {NEW_TO_OLD_REASONS_MAP, REPORT_MOD_TOOL_NAME} from './const'
 import {type ReportState} from './state'
 import {type ParsedReportSubject} from './types'
@@ -131,7 +134,7 @@ export function useSubmitReportMutation() {
         state.includeVideoTimestamp &&
         videoTimestampSeconds != null &&
         subject.type === 'post' &&
-        (OPEN_CAMPUS_CLOSED || labeler.creator.did === api.moderation.did)
+        (OPEN_CAMPUS_CLOSED || labeler.creator.did === BLUESKY_MODERATION_DID)
           ? {videoTimestampSeconds}
           : undefined
 
@@ -152,7 +155,7 @@ export function useSubmitReportMutation() {
        * may go to a third-party labeler, whose accepted report IDs sometimes
        * exceed the browser's safe integer range.
        */
-      await client.call(com.atproto.moderation.createReport, report, {
+      await client.call(comAtprotoModerationCreateReport, report, {
         service: OPEN_CAMPUS_CLOSED
           ? null
           : `${labeler.creator.did}#atproto_labeler`,

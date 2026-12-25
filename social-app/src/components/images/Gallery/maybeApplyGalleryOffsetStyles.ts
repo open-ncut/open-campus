@@ -3,7 +3,13 @@ import {type ModerationCause, type ModerationUI} from '@bsky/sdk/moderation'
 import {unique} from '#/lib/moderation'
 import {type AppModerationCause} from '#/components/Pills'
 import {Features, features} from '#/analytics/features'
-import {app} from '#/lexicons'
+import {type app} from '#/lexicons'
+import {main as appBskyEmbedGallery} from '#/lexicons/app/bsky/embed/gallery'
+import {main as appBskyEmbedImages} from '#/lexicons/app/bsky/embed/images'
+import {
+  main as appBskyEmbedRecordWithMedia,
+} from '#/lexicons/app/bsky/embed/recordWithMedia'
+import {main as appBskyFeedPost} from '#/lexicons/app/bsky/feed/post'
 import * as bsky from '#/types/bsky'
 
 export const POST_META_NO_CONTENT_OFFSET = {paddingTop: 10}
@@ -21,7 +27,7 @@ export function maybeApplyGalleryOffsetStyles(
     additionalCauses?: ModerationCause[] | AppModerationCause[]
   },
 ) {
-  if (!bsky.isType(app.bsky.feed.post, post.record)) {
+  if (!bsky.isType(appBskyFeedPost, post.record)) {
     return
   }
 
@@ -36,11 +42,11 @@ export function maybeApplyGalleryOffsetStyles(
    * First check if we even have images
    */
   const embed = post.record.embed
-  const isImageEmbed = embed && bsky.isType(app.bsky.embed.images.main, embed)
+  const isImageEmbed = embed && bsky.isType(appBskyEmbedImages, embed)
   const isGalleryEmbed =
-    embed && bsky.isType(app.bsky.embed.gallery.main, embed)
+    embed && bsky.isType(appBskyEmbedGallery, embed)
   const isRecordWithMedia =
-    embed && bsky.isType(app.bsky.embed.recordWithMedia.main, embed)
+    embed && bsky.isType(appBskyEmbedRecordWithMedia, embed)
   let hasImages = false
   if (isImageEmbed) {
     if (!isPostGalleryEmbedEnabled) return
@@ -54,13 +60,13 @@ export function maybeApplyGalleryOffsetStyles(
     hasImages = true
   }
   if (isRecordWithMedia) {
-    if (bsky.isType(app.bsky.embed.images.main, embed.media)) {
+    if (bsky.isType(appBskyEmbedImages, embed.media)) {
       if (!isPostGalleryEmbedEnabled) return
       // one image, not a gallery
       if (embed.media.images.length === 1) return
       hasImages = true
     }
-    if (bsky.isType(app.bsky.embed.gallery.main, embed.media)) {
+    if (bsky.isType(appBskyEmbedGallery, embed.media)) {
       // single (or empty) gallery - no offset needed
       if (embed.media.items.length <= 1) return
       hasImages = true

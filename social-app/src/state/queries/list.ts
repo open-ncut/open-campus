@@ -1,20 +1,26 @@
 import {type $Typed, type Client} from '@atproto/lex'
 import {AtUri, type AtUriString, toDatetimeString} from '@atproto/syntax'
-import {
-  blockActorList,
-  muteActorList,
-  unblockActorList,
-  unmuteActorList,
-} from '@bsky/sdk'
 import {useMutation, useQuery, useQueryClient} from '@tanstack/react-query'
 import chunk from 'lodash.chunk'
 
-import {uploadBlob} from '#/lib/api'
+import {uploadBlob} from '#/lib/api/upload-blob'
 import {until} from '#/lib/async/until'
 import {type ImageMeta} from '#/state/gallery'
 import {STALE} from '#/state/queries'
 import {useAppviewClient, usePdsClient, useSession} from '#/state/session'
-import {app, com} from '#/lexicons'
+import {type app, type com} from '#/lexicons'
+import {main as appBskyGraphGetList} from '#/lexicons/app/bsky/graph/getList'
+import {main as appBskyGraphList} from '#/lexicons/app/bsky/graph/list'
+import {main as appBskyGraphListitem} from '#/lexicons/app/bsky/graph/listitem'
+import {
+  main as appBskyGraphReferencelistoptout,
+} from '#/lexicons/app/bsky/graph/referencelistoptout'
+import {
+  main as comAtprotoRepoApplyWrites,
+} from '#/lexicons/com/atproto/repo/applyWrites'
+import {
+  main as comAtprotoRepoPutRecord,
+} from '#/lexicons/com/atproto/repo/putRecord'
 import {FEED_INFO_RQKEY_ROOT} from './feed'
 import {invalidate as invalidateMyLists} from './my-lists'
 import {RQKEY as PROFILE_LISTS_RQKEY} from './profile-lists'
@@ -31,7 +37,7 @@ export function useListQuery(uri?: string) {
       if (!uri) {
         throw new Error('URI not provided')
       }
-      const res = await client.call(app.bsky.graph.getList, {
+      const res = await client.call(appBskyGraphGetList, {
         list: uri as AtUriString,
         limit: 1,
       })
@@ -67,13 +73,13 @@ export function useReferenceListOptOutMutation({
       let nextOptOut: AtUriString | undefined
       if (referenceListOptOut) {
         const {rkeySafe: rkey} = new AtUri(referenceListOptOut)
-        await pdsClient.delete(app.bsky.graph.referencelistoptout, {
+        await pdsClient.delete(appBskyGraphReferencelistoptout, {
           repo: pdsClient.assertDid,
           rkey,
         })
       } else {
         const result = await pdsClient.create(
-          app.bsky.graph.referencelistoptout,
+          appBskyGraphReferencelistoptout,
           {
             subject: list.uri,
             createdAt: toDatetimeString(new Date()),
@@ -95,7 +101,7 @@ export function useReferenceListOptOutMutation({
           return didObserveRequestedState
         },
         async () =>
-          await appviewClient.call(app.bsky.graph.getList, {
+          await appviewClient.call(appBskyGraphGetList, {
             list: list.uri,
             limit: 1,
           }),
@@ -195,7 +201,7 @@ export function useListCreateMutation() {
           const blobRes = await uploadBlob(pdsClient, avatar.path, avatar.mime)
           record.avatar = blobRes.blob
         }
-        const res = await pdsClient.create(app.bsky.graph.list, record)
+        const res = await pdsClient.create(appBskyGraphList, record)
 
         // wait for the appview to update
         await whenAppViewReady(appviewClient, res.uri, v => {
@@ -240,7 +246,7 @@ export function useListMetadataMutation() {
       }
 
       // get the current record
-      const {value: record} = await pdsClient.get(app.bsky.graph.list, {
+      const {value: record} = await pdsClient.get(appBskyGraphList, {
         repo: currentAccount.did,
         rkey,
       })
@@ -255,7 +261,7 @@ export function useListMetadataMutation() {
       } else if (avatar === null) {
         record.avatar = undefined
       }
-      const res = await pdsClient.call(com.atproto.repo.putRecord, {
+      const res = await pdsClient.call(comAtprotoRepoPutRecord, {
         repo: currentAccount.did,
         collection: 'app.bsky.graph.list',
         rkey,
@@ -300,7 +306,7 @@ export function useListDeleteMutation() {
       let cursor: string | undefined
       let listitemRecordUris: string[] = []
       for (let i = 0; i < 100; i++) {
-        const res = await pdsClient.list(app.bsky.graph.listitem, {
+        const res = await pdsClient.list(appBskyGraphListitem, {
           repo: currentAccount.did,
           cursor,
           limit: 100,
@@ -333,7 +339,7 @@ export function useListDeleteMutation() {
 
       // apply in chunks
       for (const writesChunk of chunk(writes, 10)) {
-        await pdsClient.call(com.atproto.repo.applyWrites, {
+        await pdsClient.call(comAtprotoRepoApplyWrites, {
           repo: currentAccount.did,
           writes: writesChunk,
         })
@@ -360,6 +366,7 @@ export function useListMuteMutation() {
   const appviewClient = useAppviewClient()
   return useMutation<void, Error, {uri: string; mute: boolean}>({
     mutationFn: async ({uri, mute}) => {
+      const {muteActorList, unmuteActorList} = await import('@bsky/sdk')
       if (mute) {
         await appviewClient.call(muteActorList, {list: uri as AtUriString})
       } else {
@@ -384,6 +391,7 @@ export function useListBlockMutation() {
   const pdsClient = usePdsClient()
   return useMutation<void, Error, {uri: string; block: boolean}>({
     mutationFn: async ({uri, block}) => {
+      const {blockActorList, unblockActorList} = await import('@bsky/sdk')
       if (block) {
         await pdsClient.call(blockActorList, {list: uri as AtUriString})
       } else {
@@ -417,7 +425,7 @@ async function whenAppViewReady(
     1e3, // 1s delay between tries
     fn,
     () =>
-      client.call(app.bsky.graph.getList, {
+      client.call(appBskyGraphGetList, {
         list: uri as AtUriString,
         limit: 1,
       }),

@@ -1,7 +1,48 @@
 import {useMemo} from 'react'
 import {useLingui} from '@lingui/react/macro'
 
-import {tools} from '#/lexicons'
+import {type tools} from '#/lexicons'
+import {
+  reasonChildSafetyCSAM as toolsOzoneReportDefsReasonChildSafetyCSAM,
+  reasonChildSafetyGroom as toolsOzoneReportDefsReasonChildSafetyGroom,
+  reasonChildSafetyHarassment as toolsOzoneReportDefsReasonChildSafetyHarassment,
+  reasonChildSafetyOther as toolsOzoneReportDefsReasonChildSafetyOther,
+  reasonChildSafetyPrivacy as toolsOzoneReportDefsReasonChildSafetyPrivacy,
+  reasonHarassmentDoxxing as toolsOzoneReportDefsReasonHarassmentDoxxing,
+  reasonHarassmentHateSpeech as toolsOzoneReportDefsReasonHarassmentHateSpeech,
+  reasonHarassmentOther as toolsOzoneReportDefsReasonHarassmentOther,
+  reasonHarassmentTargeted as toolsOzoneReportDefsReasonHarassmentTargeted,
+  reasonHarassmentTroll as toolsOzoneReportDefsReasonHarassmentTroll,
+  reasonMisleadingBot as toolsOzoneReportDefsReasonMisleadingBot,
+  reasonMisleadingElections as toolsOzoneReportDefsReasonMisleadingElections,
+  reasonMisleadingImpersonation as toolsOzoneReportDefsReasonMisleadingImpersonation,
+  reasonMisleadingOther as toolsOzoneReportDefsReasonMisleadingOther,
+  reasonMisleadingScam as toolsOzoneReportDefsReasonMisleadingScam,
+  reasonMisleadingSpam as toolsOzoneReportDefsReasonMisleadingSpam,
+  reasonOther as toolsOzoneReportDefsReasonOther,
+  reasonRuleBanEvasion as toolsOzoneReportDefsReasonRuleBanEvasion,
+  reasonRuleOther as toolsOzoneReportDefsReasonRuleOther,
+  reasonRuleProhibitedSales as toolsOzoneReportDefsReasonRuleProhibitedSales,
+  reasonRuleSiteSecurity as toolsOzoneReportDefsReasonRuleSiteSecurity,
+  reasonSelfHarmContent as toolsOzoneReportDefsReasonSelfHarmContent,
+  reasonSelfHarmED as toolsOzoneReportDefsReasonSelfHarmED,
+  reasonSelfHarmOther as toolsOzoneReportDefsReasonSelfHarmOther,
+  reasonSelfHarmStunts as toolsOzoneReportDefsReasonSelfHarmStunts,
+  reasonSelfHarmSubstances as toolsOzoneReportDefsReasonSelfHarmSubstances,
+  reasonSexualAbuseContent as toolsOzoneReportDefsReasonSexualAbuseContent,
+  reasonSexualAnimal as toolsOzoneReportDefsReasonSexualAnimal,
+  reasonSexualDeepfake as toolsOzoneReportDefsReasonSexualDeepfake,
+  reasonSexualNCII as toolsOzoneReportDefsReasonSexualNCII,
+  reasonSexualOther as toolsOzoneReportDefsReasonSexualOther,
+  reasonSexualUnlabeled as toolsOzoneReportDefsReasonSexualUnlabeled,
+  reasonViolenceAnimal as toolsOzoneReportDefsReasonViolenceAnimal,
+  reasonViolenceExtremistContent as toolsOzoneReportDefsReasonViolenceExtremistContent,
+  reasonViolenceGlorification as toolsOzoneReportDefsReasonViolenceGlorification,
+  reasonViolenceGraphicContent as toolsOzoneReportDefsReasonViolenceGraphicContent,
+  reasonViolenceOther as toolsOzoneReportDefsReasonViolenceOther,
+  reasonViolenceThreats as toolsOzoneReportDefsReasonViolenceThreats,
+  reasonViolenceTrafficking as toolsOzoneReportDefsReasonViolenceTrafficking,
+} from '#/lexicons/tools/ozone/report/defs'
 
 export type ReportCategory =
   | 'childSafety'
@@ -37,27 +78,27 @@ export function useReportOptions() {
         options: [
           {
             title: l`Spam`,
-            reason: tools.ozone.report.defs.reasonMisleadingSpam.value,
+            reason: toolsOzoneReportDefsReasonMisleadingSpam.value,
           },
           {
             title: l`Scam`,
-            reason: tools.ozone.report.defs.reasonMisleadingScam.value,
+            reason: toolsOzoneReportDefsReasonMisleadingScam.value,
           },
           {
             title: l`Fake account or bot`,
-            reason: tools.ozone.report.defs.reasonMisleadingBot.value,
+            reason: toolsOzoneReportDefsReasonMisleadingBot.value,
           },
           {
             title: l`Impersonation`,
-            reason: tools.ozone.report.defs.reasonMisleadingImpersonation.value,
+            reason: toolsOzoneReportDefsReasonMisleadingImpersonation.value,
           },
           {
             title: l`False information about elections`,
-            reason: tools.ozone.report.defs.reasonMisleadingElections.value,
+            reason: toolsOzoneReportDefsReasonMisleadingElections.value,
           },
           {
             title: l`Other misleading content`,
-            reason: tools.ozone.report.defs.reasonMisleadingOther.value,
+            reason: toolsOzoneReportDefsReasonMisleadingOther.value,
           },
         ],
       },
@@ -68,27 +109,27 @@ export function useReportOptions() {
         options: [
           {
             title: l`Unlabeled adult content`,
-            reason: tools.ozone.report.defs.reasonSexualUnlabeled.value,
+            reason: toolsOzoneReportDefsReasonSexualUnlabeled.value,
           },
           {
             title: l`Adult sexual abuse content`,
-            reason: tools.ozone.report.defs.reasonSexualAbuseContent.value,
+            reason: toolsOzoneReportDefsReasonSexualAbuseContent.value,
           },
           {
             title: l`Non-consensual intimate imagery`,
-            reason: tools.ozone.report.defs.reasonSexualNCII.value,
+            reason: toolsOzoneReportDefsReasonSexualNCII.value,
           },
           {
             title: l`Deepfake adult content`,
-            reason: tools.ozone.report.defs.reasonSexualDeepfake.value,
+            reason: toolsOzoneReportDefsReasonSexualDeepfake.value,
           },
           {
             title: l`Animal sexual abuse`,
-            reason: tools.ozone.report.defs.reasonSexualAnimal.value,
+            reason: toolsOzoneReportDefsReasonSexualAnimal.value,
           },
           {
             title: l`Other sexual violence content`,
-            reason: tools.ozone.report.defs.reasonSexualOther.value,
+            reason: toolsOzoneReportDefsReasonSexualOther.value,
           },
         ],
       },
@@ -99,23 +140,23 @@ export function useReportOptions() {
         options: [
           {
             title: l`Trolling`,
-            reason: tools.ozone.report.defs.reasonHarassmentTroll.value,
+            reason: toolsOzoneReportDefsReasonHarassmentTroll.value,
           },
           {
             title: l`Targeted harassment`,
-            reason: tools.ozone.report.defs.reasonHarassmentTargeted.value,
+            reason: toolsOzoneReportDefsReasonHarassmentTargeted.value,
           },
           {
             title: l`Hate speech`,
-            reason: tools.ozone.report.defs.reasonHarassmentHateSpeech.value,
+            reason: toolsOzoneReportDefsReasonHarassmentHateSpeech.value,
           },
           {
             title: l`Doxxing`,
-            reason: tools.ozone.report.defs.reasonHarassmentDoxxing.value,
+            reason: toolsOzoneReportDefsReasonHarassmentDoxxing.value,
           },
           {
             title: l`Other harassing or hateful content`,
-            reason: tools.ozone.report.defs.reasonHarassmentOther.value,
+            reason: toolsOzoneReportDefsReasonHarassmentOther.value,
           },
         ],
       },
@@ -126,32 +167,32 @@ export function useReportOptions() {
         options: [
           {
             title: l`Animal welfare`,
-            reason: tools.ozone.report.defs.reasonViolenceAnimal.value,
+            reason: toolsOzoneReportDefsReasonViolenceAnimal.value,
           },
           {
             title: l`Threats or incitement`,
-            reason: tools.ozone.report.defs.reasonViolenceThreats.value,
+            reason: toolsOzoneReportDefsReasonViolenceThreats.value,
           },
           {
             title: l`Graphic violent content`,
-            reason: tools.ozone.report.defs.reasonViolenceGraphicContent.value,
+            reason: toolsOzoneReportDefsReasonViolenceGraphicContent.value,
           },
           {
             title: l`Glorification of violence`,
-            reason: tools.ozone.report.defs.reasonViolenceGlorification.value,
+            reason: toolsOzoneReportDefsReasonViolenceGlorification.value,
           },
           {
             title: l`Extremist content`,
             reason:
-              tools.ozone.report.defs.reasonViolenceExtremistContent.value,
+              toolsOzoneReportDefsReasonViolenceExtremistContent.value,
           },
           {
             title: l`Human trafficking`,
-            reason: tools.ozone.report.defs.reasonViolenceTrafficking.value,
+            reason: toolsOzoneReportDefsReasonViolenceTrafficking.value,
           },
           {
             title: l`Other violent content`,
-            reason: tools.ozone.report.defs.reasonViolenceOther.value,
+            reason: toolsOzoneReportDefsReasonViolenceOther.value,
           },
         ],
       },
@@ -162,23 +203,23 @@ export function useReportOptions() {
         options: [
           {
             title: l`Child Sexual Abuse Material (CSAM)`,
-            reason: tools.ozone.report.defs.reasonChildSafetyCSAM.value,
+            reason: toolsOzoneReportDefsReasonChildSafetyCSAM.value,
           },
           {
             title: l`Grooming or predatory behavior`,
-            reason: tools.ozone.report.defs.reasonChildSafetyGroom.value,
+            reason: toolsOzoneReportDefsReasonChildSafetyGroom.value,
           },
           {
             title: l`Privacy violation of a minor`,
-            reason: tools.ozone.report.defs.reasonChildSafetyPrivacy.value,
+            reason: toolsOzoneReportDefsReasonChildSafetyPrivacy.value,
           },
           {
             title: l`Minor harassment or bullying`,
-            reason: tools.ozone.report.defs.reasonChildSafetyHarassment.value,
+            reason: toolsOzoneReportDefsReasonChildSafetyHarassment.value,
           },
           {
             title: l`Other child safety issue`,
-            reason: tools.ozone.report.defs.reasonChildSafetyOther.value,
+            reason: toolsOzoneReportDefsReasonChildSafetyOther.value,
           },
         ],
       },
@@ -189,23 +230,23 @@ export function useReportOptions() {
         options: [
           {
             title: l`Content promoting or depicting self-harm`,
-            reason: tools.ozone.report.defs.reasonSelfHarmContent.value,
+            reason: toolsOzoneReportDefsReasonSelfHarmContent.value,
           },
           {
             title: l`Eating disorders`,
-            reason: tools.ozone.report.defs.reasonSelfHarmED.value,
+            reason: toolsOzoneReportDefsReasonSelfHarmED.value,
           },
           {
             title: l`Dangerous challenges or activities`,
-            reason: tools.ozone.report.defs.reasonSelfHarmStunts.value,
+            reason: toolsOzoneReportDefsReasonSelfHarmStunts.value,
           },
           {
             title: l`Dangerous substances or drug abuse`,
-            reason: tools.ozone.report.defs.reasonSelfHarmSubstances.value,
+            reason: toolsOzoneReportDefsReasonSelfHarmSubstances.value,
           },
           {
             title: l`Other dangerous content`,
-            reason: tools.ozone.report.defs.reasonSelfHarmOther.value,
+            reason: toolsOzoneReportDefsReasonSelfHarmOther.value,
           },
         ],
       },
@@ -216,19 +257,19 @@ export function useReportOptions() {
         options: [
           {
             title: l`Hacking or system attacks`,
-            reason: tools.ozone.report.defs.reasonRuleSiteSecurity.value,
+            reason: toolsOzoneReportDefsReasonRuleSiteSecurity.value,
           },
           {
             title: l`Promoting or selling prohibited items or services`,
-            reason: tools.ozone.report.defs.reasonRuleProhibitedSales.value,
+            reason: toolsOzoneReportDefsReasonRuleProhibitedSales.value,
           },
           {
             title: l`Banned user returning`,
-            reason: tools.ozone.report.defs.reasonRuleBanEvasion.value,
+            reason: toolsOzoneReportDefsReasonRuleBanEvasion.value,
           },
           {
             title: l`Other network rule-breaking`,
-            reason: tools.ozone.report.defs.reasonRuleOther.value,
+            reason: toolsOzoneReportDefsReasonRuleOther.value,
           },
         ],
       },
@@ -239,7 +280,7 @@ export function useReportOptions() {
         options: [
           {
             title: l`Other`,
-            reason: tools.ozone.report.defs.reasonOther.value,
+            reason: toolsOzoneReportDefsReasonOther.value,
           },
         ],
       },

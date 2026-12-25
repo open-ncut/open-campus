@@ -5,7 +5,12 @@ import {Trans, useLingui} from '@lingui/react/macro'
 import {useSubjectPreviewProfile} from '#/screens/ModerationInbox/components/hooks/useSubjectPreviewProfile'
 import {atoms as a} from '#/alf'
 import {Text} from '#/components/Typography'
-import {app, type tools} from '#/lexicons'
+import {type tools} from '#/lexicons'
+import {
+  live as appBskyActorStatusLive,
+  main as appBskyActorStatus,
+} from '#/lexicons/app/bsky/actor/status'
+import {main as appBskyEmbedExternal} from '#/lexicons/app/bsky/embed/external'
 import * as bsky from '#/types/bsky'
 import {canShowBskyRecordSnapshot} from './bskyRecordSnapshot'
 import {BskyRecordSnapshotPreview} from './BskyRecordSnapshotPreview'
@@ -43,7 +48,7 @@ export function StatusSubjectPreview({
       : creatorModeration
   const available = !!matches && !!moderation
   const isLoading = query.isPending || (!!matches && !opts)
-  const record = bsky.matches(app.bsky.actor.status, report.record)
+  const record = bsky.matches(appBskyActorStatus, report.record)
     ? report.record
     : undefined
   const metadataText = [l`Status by ${name}`]
@@ -54,9 +59,9 @@ export function StatusSubjectPreview({
     metadataText.push(l`Set ${createdAt}`)
   }
   let title = l`Account status`
-  if (available && record?.status === app.bsky.actor.status.live.value) {
+  if (available && record?.status === appBskyActorStatusLive.value) {
     title = l`Live status`
-    if (record.embed && bsky.matches(app.bsky.embed.external, record.embed)) {
+    if (record.embed && bsky.matches(appBskyEmbedExternal, record.embed)) {
       try {
         const url = new URL(record.embed.external.uri)
         if (url.protocol === 'https:' || url.protocol === 'http:') {

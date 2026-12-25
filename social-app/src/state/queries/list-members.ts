@@ -9,9 +9,11 @@ import {
 } from '@tanstack/react-query'
 
 import {STARTER_PACK_MAX_SIZE} from '#/lib/constants'
+import {registerProfileShadowScanner} from '#/state/cache/shadow-scanners'
 import {STALE} from '#/state/queries'
 import {useAppviewClient} from '#/state/session'
-import {app} from '#/lexicons'
+import {type app} from '#/lexicons'
+import {main as appBskyGraphGetList} from '#/lexicons/app/bsky/graph/getList'
 
 const PAGE_SIZE = 30
 type RQPageParam = string | undefined
@@ -33,7 +35,7 @@ export function useListMembersQuery(uri?: string, limit: number = PAGE_SIZE) {
     staleTime: STALE.MINUTES.ONE,
     queryKey: RQKEY(uri ?? ''),
     async queryFn({pageParam}: {pageParam: RQPageParam}) {
-      return await client.call(app.bsky.graph.getList, {
+      return await client.call(appBskyGraphGetList, {
         // the enabled flag will prevent this from running until uri is set
         list: uri! as AtUriString,
         limit,
@@ -65,7 +67,7 @@ export async function getAllListMembers(client: Client, uri: string) {
 
   do {
     const remaining = STARTER_PACK_MAX_SIZE - listItems.length
-    const res = await client.call(app.bsky.graph.getList, {
+    const res = await client.call(appBskyGraphGetList, {
       list: uri as AtUriString,
       limit: Math.min(100, remaining),
       cursor,
@@ -139,3 +141,5 @@ export function* findAllProfilesInQueryData(
     }
   }
 }
+
+registerProfileShadowScanner(findAllProfilesInQueryData)

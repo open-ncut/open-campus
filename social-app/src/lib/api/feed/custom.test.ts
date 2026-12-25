@@ -2,7 +2,7 @@ import {Platform} from 'react-native'
 import {type Client, XrpcResponseError} from '@atproto/lex'
 
 import {DISCOVER_FEED_URI} from '#/lib/constants'
-import {app} from '#/lexicons'
+import {main as appBskyFeedGetFeed} from '#/lexicons/app/bsky/feed/getFeed'
 import {CustomFeedAPI} from './custom'
 
 jest.mock('#/env', () => ({
@@ -142,7 +142,7 @@ describe.each([
 
   it('keeps a successful empty Campus Discover page distinct from a failed request for guests', async () => {
     const error = new XrpcResponseError(
-      app.bsky.feed.getFeed.main,
+      appBskyFeedGetFeed,
       new Response(null, {status: 500}),
       undefined,
     )

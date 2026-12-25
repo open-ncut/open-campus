@@ -1,6 +1,8 @@
 import {type Client} from '@atproto/lex'
 
-import {com} from '#/lexicons'
+import {
+  main as comAtprotoServerGetServiceAuth,
+} from '#/lexicons/com/atproto/server/getServiceAuth'
 import {
   getServiceAuthToken,
   SERVICE_AUTH_TTL_SEC,
@@ -34,7 +36,7 @@ describe('getServiceAuthToken', () => {
       lxm: 'com.atproto.repo.uploadBlob',
       exp: 1_700_001_800.5,
     })
-    expect(call).toHaveBeenCalledWith(com.atproto.server.getServiceAuth, {
+    expect(call).toHaveBeenCalledWith(comAtprotoServerGetServiceAuth, {
       aud: 'did:web:video.bsky.app',
       lxm: 'com.atproto.repo.uploadBlob',
       exp: 1_700_001_800,
@@ -48,7 +50,7 @@ describe('getServiceAuthToken', () => {
       aud: 'did:web:video.bsky.app',
       lxm: 'app.bsky.video.getUploadLimits',
     })
-    expect(call).toHaveBeenCalledWith(com.atproto.server.getServiceAuth, {
+    expect(call).toHaveBeenCalledWith(comAtprotoServerGetServiceAuth, {
       aud: 'did:web:video.bsky.app',
       lxm: 'app.bsky.video.getUploadLimits',
       exp: undefined,

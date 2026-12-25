@@ -12,7 +12,8 @@ import {
   isNonEmpty,
   type NotificationView,
 } from '#/state/queries/notifications/grouped/types'
-import {app} from '#/lexicons'
+import {type app} from '#/lexicons'
+import {main as appBskyFeedPost} from '#/lexicons/app/bsky/feed/post'
 import * as bsky from '#/types/bsky'
 
 /**
@@ -208,7 +209,7 @@ function hasMutedWordInPost(
   post: PostView,
   moderationOpts: ModerationOpts | undefined,
 ): boolean {
-  if (!moderationOpts || !bsky.isType(app.bsky.feed.post, post.record)) {
+  if (!moderationOpts || !bsky.isType(appBskyFeedPost, post.record)) {
     return false
   }
   return hasMutedWord({

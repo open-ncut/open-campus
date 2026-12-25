@@ -1,6 +1,33 @@
 import {type AtUri, isValidDid} from '@atproto/syntax'
 
-import {app, com, type tools} from '#/lexicons'
+import {type tools} from '#/lexicons'
+import {
+  $type as appBskyActorStatusType,
+  live as appBskyActorStatusLive,
+  main as appBskyActorStatus,
+} from '#/lexicons/app/bsky/actor/status'
+import {
+  $type as appBskyFeedGeneratorType,
+  main as appBskyFeedGenerator,
+} from '#/lexicons/app/bsky/feed/generator'
+import {
+  $type as appBskyFeedPostType,
+  main as appBskyFeedPost,
+} from '#/lexicons/app/bsky/feed/post'
+import {
+  $type as appBskyGraphListType,
+  main as appBskyGraphList,
+} from '#/lexicons/app/bsky/graph/list'
+import {
+  $type as appBskyGraphStarterpackType,
+  main as appBskyGraphStarterpack,
+} from '#/lexicons/app/bsky/graph/starterpack'
+import {
+  selfLabels as comAtprotoLabelDefsSelfLabels,
+} from '#/lexicons/com/atproto/label/defs'
+import {
+  main as comAtprotoRepoStrongRef,
+} from '#/lexicons/com/atproto/repo/strongRef'
 import * as bsky from '#/types/bsky'
 
 export function canShowBskyRecordSnapshot(
@@ -9,7 +36,7 @@ export function canShowBskyRecordSnapshot(
 ) {
   return (
     isValidDid(uri.host) &&
-    bsky.matches(com.atproto.repo.strongRef, report.subject) &&
+    bsky.matches(comAtprotoRepoStrongRef, report.subject) &&
     !!getBskyRecordSnapshot(uri.collection, report.record)
   )
 }
@@ -17,8 +44,8 @@ export function canShowBskyRecordSnapshot(
 /** Text fields from supported record types returned by the moderation service. */
 export function getBskyRecordSnapshot(collection: string, record: unknown) {
   if (
-    collection === app.bsky.feed.post.$type &&
-    bsky.matches(app.bsky.feed.post, record) &&
+    collection === appBskyFeedPostType &&
+    bsky.matches(appBskyFeedPost, record) &&
     record.text
   ) {
     return {
@@ -32,8 +59,8 @@ export function getBskyRecordSnapshot(collection: string, record: unknown) {
     }
   }
   if (
-    collection === app.bsky.feed.generator.$type &&
-    bsky.matches(app.bsky.feed.generator, record)
+    collection === appBskyFeedGeneratorType &&
+    bsky.matches(appBskyFeedGenerator, record)
   ) {
     return {
       kind: 'feed' as const,
@@ -44,8 +71,8 @@ export function getBskyRecordSnapshot(collection: string, record: unknown) {
     }
   }
   if (
-    collection === app.bsky.graph.list.$type &&
-    bsky.matches(app.bsky.graph.list, record)
+    collection === appBskyGraphListType &&
+    bsky.matches(appBskyGraphList, record)
   ) {
     return {
       kind: 'list' as const,
@@ -56,8 +83,8 @@ export function getBskyRecordSnapshot(collection: string, record: unknown) {
     }
   }
   if (
-    collection === app.bsky.graph.starterpack.$type &&
-    bsky.matches(app.bsky.graph.starterpack, record)
+    collection === appBskyGraphStarterpackType &&
+    bsky.matches(appBskyGraphStarterpack, record)
   ) {
     return {
       kind: 'starterPack' as const,
@@ -68,9 +95,9 @@ export function getBskyRecordSnapshot(collection: string, record: unknown) {
     }
   }
   if (
-    collection === app.bsky.actor.status.$type &&
-    bsky.matches(app.bsky.actor.status, record) &&
-    record.status === app.bsky.actor.status.live.value
+    collection === appBskyActorStatusType &&
+    bsky.matches(appBskyActorStatus, record) &&
+    record.status === appBskyActorStatusLive.value
   ) {
     return {
       kind: 'liveStatus' as const,
@@ -81,7 +108,7 @@ export function getBskyRecordSnapshot(collection: string, record: unknown) {
 }
 
 function selfLabels(labels: unknown) {
-  return bsky.matches(com.atproto.label.defs.selfLabels, labels)
+  return bsky.matches(comAtprotoLabelDefsSelfLabels, labels)
     ? labels.values
     : undefined
 }

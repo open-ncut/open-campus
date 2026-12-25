@@ -1,15 +1,17 @@
 import {useState} from 'react'
-import {type DidDocument, getPdsEndpoint} from '@atproto/common-web'
 import {type HandleString} from '@atproto/syntax'
 import {useQuery, useQueryClient} from '@tanstack/react-query'
 
+import {type DidDocument, getPdsEndpoint} from '#/lib/atprotoCommonWeb'
 import {DEFAULT_SERVICE, OPEN_CAMPUS_PLC_DIRECTORY_URL} from '#/lib/constants'
 import {useDebouncedValue} from '#/lib/hooks/useDebouncedValue'
 import {isNetworkError} from '#/lib/strings/errors'
 import {logger} from '#/logger'
 import {STALE} from '#/state/queries'
 import {getPublicAppviewClient} from '#/state/session/clients'
-import {com} from '#/lexicons'
+import {
+  main as comAtprotoIdentityResolveHandle,
+} from '#/lexicons/com/atproto/identity/resolveHandle'
 
 const RQKEY_ROOT = 'pds-detection'
 export const RQKEY = (identifier: string) => [RQKEY_ROOT, identifier]
@@ -162,7 +164,7 @@ export async function resolvePdsForIdentifier(
     } else {
       const data = await withResolveTimeout(signal =>
         client.call(
-          com.atproto.identity.resolveHandle,
+          comAtprotoIdentityResolveHandle,
           {handle: norm as HandleString},
           {signal},
         ),

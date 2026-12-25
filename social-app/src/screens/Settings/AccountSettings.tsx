@@ -13,7 +13,7 @@ import {BirthDateSettingsDialog} from '#/components/dialogs/BirthDateSettings'
 import {
   EmailDialogScreenID,
   useEmailDialogControl,
-} from '#/components/dialogs/EmailDialog'
+} from '#/components/dialogs/EmailDialog/useEmailDialogControl'
 import {At_Stroke2_Corner2_Rounded as AtIcon} from '#/components/icons/At'
 import {BirthdayCake_Stroke2_Corner2_Rounded as BirthdayCakeIcon} from '#/components/icons/BirthdayCake'
 import {Bot_Stroke2_Corner0_Rounded as RobotIcon} from '#/components/icons/Bot'

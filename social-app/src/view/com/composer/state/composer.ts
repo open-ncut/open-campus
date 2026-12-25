@@ -1,3 +1,8 @@
+import {
+  LEGACY_IMAGES_EMBED_MAX,
+  MAX_GALLERY_IMAGES,
+} from './constants'
+export {LEGACY_IMAGES_EMBED_MAX, MAX_GALLERY_IMAGES} from './constants'
 import {type ImagePickerAsset} from 'expo-image-picker'
 import {type UriString} from '@atproto/lex'
 import {type AtUriString, toDatetimeString} from '@atproto/syntax'
@@ -24,7 +29,10 @@ import {
   suggestLinkCardUri,
 } from '#/view/com/composer/text-input/text-input-util'
 import {type Gif} from '#/features/gifPicker/types'
-import {app} from '#/lexicons'
+import {type app} from '#/lexicons'
+import {
+  link as appBskyRichtextFacetLink,
+} from '#/lexicons/app/bsky/richtext/facet'
 import * as bsky from '#/types/bsky'
 import {
   createVideoState,
@@ -191,8 +199,6 @@ export type ComposerAction =
  * legacy images embed entirely, this constant (and the variant split it
  * gates) should go away.
  */
-export const LEGACY_IMAGES_EMBED_MAX = 4
-export const MAX_GALLERY_IMAGES = 10
 
 /**
  * Picks the embed variant for a set of images. <=4 lands in the legacy
@@ -730,7 +736,7 @@ export function createComposerState({
     if (initRichText.facets) {
       for (const facet of initRichText.facets) {
         for (const feature of facet.features) {
-          if (bsky.isType(app.bsky.richtext.facet.link, feature)) {
+          if (bsky.isType(appBskyRichtextFacetLink, feature)) {
             if (isBskyPostUrl(feature.uri)) {
               detectedPostUris.set(feature.uri, {facet, rt: initRichText})
             } else {

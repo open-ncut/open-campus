@@ -7,13 +7,20 @@ import {
   useInfiniteQuery,
 } from '@tanstack/react-query'
 
+import {registerPostShadowScanner} from '#/state/cache/shadow-scanners'
 import {
   didOrHandleUriMatches,
   embedViewRecordToPostView,
   getEmbeddedPost,
 } from '#/state/queries/util'
 import {useAppviewClient} from '#/state/session'
-import {app} from '#/lexicons'
+import {type app} from '#/lexicons'
+import {
+  main as appBskyBookmarkGetBookmarks,
+} from '#/lexicons/app/bsky/bookmark/getBookmarks'
+import {
+  postView as appBskyFeedDefsPostView,
+} from '#/lexicons/app/bsky/feed/defs'
 import * as bsky from '#/types/bsky'
 
 export const bookmarksQueryKeyRoot = 'bookmarks'
@@ -31,7 +38,7 @@ export function useBookmarksQuery() {
   >({
     queryKey: createBookmarksQueryKey(),
     async queryFn({pageParam}) {
-      return await client.call(app.bsky.bookmark.getBookmarks, {
+      return await client.call(appBskyBookmarkGetBookmarks, {
         cursor: pageParam,
       })
     },
@@ -131,7 +138,7 @@ export function* findAllPostsInQueryData(
     }
     for (const page of queryData?.pages) {
       for (const bookmark of page.bookmarks) {
-        if (!bsky.isType(app.bsky.feed.defs.postView, bookmark.item)) continue
+        if (!bsky.isType(appBskyFeedDefsPostView, bookmark.item)) continue
 
         if (didOrHandleUriMatches(atUri, bookmark.item)) {
           yield bookmark.item
@@ -145,3 +152,5 @@ export function* findAllPostsInQueryData(
     }
   }
 }
+
+registerPostShadowScanner(findAllPostsInQueryData)

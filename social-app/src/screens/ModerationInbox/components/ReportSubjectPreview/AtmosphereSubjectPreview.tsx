@@ -5,7 +5,10 @@ import {moderateExternalView} from '#/lib/moderation/moderateExternalView'
 import {useSubjectPreviewProfile} from '#/screens/ModerationInbox/components/hooks/useSubjectPreviewProfile'
 import {atoms as a} from '#/alf'
 import {Text} from '#/components/Typography'
-import {com, type tools} from '#/lexicons'
+import {type tools} from '#/lexicons'
+import {
+  main as comAtprotoRepoStrongRef,
+} from '#/lexicons/com/atproto/repo/strongRef'
 import * as bsky from '#/types/bsky'
 import {getAtmosphereRecord} from './atmosphereRecord'
 import {PreviewContent} from './PreviewContent'
@@ -25,7 +28,7 @@ export function AtmosphereSubjectPreview({
   const {query, profile, opts} = useSubjectPreviewProfile(uri.host)
   const record = getAtmosphereRecord(uri.collection, report.record)
   const did = isValidDid(uri.host) ? uri.host : undefined
-  const ref = bsky.matches(com.atproto.repo.strongRef, report.subject)
+  const ref = bsky.matches(comAtprotoRepoStrongRef, report.subject)
     ? report.subject
     : undefined
   const moderation =

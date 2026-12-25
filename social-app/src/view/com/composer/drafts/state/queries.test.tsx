@@ -3,7 +3,13 @@ import {act, renderHook, waitFor} from '@testing-library/react-native'
 
 import {useAppviewClient, useChatClient} from '#/state/session'
 import {type ComposerState} from '#/view/com/composer/state/composer'
-import {app} from '#/lexicons'
+import {type app} from '#/lexicons'
+import {
+  main as appBskyDraftGetDrafts,
+} from '#/lexicons/app/bsky/draft/getDrafts'
+import {
+  main as appBskyDraftUpdateDraft,
+} from '#/lexicons/app/bsky/draft/updateDraft'
 import {composerStateToDraft} from './api'
 import {logger} from './logger'
 import {useSaveDraftMutation} from './queries'
@@ -47,7 +53,7 @@ function setup() {
   const read = jest.fn().mockResolvedValue({drafts: [savedView]})
   const write = jest.fn().mockResolvedValue({id: savedView.id})
   const call = jest.fn((method: unknown) =>
-    method === app.bsky.draft.getDrafts ? read() : write(),
+    method === appBskyDraftGetDrafts ? read() : write(),
   )
   jest.mocked(useAppviewClient).mockReturnValue({call} as never)
   jest.mocked(useChatClient).mockReturnValue({} as never)
@@ -103,7 +109,7 @@ it('waits for the updated contents rather than accepting an existing draft ID', 
       existingDraftId: savedView.id,
     }),
   )
-  expect(call).toHaveBeenCalledWith(app.bsky.draft.updateDraft, {
+  expect(call).toHaveBeenCalledWith(appBskyDraftUpdateDraft, {
     draft: {id: savedView.id, draft},
   })
   expect(read).toHaveBeenCalledTimes(2)

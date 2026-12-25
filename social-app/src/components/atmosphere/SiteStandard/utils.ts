@@ -1,18 +1,24 @@
 import {AtUri} from '@atproto/syntax'
 
 import {hexToRgb, rgbToHex} from '#/alf/util/colorGeneration'
-import {type app, type com, site} from '#/lexicons'
+import {type app, type com} from '#/lexicons'
+import {
+  $type as siteStandardDocumentType,
+} from '#/lexicons/site/standard/document'
+import {
+  $type as siteStandardPublicationType,
+} from '#/lexicons/site/standard/publication'
 
 export function isStandardSiteDocumentUri(
   ref: com.atproto.repo.strongRef.Main,
 ) {
-  return new AtUri(ref.uri).collection === site.standard.document.$type
+  return new AtUri(ref.uri).collection === siteStandardDocumentType
 }
 
 export function isStandardSitePublicationUri(
   ref: com.atproto.repo.strongRef.Main,
 ) {
-  return new AtUri(ref.uri).collection === site.standard.publication.$type
+  return new AtUri(ref.uri).collection === siteStandardPublicationType
 }
 
 export function isStandardSiteUri(ref: com.atproto.repo.strongRef.Main) {

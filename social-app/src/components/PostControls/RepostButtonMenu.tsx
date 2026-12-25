@@ -1,3 +1,4 @@
+import {useEffect, useMemo, useRef} from 'react'
 import {useLingui} from '@lingui/react/macro'
 
 import {useRequireAuth, useSession} from '#/state/session'
@@ -6,6 +7,7 @@ import {useTheme} from '#/alf'
 import {CloseQuote_Stroke2_Corner1_Rounded as QuoteIcon} from '#/components/icons/Quote'
 import {Repost_Stroke2_Corner2_Rounded as RepostIcon} from '#/components/icons/Repost'
 import * as Menu from '#/components/Menu'
+import {useMenuControl} from '#/components/Menu'
 import {useFormatPostStatCount} from '#/components/PostControls/util'
 import {
   PostControlButton,
@@ -21,6 +23,7 @@ export interface RepostButtonProps {
   big?: boolean
   embeddingDisabled: boolean
   longPressToQuote?: boolean
+  autoOpen?: boolean
 }
 
 export function RepostButtonMenu({
@@ -31,16 +34,34 @@ export function RepostButtonMenu({
   big,
   embeddingDisabled,
   longPressToQuote = false,
+  autoOpen = false,
 }: RepostButtonProps): React.ReactNode {
   const t = useTheme()
   const {t: l} = useLingui()
   const {hasSession} = useSession()
   const requireAuth = useRequireAuth()
   const formatPostStatCount = useFormatPostStatCount()
+  const menuControl = useMenuControl()
+  const lazyMenuControl = useMemo(
+    () => ({
+      ...menuControl,
+      open(options?: Parameters<typeof menuControl.open>[0]) {
+        setTimeout(() => menuControl.open(options))
+      },
+    }),
+    [menuControl],
+  )
+  const didAutoOpen = useRef(false)
+  useEffect(() => {
+    if (autoOpen && hasSession && !didAutoOpen.current) {
+      didAutoOpen.current = true
+      lazyMenuControl.open()
+    }
+  }, [hasSession, lazyMenuControl])
 
   return hasSession ? (
     <EventStopper onKeyDown={false}>
-      <Menu.Root>
+      <Menu.Root control={lazyMenuControl}>
         <Menu.Trigger label={l`Repost or quote post`}>
           {({props}) => (
             <PostControlButton

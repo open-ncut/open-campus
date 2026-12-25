@@ -6,7 +6,9 @@ import {UserAvatar} from '#/view/com/util/UserAvatar'
 import {useSubjectPreviewProfile} from '#/screens/ModerationInbox/components/hooks/useSubjectPreviewProfile'
 import {atoms as a} from '#/alf'
 import {Text} from '#/components/Typography'
-import {app} from '#/lexicons'
+import {
+  $type as appBskyActorProfileType,
+} from '#/lexicons/app/bsky/actor/profile'
 import {type AccountPreview} from '../util/accountData'
 import {PreviewContent} from './PreviewContent'
 
@@ -28,7 +30,7 @@ export function AccountSubjectPreview({
     snapshot &&
     typeof snapshot === 'object' &&
     '$type' in snapshot &&
-    snapshot.$type === app.bsky.actor.profile.$type &&
+    snapshot.$type === appBskyActorProfileType &&
     'displayName' in snapshot &&
     typeof snapshot.displayName === 'string'
       ? snapshot.displayName

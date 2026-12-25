@@ -147,7 +147,19 @@ import {
 import {type Gif} from '#/features/gifPicker/types'
 import {PollComposer} from '#/features/polls/PollComposer'
 import {isPollValid} from '#/features/polls/validation'
-import {app, chat} from '#/lexicons'
+import {type app} from '#/lexicons'
+import {
+  main as appBskyDraftCreateDraft,
+} from '#/lexicons/app/bsky/draft/createDraft'
+import {
+  threadItemPost as appBskyUnspeccedDefsThreadItemPost,
+} from '#/lexicons/app/bsky/unspecced/defs'
+import {
+  main as appBskyUnspeccedGetPostThreadV2,
+} from '#/lexicons/app/bsky/unspecced/getPostThreadV2'
+import {
+  joinLinkPreviewView as chatBskyGroupDefsJoinLinkPreviewView,
+} from '#/lexicons/chat/bsky/group/defs'
 import * as bsky from '#/types/bsky'
 import {
   draftToComposerPosts,
@@ -788,7 +800,7 @@ export const ComposePost = ({
   const getDraftSaveError = useCallback(
     (e: unknown): string => {
       if (
-        matchXrpcError(e, app.bsky.draft.createDraft) === 'DraftLimitReached'
+        matchXrpcError(e, appBskyDraftCreateDraft) === 'DraftLimitReached'
       ) {
         return l`You've reached the maximum number of drafts`
       }
@@ -1049,7 +1061,7 @@ export const ComposePost = ({
   const hasUnavailableChatInvite = linkQueries.some(
     q =>
       q.data?.type === 'chat-invite' &&
-      !bsky.isType(chat.bsky.group.defs.joinLinkPreviewView, q.data.view),
+      !bsky.isType(chatBskyGroupDefsJoinLinkPreviewView, q.data.view),
   )
 
   const canPost =
@@ -1172,7 +1184,7 @@ export const ComposePost = ({
             _e => true,
             async () => {
               const res = await client.call(
-                app.bsky.unspecced.getPostThreadV2,
+                appBskyUnspeccedGetPostThreadV2,
                 {
                   anchor: postUri! as AtUriString,
                   above: false,
@@ -1185,7 +1197,7 @@ export const ComposePost = ({
               }
               if (
                 !res.thread.every(p =>
-                  bsky.isType(app.bsky.unspecced.defs.threadItemPost, p.value),
+                  bsky.isType(appBskyUnspeccedDefsThreadItemPost, p.value),
                 )
               ) {
                 throw new Error(`composer: app view returned non-post items`)
@@ -1258,7 +1270,7 @@ export const ComposePost = ({
           const resolved = q.data
           if (
             resolved?.type === 'chat-invite' &&
-            bsky.isType(chat.bsky.group.defs.joinLinkPreviewView, resolved.view)
+            bsky.isType(chatBskyGroupDefsJoinLinkPreviewView, resolved.view)
           ) {
             ax.metric('groupchat:inviteLink:shared', {
               convoId: resolved.view.convoId,
@@ -1297,7 +1309,7 @@ export const ComposePost = ({
       void whenAppViewReady(client, initQuote.uri, res => {
         const anchor = res?.thread.at(0)
         if (
-          bsky.isType(app.bsky.unspecced.defs.threadItemPost, anchor?.value) &&
+          bsky.isType(appBskyUnspeccedDefsThreadItemPost, anchor?.value) &&
           anchor.value.post.quoteCount !== initQuote.quoteCount
         ) {
           onPost?.(postUri)
@@ -1627,7 +1639,10 @@ export const ComposePost = ({
                     </Trans>
                   )
                 ) : (
-                  <Trans>You can only save drafts up to 1000 characters.</Trans>
+                  <Trans>
+                    You can only save drafts up to {MAX_DRAFT_GRAPHEME_LENGTH}{' '}
+                    characters.
+                  </Trans>
                 )}
               </Prompt.DescriptionText>
             </Prompt.Content>
@@ -2615,7 +2630,7 @@ async function whenAppViewReady(
     1e3, // 1s delay between tries
     fn,
     () =>
-      client.call(app.bsky.unspecced.getPostThreadV2, {
+      client.call(appBskyUnspeccedGetPostThreadV2, {
         anchor: uri as AtUriString,
         above: false,
         below: 0,

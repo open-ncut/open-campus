@@ -128,13 +128,14 @@ function renderPost({
 }
 
 async function translate() {
+  const button = await screen.findByTestId('showTranslationButton')
   await act(async () => {
     mockTranslateText.mockResolvedValue({
       translatedText: 'My Sekai: A Hundred Views',
       targetLanguage: 'en',
       sourceLanguage: 'ja',
     })
-    fireEvent.press(screen.getByTestId('showTranslationButton'))
+    fireEvent.press(button)
     await Promise.resolve()
   })
 }
@@ -147,7 +148,7 @@ describe('X-style post translation', () => {
   it('shows Show translation above the original and swaps in the translation', async () => {
     renderPost()
 
-    expect(screen.getByTestId('showTranslationButton')).toBeTruthy()
+    expect(await screen.findByTestId('showTranslationButton')).toBeTruthy()
     expect(screen.getByTestId('originalPostText')).toBeTruthy()
     expect(screen.queryByTestId('translationRating')).toBeNull()
 
@@ -180,7 +181,7 @@ describe('X-style post translation', () => {
     })
 
     expect(screen.getByTestId('originalPostText')).toBeTruthy()
-    expect(screen.getByTestId('showTranslationButton')).toBeTruthy()
+    expect(await screen.findByTestId('showTranslationButton')).toBeTruthy()
     expect(screen.queryByTestId('translationRating')).toBeNull()
   })
 

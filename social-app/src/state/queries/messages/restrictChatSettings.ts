@@ -6,7 +6,10 @@ import {
   getOtherRequiredDataFromCache,
   setOtherRequiredDataActorDeclarationCache,
 } from '#/ageAssurance/data'
-import {chat} from '#/lexicons'
+import {type chat} from '#/lexicons'
+import {
+  main as chatBskyActorDeclaration,
+} from '#/lexicons/chat/bsky/actor/declaration'
 
 /**
  * Updates the chat actor declaration record to restrict who can contact the
@@ -73,7 +76,7 @@ export async function restrictChatSettings({
        * `service: null` on record helpers, so the write lands on the account's
        * PDS even though the collection is `chat.bsky.*`.
        */
-      client.put(chat.bsky.actor.declaration, record, {
+      client.put(chatBskyActorDeclaration, record, {
         repo: did,
         rkey: 'self',
       }),

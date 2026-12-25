@@ -1,7 +1,22 @@
 import {useLingui} from '@lingui/react/macro'
 
 import {BSKY_APP_HOST, toShortUrl} from '#/lib/strings/url-helpers'
-import {app, chat} from '#/lexicons'
+import {type chat} from '#/lexicons'
+import {
+  view as appBskyEmbedExternalView,
+} from '#/lexicons/app/bsky/embed/external'
+import {
+  view as appBskyEmbedRecordView,
+  viewRecord as appBskyEmbedRecordViewRecord,
+} from '#/lexicons/app/bsky/embed/record'
+import {
+  view as chatBskyEmbedJoinLinkView,
+} from '#/lexicons/chat/bsky/embed/joinLink'
+import {
+  disabledJoinLinkPreviewView as chatBskyGroupDefsDisabledJoinLinkPreviewView,
+  invalidJoinLinkPreviewView as chatBskyGroupDefsInvalidJoinLinkPreviewView,
+  joinLinkPreviewView as chatBskyGroupDefsJoinLinkPreviewView,
+} from '#/lexicons/chat/bsky/group/defs'
 import * as bsky from '#/types/bsky'
 
 /**
@@ -16,11 +31,11 @@ type ReplyEmbedSummary =
 function summarizeReplyEmbed(
   embed: chat.bsky.convo.defs.MessageView['embed'],
 ): ReplyEmbedSummary {
-  if (!bsky.isType(app.bsky.embed.record.view, embed)) return {type: 'unknown'}
+  if (!bsky.isType(appBskyEmbedRecordView, embed)) return {type: 'unknown'}
   const {record} = embed
-  if (bsky.isType(app.bsky.embed.record.viewRecord, record)) {
+  if (bsky.isType(appBskyEmbedRecordViewRecord, record)) {
     const inner = record.embeds?.[0]
-    if (bsky.isType(app.bsky.embed.external.view, inner)) {
+    if (bsky.isType(appBskyEmbedExternalView, inner)) {
       return {type: 'external', uri: inner.external.uri}
     }
     return {type: 'post'}
@@ -48,10 +63,10 @@ export function useReplyPreviewText(): (
       return {text, subtle: false}
     }
 
-    if (bsky.isType(chat.bsky.embed.joinLink.view, message.embed)) {
+    if (bsky.isType(chatBskyEmbedJoinLinkView, message.embed)) {
       const {joinLinkPreview} = message.embed
       if (
-        bsky.isType(chat.bsky.group.defs.joinLinkPreviewView, joinLinkPreview)
+        bsky.isType(chatBskyGroupDefsJoinLinkPreviewView, joinLinkPreview)
       ) {
         return {
           text: `${BSKY_APP_HOST}/chat/${joinLinkPreview.code}`,
@@ -60,7 +75,7 @@ export function useReplyPreviewText(): (
       }
       if (
         bsky.isType(
-          chat.bsky.group.defs.disabledJoinLinkPreviewView,
+          chatBskyGroupDefsDisabledJoinLinkPreviewView,
           joinLinkPreview,
         )
       ) {
@@ -74,7 +89,7 @@ export function useReplyPreviewText(): (
       }
       if (
         bsky.isType(
-          chat.bsky.group.defs.invalidJoinLinkPreviewView,
+          chatBskyGroupDefsInvalidJoinLinkPreviewView,
           joinLinkPreview,
         )
       ) {

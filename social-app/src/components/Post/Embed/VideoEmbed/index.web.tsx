@@ -29,7 +29,16 @@ import {
 } from '#/components/Post/Embed/VideoEmbed/VideoEmbedInner/VideoEmbedInnerWeb'
 import {useAnalytics} from '#/analytics'
 import {OPEN_CAMPUS_CLOSED} from '#/env'
-import {app} from '#/lexicons'
+import {type app} from '#/lexicons'
+import {
+  $ifMatches as appBskyEmbedRecordWithMediaIfMatches,
+} from '#/lexicons/app/bsky/embed/recordWithMedia'
+import {
+  $matches as appBskyEmbedVideoMatches,
+} from '#/lexicons/app/bsky/embed/video'
+import {
+  $ifMatches as appBskyFeedPostIfMatches,
+} from '#/lexicons/app/bsky/feed/post'
 import {useActiveVideoWeb} from './ActiveVideoWebContext'
 import {VideoShareCardPoster} from './ShareCardPoster'
 import * as VideoFallback from './VideoEmbedInner/VideoFallback'
@@ -47,10 +56,10 @@ function getLocalCaption(
   post: app.bsky.feed.defs.PostView | undefined,
   cid: string,
 ) {
-  const embed = app.bsky.feed.post.$ifMatches(post?.record)?.embed
-  const media = app.bsky.embed.recordWithMedia.$ifMatches(embed)?.media ?? embed
+  const embed = appBskyFeedPostIfMatches(post?.record)?.embed
+  const media = appBskyEmbedRecordWithMediaIfMatches(embed)?.media ?? embed
   if (
-    !app.bsky.embed.video.$matches(media) ||
+    !appBskyEmbedVideoMatches(media) ||
     getBlobCidString(media.video) !== cid
   )
     return

@@ -5,9 +5,13 @@ import {
   useInfiniteQuery,
 } from '@tanstack/react-query'
 
+import {registerProfileShadowScanner} from '#/state/cache/shadow-scanners'
 import {useAppviewClient} from '#/state/session'
 import {useAnalytics} from '#/analytics'
-import {app} from '#/lexicons'
+import {type app} from '#/lexicons'
+import {
+  main as appBskyGraphGetFollowers,
+} from '#/lexicons/app/bsky/graph/getFollowers'
 
 const DEFAULT_SORT = 'latest'
 const PAGE_SIZE = 30
@@ -49,7 +53,7 @@ export function useProfileFollowersQuery(
        * undeclared params verbatim but rejects an undeclared key whose value
        * is `undefined`, hence the conditional spread.
        */
-      return await client.call(app.bsky.graph.getFollowers, {
+      return await client.call(appBskyGraphGetFollowers, {
         actor: did || '',
         limit: PAGE_SIZE,
         cursor: pageParam,
@@ -84,3 +88,5 @@ export function* findAllProfilesInQueryData(
     }
   }
 }
+
+registerProfileShadowScanner(findAllProfilesInQueryData)

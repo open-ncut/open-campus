@@ -7,7 +7,11 @@ import {timeout} from '#/lib/async/timeout'
 import {feedUriToHref} from '#/lib/strings/url-helpers'
 import {getContentLanguages} from '#/state/preferences/languages'
 import {type FeedParams} from '#/state/queries/post-feed'
-import {app} from '#/lexicons'
+import {type app} from '#/lexicons'
+import {main as appBskyFeedGetFeed} from '#/lexicons/app/bsky/feed/getFeed'
+import {
+  main as appBskyFeedGetTimeline,
+} from '#/lexicons/app/bsky/feed/getTimeline'
 import {FeedTuner} from '../feed-manip'
 import {type FeedTunerFn} from '../feed-manip'
 import {
@@ -93,7 +97,7 @@ export class MergeFeedAPI implements FeedAPI {
   }
 
   async peekLatest(): Promise<app.bsky.feed.defs.FeedViewPost> {
-    const data = await this.client.call(app.bsky.feed.getTimeline, {
+    const data = await this.client.call(appBskyFeedGetTimeline, {
       limit: 1,
     })
     return data.feed[0]
@@ -268,7 +272,7 @@ class MergeFeedSource_Following extends MergeFeedSource {
     cursor: string | undefined,
     limit: number,
   ): Promise<MergeFeedPage> {
-    const data = await this.client.call(app.bsky.feed.getTimeline, {
+    const data = await this.client.call(appBskyFeedGetTimeline, {
       cursor,
       limit,
     })
@@ -321,7 +325,7 @@ class MergeFeedSource_Custom extends MergeFeedSource {
       const contentLangs = getContentLanguages().join(',')
       const isBlueskyOwned = isBlueskyOwnedFeed(this.feedUri)
       const data = await this.client.call(
-        app.bsky.feed.getFeed,
+        appBskyFeedGetFeed,
         {
           cursor,
           limit,

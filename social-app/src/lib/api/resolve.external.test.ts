@@ -3,7 +3,13 @@ import {afterEach, beforeEach, expect, jest, test} from '@jest/globals'
 import {type LinkResolvers, resolveLink} from '#/lib/api/resolve'
 import {makeStarterPackLink} from '#/lib/routes/links'
 import {getAppOrigin, toShareUrl} from '#/lib/strings/url-helpers'
-import {app} from '#/lexicons'
+import {
+  main as appBskyFeedGetFeedGenerator,
+} from '#/lexicons/app/bsky/feed/getFeedGenerator'
+import {main as appBskyGraphGetList} from '#/lexicons/app/bsky/graph/getList'
+import {
+  main as appBskyGraphGetStarterPack,
+} from '#/lexicons/app/bsky/graph/getStarterPack'
 
 const mockCreateComposerImage = jest.fn()
 const mockDownloadAndResize = jest.fn()
@@ -75,7 +81,7 @@ test.each([
     kind: 'feed',
     url: toShareUrl(`/profile/${did}/feed/${rkey}`),
     collection: 'app.bsky.feed.generator',
-    endpoint: app.bsky.feed.getFeedGenerator,
+    endpoint: appBskyFeedGetFeedGenerator,
     parameter: 'feed',
     responseKey: 'view',
   },
@@ -83,7 +89,7 @@ test.each([
     kind: 'list',
     url: toShareUrl(`/profile/${did}/lists/${rkey}`),
     collection: 'app.bsky.graph.list',
-    endpoint: app.bsky.graph.getList,
+    endpoint: appBskyGraphGetList,
     parameter: 'list',
     responseKey: 'list',
   },
@@ -91,7 +97,7 @@ test.each([
     kind: 'starter-pack',
     url: makeStarterPackLink(did, rkey),
     collection: 'app.bsky.graph.starterpack',
-    endpoint: app.bsky.graph.getStarterPack,
+    endpoint: appBskyGraphGetStarterPack,
     parameter: 'starterPack',
     responseKey: 'starterPack',
   },

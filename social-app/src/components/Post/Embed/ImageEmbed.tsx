@@ -17,7 +17,10 @@ import {ImageContextMenu} from '#/components/Post/Embed/ImageContextMenu'
 import {PostEmbedViewContext} from '#/components/Post/Embed/types'
 import {useAnalytics} from '#/analytics'
 import {IS_ANDROID} from '#/env'
-import {app} from '#/lexicons'
+import {type app} from '#/lexicons'
+import {
+  viewImage as appBskyEmbedGalleryViewImage,
+} from '#/lexicons/app/bsky/embed/gallery'
 import * as bsky from '#/types/bsky'
 import {type EmbedType} from '#/types/bsky/post'
 import {type CommonProps} from './types'
@@ -35,7 +38,7 @@ export function ImageEmbed({
   const rawImages: app.bsky.embed.images.ViewImage[] =
     embed.type === 'gallery'
       ? embed.view.items
-          .filter(item => bsky.isType(app.bsky.embed.gallery.viewImage, item))
+          .filter(item => bsky.isType(appBskyEmbedGalleryViewImage, item))
           .map(item => ({
             thumb: item.thumbnail,
             fullsize: item.fullsize,

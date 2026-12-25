@@ -1,4 +1,3 @@
-import {TID} from '@atproto/common-web'
 import {type $Typed, type Client} from '@atproto/lex'
 import {
   type AtIdentifierString,
@@ -8,7 +7,14 @@ import {
 import chunk from 'lodash.chunk'
 
 import {until} from '#/lib/async/until'
-import {app, com} from '#/lexicons'
+import {TID} from '#/lib/atprotoCommonWeb'
+import {type app, type com} from '#/lexicons'
+import {
+  main as appBskyGraphGetFollows,
+} from '#/lexicons/app/bsky/graph/getFollows'
+import {
+  main as comAtprotoRepoApplyWrites,
+} from '#/lexicons/com/atproto/repo/applyWrites'
 
 export async function bulkWriteFollows(
   pdsClient: Client,
@@ -38,7 +44,7 @@ export async function bulkWriteFollows(
 
   const chunks = chunk(followWrites, 50)
   for (const chunk of chunks) {
-    await pdsClient.call(com.atproto.repo.applyWrites, {
+    await pdsClient.call(comAtprotoRepoApplyWrites, {
       repo: did,
       writes: chunk,
     })
@@ -70,7 +76,7 @@ async function whenFollowsIndexed(
     1e3, // 1s delay between tries
     fn,
     () =>
-      appviewClient.call(app.bsky.graph.getFollows, {
+      appviewClient.call(appBskyGraphGetFollows, {
         actor: actor as AtIdentifierString,
         limit: 1,
       }),

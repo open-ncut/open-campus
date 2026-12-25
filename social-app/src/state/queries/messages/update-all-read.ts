@@ -2,7 +2,10 @@ import {useMutation, useQueryClient} from '@tanstack/react-query'
 
 import {logger} from '#/logger'
 import {useChatClient} from '#/state/session'
-import {chat} from '#/lexicons'
+import {type chat} from '#/lexicons'
+import {
+  main as chatBskyConvoUpdateAllRead,
+} from '#/lexicons/chat/bsky/convo/updateAllRead'
 import {RQKEY_PARTIAL as UNREAD_COUNTS_PARTIAL_KEY} from './get-unread-counts'
 import {
   type ConvoRequestListQueryData,
@@ -32,7 +35,7 @@ export function useUpdateAllRead(
 
   return useMutation({
     mutationFn: async () => {
-      return await client.call(chat.bsky.convo.updateAllRead, {status})
+      return await client.call(chatBskyConvoUpdateAllRead, {status})
     },
     onMutate: () => {
       // snapshot every convo-list cache up front so onError can restore them

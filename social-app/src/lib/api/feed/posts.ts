@@ -1,7 +1,8 @@
 import {type Client} from '@atproto/lex'
 import {type AtUriString} from '@atproto/syntax'
 
-import {app} from '#/lexicons'
+import {type app} from '#/lexicons'
+import {main as appBskyFeedGetPosts} from '#/lexicons/app/bsky/feed/getPosts'
 import {type FeedAPI, type FeedAPIResponse} from './types'
 
 /**
@@ -49,7 +50,7 @@ export class PostListFeedAPI implements FeedAPI {
      * way - its `success` flag was only ever true - so the empty-page branch
      * this replaces was unreachable.
      */
-    const data = await this.client.call(app.bsky.feed.getPosts, {uris})
+    const data = await this.client.call(appBskyFeedGetPosts, {uris})
     if (start === 0) {
       this.peek = {post: data.posts[0]}
     }

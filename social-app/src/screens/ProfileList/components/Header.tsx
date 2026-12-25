@@ -23,7 +23,11 @@ import {Loader} from '#/components/Loader'
 import {RichText} from '#/components/RichText'
 import * as Toast from '#/components/Toast'
 import {useAnalytics} from '#/analytics'
-import {app} from '#/lexicons'
+import {type app} from '#/lexicons'
+import {
+  curatelist as appBskyGraphDefsCuratelist,
+  modlist as appBskyGraphDefsModlist,
+} from '#/lexicons/app/bsky/graph/defs'
 import {MoreOptionsMenu} from './MoreOptionsMenu'
 import {SubscribeMenu} from './SubscribeMenu'
 
@@ -39,8 +43,8 @@ export function Header({
   const {_} = useLingui()
   const ax = useAnalytics()
   const {currentAccount} = useSession()
-  const isCurateList = list.purpose === app.bsky.graph.defs.curatelist.value
-  const isModList = list.purpose === app.bsky.graph.defs.modlist.value
+  const isCurateList = list.purpose === appBskyGraphDefsCuratelist.value
+  const isModList = list.purpose === appBskyGraphDefsModlist.value
   const isBlocking = !!list.viewer?.blocked
   const isMuting = !!list.viewer?.muted
   const haptics = useHaptics()

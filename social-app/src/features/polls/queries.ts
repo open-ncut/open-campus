@@ -3,14 +3,19 @@ import {useMutation, useQueryClient} from '@tanstack/react-query'
 
 import {updatePostShadow} from '#/state/cache/post-shadow'
 import {usePdsClient} from '#/state/session'
-import {social} from '#/lexicons'
+import {
+  main as socialOpencampusFeedEndPoll,
+} from '#/lexicons/social/opencampus/feed/endPoll'
+import {
+  main as socialOpencampusFeedVotePoll,
+} from '#/lexicons/social/opencampus/feed/votePoll'
 
 export function useVotePollMutation() {
   const client = usePdsClient()
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: async ({post, option}: {post: string; option: number}) => {
-      const data = await client.call(social.opencampus.feed.votePoll, {
+      const data = await client.call(socialOpencampusFeedVotePoll, {
         post: post as AtUriString,
         option,
       })
@@ -27,7 +32,7 @@ export function useEndPollMutation() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: async ({post}: {post: string}) => {
-      const data = await client.call(social.opencampus.feed.endPoll, {
+      const data = await client.call(socialOpencampusFeedEndPoll, {
         post: post as AtUriString,
       })
       return {post, poll: data.poll}

@@ -25,7 +25,13 @@ import {TimesLarge_Stroke2_Corner0_Rounded as XIcon} from '#/components/icons/Ti
 import {Loader} from '#/components/Loader'
 import * as Toast from '#/components/Toast'
 import {Text} from '#/components/Typography'
-import {chat} from '#/lexicons'
+import {type chat} from '#/lexicons'
+import {
+  main as chatBskyConvoLeaveConvo,
+} from '#/lexicons/chat/bsky/convo/leaveConvo'
+import {
+  main as chatBskyGroupRemoveMembers,
+} from '#/lexicons/chat/bsky/group/removeMembers'
 import {type AnyProfileView} from '#/types/bsky/profile'
 
 type Item = chat.bsky.convo.defs.ConvoView
@@ -405,7 +411,7 @@ function MutualGroupChat({
         if (isNetworkError(error)) {
           errorMessage = l`A network error occurred. Please check your internet connection.`
         } else {
-          switch (matchXrpcError(error, chat.bsky.convo.leaveConvo)) {
+          switch (matchXrpcError(error, chatBskyConvoLeaveConvo)) {
             case 'InvalidConvo':
               errorMessage = l`Chat not found.`
               break
@@ -434,7 +440,7 @@ function MutualGroupChat({
         if (isNetworkError(error)) {
           errorMessage = l`A network error occurred. Please check your internet connection.`
         } else {
-          switch (matchXrpcError(error, chat.bsky.group.removeMembers)) {
+          switch (matchXrpcError(error, chatBskyGroupRemoveMembers)) {
             case 'InvalidConvo':
               errorMessage = l`Chat not found.`
               break

@@ -1,4 +1,8 @@
-import {app} from '#/lexicons'
+import {type app} from '#/lexicons'
+import {
+  starterPackView as appBskyGraphDefsStarterPackView,
+  starterPackViewBasic as appBskyGraphDefsStarterPackViewBasic,
+} from '#/lexicons/app/bsky/graph/defs'
 
 /*
  * The generated `$type`-only guards. These match on a present, matching
@@ -13,7 +17,7 @@ export function isBasicView(
     v != null &&
     typeof v === 'object' &&
     (v as {$type?: unknown}).$type ===
-      app.bsky.graph.defs.starterPackViewBasic.$type
+      appBskyGraphDefsStarterPackViewBasic.$type
   )
 }
 
@@ -21,7 +25,7 @@ export function isView(v: unknown): v is app.bsky.graph.defs.StarterPackView {
   return (
     v != null &&
     typeof v === 'object' &&
-    (v as {$type?: unknown}).$type === app.bsky.graph.defs.starterPackView.$type
+    (v as {$type?: unknown}).$type === appBskyGraphDefsStarterPackView.$type
   )
 }
 
@@ -35,7 +39,7 @@ export function isView(v: unknown): v is app.bsky.graph.defs.StarterPackView {
 export function isTrustedView(
   v: unknown,
 ): v is app.bsky.graph.defs.StarterPackView {
-  return isView(v) || app.bsky.graph.defs.starterPackView.matches(v)
+  return isView(v) || appBskyGraphDefsStarterPackView.matches(v)
 }
 
 /**

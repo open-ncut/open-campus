@@ -10,7 +10,10 @@ import {sanitizeDisplayName} from '#/lib/strings/display-names'
 import {useSubjectPreviewProfile} from '#/screens/ModerationInbox/components/hooks/useSubjectPreviewProfile'
 import {atoms as a} from '#/alf'
 import {Text} from '#/components/Typography'
-import {com, type tools} from '#/lexicons'
+import {type com, type tools} from '#/lexicons'
+import {
+  main as comAtprotoRepoStrongRef,
+} from '#/lexicons/com/atproto/repo/strongRef'
 import * as bsky from '#/types/bsky'
 import {getBskyRecordSnapshot} from './bskyRecordSnapshot'
 import {PreviewContent} from './PreviewContent'
@@ -34,7 +37,7 @@ export function BskyRecordSnapshotPreview({
   const {i18n, t: l} = useLingui()
   const {query, profile, opts} = useSubjectPreviewProfile(uri.host)
   const snapshot = getBskyRecordSnapshot(uri.collection, report.record)
-  const ref = bsky.matches(com.atproto.repo.strongRef, report.subject)
+  const ref = bsky.matches(comAtprotoRepoStrongRef, report.subject)
     ? report.subject
     : undefined
   const did = isValidDid(uri.host) ? uri.host : undefined

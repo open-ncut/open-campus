@@ -11,7 +11,10 @@ import {atoms as a, useTheme} from '#/alf'
 import {LinearGradientBackground} from '#/components/LinearGradientBackground'
 import {Text} from '#/components/Typography'
 import {IS_WEB} from '#/env'
-import {app} from '#/lexicons'
+import {type app} from '#/lexicons'
+import {
+  main as appBskyGraphStarterpack,
+} from '#/lexicons/app/bsky/graph/starterpack'
 import * as bsky from '#/types/bsky'
 
 const LazyViewShot = lazy(() => import('react-native-view-shot'))
@@ -27,7 +30,7 @@ export function QrCode({
 }) {
   const {record} = starterPack
 
-  if (!bsky.isType(app.bsky.graph.starterpack, record)) {
+  if (!bsky.isType(appBskyGraphStarterpack, record)) {
     return null
   }
 

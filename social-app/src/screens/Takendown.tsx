@@ -24,7 +24,9 @@ import {SimpleInlineLinkText} from '#/components/Link'
 import {Loader} from '#/components/Loader'
 import {P, Text} from '#/components/Typography'
 import {IS_WEB, OPEN_CAMPUS_CLOSED} from '#/env'
-import {tools} from '#/lexicons'
+import {
+  main as toolsOzoneInboxAppealActionedSubject,
+} from '#/lexicons/tools/ozone/inbox/appealActionedSubject'
 
 const COL_WIDTH = 400
 
@@ -52,7 +54,7 @@ export function Takendown() {
     mutationFn: async (appealText: string) => {
       if (!currentAccount) throw new Error('No session')
       await client.call(
-        tools.ozone.inbox.appealActionedSubject,
+        toolsOzoneInboxAppealActionedSubject,
         {
           action: {
             $type: 'tools.ozone.inbox.appealActionedSubject#takedownRef',

@@ -9,7 +9,8 @@ import {
   type NativeStackScreenProps,
 } from '#/lib/routes/types'
 import {languageName, sanitizeAppLanguageSetting} from '#/locale/helpers'
-import {APP_LANGUAGES, LANGUAGES} from '#/locale/languages'
+import {APP_LANGUAGES} from '#/locale/languages'
+import {LANGUAGES} from '#/locale/languagesData'
 import {useLanguagePrefs, useLanguagePrefsApi} from '#/state/preferences'
 import {atoms as a, web} from '#/alf'
 import {Admonition} from '#/components/Admonition'

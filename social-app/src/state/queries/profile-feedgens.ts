@@ -7,7 +7,10 @@ import {
 } from '@tanstack/react-query'
 
 import {useAppviewClient} from '#/state/session'
-import {app} from '#/lexicons'
+import {type app} from '#/lexicons'
+import {
+  main as appBskyFeedGetActorFeeds,
+} from '#/lexicons/app/bsky/feed/getActorFeeds'
 import {useModerationOpts} from '../preferences/moderation-opts'
 
 const PAGE_SIZE = 50
@@ -33,7 +36,7 @@ export function useProfileFeedgensQuery(
   >({
     queryKey: RQKEY(did),
     async queryFn({pageParam}: {pageParam: RQPageParam}) {
-      const data = await client.call(app.bsky.feed.getActorFeeds, {
+      const data = await client.call(appBskyFeedGetActorFeeds, {
         actor: did as DidString,
         limit: PAGE_SIZE,
         cursor: pageParam,

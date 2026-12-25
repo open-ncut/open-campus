@@ -19,7 +19,10 @@ import {Link} from '#/components/Link'
 import {Text} from '#/components/Typography'
 import {useAnalytics} from '#/analytics'
 import {IS_NATIVE} from '#/env'
-import {type app, site} from '#/lexicons'
+import {type app} from '#/lexicons'
+import {
+  $type as siteStandardPublicationType,
+} from '#/lexicons/site/standard/publication'
 
 type PublicationProps = ssTypes.PreviewProps &
   ssTypes.PublicApiProps & {
@@ -225,7 +228,7 @@ function PublicationBase({
         <AtmosphereCardMenu
           type="publication"
           item={view}
-          reportableTypes={[site.standard.publication.$type]}
+          reportableTypes={[siteStandardPublicationType]}
           author={author}
           offsetY={paddingTop}
           offsetX={paddingRight}

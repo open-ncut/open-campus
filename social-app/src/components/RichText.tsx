@@ -1,4 +1,4 @@
-import {useMemo} from 'react'
+import {lazy, Suspense, useMemo} from 'react'
 import {type StyleProp, type TextStyle} from 'react-native'
 import {RichText as RichTextAPI} from '@bsky/sdk/richtext'
 
@@ -8,11 +8,18 @@ import {android, atoms as a, flatten, type TextStyleProp} from '#/alf'
 import {isOnlyEmoji} from '#/alf/typography'
 import {InlineLinkText, type LinkProps} from '#/components/Link'
 import {ProfileHoverCard} from '#/components/ProfileHoverCard'
-import {RichTextTag} from '#/components/RichTextTag'
 import {Text, type TextProps} from '#/components/Typography'
 import {IS_NATIVE} from '#/env'
-import {app} from '#/lexicons'
+import {
+  link as appBskyRichtextFacetLink,
+  mention as appBskyRichtextFacetMention,
+  tag as appBskyRichtextFacetTag,
+} from '#/lexicons/app/bsky/richtext/facet'
 import * as bsky from '#/types/bsky'
+
+const LazyRichTextTag = lazy(() =>
+  import('#/components/RichTextTag').then(m => ({default: m.RichTextTag})),
+)
 
 const WORD_WRAP = {wordWrap: 1}
 // lifted from facet detection in `RichText` impl, _without_ `gm` flags
@@ -143,7 +150,7 @@ export function RichText({
     if (
       mention &&
       (disableMentionFacetValidation ||
-        bsky.matches(app.bsky.richtext.facet.mention, mention)) &&
+        bsky.matches(appBskyRichtextFacetMention, mention)) &&
       !disableLinks
     ) {
       els.push(
@@ -160,7 +167,7 @@ export function RichText({
           </InlineLinkText>
         </ProfileHoverCard>,
       )
-    } else if (link && bsky.matches(app.bsky.richtext.facet.link, link)) {
+    } else if (link && bsky.matches(appBskyRichtextFacetLink, link)) {
       const isValidLink = URL_REGEX.test(link.uri)
       if (!isValidLink || disableLinks) {
         els.push(toShortUrl(segment.text))
@@ -185,16 +192,17 @@ export function RichText({
       !disableLinks &&
       enableTags &&
       tag &&
-      bsky.matches(app.bsky.richtext.facet.tag, tag)
+      bsky.matches(appBskyRichtextFacetTag, tag)
     ) {
       els.push(
-        <RichTextTag
-          key={key}
-          display={segment.text}
-          tag={tag.tag}
-          textStyle={interactiveStyles}
-          authorHandle={authorHandle}
-        />,
+        <Suspense key={key} fallback={segment.text}>
+          <LazyRichTextTag
+            display={segment.text}
+            tag={tag.tag}
+            textStyle={interactiveStyles}
+            authorHandle={authorHandle}
+          />
+        </Suspense>,
       )
     } else {
       els.push(segment.text)

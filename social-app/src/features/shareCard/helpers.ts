@@ -4,7 +4,20 @@ import {type Theme, utils as alfUtils} from '@bsky.app/alf'
 import {resolveLocalAssetUrl} from '#/lib/media/localAsset'
 import {makeProfileLink} from '#/lib/routes/links'
 import {toShareUrl} from '#/lib/strings/url-helpers'
-import {app, social} from '#/lexicons'
+import {type app} from '#/lexicons'
+import {
+  view as appBskyEmbedGalleryView,
+  viewImage as appBskyEmbedGalleryViewImage,
+} from '#/lexicons/app/bsky/embed/gallery'
+import {view as appBskyEmbedImagesView} from '#/lexicons/app/bsky/embed/images'
+import {
+  view as appBskyEmbedRecordWithMediaView,
+} from '#/lexicons/app/bsky/embed/recordWithMedia'
+import {view as appBskyEmbedVideoView} from '#/lexicons/app/bsky/embed/video'
+import {main as appBskyFeedPost} from '#/lexicons/app/bsky/feed/post'
+import {
+  view as socialOpencampusEmbedPollView,
+} from '#/lexicons/social/opencampus/embed/poll'
 import * as bsky from '#/types/bsky'
 
 export type ShareCardPalette = {
@@ -90,7 +103,7 @@ type ShareCardImage = {
 export function getPostRecord(
   post: app.bsky.feed.defs.PostView,
 ): app.bsky.feed.post.Main | undefined {
-  return bsky.matches(app.bsky.feed.post, post.record) ? post.record : undefined
+  return bsky.matches(appBskyFeedPost, post.record) ? post.record : undefined
 }
 
 export function getPostRkey(post: app.bsky.feed.defs.PostView): string {
@@ -121,18 +134,18 @@ export function getPostImages(
   const embed = post.embed
   if (!embed) return []
 
-  if (bsky.isType(app.bsky.embed.images.view, embed)) {
+  if (bsky.isType(appBskyEmbedImagesView, embed)) {
     return imagesToCardImages(embed.images)
   }
-  if (bsky.isType(app.bsky.embed.gallery.view, embed)) {
+  if (bsky.isType(appBskyEmbedGalleryView, embed)) {
     return galleryToCardImages(embed.items)
   }
-  if (bsky.isType(app.bsky.embed.recordWithMedia.view, embed)) {
+  if (bsky.isType(appBskyEmbedRecordWithMediaView, embed)) {
     const media = embed.media
-    if (bsky.isType(app.bsky.embed.images.view, media)) {
+    if (bsky.isType(appBskyEmbedImagesView, media)) {
       return imagesToCardImages(media.images)
     }
-    if (bsky.isType(app.bsky.embed.gallery.view, media)) {
+    if (bsky.isType(appBskyEmbedGalleryView, media)) {
       return galleryToCardImages(media.items)
     }
   }
@@ -150,12 +163,12 @@ function getPostVideoThumbnail(
   const embed = post.embed
   if (!embed) return undefined
 
-  if (bsky.isType(app.bsky.embed.video.view, embed)) {
+  if (bsky.isType(appBskyEmbedVideoView, embed)) {
     return resolveLocalAssetUrl(embed.thumbnail)
   }
   if (
-    bsky.isType(app.bsky.embed.recordWithMedia.view, embed) &&
-    bsky.isType(app.bsky.embed.video.view, embed.media)
+    bsky.isType(appBskyEmbedRecordWithMediaView, embed) &&
+    bsky.isType(appBskyEmbedVideoView, embed.media)
   ) {
     return resolveLocalAssetUrl(embed.media.thumbnail)
   }
@@ -170,7 +183,7 @@ function getPostPollThumbnails(
   post: app.bsky.feed.defs.PostView,
 ): string[] {
   const embed = post.embed
-  if (!embed || !bsky.isType(social.opencampus.embed.poll.view, embed)) {
+  if (!embed || !bsky.isType(socialOpencampusEmbedPollView, embed)) {
     return []
   }
   const urls: string[] = []
@@ -233,7 +246,7 @@ function galleryToCardImages(
 ): ShareCardImage[] {
   const result: ShareCardImage[] = []
   for (const item of items) {
-    if (!bsky.isType(app.bsky.embed.gallery.viewImage, item)) continue
+    if (!bsky.isType(appBskyEmbedGalleryViewImage, item)) continue
     const url =
       resolveLocalAssetUrl(item.thumbnail) ??
       resolveLocalAssetUrl(item.fullsize)

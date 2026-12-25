@@ -46,7 +46,9 @@ import * as Layout from '#/components/Layout'
 import {PostFeedSkeleton} from '#/components/PostFeedSkeleton'
 import {IS_NATIVE} from '#/env'
 import {FeedFeedbackProvider, useFeedFeedback} from '#/features/feedFeedback'
-import {app} from '#/lexicons'
+import {
+  contentModeVideo as appBskyFeedDefsContentModeVideo,
+} from '#/lexicons/app/bsky/feed/defs'
 import {
   CustomFeedHeader,
   CustomFeedHeaderSkeleton,
@@ -189,7 +191,7 @@ export function CustomFeedScreenInner({
   const isVideoFeed = useMemo(() => {
     const isBskyVideoFeed = VIDEO_FEED_URIS.includes(feedInfo.uri)
     const feedIsVideoMode =
-      feedInfo.contentMode === app.bsky.feed.defs.contentModeVideo.value
+      feedInfo.contentMode === appBskyFeedDefsContentModeVideo.value
     const _isVideoFeed = isBskyVideoFeed || feedIsVideoMode
     return IS_NATIVE && _isVideoFeed
   }, [feedInfo])

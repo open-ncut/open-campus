@@ -4,7 +4,14 @@ import {useInfiniteQuery, useQueryClient} from '@tanstack/react-query'
 import {useMessagesEventBus} from '#/state/messages/events'
 import {createQueryKey} from '#/state/queries/util'
 import {useChatClient} from '#/state/session'
-import {chat} from '#/lexicons'
+import {
+  logApproveJoinRequest as chatBskyConvoDefsLogApproveJoinRequest,
+  logIncomingJoinRequest as chatBskyConvoDefsLogIncomingJoinRequest,
+  logRejectJoinRequest as chatBskyConvoDefsLogRejectJoinRequest,
+} from '#/lexicons/chat/bsky/convo/defs'
+import {
+  main as chatBskyGroupListJoinRequests,
+} from '#/lexicons/chat/bsky/group/listJoinRequests'
 import * as bsky from '#/types/bsky'
 import {STALE} from '..'
 
@@ -41,9 +48,9 @@ export function useListJoinRequestsQuery({
         if (event.type !== 'logs') return
         for (const log of event.logs) {
           if (
-            bsky.isType(chat.bsky.convo.defs.logIncomingJoinRequest, log) ||
-            bsky.isType(chat.bsky.convo.defs.logApproveJoinRequest, log) ||
-            bsky.isType(chat.bsky.convo.defs.logRejectJoinRequest, log)
+            bsky.isType(chatBskyConvoDefsLogIncomingJoinRequest, log) ||
+            bsky.isType(chatBskyConvoDefsLogApproveJoinRequest, log) ||
+            bsky.isType(chatBskyConvoDefsLogRejectJoinRequest, log)
           ) {
             void queryClient.invalidateQueries({
               queryKey: createListJoinRequestsQueryKey({convoId}),
@@ -60,7 +67,7 @@ export function useListJoinRequestsQuery({
     enabled: isEnabled,
     queryKey: createListJoinRequestsQueryKey({convoId: convoId ?? ''}),
     queryFn: async ({pageParam}) => {
-      return await client.call(chat.bsky.group.listJoinRequests, {
+      return await client.call(chatBskyGroupListJoinRequests, {
         // guarded by `isEnabled`
         convoId: convoId!,
         cursor: pageParam,

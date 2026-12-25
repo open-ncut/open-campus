@@ -86,7 +86,7 @@ import {useAnalytics} from '#/analytics'
 import {IS_NATIVE, IS_WEB, OPEN_CAMPUS_CLOSED} from '#/env'
 import {InviteFriendsDialog} from '#/features/inviteFriends'
 import {useInviteEntry} from '#/features/invites/entry'
-import {useActorStatus} from '#/features/liveNow'
+import {useActorStatus} from '#/features/liveNow/status'
 
 const iconWidth = 26
 type SecondarySidebarTab =

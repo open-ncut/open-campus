@@ -45,7 +45,15 @@ import {Loader} from '#/components/Loader'
 import * as Toast from '#/components/Toast'
 import {Text} from '#/components/Typography'
 import {useAnalytics} from '#/analytics'
-import {chat} from '#/lexicons'
+import {
+  joinLinkPreviewView as chatBskyGroupDefsJoinLinkPreviewView,
+} from '#/lexicons/chat/bsky/group/defs'
+import {
+  main as chatBskyGroupRequestJoin,
+} from '#/lexicons/chat/bsky/group/requestJoin'
+import {
+  main as chatBskyGroupWithdrawJoinRequest,
+} from '#/lexicons/chat/bsky/group/withdrawJoinRequest'
 import * as bsky from '#/types/bsky'
 import {ProfileBadges} from '../ProfileBadges'
 
@@ -146,7 +154,7 @@ function GroupChatJoinDialogContent({code}: {code?: string}) {
         if (isNetworkError(error)) {
           errorMessage = l`There was a problem with your internet connection, please try again`
         } else {
-          switch (matchXrpcError(error, chat.bsky.group.requestJoin)) {
+          switch (matchXrpcError(error, chatBskyGroupRequestJoin)) {
             case 'ConvoLocked':
               errorMessage = l`This conversation is locked.`
               break
@@ -164,7 +172,7 @@ function GroupChatJoinDialogContent({code}: {code?: string}) {
               const preview = data?.joinLinkPreviews[0]
               if (
                 bsky.isType(
-                  chat.bsky.group.defs.joinLinkPreviewView,
+                  chatBskyGroupDefsJoinLinkPreviewView,
                   preview,
                 ) &&
                 preview.convo?.id
@@ -199,7 +207,7 @@ function GroupChatJoinDialogContent({code}: {code?: string}) {
         if (isNetworkError(error)) {
           errorMessage = l`There was a problem with your internet connection, please try again`
         } else if (
-          matchXrpcError(error, chat.bsky.group.withdrawJoinRequest) ===
+          matchXrpcError(error, chatBskyGroupWithdrawJoinRequest) ===
           'InvalidJoinRequest'
         ) {
           errorMessage = l`Invalid rescind request.`
@@ -257,7 +265,7 @@ function GroupChatJoinDialogContent({code}: {code?: string}) {
 
   const joinLinkPreview = data.joinLinkPreviews[0]
 
-  if (!bsky.isType(chat.bsky.group.defs.joinLinkPreviewView, joinLinkPreview)) {
+  if (!bsky.isType(chatBskyGroupDefsJoinLinkPreviewView, joinLinkPreview)) {
     return (
       <>
         <View style={[a.py_lg, a.align_center]}>

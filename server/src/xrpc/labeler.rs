@@ -114,9 +114,7 @@ pub async fn query_labels(
         .collect();
     for src in &sources {
         if !record_uri::valid_did(src) {
-            return Err(XrpcError::bad_request(format!(
-                "Invalid source DID: {src}"
-            )));
+            return Err(XrpcError::bad_request(format!("Invalid source DID: {src}")));
         }
     }
 
@@ -280,7 +278,9 @@ pub async fn emit_labels(
                 .map_err(|_| XrpcError::bad_request("Invalid exp timestamp"))?
                 .with_timezone(&Utc);
             if parsed <= Utc::now() {
-                return Err(XrpcError::bad_request("exp timestamp must be in the future"));
+                return Err(XrpcError::bad_request(
+                    "exp timestamp must be in the future",
+                ));
             }
             Some(parsed.to_rfc3339())
         }

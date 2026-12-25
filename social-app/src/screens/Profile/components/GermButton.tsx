@@ -27,7 +27,13 @@ import {
   PILL_RIGHT_TEXT,
   PILL_VERTICAL,
 } from '#/features/profileLinks/pillSize'
-import {app, com} from '#/lexicons'
+import {type app} from '#/lexicons'
+import {
+  main as appBskyActorGetProfile,
+} from '#/lexicons/app/bsky/actor/getProfile'
+import {
+  main as comGermnetworkDeclaration,
+} from '#/lexicons/com/germnetwork/declaration'
 import type * as bsky from '#/types/bsky'
 
 export function GermButton({
@@ -107,7 +113,7 @@ export function GermButton({
 function GermLogo({size}: {size: 'small' | 'large'}) {
   return (
     <Image
-      source={require('../../../../assets/icons/community/germ_logo.webp')}
+      source={require('../../../../assets/icons/community/germ_logo.avif')}
       accessibilityIgnoresInvertColors={false}
       contentFit="cover"
       useAppleWebpCodec
@@ -159,14 +165,14 @@ function GermSelfButton({did}: {did: string}) {
     mutationFn: async () => {
       const previousRecord = await pdsClient
         // the component takes the did as a plain string prop
-        .get(com.germnetwork.declaration, {
+        .get(comGermnetworkDeclaration, {
           repo: did as DidString,
           rkey: 'self',
         })
         .then(res => res.value)
         .catch(() => null)
 
-      await pdsClient.delete(com.germnetwork.declaration, {
+      await pdsClient.delete(comGermnetworkDeclaration, {
         repo: did as DidString,
         rkey: 'self',
       })
@@ -185,7 +191,7 @@ function GermSelfButton({did}: {did: string}) {
       async function undo() {
         if (!previousRecord) return
         try {
-          await pdsClient.put(com.germnetwork.declaration, previousRecord, {
+          await pdsClient.put(comGermnetworkDeclaration, previousRecord, {
             repo: did as DidString,
             rkey: 'self',
           })
@@ -375,7 +381,7 @@ async function whenAppViewReady(
     1e3, // 1s delay between tries
     fn,
     () =>
-      appviewClient.call(app.bsky.actor.getProfile, {
+      appviewClient.call(appBskyActorGetProfile, {
         actor: actor as DidString,
       }),
   )

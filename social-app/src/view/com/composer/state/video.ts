@@ -15,7 +15,10 @@ import {createTokenlessVideoServiceClient} from '#/lib/media/video/util'
 import {isNetworkError} from '#/lib/strings/errors'
 import {logger} from '#/logger'
 import {OPEN_CAMPUS_CLOSED} from '#/env'
-import {app} from '#/lexicons'
+import {type app} from '#/lexicons'
+import {
+  main as appBskyVideoGetJobStatus,
+} from '#/lexicons/app/bsky/video/getJobStatus'
 import {
   createUploadStatsTracker,
   type UploadMetrics,
@@ -422,7 +425,7 @@ export async function processVideo(
     let blob: BlobRef | undefined
     try {
       const response = await videoClient.call(
-        app.bsky.video.getJobStatus,
+        appBskyVideoGetJobStatus,
         {jobId},
         {signal},
       )

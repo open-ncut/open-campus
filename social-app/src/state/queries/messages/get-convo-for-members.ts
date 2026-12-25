@@ -3,7 +3,10 @@ import {useMutation, useQueryClient} from '@tanstack/react-query'
 
 import {logger} from '#/logger'
 import {useChatClient} from '#/state/session'
-import {chat} from '#/lexicons'
+import {type chat} from '#/lexicons'
+import {
+  main as chatBskyConvoGetConvoForMembers,
+} from '#/lexicons/chat/bsky/convo/getConvoForMembers'
 import {precacheConvoQuery} from './conversation'
 
 export function useGetConvoForMembers({
@@ -18,7 +21,7 @@ export function useGetConvoForMembers({
 
   return useMutation({
     mutationFn: async (members: string[]) => {
-      return await client.call(chat.bsky.convo.getConvoForMembers, {
+      return await client.call(chatBskyConvoGetConvoForMembers, {
         // callers pass already-resolved actor dids
         members: members as DidString[],
       })

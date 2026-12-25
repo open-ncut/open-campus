@@ -8,7 +8,15 @@ import {ArrowRight_Stroke2_Corner0_Rounded as ArrowRightIcon} from '#/components
 import {Link} from '#/components/Link'
 import {RichText} from '#/components/RichText'
 import {Text} from '#/components/Typography'
-import {app} from '#/lexicons'
+import {type app} from '#/lexicons'
+import {
+  view as appBskyEmbedExternalView,
+} from '#/lexicons/app/bsky/embed/external'
+import {view as appBskyEmbedRecordView} from '#/lexicons/app/bsky/embed/record'
+import {
+  view as appBskyEmbedRecordWithMediaView,
+} from '#/lexicons/app/bsky/embed/recordWithMedia'
+import {main as appBskyFeedPost} from '#/lexicons/app/bsky/feed/post'
 import * as bsky from '#/types/bsky'
 import {getPostThumbnails} from './media'
 import {RecordCard} from './post'
@@ -35,7 +43,7 @@ export function PostPreview({
 }) {
   const t = useTheme()
   const {t: l} = useLingui()
-  const record = bsky.isType(app.bsky.feed.post, post.record)
+  const record = bsky.isType(appBskyFeedPost, post.record)
     ? post.record
     : undefined
 
@@ -80,17 +88,17 @@ function getTextlessEmbed(
   | {type: 'link'; domain: string}
   | {type: 'record'; record: app.bsky.embed.record.View}
   | undefined {
-  const media = bsky.isType(app.bsky.embed.recordWithMedia.view, embed)
+  const media = bsky.isType(appBskyEmbedRecordWithMediaView, embed)
     ? embed.media
     : embed
 
-  if (bsky.isType(app.bsky.embed.external.view, media)) {
+  if (bsky.isType(appBskyEmbedExternalView, media)) {
     return {type: 'link', domain: toNiceDomain(media.external.uri)}
   }
-  if (bsky.isType(app.bsky.embed.record.view, embed)) {
+  if (bsky.isType(appBskyEmbedRecordView, embed)) {
     return {type: 'record', record: embed}
   }
-  if (bsky.isType(app.bsky.embed.recordWithMedia.view, embed)) {
+  if (bsky.isType(appBskyEmbedRecordWithMediaView, embed)) {
     return {type: 'record', record: embed.record}
   }
   return undefined

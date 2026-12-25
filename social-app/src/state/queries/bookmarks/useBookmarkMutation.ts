@@ -9,7 +9,13 @@ import {
   optimisticallySaveBookmark,
 } from '#/state/queries/bookmarks/useBookmarksQuery'
 import {useAppviewClient} from '#/state/session'
-import {app} from '#/lexicons'
+import {type app} from '#/lexicons'
+import {
+  main as appBskyBookmarkCreateBookmark,
+} from '#/lexicons/app/bsky/bookmark/createBookmark'
+import {
+  main as appBskyBookmarkDeleteBookmark,
+} from '#/lexicons/app/bsky/bookmark/deleteBookmark'
 
 type MutationArgs =
   | {action: 'create'; post: app.bsky.feed.defs.PostView}
@@ -30,13 +36,13 @@ export function useBookmarkMutation() {
     async mutationFn(args: MutationArgs) {
       if (args.action === 'create') {
         updatePostShadow(qc, args.post.uri, {bookmarked: true})
-        await client.call(app.bsky.bookmark.createBookmark, {
+        await client.call(appBskyBookmarkCreateBookmark, {
           uri: args.post.uri,
           cid: args.post.cid,
         })
       } else if (args.action === 'delete') {
         updatePostShadow(qc, args.uri, {bookmarked: false})
-        await client.call(app.bsky.bookmark.deleteBookmark, {
+        await client.call(appBskyBookmarkDeleteBookmark, {
           uri: args.uri as AtUriString,
         })
       }

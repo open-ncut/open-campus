@@ -14,7 +14,12 @@ import {
   storeTraversalMetadata,
 } from '#/state/queries/usePostThread/utils'
 import * as views from '#/state/queries/usePostThread/views'
-import {app} from '#/lexicons'
+import {
+  threadItemBlocked as appBskyUnspeccedDefsThreadItemBlocked,
+  threadItemNotFound as appBskyUnspeccedDefsThreadItemNotFound,
+  threadItemNoUnauthenticated as appBskyUnspeccedDefsThreadItemNoUnauthenticated,
+  threadItemPost as appBskyUnspeccedDefsThreadItemPost,
+} from '#/lexicons/app/bsky/unspecced/defs'
 import * as bsky from '#/types/bsky'
 
 export function sortAndAnnotateThreadItems(
@@ -47,7 +52,7 @@ export function sortAndAnnotateThreadItems(
     let parentMetadata: TraversalMetadata | undefined
     let metadata: TraversalMetadata | undefined
 
-    if (bsky.isType(app.bsky.unspecced.defs.threadItemPost, item.value)) {
+    if (bsky.isType(appBskyUnspeccedDefsThreadItemPost, item.value)) {
       parentMetadata = metadatas.get(
         getPostRecord(item.value.post).reply?.parent?.uri || '',
       )
@@ -68,21 +73,21 @@ export function sortAndAnnotateThreadItems(
     } else if (item.depth === 0) {
       if (
         bsky.isType(
-          app.bsky.unspecced.defs.threadItemNoUnauthenticated,
+          appBskyUnspeccedDefsThreadItemNoUnauthenticated,
           item.value,
         )
       ) {
         threadItems.push(views.threadPostNoUnauthenticated(item))
       } else if (
-        bsky.isType(app.bsky.unspecced.defs.threadItemNotFound, item.value)
+        bsky.isType(appBskyUnspeccedDefsThreadItemNotFound, item.value)
       ) {
         threadItems.push(views.threadPostNotFound(item))
       } else if (
-        bsky.isType(app.bsky.unspecced.defs.threadItemBlocked, item.value)
+        bsky.isType(appBskyUnspeccedDefsThreadItemBlocked, item.value)
       ) {
         threadItems.push(views.threadPostBlocked(item))
       } else if (
-        bsky.isType(app.bsky.unspecced.defs.threadItemPost, item.value)
+        bsky.isType(appBskyUnspeccedDefsThreadItemPost, item.value)
       ) {
         const post = views.threadPost({
           uri: item.uri,
@@ -98,7 +103,7 @@ export function sortAndAnnotateThreadItems(
 
           if (
             bsky.isType(
-              app.bsky.unspecced.defs.threadItemNoUnauthenticated,
+              appBskyUnspeccedDefsThreadItemNoUnauthenticated,
               parent.value,
             )
           ) {
@@ -114,19 +119,19 @@ export function sortAndAnnotateThreadItems(
             break parentTraversal
           } else if (
             bsky.isType(
-              app.bsky.unspecced.defs.threadItemNotFound,
+              appBskyUnspeccedDefsThreadItemNotFound,
               parent.value,
             )
           ) {
             threadItems.unshift(views.threadPostNotFound(parent))
             break parentTraversal
           } else if (
-            bsky.isType(app.bsky.unspecced.defs.threadItemBlocked, parent.value)
+            bsky.isType(appBskyUnspeccedDefsThreadItemBlocked, parent.value)
           ) {
             threadItems.unshift(views.threadPostBlocked(parent))
             break parentTraversal
           } else if (
-            bsky.isType(app.bsky.unspecced.defs.threadItemPost, parent.value)
+            bsky.isType(appBskyUnspeccedDefsThreadItemPost, parent.value)
           ) {
             threadItems.unshift(
               views.threadPost({
@@ -148,11 +153,11 @@ export function sortAndAnnotateThreadItems(
        */
       const shouldBreak =
         bsky.isType(
-          app.bsky.unspecced.defs.threadItemNoUnauthenticated,
+          appBskyUnspeccedDefsThreadItemNoUnauthenticated,
           item.value,
         ) ||
-        bsky.isType(app.bsky.unspecced.defs.threadItemNotFound, item.value) ||
-        bsky.isType(app.bsky.unspecced.defs.threadItemBlocked, item.value)
+        bsky.isType(appBskyUnspeccedDefsThreadItemNotFound, item.value) ||
+        bsky.isType(appBskyUnspeccedDefsThreadItemBlocked, item.value)
 
       if (shouldBreak) {
         const branch = getBranch(thread, i, item.depth)
@@ -160,7 +165,7 @@ export function sortAndAnnotateThreadItems(
         i = branch.end
         continue traversal
       } else if (
-        bsky.isType(app.bsky.unspecced.defs.threadItemPost, item.value)
+        bsky.isType(appBskyUnspeccedDefsThreadItemPost, item.value)
       ) {
         if (parentMetadata) {
           /*
@@ -210,7 +215,7 @@ export function sortAndAnnotateThreadItems(
               const child = thread[ci]
 
               if (
-                bsky.isType(app.bsky.unspecced.defs.threadItemPost, child.value)
+                bsky.isType(appBskyUnspeccedDefsThreadItemPost, child.value)
               ) {
                 const childParentMetadata = metadatas.get(
                   getPostRecord(child.value.post).reply?.parent?.uri || '',

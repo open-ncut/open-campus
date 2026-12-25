@@ -22,21 +22,35 @@ import {UserBanner} from '#/view/com/util/UserBanner'
 import {atoms as a, platform, useBreakpoints, useTheme} from '#/alf'
 import {Button} from '#/components/Button'
 import {useDialogControl} from '#/components/Dialog'
+import {createLazyDialog} from '#/components/Dialog/LazyDialog'
 import {ArrowLeft_Stroke2_Corner0_Rounded as ArrowLeftIcon} from '#/components/icons/Arrow'
 import {useLightboxControls} from '#/components/Lightbox/state'
 import {LabelsOnMe} from '#/components/moderation/LabelsOnMe'
 import {ProfileHeaderAlerts} from '#/components/moderation/ProfileHeaderAlerts'
 import {useAnalytics} from '#/analytics'
 import {IS_IOS} from '#/env'
-import {useActorStatus} from '#/features/liveNow'
-import {EditLiveDialog} from '#/features/liveNow/components/EditLiveDialog'
 import {LiveIndicator} from '#/features/liveNow/components/LiveIndicator'
-import {LiveStatusDialog} from '#/features/liveNow/components/LiveStatusDialog'
+import {useActorStatus} from '#/features/liveNow/status'
 import {type app} from '#/lexicons'
 import {GrowableAvatar} from './GrowableAvatar'
 import {GrowableBanner} from './GrowableBanner'
 import {PROFILE_BANNER_HEIGHT} from './layout'
 import {StatusBarShadow} from './StatusBarShadow'
+
+const LazyEditLiveDialog = createLazyDialog(
+  () =>
+    import('#/features/liveNow/components/EditLiveDialog').then(
+      m => m.EditLiveDialog,
+    ),
+  props => props.control,
+)
+const LazyLiveStatusDialog = createLazyDialog(
+  () =>
+    import('#/features/liveNow/components/LiveStatusDialog').then(
+      m => m.LiveStatusDialog,
+    ),
+  props => props.control,
+)
 
 interface Props {
   profile: Shadow<app.bsky.actor.defs.ProfileViewDetailed>
@@ -292,13 +306,13 @@ let ProfileHeaderShell = ({
 
       {live.isActive &&
         (isMe ? (
-          <EditLiveDialog
+          <LazyEditLiveDialog
             control={liveStatusControl}
             status={live}
             embed={live.embed}
           />
         ) : (
-          <LiveStatusDialog
+          <LazyLiveStatusDialog
             control={liveStatusControl}
             status={live}
             embed={live.embed}

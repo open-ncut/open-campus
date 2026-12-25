@@ -40,7 +40,13 @@ import * as ProfileCard from '#/components/ProfileCard'
 import * as Toast from '#/components/Toast'
 import {Text} from '#/components/Typography'
 import {useAnalytics} from '#/analytics'
-import {chat} from '#/lexicons'
+import {type chat} from '#/lexicons'
+import {
+  main as chatBskyGroupApproveJoinRequest,
+} from '#/lexicons/chat/bsky/group/approveJoinRequest'
+import {
+  main as chatBskyGroupRejectJoinRequest,
+} from '#/lexicons/chat/bsky/group/rejectJoinRequest'
 import type * as bsky from '#/types/bsky'
 import {InviteLinkDialog} from './components/InviteLinkDialog'
 
@@ -195,7 +201,7 @@ function JoinRequestsList({
         if (isNetworkError(error)) {
           errorMessage = l`A network error occurred. Please check your internet connection.`
         } else {
-          switch (matchXrpcError(error, chat.bsky.group.approveJoinRequest)) {
+          switch (matchXrpcError(error, chatBskyGroupApproveJoinRequest)) {
             case 'InvalidConvo':
               errorMessage = l`Conversation not found.`
               break
@@ -227,7 +233,7 @@ function JoinRequestsList({
         if (isNetworkError(error)) {
           errorMessage = l`A network error occurred. Please check your internet connection.`
         } else {
-          switch (matchXrpcError(error, chat.bsky.group.rejectJoinRequest)) {
+          switch (matchXrpcError(error, chatBskyGroupRejectJoinRequest)) {
             case 'InvalidConvo':
               errorMessage = l`Conversation not found.`
               break

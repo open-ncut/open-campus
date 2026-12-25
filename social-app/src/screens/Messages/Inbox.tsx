@@ -40,7 +40,13 @@ import {ListFooter} from '#/components/Lists'
 import * as Toast from '#/components/Toast'
 import {Text} from '#/components/Typography'
 import {IS_NATIVE} from '#/env'
-import {chat} from '#/lexicons'
+import {type chat} from '#/lexicons'
+import {
+  convoView as chatBskyConvoDefsConvoView,
+} from '#/lexicons/chat/bsky/convo/defs'
+import {
+  joinRequestConvoView as chatBskyGroupDefsJoinRequestConvoView,
+} from '#/lexicons/chat/bsky/group/defs'
 import * as bsky from '#/types/bsky'
 import {IncomingRequestListItem} from './components/IncomingRequestListItem'
 import {OutgoingRequestListItem} from './components/OutgoingRequestListItem'
@@ -73,10 +79,10 @@ export function MessagesInboxScreenInner({}: Props) {
     const items: RequestItem[] = []
     for (const page of data.pages) {
       for (const item of page.requests) {
-        if (bsky.isType(chat.bsky.convo.defs.convoView, item)) {
+        if (bsky.isType(chatBskyConvoDefsConvoView, item)) {
           items.push({type: 'incoming', view: item})
         } else if (
-          bsky.isType(chat.bsky.group.defs.joinRequestConvoView, item)
+          bsky.isType(chatBskyGroupDefsJoinRequestConvoView, item)
         ) {
           items.push({type: 'outgoing', view: item})
         }

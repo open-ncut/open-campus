@@ -18,7 +18,7 @@ import {useSession} from '#/state/session'
 import {type OnPostSuccessData} from '#/state/shell/composer'
 import {useMergedThreadgateHiddenReplies} from '#/state/threadgate-hidden-replies'
 import {PostMeta} from '#/view/com/util/PostMeta'
-import {PreviewableUserAvatar} from '#/view/com/util/UserAvatar'
+import {PreviewableUserAvatar} from '#/view/com/util/UserAvatarInteractive'
 import {
   POST_NUMBER_INLINE_OFFSET,
   ThreadItemPostNumber,
@@ -49,7 +49,7 @@ import {RichText} from '#/components/RichText'
 import * as Skele from '#/components/Skeleton'
 import {SubtleHover} from '#/components/SubtleHover'
 import {Text} from '#/components/Typography'
-import {useActorStatus} from '#/features/liveNow'
+import {useActorStatus} from '#/features/liveNow/status'
 import {type app} from '#/lexicons'
 
 export type ThreadItemPostProps = {

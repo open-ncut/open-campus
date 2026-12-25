@@ -2,7 +2,13 @@ import {useMutation, useQueryClient} from '@tanstack/react-query'
 
 import {logger} from '#/logger'
 import {useChatClient} from '#/state/session'
-import {chat} from '#/lexicons'
+import {type chat} from '#/lexicons'
+import {
+  groupConvo as chatBskyConvoDefsGroupConvo,
+} from '#/lexicons/chat/bsky/convo/defs'
+import {
+  main as chatBskyGroupEditJoinLink,
+} from '#/lexicons/chat/bsky/group/editJoinLink'
 import * as bsky from '#/types/bsky'
 import {
   rollbackConvoOptimistic,
@@ -31,7 +37,7 @@ export function useEditJoinLink(
       requireApproval: boolean
     }) => {
       if (!convoId) throw new Error('No convoId provided')
-      return await client.call(chat.bsky.group.editJoinLink, {
+      return await client.call(chatBskyGroupEditJoinLink, {
         convoId,
         joinRule,
         requireApproval,
@@ -41,7 +47,7 @@ export function useEditJoinLink(
       if (!convoId) return
       return updateConvoOptimistic(queryClient, convoId, prev => {
         if (
-          !bsky.isType(chat.bsky.convo.defs.groupConvo, prev.kind) ||
+          !bsky.isType(chatBskyConvoDefsGroupConvo, prev.kind) ||
           !prev.kind.joinLink
         ) {
           return undefined
@@ -58,7 +64,7 @@ export function useEditJoinLink(
     onSuccess: data => {
       if (convoId) {
         updateConvoOptimistic(queryClient, convoId, prev => {
-          if (!bsky.isType(chat.bsky.convo.defs.groupConvo, prev.kind))
+          if (!bsky.isType(chatBskyConvoDefsGroupConvo, prev.kind))
             return undefined
           return {
             ...prev,

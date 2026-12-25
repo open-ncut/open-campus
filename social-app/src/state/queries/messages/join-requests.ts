@@ -7,7 +7,13 @@ import {
 
 import {logger} from '#/logger'
 import {useChatClient} from '#/state/session'
-import {chat} from '#/lexicons'
+import {type chat} from '#/lexicons'
+import {
+  main as chatBskyGroupApproveJoinRequest,
+} from '#/lexicons/chat/bsky/group/approveJoinRequest'
+import {
+  main as chatBskyGroupRejectJoinRequest,
+} from '#/lexicons/chat/bsky/group/rejectJoinRequest'
 import {listConvoMembersQueryKey} from './list-convo-members'
 import {createListJoinRequestsQueryKey} from './list-join-requests'
 
@@ -38,11 +44,11 @@ export function useJoinRequestMutation<A extends JoinRequestAction>(
       const memberDid = member as DidString
       const data =
         action === 'approve'
-          ? await client.call(chat.bsky.group.approveJoinRequest, {
+          ? await client.call(chatBskyGroupApproveJoinRequest, {
               convoId,
               member: memberDid,
             })
-          : await client.call(chat.bsky.group.rejectJoinRequest, {
+          : await client.call(chatBskyGroupRejectJoinRequest, {
               convoId,
               member: memberDid,
             })

@@ -1,12 +1,13 @@
 import {createContext, useContext, useMemo, useState} from 'react'
 
 import {type AgeAssuranceRedirectDialogState} from '#/components/ageAssurance/AgeAssuranceRedirectDialog'
-import * as Dialog from '#/components/Dialog'
+import {useDialogControl} from '#/components/Dialog/context'
+import {type DialogControlProps} from '#/components/Dialog/types'
 import {type Screen} from '#/components/dialogs/EmailDialog/types'
 import {type ReportSubject} from '#/components/moderation/ReportDialog'
 import {type ReportDialogProps} from '#/components/moderation/ReportDialog/types'
 
-type Control = Dialog.DialogControlProps
+type Control = DialogControlProps
 
 export type StatefulControl<T> = {
   control: Control
@@ -46,8 +47,8 @@ export function useGlobalDialogsControlContext() {
 }
 
 export function Provider({children}: React.PropsWithChildren<{}>) {
-  const mutedWordsDialogControl = Dialog.useDialogControl()
-  const signinDialogControl = Dialog.useDialogControl()
+  const mutedWordsDialogControl = useDialogControl()
+  const signinDialogControl = useDialogControl()
   const inAppBrowserConsentControl = useStatefulDialogControl<string>()
   const emailDialogControl = useStatefulDialogControl<Screen>()
   const linkWarningDialogControl = useStatefulDialogControl<{
@@ -92,7 +93,7 @@ export function useStatefulDialogControl<T>(
   initialValue?: T,
 ): StatefulControl<T> {
   const [value, setValue] = useState(initialValue)
-  const control = Dialog.useDialogControl()
+  const control = useDialogControl()
   return useMemo(
     () => ({
       control,

@@ -28,7 +28,23 @@ import {Loader} from '#/components/Loader'
 import {useReportOptions} from '#/components/moderation/ReportDialog/utils/useReportOptions'
 import {Text} from '#/components/Typography'
 import {useAnalytics} from '#/analytics'
-import {com, tools} from '#/lexicons'
+import {type tools} from '#/lexicons'
+import {
+  reasonAppeal as comAtprotoModerationDefsReasonAppeal,
+  reasonMisleading as comAtprotoModerationDefsReasonMisleading,
+  reasonOther as comAtprotoModerationDefsReasonOther,
+  reasonRude as comAtprotoModerationDefsReasonRude,
+  reasonSexual as comAtprotoModerationDefsReasonSexual,
+  reasonSpam as comAtprotoModerationDefsReasonSpam,
+  reasonViolation as comAtprotoModerationDefsReasonViolation,
+} from '#/lexicons/com/atproto/moderation/defs'
+import {
+  main as toolsOzoneInboxGetReport,
+} from '#/lexicons/tools/ozone/inbox/getReport'
+import {
+  reasonAppeal as toolsOzoneReportDefsReasonAppeal,
+  reasonMisleadingSpam as toolsOzoneReportDefsReasonMisleadingSpam,
+} from '#/lexicons/tools/ozone/report/defs'
 import {ContentBlock} from './components/ContentBlock'
 import {ReportActionSummary} from './components/ReportActionSummary'
 import {ReportedSubjectStatus} from './components/ReportedSubjectStatus'
@@ -75,7 +91,7 @@ export function ModerationInboxReportDetailsScreen({
   const isLoading = !reportQuery.isError && !reportQuery.data
 
   const notFound =
-    matchXrpcError(reportQuery.error, tools.ozone.inbox.getReport) ===
+    matchXrpcError(reportQuery.error, toolsOzoneInboxGetReport) ===
     'NotFound'
   const canMarkSeen =
     hasSession &&
@@ -151,32 +167,32 @@ function ReportDetails({
   const {t: l} = useLingui()
   const {categories, getCategory} = useReportOptions()
   const reasonType =
-    report.reasonType === com.atproto.moderation.defs.reasonSpam.value
-      ? tools.ozone.report.defs.reasonMisleadingSpam.value
+    report.reasonType === comAtprotoModerationDefsReasonSpam.value
+      ? toolsOzoneReportDefsReasonMisleadingSpam.value
       : report.reasonType
   const selectedReason = categories
     .flatMap(category => category.options)
     .find(option => option.reason === reasonType)
   const fallbackReasonLabels = new Map<string, string>([
     [
-      com.atproto.moderation.defs.reasonViolation.value,
+      comAtprotoModerationDefsReasonViolation.value,
       getCategory('ruleBreaking').title,
     ],
     [
-      com.atproto.moderation.defs.reasonMisleading.value,
+      comAtprotoModerationDefsReasonMisleading.value,
       getCategory('misleading').title,
     ],
     [
-      com.atproto.moderation.defs.reasonSexual.value,
+      comAtprotoModerationDefsReasonSexual.value,
       getCategory('sexualAdultContent').title,
     ],
     [
-      com.atproto.moderation.defs.reasonRude.value,
+      comAtprotoModerationDefsReasonRude.value,
       getCategory('harassmentHate').title,
     ],
-    [com.atproto.moderation.defs.reasonOther.value, getCategory('other').title],
-    [com.atproto.moderation.defs.reasonAppeal.value, l`Appeal`],
-    [tools.ozone.report.defs.reasonAppeal.value, l`Appeal`],
+    [comAtprotoModerationDefsReasonOther.value, getCategory('other').title],
+    [comAtprotoModerationDefsReasonAppeal.value, l`Appeal`],
+    [toolsOzoneReportDefsReasonAppeal.value, l`Appeal`],
   ])
   const reasonLabel =
     selectedReason?.title ??

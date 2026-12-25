@@ -39,7 +39,7 @@ import {type chat} from '#/lexicons'
 import {CopyTextButton} from './CopyTextButton'
 import {EditTextButton} from './EditTextButton'
 
-const infoImage = require('../../../../assets/images/chat-invite-friends.webp')
+const infoImage = require('../../../../assets/images/chat-invite-friends.avif')
 
 enum Step {
   INFO,

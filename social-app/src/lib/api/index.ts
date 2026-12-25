@@ -1,4 +1,3 @@
-import {TID} from '@atproto/common-web'
 import {type $Typed, type Client} from '@atproto/lex'
 import {
   type AtUriString,
@@ -11,6 +10,7 @@ import {type QueryClient} from '@tanstack/react-query'
 
 import {type LinkResolvers} from '#/lib/api/resolve'
 import {withCreator} from '#/lib/at-card'
+import {TID} from '#/lib/atprotoCommonWeb'
 import {
   IMAGE_SIZE_CONFIG_POLL_OPTIONS,
   IMAGE_SIZE_CONFIG_POSTS,
@@ -32,7 +32,15 @@ import {
   type PostDraft,
   type ThreadDraft,
 } from '#/view/com/composer/state/composer'
-import {app, chat, com, type social} from '#/lexicons'
+import {type app, type com, type social} from '#/lexicons'
+import {main as appBskyFeedGetPosts} from '#/lexicons/app/bsky/feed/getPosts'
+import {main as appBskyFeedPost} from '#/lexicons/app/bsky/feed/post'
+import {
+  joinLinkPreviewView as chatBskyGroupDefsJoinLinkPreviewView,
+} from '#/lexicons/chat/bsky/group/defs'
+import {
+  main as comAtprotoRepoApplyWrites,
+} from '#/lexicons/com/atproto/repo/applyWrites'
 import * as bsky from '#/types/bsky'
 import {createGIFDescription} from '../gif-alt-text'
 import {computeCid} from './computeCid'
@@ -183,7 +191,7 @@ export async function post(queryClient: QueryClient, opts: PostOpts) {
   }
 
   try {
-    await opts.pdsClient.call(com.atproto.repo.applyWrites, {
+    await opts.pdsClient.call(comAtprotoRepoApplyWrites, {
       repo: did,
       writes: writes,
       validate: true,
@@ -226,7 +234,7 @@ export class ReplyDeletedError extends Error {
 }
 
 async function resolveReply(appviewClient: Client, replyTo: string) {
-  const data = await appviewClient.call(app.bsky.feed.getPosts, {
+  const data = await appviewClient.call(appBskyFeedGetPosts, {
     uris: [replyTo as AtUriString],
   })
   const parentPost = data.posts[0]
@@ -240,7 +248,7 @@ async function resolveReply(appviewClient: Client, replyTo: string) {
   }
   let rootRef: com.atproto.repo.strongRef.Main = parentRef
 
-  if (bsky.isType(app.bsky.feed.post, parentPost.record)) {
+  if (bsky.isType(appBskyFeedPost, parentPost.record)) {
     if (parentPost.record.reply) {
       rootRef = parentPost.record.reply.root
     }
@@ -520,7 +528,7 @@ async function resolveMedia(
     }
     if (
       resolvedLink.type === 'chat-invite' &&
-      bsky.isType(chat.bsky.group.defs.joinLinkPreviewView, resolvedLink.view)
+      bsky.isType(chatBskyGroupDefsJoinLinkPreviewView, resolvedLink.view)
     ) {
       return {
         $type: 'app.bsky.embed.external',

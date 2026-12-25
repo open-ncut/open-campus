@@ -16,7 +16,8 @@ import {
 import {useResolveUriQuery} from '#/state/queries/resolve-uri'
 import {Post} from '#/view/com/post/Post'
 import {ListFooter, ListMaybePlaceholder} from '#/components/Lists'
-import {app} from '#/lexicons'
+import {type app} from '#/lexicons'
+import {main as appBskyFeedPost} from '#/lexicons/app/bsky/feed/post'
 import * as bsky from '#/types/bsky'
 import {List} from '../util/List'
 
@@ -88,7 +89,7 @@ export function PostQuotes({
       .flatMap(page =>
         page.posts.map(post => {
           if (
-            !bsky.isType(app.bsky.feed.post, post.record) ||
+            !bsky.isType(appBskyFeedPost, post.record) ||
             !moderationOpts
           ) {
             return null

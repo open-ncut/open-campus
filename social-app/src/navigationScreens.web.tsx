@@ -1,6 +1,7 @@
 import {type ComponentType, lazy, Suspense} from 'react'
 
 import {type renderMessagesSplitViewLayout as RenderMessagesSplitViewLayoutFn} from '#/screens/Messages/components/splitView/MessagesSplitViewLayout'
+import type * as SecondaryScreensModule from './navigationSecondaryScreens.web'
 
 function lazyScreen<P extends object>(
   loader: () => Promise<ComponentType<P>>,
@@ -17,6 +18,12 @@ function lazyScreen<P extends object>(
   }
 }
 
+let secondaryPromise: Promise<typeof SecondaryScreensModule> | null = null
+
+function loadSecondary() {
+  return (secondaryPromise ??= import('./navigationSecondaryScreens.web'))
+}
+
 export function preloadHomeScreen(): void {
   void import('#/features/followingV2/home')
 }
@@ -25,58 +32,51 @@ export const HomeScreen = lazyScreen(() =>
   import('#/features/followingV2/home').then(m => m.HomeScreen),
 )
 export const InviteScannerScreen = lazyScreen(() =>
-  import('#/features/inviteFriends').then(m => m.InviteScannerScreen),
+  loadSecondary().then(m => m.loadInviteScannerScreen()),
 )
 export const AtmosphereScreen = lazyScreen(() =>
-  import('#/screens/Atmosphere').then(m => m.AtmosphereScreen),
+  loadSecondary().then(m => m.loadAtmosphereScreen()),
 )
 export const AtmosphereActivityListScreen = lazyScreen(() =>
-  import('#/screens/Atmosphere/ActivityList').then(
-    m => m.AtmosphereActivityListScreen,
-  ),
+  loadSecondary().then(m => m.loadAtmosphereActivityListScreen()),
 )
 export const BookmarksScreen = lazyScreen(() =>
-  import('#/screens/Bookmarks').then(m => m.BookmarksScreen),
+  loadSecondary().then(m => m.loadBookmarksScreen()),
 )
 export const CustomFeedScreen = lazyScreen(() =>
-  import('#/screens/CustomFeed').then(m => m.CustomFeedScreen),
+  loadSecondary().then(m => m.loadCustomFeedScreen()),
 )
 export const CustomFeedLikedByScreen = lazyScreen(() =>
-  import('#/screens/CustomFeed/CustomFeedLikedBy').then(
-    m => m.CustomFeedLikedByScreen,
-  ),
+  loadSecondary().then(m => m.loadCustomFeedLikedByScreen()),
 )
 export const SharedPreferencesTesterScreen = lazyScreen(() =>
-  import('#/screens/E2E/SharedPreferencesTesterScreen').then(
-    m => m.SharedPreferencesTesterScreen,
-  ),
+  loadSecondary().then(m => m.loadSharedPreferencesTesterScreen()),
 )
 export const FindContactsFlowScreen = lazyScreen(() =>
-  import('#/screens/FindContactsFlowScreen').then(
-    m => m.FindContactsFlowScreen,
-  ),
+  loadSecondary().then(m => m.loadFindContactsFlowScreen()),
 )
 export const HashtagScreen = lazyScreen(() =>
-  import('#/screens/Hashtag').then(m => m.default),
+  loadSecondary().then(m => m.loadHashtagScreen()),
 )
 export const InviteCodesScreen = lazyScreen(() =>
-  import('#/screens/InviteCodes').then(m => m.InviteCodesScreen),
+  loadSecondary().then(m => m.loadInviteCodesScreen()),
 )
 export const InviteLandingScreen = lazyScreen(() =>
-  import('#/screens/InviteLanding').then(m => m.InviteLandingScreen),
+  loadSecondary().then(m => m.loadInviteLandingScreen()),
 )
 export const LogScreen = lazyScreen(() =>
-  import('#/screens/Log').then(m => m.LogScreen),
+  loadSecondary().then(m => m.loadLogScreen()),
 )
 export const MessagesScreen = lazyScreen(() =>
-  import('#/screens/Messages/lazy.web').then(m => m.MessagesScreen),
+  loadSecondary().then(m => m.loadMessagesScreen()),
 )
 
 type MessagesLayoutProps = Parameters<typeof RenderMessagesSplitViewLayoutFn>[0]
 
 const LazyMessagesSplitViewLayout = lazy(async () => {
-  const mod = await import('#/screens/Messages/lazy.web')
-  return {default: mod.renderMessagesSplitViewLayout}
+  const secondary = await loadSecondary()
+  const render = await secondary.loadMessagesSplitViewLayout()
+  return {default: render}
 })
 
 export function renderMessagesSplitViewLayout(props: MessagesLayoutProps) {
@@ -88,280 +88,212 @@ export function renderMessagesSplitViewLayout(props: MessagesLayoutProps) {
 }
 
 export const MessagesConversationScreen = lazyScreen(() =>
-  import('#/screens/Messages/lazy.web').then(m => m.MessagesConversationScreen),
+  loadSecondary().then(m => m.loadMessagesConversationScreen()),
 )
 export const MessagesConversationSettingsScreen = lazyScreen(() =>
-  import('#/screens/Messages/lazy.web').then(
-    m => m.MessagesConversationSettingsScreen,
-  ),
+  loadSecondary().then(m => m.loadMessagesConversationSettingsScreen()),
 )
 export const MessagesInboxScreen = lazyScreen(() =>
-  import('#/screens/Messages/lazy.web').then(m => m.MessagesInboxScreen),
+  loadSecondary().then(m => m.loadMessagesInboxScreen()),
 )
 export const MessagesJoinRequestsScreen = lazyScreen(() =>
-  import('#/screens/Messages/lazy.web').then(m => m.MessagesJoinRequestsScreen),
+  loadSecondary().then(m => m.loadMessagesJoinRequestsScreen()),
 )
 export const MessagesSettingsScreen = lazyScreen(() =>
-  import('#/screens/Messages/lazy.web').then(m => m.MessagesSettingsScreen),
+  loadSecondary().then(m => m.loadMessagesSettingsScreen()),
 )
 export const ModerationScreen = lazyScreen(() =>
-  import('#/screens/Moderation').then(m => m.ModerationScreen),
+  loadSecondary().then(m => m.loadModerationScreen()),
 )
 export const ModerationVerificationSettings = lazyScreen(() =>
-  import('#/screens/Moderation/VerificationSettings').then(m => m.Screen),
+  loadSecondary().then(m => m.loadModerationVerificationSettings()),
 )
 export const ModerationInboxScreen = lazyScreen(() =>
-  import('#/screens/ModerationInbox/lazy.web').then(
-    m => m.ModerationInboxScreen,
-  ),
+  loadSecondary().then(m => m.loadModerationInboxScreen()),
 )
 export const ModerationInboxNoticeDetailsScreen = lazyScreen(() =>
-  import('#/screens/ModerationInbox/lazy.web').then(
-    m => m.ModerationInboxNoticeDetailsScreen,
-  ),
+  loadSecondary().then(m => m.loadModerationInboxNoticeDetailsScreen()),
 )
 export const ModerationInboxReportDetailsScreen = lazyScreen(() =>
-  import('#/screens/ModerationInbox/lazy.web').then(
-    m => m.ModerationInboxReportDetailsScreen,
-  ),
+  loadSecondary().then(m => m.loadModerationInboxReportDetailsScreen()),
 )
 export const ModerationInboxSettingsScreen = lazyScreen(() =>
-  import('#/screens/ModerationInbox/lazy.web').then(
-    m => m.ModerationInboxSettingsScreen,
-  ),
+  loadSecondary().then(m => m.loadModerationInboxSettingsScreen()),
 )
 export const ModerationInteractionSettings = lazyScreen(() =>
-  import('#/screens/ModerationInteractionSettings').then(m => m.Screen),
+  loadSecondary().then(m => m.loadModerationInteractionSettings()),
 )
 export const NotificationsScreen = lazyScreen(() =>
-  import('#/screens/Notifications/lazy.web').then(m => m.NotificationsScreen),
+  loadSecondary().then(m => m.loadNotificationsScreen()),
 )
 export const NotificationsActivityListScreen = lazyScreen(() =>
-  import('#/screens/Notifications/lazy.web').then(
-    m => m.NotificationsActivityListScreen,
-  ),
+  loadSecondary().then(m => m.loadNotificationsActivityListScreen()),
 )
 export const Onboarding = lazyScreen(() =>
-  import('#/screens/Onboarding').then(m => m.Onboarding),
+  loadSecondary().then(m => m.loadOnboarding()),
 )
 export const PostLikedByScreen = lazyScreen(() =>
-  import('#/screens/Post/PostLikedBy').then(m => m.PostLikedByScreen),
+  loadSecondary().then(m => m.loadPostLikedByScreen()),
 )
 export const PostQuotesScreen = lazyScreen(() =>
-  import('#/screens/Post/PostQuotes').then(m => m.PostQuotesScreen),
+  loadSecondary().then(m => m.loadPostQuotesScreen()),
 )
 export const PostRepostedByScreen = lazyScreen(() =>
-  import('#/screens/Post/PostRepostedBy').then(m => m.PostRepostedByScreen),
+  loadSecondary().then(m => m.loadPostRepostedByScreen()),
 )
 export const ProfileKnownFollowersScreen = lazyScreen(() =>
-  import('#/screens/Profile/KnownFollowers').then(
-    m => m.ProfileKnownFollowersScreen,
-  ),
+  loadSecondary().then(m => m.loadProfileKnownFollowersScreen()),
 )
 export const ProfileFollowersScreen = lazyScreen(() =>
-  import('#/screens/Profile/ProfileFollowers').then(
-    m => m.ProfileFollowersScreen,
-  ),
+  loadSecondary().then(m => m.loadProfileFollowersScreen()),
 )
 export const ProfileFollowsScreen = lazyScreen(() =>
-  import('#/screens/Profile/ProfileFollows').then(m => m.ProfileFollowsScreen),
+  loadSecondary().then(m => m.loadProfileFollowsScreen()),
 )
 export const ProfileLabelerLikedByScreen = lazyScreen(() =>
-  import('#/screens/Profile/ProfileLabelerLikedBy').then(
-    m => m.ProfileLabelerLikedByScreen,
-  ),
+  loadSecondary().then(m => m.loadProfileLabelerLikedByScreen()),
 )
 export const ProfileSearchScreen = lazyScreen(() =>
-  import('#/screens/Search/lazy.web').then(m => m.ProfileSearchScreen),
+  loadSecondary().then(m => m.loadProfileSearchScreen()),
 )
 export const ProfileListScreen = lazyScreen(() =>
-  import('#/screens/ProfileList').then(m => m.ProfileListScreen),
+  loadSecondary().then(m => m.loadProfileListScreen()),
 )
 export const SavedFeeds = lazyScreen(() =>
-  import('#/screens/SavedFeeds').then(m => m.SavedFeeds),
+  loadSecondary().then(m => m.loadSavedFeeds()),
 )
 export const SearchScreen = lazyScreen(() =>
-  import('#/screens/Search/lazy.web').then(m => m.SearchScreen),
+  loadSecondary().then(m => m.loadSearchScreen()),
 )
 export const AboutSettingsScreen = lazyScreen(() =>
-  import('#/screens/Settings/AboutSettings').then(m => m.AboutSettingsScreen),
+  loadSecondary().then(m => m.loadAboutSettingsScreen()),
 )
 export const AccessibilitySettingsScreen = lazyScreen(() =>
-  import('#/screens/Settings/AccessibilitySettings').then(
-    m => m.AccessibilitySettingsScreen,
-  ),
+  loadSecondary().then(m => m.loadAccessibilitySettingsScreen()),
 )
 export const AccountSettingsScreen = lazyScreen(() =>
-  import('#/screens/Settings/AccountSettings').then(
-    m => m.AccountSettingsScreen,
-  ),
+  loadSecondary().then(m => m.loadAccountSettingsScreen()),
 )
 export const ActivityPrivacySettingsScreen = lazyScreen(() =>
-  import('#/screens/Settings/ActivityPrivacySettings').then(
-    m => m.ActivityPrivacySettingsScreen,
-  ),
+  loadSecondary().then(m => m.loadActivityPrivacySettingsScreen()),
 )
 export const AppearanceSettingsScreen = lazyScreen(() =>
-  import('#/screens/Settings/AppearanceSettings').then(
-    m => m.AppearanceSettingsScreen,
-  ),
+  loadSecondary().then(m => m.loadAppearanceSettingsScreen()),
 )
 export const AppIconSettingsScreen = lazyScreen(() =>
-  import('#/screens/Settings/AppIconSettings').then(
-    m => m.AppIconSettingsScreen,
-  ),
+  loadSecondary().then(m => m.loadAppIconSettingsScreen()),
 )
 export const AppPasswordsScreen = lazyScreen(() =>
-  import('#/screens/Settings/AppPasswords').then(m => m.AppPasswordsScreen),
+  loadSecondary().then(m => m.loadAppPasswordsScreen()),
 )
 export const AutomationLabelSettingsScreen = lazyScreen(() =>
-  import('#/screens/Settings/AutomationLabelSettings').then(
-    m => m.AutomationLabelSettingsScreen,
-  ),
+  loadSecondary().then(m => m.loadAutomationLabelSettingsScreen()),
 )
 export const BetaFeaturesSettingsScreen = lazyScreen(() =>
-  import('#/screens/Settings/BetaFeaturesSettings').then(
-    m => m.BetaFeaturesSettingsScreen,
-  ),
+  loadSecondary().then(m => m.loadBetaFeaturesSettingsScreen()),
 )
 export const ContentAndMediaSettingsScreen = lazyScreen(() =>
-  import('#/screens/Settings/ContentAndMediaSettings').then(
-    m => m.ContentAndMediaSettingsScreen,
-  ),
+  loadSecondary().then(m => m.loadContentAndMediaSettingsScreen()),
 )
 export const ContentFiltersSettingsScreen = lazyScreen(() =>
-  import('#/screens/Settings/ContentFilters').then(
-    m => m.ContentFiltersSettingsScreen,
-  ),
+  loadSecondary().then(m => m.loadContentFiltersSettingsScreen()),
 )
 export const FindContactsSettingsScreen = lazyScreen(() =>
-  import('#/screens/Settings/FindContactsSettings').then(
-    m => m.FindContactsSettingsScreen,
-  ),
+  loadSecondary().then(m => m.loadFindContactsSettingsScreen()),
 )
 export const FollowingFeedPreferencesScreen = lazyScreen(() =>
-  import('#/screens/Settings/FollowingFeedPreferences').then(
-    m => m.FollowingFeedPreferencesScreen,
-  ),
+  loadSecondary().then(m => m.loadFollowingFeedPreferencesScreen()),
 )
 export const InterestsSettingsScreen = lazyScreen(() =>
-  import('#/screens/Settings/InterestsSettings').then(
-    m => m.InterestsSettingsScreen,
-  ),
+  loadSecondary().then(m => m.loadInterestsSettingsScreen()),
 )
 export const LanguageSettingsScreen = lazyScreen(() =>
-  import('#/screens/Settings/LanguageSettings').then(
-    m => m.LanguageSettingsScreen,
-  ),
+  loadSecondary().then(m => m.loadLanguageSettingsScreen()),
 )
 export const LegacyMigrationSettingsScreen = lazyScreen(() =>
-  import('#/screens/Settings/LegacyMigrationSettings').then(
-    m => m.LegacyMigrationSettingsScreen,
-  ),
+  loadSecondary().then(m => m.loadLegacyMigrationSettingsScreen()),
 )
 export const LegacyNotificationSettingsScreen = lazyScreen(() =>
-  import('#/screens/Settings/LegacyNotificationSettings').then(
-    m => m.LegacyNotificationSettingsScreen,
-  ),
+  loadSecondary().then(m => m.loadLegacyNotificationSettingsScreen()),
 )
 export const NotificationSettingsScreen = lazyScreen(() =>
-  import('#/screens/Settings/NotificationSettings').then(
-    m => m.NotificationSettingsScreen,
-  ),
+  loadSecondary().then(m => m.loadNotificationSettingsScreen()),
 )
 export const ActivityNotificationSettingsScreen = lazyScreen(() =>
-  import('#/screens/Settings/NotificationSettings/ActivityNotificationSettings').then(
-    m => m.ActivityNotificationSettingsScreen,
-  ),
+  loadSecondary().then(m => m.loadActivityNotificationSettingsScreen()),
 )
 export const PrivacyAndSecuritySettingsScreen = lazyScreen(() =>
-  import('#/screens/Settings/PrivacyAndSecuritySettings').then(
-    m => m.PrivacyAndSecuritySettingsScreen,
-  ),
+  loadSecondary().then(m => m.loadPrivacyAndSecuritySettingsScreen()),
 )
 export const SettingsScreen = lazyScreen(() =>
-  import('#/screens/Settings/Settings').then(m => m.SettingsScreen),
+  loadSecondary().then(m => m.loadSettingsScreen()),
 )
 export const ThreadPreferencesScreen = lazyScreen(() =>
-  import('#/screens/Settings/ThreadPreferences').then(
-    m => m.ThreadPreferencesScreen,
-  ),
+  loadSecondary().then(m => m.loadThreadPreferencesScreen()),
 )
 export const ShortLinkScreen = lazyScreen(() =>
-  import('#/screens/ShortLink').then(m => m.ShortLinkScreen),
+  loadSecondary().then(m => m.loadShortLinkScreen()),
 )
 export const SignupQueued = lazyScreen(() =>
-  import('#/screens/SignupQueued').then(m => m.SignupQueued),
+  loadSecondary().then(m => m.loadSignupQueued()),
 )
 export const StarterPackScreen = lazyScreen(() =>
-  import('#/screens/StarterPack/StarterPackScreen').then(
-    m => m.StarterPackScreen,
-  ),
+  loadSecondary().then(m => m.loadStarterPackScreen()),
 )
 export const StarterPackScreenShort = lazyScreen(() =>
-  import('#/screens/StarterPack/StarterPackScreen').then(
-    m => m.StarterPackScreenShort,
-  ),
+  loadSecondary().then(m => m.loadStarterPackScreenShort()),
 )
 export const Wizard = lazyScreen(() =>
-  import('#/screens/StarterPack/Wizard').then(m => m.Wizard),
+  loadSecondary().then(m => m.loadWizard()),
 )
 export const TopicScreen = lazyScreen(() =>
-  import('#/screens/Topic').then(m => m.default),
+  loadSecondary().then(m => m.loadTopicScreen()),
 )
 export const VideoFeed = lazyScreen(() =>
-  import('#/screens/VideoFeed').then(m => m.VideoFeed),
+  loadSecondary().then(m => m.loadVideoFeed()),
 )
 export const CommunityGuidelinesScreen = lazyScreen(() =>
-  import('#/view/screens/CommunityGuidelines').then(
-    m => m.CommunityGuidelinesScreen,
-  ),
+  loadSecondary().then(m => m.loadCommunityGuidelinesScreen()),
 )
 export const CopyrightPolicyScreen = lazyScreen(() =>
-  import('#/view/screens/CopyrightPolicy').then(m => m.CopyrightPolicyScreen),
+  loadSecondary().then(m => m.loadCopyrightPolicyScreen()),
 )
 export const DebugModScreen = lazyScreen(() =>
-  import('#/view/screens/DebugMod').then(m => m.DebugModScreen),
+  loadSecondary().then(m => m.loadDebugModScreen()),
 )
 export const FeedsScreen = lazyScreen(() =>
-  import('#/view/screens/Feeds').then(m => m.FeedsScreen),
+  loadSecondary().then(m => m.loadFeedsScreen()),
 )
 export const ListsScreen = lazyScreen(() =>
-  import('#/view/screens/Lists').then(m => m.ListsScreen),
+  loadSecondary().then(m => m.loadListsScreen()),
 )
 export const ModerationBlockedAccounts = lazyScreen(() =>
-  import('#/view/screens/ModerationBlockedAccounts').then(
-    m => m.ModerationBlockedAccounts,
-  ),
+  loadSecondary().then(m => m.loadModerationBlockedAccounts()),
 )
 export const ModerationModlistsScreen = lazyScreen(() =>
-  import('#/view/screens/ModerationModlists').then(
-    m => m.ModerationModlistsScreen,
-  ),
+  loadSecondary().then(m => m.loadModerationModlistsScreen()),
 )
 export const ModerationMutedAccounts = lazyScreen(() =>
-  import('#/view/screens/ModerationMutedAccounts').then(
-    m => m.ModerationMutedAccounts,
-  ),
+  loadSecondary().then(m => m.loadModerationMutedAccounts()),
 )
 export const NotFoundScreen = lazyScreen(() =>
-  import('#/view/screens/NotFound').then(m => m.NotFoundScreen),
+  loadSecondary().then(m => m.loadNotFoundScreen()),
 )
 export const PostThreadScreen = lazyScreen(() =>
-  import('#/view/screens/PostThread').then(m => m.PostThreadScreen),
+  loadSecondary().then(m => m.loadPostThreadScreen()),
 )
 export const PrivacyPolicyScreen = lazyScreen(() =>
-  import('#/view/screens/PrivacyPolicy').then(m => m.PrivacyPolicyScreen),
+  loadSecondary().then(m => m.loadPrivacyPolicyScreen()),
 )
 export const ProfileScreen = lazyScreen(() =>
-  import('#/view/screens/Profile').then(m => m.ProfileScreen),
+  loadSecondary().then(m => m.loadProfileScreen()),
 )
 export const StorybookScreen = lazyScreen(() =>
-  import('#/view/screens/Storybook').then(m => m.StorybookScreen),
+  loadSecondary().then(m => m.loadStorybookScreen()),
 )
 export const SupportScreen = lazyScreen(() =>
-  import('#/view/screens/Support').then(m => m.SupportScreen),
+  loadSecondary().then(m => m.loadSupportScreen()),
 )
 export const TermsOfServiceScreen = lazyScreen(() =>
-  import('#/view/screens/TermsOfService').then(m => m.TermsOfServiceScreen),
+  loadSecondary().then(m => m.loadTermsOfServiceScreen()),
 )

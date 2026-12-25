@@ -5,7 +5,13 @@ import {until} from '#/lib/async/until'
 import {useUpdateProfileVerificationCache} from '#/state/queries/verification/useUpdateProfileVerificationCache'
 import {useAppviewClient, usePdsClient, useSession} from '#/state/session'
 import {useAnalytics} from '#/analytics'
-import {app} from '#/lexicons'
+import {type app} from '#/lexicons'
+import {
+  main as appBskyActorGetProfile,
+} from '#/lexicons/app/bsky/actor/getProfile'
+import {
+  main as appBskyGraphVerification,
+} from '#/lexicons/app/bsky/graph/verification'
 import type * as bsky from '#/types/bsky'
 
 export function useVerificationsRemoveMutation() {
@@ -31,7 +37,7 @@ export function useVerificationsRemoveMutation() {
 
       await Promise.all(
         uris.map(uri => {
-          return pdsClient.delete(app.bsky.graph.verification, {
+          return pdsClient.delete(appBskyGraphVerification, {
             rkey: new AtUri(uri).rkeySafe,
           })
         }),
@@ -50,7 +56,7 @@ export function useVerificationsRemoveMutation() {
           return false
         },
         () => {
-          return appviewClient.call(app.bsky.actor.getProfile, {
+          return appviewClient.call(appBskyActorGetProfile, {
             actor: profile.did ?? '',
           })
         },

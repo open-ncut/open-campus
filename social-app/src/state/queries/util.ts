@@ -6,7 +6,15 @@ import {
   type QueryKey,
 } from '@tanstack/react-query'
 
-import {app} from '#/lexicons'
+import {type app} from '#/lexicons'
+import {
+  view as appBskyEmbedRecordView,
+  viewRecord as appBskyEmbedRecordViewRecord,
+} from '#/lexicons/app/bsky/embed/record'
+import {
+  view as appBskyEmbedRecordWithMediaView,
+} from '#/lexicons/app/bsky/embed/recordWithMedia'
+import {main as appBskyFeedPost} from '#/lexicons/app/bsky/feed/post'
 import * as bsky from '#/types/bsky'
 
 /**
@@ -126,60 +134,7 @@ export function useAutoPagination(
   }, [itemCount, minItems, query])
 }
 
-export type StructuredQueryKey<T extends Record<string, unknown>> = readonly [
-  string,
-  T,
-  {
-    persistedVersion?: number
-  },
-]
-
-/**
- * Helper method to ensure consistent query keys and key ordering
- */
-export function createQueryKey<T extends Record<string, unknown>>(
-  /**
-   * The query key root. All queries must have a root.
-   */
-  root: string,
-  /**
-   * Any arguments the query depends on, and if changed, should result in the query being refetched.
-   */
-  args: T,
-  options: {
-    /**
-     * If provided, this indicates that the query is persisted and the version
-     * of the persisted query format.
-     *
-     * This is used to ensure that when we make breaking changes to the
-     * persisted query format, we can increment the version and avoid trying to
-     * read old persisted queries with the new format.
-     *
-     * If you're persisting your queries, you probably want to set `gcTime:
-     * GCTIME.INFINITY` for this query, otherwise it'll get busted immediately
-     * after being persisted.
-     */
-    persistedVersion?: number
-  } = {},
-): StructuredQueryKey<T> {
-  return [root, args, options] as const
-}
-
-export function isQueryPersisted(
-  queryKey: QueryKey,
-): queryKey is StructuredQueryKey<Record<string, unknown>> {
-  return (
-    Array.isArray(queryKey) &&
-    queryKey.length === 3 &&
-    typeof queryKey[0] === 'string' &&
-    typeof queryKey[1] === 'object' &&
-    queryKey[1] !== null &&
-    typeof queryKey[2] === 'object' &&
-    queryKey[2] !== null &&
-    'persistedVersion' in queryKey[2] &&
-    typeof queryKey[2].persistedVersion === 'number'
-  )
-}
+export * from '#/state/queries/query-key'
 
 export async function truncateAndInvalidate<T = any>(
   queryClient: QueryClient,
@@ -217,18 +172,18 @@ export function didOrHandleUriMatches(
 export function getEmbeddedPost(
   v: unknown,
 ): app.bsky.embed.record.ViewRecord | undefined {
-  if (bsky.isType(app.bsky.embed.record.view, v)) {
+  if (bsky.isType(appBskyEmbedRecordView, v)) {
     if (
-      bsky.isType(app.bsky.embed.record.viewRecord, v.record) &&
-      bsky.isType(app.bsky.feed.post, v.record.value)
+      bsky.isType(appBskyEmbedRecordViewRecord, v.record) &&
+      bsky.isType(appBskyFeedPost, v.record.value)
     ) {
       return v.record
     }
   }
-  if (bsky.isType(app.bsky.embed.recordWithMedia.view, v)) {
+  if (bsky.isType(appBskyEmbedRecordWithMediaView, v)) {
     if (
-      bsky.isType(app.bsky.embed.record.viewRecord, v.record.record) &&
-      bsky.isType(app.bsky.feed.post, v.record.record.value)
+      bsky.isType(appBskyEmbedRecordViewRecord, v.record.record) &&
+      bsky.isType(appBskyFeedPost, v.record.record.value)
     ) {
       return v.record.record
     }

@@ -2,7 +2,12 @@ import {type DidString} from '@atproto/syntax'
 import {type QueryClient, useInfiniteQuery} from '@tanstack/react-query'
 
 import {useAppviewClient} from '#/state/session'
-import {app} from '#/lexicons'
+import {
+  main as appBskyGraphGetActorStarterPacks,
+} from '#/lexicons/app/bsky/graph/getActorStarterPacks'
+import {
+  main as appBskyGraphGetStarterPacksWithMembership,
+} from '#/lexicons/app/bsky/graph/getStarterPacksWithMembership'
 
 export const RQKEY_ROOT = 'actor-starter-packs'
 export const RQKEY_WITH_MEMBERSHIP_ROOT = 'actor-starter-packs-with-membership'
@@ -24,7 +29,7 @@ export function useActorStarterPacksQuery({
   return useInfiniteQuery({
     queryKey: RQKEY(did),
     queryFn: async ({pageParam}: {pageParam?: string}) => {
-      return await client.call(app.bsky.graph.getActorStarterPacks, {
+      return await client.call(appBskyGraphGetActorStarterPacks, {
         // the enabled flag prevents this from running until did is set
         actor: did! as DidString,
         limit: 10,
@@ -49,7 +54,7 @@ export function useActorStarterPacksWithMembershipsQuery({
   return useInfiniteQuery({
     queryKey: RQKEY_WITH_MEMBERSHIP(did),
     queryFn: async ({pageParam}: {pageParam?: string}) => {
-      return await client.call(app.bsky.graph.getStarterPacksWithMembership, {
+      return await client.call(appBskyGraphGetStarterPacksWithMembership, {
         // the enabled flag prevents this from running until did is set
         actor: did! as DidString,
         limit: 10,

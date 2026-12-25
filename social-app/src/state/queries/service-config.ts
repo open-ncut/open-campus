@@ -2,7 +2,9 @@ import {useQuery} from '@tanstack/react-query'
 
 import {STALE} from '#/state/queries'
 import {useAppviewClient} from '#/state/session'
-import {app} from '#/lexicons'
+import {
+  main as appBskyUnspeccedGetConfig,
+} from '#/lexicons/app/bsky/unspecced/getConfig'
 
 type ServiceConfig = {
   checkEmailConfirmed: boolean
@@ -37,7 +39,7 @@ export function useServiceConfigQuery() {
     queryKey: ['service-config'],
     queryFn: async () => {
       try {
-        const data = await client.call(app.bsky.unspecced.getConfig)
+        const data = await client.call(appBskyUnspeccedGetConfig)
         return toServiceConfig(data)
       } catch (e) {
         return {

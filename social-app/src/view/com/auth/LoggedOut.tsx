@@ -1,4 +1,4 @@
-import {useCallback, useState} from 'react'
+import {lazy, Suspense, useCallback, useState} from 'react'
 import {View} from 'react-native'
 import {useSafeAreaInsets} from 'react-native-safe-area-context'
 import {useLingui} from '@lingui/react/macro'
@@ -11,14 +11,19 @@ import {
 } from '#/state/shell/logged-out'
 import {useEnableMinimalShellMode} from '#/state/shell/minimal-mode'
 import {ErrorBoundary} from '#/view/com/util/ErrorBoundary'
-import {Login} from '#/screens/Login'
-import {Signup} from '#/screens/Signup'
 import {atoms as a, native, tokens, useTheme} from '#/alf'
 import {Button, ButtonIcon} from '#/components/Button'
 import {TimesLarge_Stroke2_Corner0_Rounded as XIcon} from '#/components/icons/Times'
 import {useAnalytics} from '#/analytics'
 import {clearPendingInviteCode} from '#/features/invites/pending-invite'
 import {SplashScreen} from './SplashScreen'
+
+const LazyLogin = lazy(() =>
+  import('#/screens/Login').then(m => ({default: m.Login})),
+)
+const LazySignup = lazy(() =>
+  import('#/screens/Signup').then(m => ({default: m.Signup})),
+)
 
 enum ScreenState {
   S_LoginOrCreateAccount,
@@ -133,15 +138,19 @@ export function LoggedOut({onDismiss}: {onDismiss?: () => void}) {
           />
         ) : undefined}
         {screenState === ScreenState.S_Login ? (
-          <Login
-            onPressBack={onPressBack}
-            onPressCreateAccount={() => {
-              setScreenState(ScreenState.S_CreateAccount)
-            }}
-          />
+          <Suspense fallback={null}>
+            <LazyLogin
+              onPressBack={onPressBack}
+              onPressCreateAccount={() => {
+                setScreenState(ScreenState.S_CreateAccount)
+              }}
+            />
+          </Suspense>
         ) : undefined}
         {screenState === ScreenState.S_CreateAccount ? (
-          <Signup onPressBack={onPressBack} />
+          <Suspense fallback={null}>
+            <LazySignup onPressBack={onPressBack} />
+          </Suspense>
         ) : undefined}
       </ErrorBoundary>
     </View>

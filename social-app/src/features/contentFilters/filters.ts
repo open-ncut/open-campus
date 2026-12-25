@@ -1,5 +1,8 @@
 import {hasSyncedLabel, SYNCED_LABEL} from '#/features/shared/externalMirror'
-import {app} from '#/lexicons'
+import {type app} from '#/lexicons'
+import {
+  reasonRepost as appBskyFeedDefsReasonRepost,
+} from '#/lexicons/app/bsky/feed/defs'
 import * as bsky from '#/types/bsky'
 import {type ContentFilterPref} from './queries'
 
@@ -30,7 +33,7 @@ export function isRepostedByFollowedUser(
   feedItem: app.bsky.feed.defs.FeedViewPost,
 ): boolean {
   return (
-    bsky.isType(app.bsky.feed.defs.reasonRepost, feedItem.reason) &&
+    bsky.isType(appBskyFeedDefsReasonRepost, feedItem.reason) &&
     Boolean(feedItem.reason.by.viewer?.following)
   )
 }

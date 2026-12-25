@@ -23,10 +23,16 @@ import {
   type FeedPostSliceItem,
 } from '#/state/queries/post-feed'
 import {useAppviewClient} from '#/state/session'
-import {getItemsForFeedback} from '#/view/com/posts/PostFeed'
 import {useAnalytics} from '#/analytics'
-import {app} from '#/lexicons'
+import {type app} from '#/lexicons'
+import {
+  reasonRepost as appBskyFeedDefsReasonRepost,
+} from '#/lexicons/app/bsky/feed/defs'
+import {
+  main as appBskyFeedSendInteractions,
+} from '#/lexicons/app/bsky/feed/sendInteractions'
 import * as bsky from '#/types/bsky'
+import {getItemsForFeedback} from './items'
 
 export const FEEDBACK_FEEDS = [
   ...PROD_FEEDS,
@@ -275,7 +281,7 @@ export function useFeedFeedbackCore({
      */
     client
       .call(
-        app.bsky.feed.sendInteractions,
+        appBskyFeedSendInteractions,
         {
           interactions: interactionsToSend,
           feed: feedUri as AtUriString | undefined,
@@ -370,7 +376,7 @@ export type FeedItem = {
  */
 export function repostVia(reason: unknown): FeedItem['via'] {
   if (
-    bsky.isType(app.bsky.feed.defs.reasonRepost, reason) &&
+    bsky.isType(appBskyFeedDefsReasonRepost, reason) &&
     reason.uri &&
     reason.cid
   ) {

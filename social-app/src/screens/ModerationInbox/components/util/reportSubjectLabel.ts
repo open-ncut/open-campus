@@ -2,7 +2,17 @@ import {AtUri, isAtUriString} from '@atproto/syntax'
 import {type MessageDescriptor} from '@lingui/core'
 import {msg} from '@lingui/core/macro'
 
-import {place, site, social, type tools} from '#/lexicons'
+import {type tools} from '#/lexicons'
+import {
+  $type as placeStreamLivestreamType,
+} from '#/lexicons/place/stream/livestream'
+import {
+  $type as siteStandardDocumentType,
+} from '#/lexicons/site/standard/document'
+import {
+  $type as siteStandardPublicationType,
+} from '#/lexicons/site/standard/publication'
+import {$type as socialGrainGalleryType} from '#/lexicons/social/grain/gallery'
 
 export type ReportSubject =
   tools.ozone.inbox.getReport.$OutputBody['report']['subject']
@@ -38,13 +48,13 @@ export function getReportSubjectLabel(
         return authorName
           ? msg`Account status by ${authorName}`
           : msg`Account status`
-      case place.stream.livestream.$type:
+      case placeStreamLivestreamType:
         return authorName ? msg`Livestream by ${authorName}` : msg`Livestream`
-      case site.standard.document.$type:
+      case siteStandardDocumentType:
         return authorName ? msg`Article by ${authorName}` : msg`Article`
-      case site.standard.publication.$type:
+      case siteStandardPublicationType:
         return authorName ? msg`Publication by ${authorName}` : msg`Publication`
-      case social.grain.gallery.$type:
+      case socialGrainGalleryType:
         return authorName ? msg`Gallery by ${authorName}` : msg`Gallery`
       case 'app.bsky.graph.list':
         return authorName ? msg`List by ${authorName}` : msg`List`

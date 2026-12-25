@@ -8,7 +8,15 @@ import {type Shadow} from '#/state/cache/profile-shadow'
 import {type ConvoState, ConvoStatus} from '#/state/messages/convo/types'
 import {platform} from '#/alf'
 import {type ReportSubject} from '#/components/moderation/ReportDialog/types'
-import {chat} from '#/lexicons'
+import {type chat} from '#/lexicons'
+import {
+  groupConvoMember as chatBskyActorDefsGroupConvoMember,
+} from '#/lexicons/chat/bsky/actor/defs'
+import {
+  directConvo as chatBskyConvoDefsDirectConvo,
+  groupConvo as chatBskyConvoDefsGroupConvo,
+  messageView as chatBskyConvoDefsMessageView,
+} from '#/lexicons/chat/bsky/convo/defs'
 import * as bsky from '#/types/bsky'
 
 export const MESSAGE_GAP_THRESHOLD_MS = 60 * 60 * 1000
@@ -204,11 +212,11 @@ export function parseConvoView(
   convoView: chat.bsky.convo.defs.ConvoView,
   ownDid: string | undefined,
 ): ConvoWithDetails | null {
-  if (bsky.isType(chat.bsky.convo.defs.groupConvo, convoView.kind)) {
+  if (bsky.isType(chatBskyConvoDefsGroupConvo, convoView.kind)) {
     let owner: GroupConvoMember | undefined = undefined
 
     for (const member of convoView.members) {
-      if (bsky.isType(chat.bsky.actor.defs.groupConvoMember, member.kind)) {
+      if (bsky.isType(chatBskyActorDefsGroupConvoMember, member.kind)) {
         if (member.kind.role === 'owner') {
           // have to do a type assertion here
           // this works: {...member, kind: member.kind}
@@ -230,7 +238,7 @@ export function parseConvoView(
       primaryMember: owner,
       members: convoView.members as Array<GroupConvoMember>,
     }
-  } else if (bsky.isType(chat.bsky.convo.defs.directConvo, convoView.kind)) {
+  } else if (bsky.isType(chatBskyConvoDefsDirectConvo, convoView.kind)) {
     const otherUser = convoView.members.find(m => m.did !== ownDid)
 
     if (!otherUser) {
@@ -273,7 +281,7 @@ export function getConvoReportSubject(
 
   const lastMessage = convo.view.lastMessage
   const reportableMessage =
-    bsky.isType(chat.bsky.convo.defs.messageView, lastMessage) &&
+    bsky.isType(chatBskyConvoDefsMessageView, lastMessage) &&
     lastMessage.sender?.did !== ownDid
       ? lastMessage
       : null

@@ -1,10 +1,15 @@
 import {toDatetimeString} from '@atproto/syntax'
-import {subDays, subMinutes} from 'date-fns'
 
 import {type app} from '#/lexicons'
 
 const DID = `did:plc:z72i7hdynmk6r22z27h6tvur`
 const NOW = new Date()
+const MINUTE = 60 * 1000
+const DAY = 24 * 60 * MINUTE
+const subMinutes = (date: Date, minutes: number) =>
+  new Date(date.getTime() - minutes * MINUTE)
+const subDays = (date: Date, days: number) =>
+  new Date(date.getTime() - days * DAY)
 const POST_1_DATE = toDatetimeString(subMinutes(NOW, 2))
 const POST_2_DATE = toDatetimeString(subMinutes(NOW, 4))
 const POST_3_DATE = toDatetimeString(subMinutes(NOW, 5))

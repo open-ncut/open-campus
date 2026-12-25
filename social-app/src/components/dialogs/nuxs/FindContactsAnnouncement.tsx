@@ -73,7 +73,7 @@ export function FindContactsAnnouncement() {
           <View style={[a.w_full, a.pt_sm, a.px_5xl, a.pb_4xl]}>
             <Image
               accessibilityIgnoresInvertColors
-              source={require('../../../../assets/images/find_friends_illustration.webp')}
+              source={require('../../../../assets/images/find_friends_illustration.avif')}
               style={[a.w_full, {aspectRatio: 1278 / 661}]}
               alt={_(
                 msg`An illustration depicting user avatars flowing from a contact book into the Bluesky app`,

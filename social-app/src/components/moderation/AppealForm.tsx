@@ -22,7 +22,10 @@ import {Loader} from '#/components/Loader'
 import * as Toast from '#/components/Toast'
 import {Text} from '#/components/Typography'
 import {IS_ANDROID} from '#/env'
-import {type com, tools} from '#/lexicons'
+import {type com} from '#/lexicons'
+import {
+  main as toolsOzoneInboxAppealActionedSubject,
+} from '#/lexicons/tools/ozone/inbox/appealActionedSubject'
 
 export function AppealForm({
   label,
@@ -48,7 +51,7 @@ export function AppealForm({
   const {mutate, isPending} = useMutation({
     mutationFn: async () => {
       await client.call(
-        tools.ozone.inbox.appealActionedSubject,
+        toolsOzoneInboxAppealActionedSubject,
         {
           action: {
             $type: 'tools.ozone.inbox.appealActionedSubject#labelRef',
@@ -77,7 +80,7 @@ export function AppealForm({
     },
     onError: err => {
       if (
-        matchXrpcError(err, tools.ozone.inbox.appealActionedSubject) ===
+        matchXrpcError(err, toolsOzoneInboxAppealActionedSubject) ===
         'AlreadyAppealed'
       ) {
         setError(

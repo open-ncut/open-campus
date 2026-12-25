@@ -4,7 +4,10 @@ import {msg, plural} from '@lingui/core/macro'
 import {STARTER_PACK_DEFAULT_SIZE, STARTER_PACK_MAX_SIZE} from '#/lib/constants'
 import * as Toast from '#/components/Toast'
 import {useAnalytics} from '#/analytics'
-import {app} from '#/lexicons'
+import {type app} from '#/lexicons'
+import {
+  main as appBskyGraphStarterpack,
+} from '#/lexicons/app/bsky/graph/starterpack'
 import * as bsky from '#/types/bsky'
 
 const steps = ['Details', 'Profiles', 'Feeds'] as const
@@ -140,7 +143,7 @@ export function Provider({
 
     if (
       starterPack &&
-      bsky.matches(app.bsky.graph.starterpack, starterPack.record)
+      bsky.matches(appBskyGraphStarterpack, starterPack.record)
     ) {
       return {
         canNext: true,

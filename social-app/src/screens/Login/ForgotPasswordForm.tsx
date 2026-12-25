@@ -16,7 +16,10 @@ import {At_Stroke2_Corner0_Rounded as At} from '#/components/icons/At'
 import {Loader} from '#/components/Loader'
 import {Text} from '#/components/Typography'
 import {IS_WEB, OPEN_CAMPUS_CLOSED} from '#/env'
-import {com} from '#/lexicons'
+import {type com} from '#/lexicons'
+import {
+  main as comAtprotoServerRequestPasswordReset,
+} from '#/lexicons/com/atproto/server/requestPasswordReset'
 import {FormContainer} from './FormContainer'
 
 type ServiceDescription = com.atproto.server.describeServer.$OutputBody
@@ -68,7 +71,7 @@ export const ForgotPasswordForm = ({
        * pins the host to the official campus service.
        */
       const client = createServiceClient(effectiveServiceUrl)
-      await client.call(com.atproto.server.requestPasswordReset, {email})
+      await client.call(comAtprotoServerRequestPasswordReset, {email})
       onEmailSent()
     } catch (err) {
       logger.warn('Failed to request password reset', {error: err})

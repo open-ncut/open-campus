@@ -13,7 +13,10 @@ import {useSession} from '#/state/session'
 import {atoms as a, useTheme} from '#/alf'
 import * as Toggle from '#/components/forms/Toggle'
 import {Text} from '#/components/Typography'
-import {com} from '#/lexicons'
+import {type com} from '#/lexicons'
+import {
+  selfLabels as comAtprotoLabelDefsSelfLabels,
+} from '#/lexicons/com/atproto/label/defs'
 import * as bsky from '#/types/bsky'
 
 export function PwiOptOut() {
@@ -37,7 +40,7 @@ export function PwiOptOut() {
       updates: existing => {
         // create labels attr if needed
         const labels: $Typed<com.atproto.label.defs.SelfLabels> = bsky.matches(
-          com.atproto.label.defs.selfLabels,
+          comAtprotoLabelDefsSelfLabels,
           existing.labels,
         )
           ? existing.labels

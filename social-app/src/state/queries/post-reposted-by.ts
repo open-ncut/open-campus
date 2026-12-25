@@ -6,8 +6,12 @@ import {
   useInfiniteQuery,
 } from '@tanstack/react-query'
 
+import {registerProfileShadowScanner} from '#/state/cache/shadow-scanners'
 import {useAppviewClient} from '#/state/session'
-import {app} from '#/lexicons'
+import {type app} from '#/lexicons'
+import {
+  main as appBskyFeedGetRepostedBy,
+} from '#/lexicons/app/bsky/feed/getRepostedBy'
 
 const PAGE_SIZE = 30
 type RQPageParam = string | undefined
@@ -27,7 +31,7 @@ export function usePostRepostedByQuery(resolvedUri: string | undefined) {
   >({
     queryKey: RQKEY(resolvedUri || ''),
     async queryFn({pageParam}: {pageParam: RQPageParam}) {
-      return await client.call(app.bsky.feed.getRepostedBy, {
+      return await client.call(appBskyFeedGetRepostedBy, {
         // the enabled flag prevents this from running until resolvedUri is set
         uri: (resolvedUri || '') as AtUriString,
         limit: PAGE_SIZE,
@@ -62,3 +66,5 @@ export function* findAllProfilesInQueryData(
     }
   }
 }
+
+registerProfileShadowScanner(findAllProfilesInQueryData)

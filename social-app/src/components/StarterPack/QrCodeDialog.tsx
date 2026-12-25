@@ -20,7 +20,10 @@ import {QrCode} from '#/components/StarterPack/QrCode'
 import * as Toast from '#/components/Toast'
 import {useAnalytics} from '#/analytics'
 import {IS_NATIVE, IS_WEB} from '#/env'
-import {app} from '#/lexicons'
+import {type app} from '#/lexicons'
+import {
+  main as appBskyGraphStarterpack,
+} from '#/lexicons/app/bsky/graph/starterpack'
 import * as bsky from '#/types/bsky'
 
 export function QrCodeDialog({
@@ -86,7 +89,7 @@ export function QrCodeDialog({
       } else {
         setIsSaveProcessing(true)
 
-        if (!bsky.matches(app.bsky.graph.starterpack, starterPack.record)) {
+        if (!bsky.matches(appBskyGraphStarterpack, starterPack.record)) {
           return
         }
 

@@ -8,7 +8,10 @@ import {
 import {labelIsHideableOffense} from '#/lib/moderation'
 import {isInGroupedFeed} from '#/state/queries/notifications/grouped/membership'
 import {type GroupedNotificationsFeed} from '#/state/queries/notifications/grouped/types'
-import {app} from '#/lexicons'
+import {main as appBskyFeedPost} from '#/lexicons/app/bsky/feed/post'
+import {
+  main as appBskyNotificationListNotifications,
+} from '#/lexicons/app/bsky/notification/listNotifications'
 import * as bsky from '#/types/bsky'
 import {type Notification, type UnreadCheck} from './types'
 
@@ -25,7 +28,7 @@ export async function fetchUnreadCheckPage({
   limit: number
   moderationOpts: ModerationOpts | undefined
 }): Promise<{notifications: Notification[]}> {
-  const data = await client.call(app.bsky.notification.listNotifications, {
+  const data = await client.call(appBskyNotificationListNotifications, {
     limit,
   })
   return {
@@ -99,7 +102,7 @@ export function shouldFilterNotif(
   }
   if (
     notif.reason === 'subscribed-post' &&
-    bsky.isType(app.bsky.feed.post, notif.record) &&
+    bsky.isType(appBskyFeedPost, notif.record) &&
     hasMutedWord({
       mutedWords: moderationOpts.prefs.mutedWords,
       text: notif.record.text,

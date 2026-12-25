@@ -8,7 +8,13 @@ import {
 import {logger} from '#/logger'
 import {useProfileQuery} from '#/state/queries/profile'
 import {useChatClient, useSession} from '#/state/session'
-import {chat} from '#/lexicons'
+import {type chat} from '#/lexicons'
+import {
+  groupConvo as chatBskyConvoDefsGroupConvo,
+} from '#/lexicons/chat/bsky/convo/defs'
+import {
+  main as chatBskyGroupAddMembers,
+} from '#/lexicons/chat/bsky/group/addMembers'
 import * as bsky from '#/types/bsky'
 import {RQKEY as CONVO_KEY} from './conversation'
 import {RQKEY_ROOT as CONVO_LIST_KEY} from './list-conversations'
@@ -37,7 +43,7 @@ export function useAddGroupMembers(
       profiles: bsky.profile.AnyProfileView[]
     }) => {
       if (!convoId) throw new Error('No convoId provided')
-      return await client.call(chat.bsky.group.addMembers, {
+      return await client.call(chatBskyGroupAddMembers, {
         convoId,
         // callers pass already-resolved actor dids
         members: members as DidString[],
@@ -80,7 +86,7 @@ export function useAddGroupMembers(
         CONVO_KEY(convoId),
         prev => {
           if (!prev) return
-          if (!bsky.isType(chat.bsky.convo.defs.groupConvo, prev.kind))
+          if (!bsky.isType(chatBskyConvoDefsGroupConvo, prev.kind))
             return prev
           return {
             ...prev,
@@ -103,7 +109,7 @@ export function useAddGroupMembers(
             ...page,
             convos: page.convos.map(convo => {
               if (convo.id !== convoId) return convo
-              if (!bsky.isType(chat.bsky.convo.defs.groupConvo, convo.kind))
+              if (!bsky.isType(chatBskyConvoDefsGroupConvo, convo.kind))
                 return convo
               return {
                 ...convo,

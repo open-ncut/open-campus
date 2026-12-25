@@ -5,11 +5,15 @@ import {
   createBskyTopicsHeader,
 } from '#/lib/api/feed/utils'
 import {logger} from '#/logger'
+import {registerProfileShadowScanner} from '#/state/cache/shadow-scanners'
 import {getContentLanguages} from '#/state/preferences/languages'
 import {STALE} from '#/state/queries'
 import {usePreferencesQuery} from '#/state/queries/preferences'
 import {useAppviewClient} from '#/state/session'
-import {app} from '#/lexicons'
+import {type app} from '#/lexicons'
+import {
+  main as appBskyUnspeccedGetSuggestedUsersForDiscover,
+} from '#/lexicons/app/bsky/unspecced/getSuggestedUsersForDiscover'
 
 export type QueryProps = {
   limit?: number
@@ -33,7 +37,7 @@ export function useGetSuggestedUsersForDiscoverQuery(props: QueryProps = {}) {
       const userInterests = aggregateUserInterests(preferences)
 
       const data = await client.call(
-        app.bsky.unspecced.getSuggestedUsersForDiscover,
+        appBskyUnspeccedGetSuggestedUsersForDiscover,
         {
           limit: props.limit || 10,
         },
@@ -74,3 +78,5 @@ export function* findAllProfilesInQueryData(
     }
   }
 }
+
+registerProfileShadowScanner(findAllProfilesInQueryData)

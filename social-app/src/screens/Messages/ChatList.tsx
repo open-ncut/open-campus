@@ -23,7 +23,10 @@ import {MESSAGE_SCREEN_POLL_INTERVAL} from '#/state/messages/convo/const'
 import {useMessagesEventBus} from '#/state/messages/events'
 import {useChatActorStatusQuery} from '#/state/queries/messages/get-status'
 import {useUnreadCountsQuery} from '#/state/queries/messages/get-unread-counts'
-import {useListConvosQuery} from '#/state/queries/messages/list-conversations'
+import {
+  ListConvosProvider,
+  useListConvosQuery,
+} from '#/state/queries/messages/list-conversations'
 import {useUpdateAllRead} from '#/state/queries/messages/update-all-read'
 import {EmptyState} from '#/view/com/util/EmptyState'
 import {List, type ListRef} from '#/view/com/util/List'
@@ -87,24 +90,26 @@ export function MessagesScreen(props: Props) {
   const aa = useAgeAssurance()
 
   return (
-    <AgeRestrictedScreen
-      screenTitle={l`Chats`}
-      infoText={aaCopy.chatsInfoText}
-      rightHeaderSlot={
-        aa.flags.chatDisabled ? null : (
-          <Link
-            to="/messages/settings"
-            label={l`Chat settings`}
-            size="small"
-            color="secondary">
-            <ButtonText>
-              <Trans>Chat settings</Trans>
-            </ButtonText>
-          </Link>
-        )
-      }>
-      <MessagesScreenInner {...props} />
-    </AgeRestrictedScreen>
+    <ListConvosProvider>
+      <AgeRestrictedScreen
+        screenTitle={l`Chats`}
+        infoText={aaCopy.chatsInfoText}
+        rightHeaderSlot={
+          aa.flags.chatDisabled ? null : (
+            <Link
+              to="/messages/settings"
+              label={l`Chat settings`}
+              size="small"
+              color="secondary">
+              <ButtonText>
+                <Trans>Chat settings</Trans>
+              </ButtonText>
+            </Link>
+          )
+        }>
+        <MessagesScreenInner {...props} />
+      </AgeRestrictedScreen>
+    </ListConvosProvider>
   )
 }
 

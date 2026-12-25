@@ -19,7 +19,7 @@ import {getTabState, TabState} from '#/lib/routes/helpers'
 import {type SharedNavTab, TAB_TO_NAV_ITEM} from '#/lib/routes/tab-to-nav-item'
 import {emitSoftReset} from '#/state/events'
 import {useHomeBadge} from '#/state/home-badge'
-import {useUnreadMessageCount} from '#/state/queries/messages/list-conversations'
+import {useUnreadMessageCount} from '#/state/queries/messages/get-unread-counts'
 import {useUpdateAllRead} from '#/state/queries/messages/update-all-read'
 import {useUnreadNotifications} from '#/state/queries/notifications/unread'
 import {useProfileQuery} from '#/state/queries/profile'
@@ -31,7 +31,7 @@ import {CampusBrandLockup} from '#/components/auth/CampusBrandLockup'
 import {LoggedOutAuthButtons} from '#/components/auth/LoggedOutAuthButtons'
 import {useLoggedOutAuthActions} from '#/components/auth/useLoggedOutAuthActions'
 import {useDialogControl} from '#/components/Dialog'
-import {SwitchAccountDialog} from '#/components/dialogs/SwitchAccount'
+import {createLazyDialog} from '#/components/Dialog/LazyDialog'
 import {
   Bell_Filled_Corner0_Rounded as BellFilled,
   Bell_Stroke2_Corner0_Rounded as Bell,
@@ -56,9 +56,17 @@ import {Text} from '#/components/Typography'
 import {useAgeAssurance} from '#/ageAssurance'
 import {useAnalytics} from '#/analytics'
 import {isFollowingV2HomeDotEnabled} from '#/features/followingV2/eligibility'
-import {useActorStatus} from '#/features/liveNow'
+import {useActorStatus} from '#/features/liveNow/status'
 import {useDemoMode} from '#/storage/hooks/demo-mode'
 import {styles} from './BottomBarStyles'
+
+const LazySwitchAccountDialog = createLazyDialog(
+  () =>
+    import('#/components/dialogs/SwitchAccount').then(
+      m => m.SwitchAccountDialog,
+    ),
+  props => props.control,
+)
 
 export function BottomBar({navigation}: BottomTabBarProps) {
   const {hasSession, currentAccount} = useSession()
@@ -148,7 +156,7 @@ export function BottomBar({navigation}: BottomTabBarProps) {
 
   return (
     <>
-      <SwitchAccountDialog control={accountSwitchControl} />
+      <LazySwitchAccountDialog control={accountSwitchControl} />
       <MessagesTabMenu control={messagesMenuControl} />
       <Animated.View
         style={[

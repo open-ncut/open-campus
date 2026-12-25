@@ -1,7 +1,15 @@
 import {type $Typed} from '@atproto/lex'
 import {AtUri, type AtUriString, toDatetimeString} from '@atproto/syntax'
 
-import {app} from '#/lexicons'
+import {type app} from '#/lexicons'
+import {
+  view as appBskyEmbedRecordView,
+  viewDetached as appBskyEmbedRecordViewDetached,
+  viewRecord as appBskyEmbedRecordViewRecord,
+} from '#/lexicons/app/bsky/embed/record'
+import {
+  view as appBskyEmbedRecordWithMediaView,
+} from '#/lexicons/app/bsky/embed/recordWithMedia'
 import * as bsky from '#/types/bsky'
 
 export const POSTGATE_COLLECTION = 'app.bsky.feed.postgate'
@@ -90,13 +98,13 @@ export function createMaybeDetachedQuoteEmbed({
       detached: true
     }):
   app.bsky.embed.record.View | app.bsky.embed.recordWithMedia.View | undefined {
-  if (bsky.isType(app.bsky.embed.record.view, post.embed)) {
+  if (bsky.isType(appBskyEmbedRecordView, post.embed)) {
     if (detached) {
       return createEmbedViewDetachedRecord({uri: quoteUri})
     } else {
       return createEmbedRecordView({post: quote})
     }
-  } else if (bsky.isType(app.bsky.embed.recordWithMedia.view, post.embed)) {
+  } else if (bsky.isType(appBskyEmbedRecordWithMediaView, post.embed)) {
     if (detached) {
       return {
         ...post.embed,
@@ -145,7 +153,7 @@ export function createEmbedRecordWithMediaView({
   post: app.bsky.feed.defs.PostView
   quote: app.bsky.feed.defs.PostView
 }): app.bsky.embed.recordWithMedia.View | undefined {
-  if (!bsky.isType(app.bsky.embed.recordWithMedia.view, post.embed)) return
+  if (!bsky.isType(appBskyEmbedRecordWithMediaView, post.embed)) return
   return {
     ...(post.embed || {}),
     record: {
@@ -161,9 +169,9 @@ export function getMaybeDetachedQuoteEmbed({
   viewerDid: string
   post: app.bsky.feed.defs.PostView
 }) {
-  if (bsky.isType(app.bsky.embed.record.view, post.embed)) {
+  if (bsky.isType(appBskyEmbedRecordView, post.embed)) {
     // detached
-    if (bsky.isType(app.bsky.embed.record.viewDetached, post.embed.record)) {
+    if (bsky.isType(appBskyEmbedRecordViewDetached, post.embed.record)) {
       const urip = new AtUri(post.embed.record.uri)
       return {
         embed: post.embed,
@@ -174,7 +182,7 @@ export function getMaybeDetachedQuoteEmbed({
     }
 
     // post
-    if (bsky.isType(app.bsky.embed.record.viewRecord, post.embed.record)) {
+    if (bsky.isType(appBskyEmbedRecordViewRecord, post.embed.record)) {
       const urip = new AtUri(post.embed.record.uri)
       return {
         embed: post.embed,
@@ -183,10 +191,10 @@ export function getMaybeDetachedQuoteEmbed({
         isDetached: false,
       }
     }
-  } else if (bsky.isType(app.bsky.embed.recordWithMedia.view, post.embed)) {
+  } else if (bsky.isType(appBskyEmbedRecordWithMediaView, post.embed)) {
     // detached
     if (
-      bsky.isType(app.bsky.embed.record.viewDetached, post.embed.record.record)
+      bsky.isType(appBskyEmbedRecordViewDetached, post.embed.record.record)
     ) {
       const urip = new AtUri(post.embed.record.record.uri)
       return {
@@ -199,7 +207,7 @@ export function getMaybeDetachedQuoteEmbed({
 
     // post
     if (
-      bsky.isType(app.bsky.embed.record.viewRecord, post.embed.record.record)
+      bsky.isType(appBskyEmbedRecordViewRecord, post.embed.record.record)
     ) {
       const urip = new AtUri(post.embed.record.record.uri)
       return {

@@ -42,11 +42,11 @@ export const enabled = createIsEnabledCheck(props => {
 function getHero(theme: ThemeName) {
   switch (theme) {
     case 'light':
-      return require('../../../../assets/images/groupchats_announcement_light.webp')
+      return require('../../../../assets/images/groupchats_announcement_light.avif')
     case 'dark':
-      return require('../../../../assets/images/groupchats_announcement_dark.webp')
+      return require('../../../../assets/images/groupchats_announcement_dark.avif')
     case 'dim':
-      return require('../../../../assets/images/groupchats_announcement_dim.webp')
+      return require('../../../../assets/images/groupchats_announcement_dim.avif')
   }
 }
 

@@ -1,8 +1,4 @@
-import {
-  StyleSheet,
-  type TextStyle,
-  type ViewStyle,
-} from 'react-native'
+import {StyleSheet, type TextStyle, type ViewStyle} from 'react-native'
 import {fireEvent, screen} from '@testing-library/react-native'
 
 import {
@@ -170,6 +166,9 @@ describe('PollEmbed', () => {
     expect(bar0Style.width).toBe('26%')
     expect(bar1Style.width).toBe('36%')
     expect(bar2Style.width).toBe('38%')
+    expect(bar0Style.borderRadius).toBe(4)
+    expect(bar1Style.borderRadius).toBe(4)
+    expect(bar2Style.borderRadius).toBe(4)
     expect(bar0Style.backgroundColor).toBe('#000000@0.3')
     expect(bar1Style.backgroundColor).toBe('#000000@0.3')
     expect(bar2Style.backgroundColor).toBe('#1083fe@0.58')

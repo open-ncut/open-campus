@@ -38,7 +38,11 @@ import * as toast from '#/components/Toast'
 import {Text} from '#/components/Typography'
 import {useAnalytics} from '#/analytics'
 import {IS_IOS} from '#/env'
-import {app} from '#/lexicons'
+import {type app} from '#/lexicons'
+import {
+  notFoundPost as appBskyFeedDefsNotFoundPost,
+  postView as appBskyFeedDefsPostView,
+} from '#/lexicons/app/bsky/feed/defs'
 import * as bsky from '#/types/bsky'
 
 type Props = NativeStackScreenProps<CommonNavigatorParams, 'Bookmarks'>
@@ -134,7 +138,7 @@ function BookmarksInner() {
 
       if (bookmarks.length > 0) {
         for (const bookmark of bookmarks) {
-          if (bsky.isType(app.bsky.feed.defs.notFoundPost, bookmark.item)) {
+          if (bsky.isType(appBskyFeedDefsNotFoundPost, bookmark.item)) {
             i.push({
               type: 'bookmarkNotFound',
               key: bookmark.item.uri,
@@ -144,7 +148,7 @@ function BookmarksInner() {
               },
             })
           }
-          if (bsky.isType(app.bsky.feed.defs.postView, bookmark.item)) {
+          if (bsky.isType(appBskyFeedDefsPostView, bookmark.item)) {
             i.push({
               type: 'bookmark',
               key: bookmark.item.uri,

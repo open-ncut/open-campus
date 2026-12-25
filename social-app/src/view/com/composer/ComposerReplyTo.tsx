@@ -8,13 +8,26 @@ import {resolveLocalAssetUrl} from '#/lib/media/localAsset'
 import {sanitizeDisplayName} from '#/lib/strings/display-names'
 import {sanitizeHandle} from '#/lib/strings/handles'
 import {type ComposerOptsPostRef} from '#/state/shell/composer'
-import {PreviewableUserAvatar} from '#/view/com/util/UserAvatar'
+import {PreviewableUserAvatar} from '#/view/com/util/UserAvatarInteractive'
 import {atoms as a, useTheme, utils, web} from '#/alf'
 import {Image} from '#/components/images/AuthenticatedImage'
 import {QuoteEmbed} from '#/components/Post/Embed'
 import {ProfileBadges} from '#/components/ProfileBadges'
 import {Text} from '#/components/Typography'
-import {app} from '#/lexicons'
+import {type app} from '#/lexicons'
+import {
+  view as appBskyEmbedGalleryView,
+  viewImage as appBskyEmbedGalleryViewImage,
+} from '#/lexicons/app/bsky/embed/gallery'
+import {view as appBskyEmbedImagesView} from '#/lexicons/app/bsky/embed/images'
+import {
+  view as appBskyEmbedRecordView,
+  viewRecord as appBskyEmbedRecordViewRecord,
+} from '#/lexicons/app/bsky/embed/record'
+import {
+  view as appBskyEmbedRecordWithMediaView,
+} from '#/lexicons/app/bsky/embed/recordWithMedia'
+import {main as appBskyFeedPost} from '#/lexicons/app/bsky/feed/post'
 import * as bsky from '#/types/bsky'
 import {parseEmbed} from '#/types/bsky/post'
 
@@ -38,15 +51,15 @@ export function ComposerReplyTo({replyTo}: {replyTo: ComposerOptsPostRef}) {
 
   const quoteEmbed = useMemo(() => {
     if (
-      bsky.isType(app.bsky.embed.record.view, embed) &&
-      bsky.isType(app.bsky.embed.record.viewRecord, embed.record) &&
-      bsky.isType(app.bsky.feed.post, embed.record.value)
+      bsky.isType(appBskyEmbedRecordView, embed) &&
+      bsky.isType(appBskyEmbedRecordViewRecord, embed.record) &&
+      bsky.isType(appBskyFeedPost, embed.record.value)
     ) {
       return embed
     } else if (
-      bsky.isType(app.bsky.embed.recordWithMedia.view, embed) &&
-      bsky.isType(app.bsky.embed.record.viewRecord, embed.record.record) &&
-      bsky.isType(app.bsky.feed.post, embed.record.record.value)
+      bsky.isType(appBskyEmbedRecordWithMediaView, embed) &&
+      bsky.isType(appBskyEmbedRecordViewRecord, embed.record.record) &&
+      bsky.isType(appBskyFeedPost, embed.record.record.value)
     ) {
       return embed.record
     }
@@ -60,20 +73,20 @@ export function ComposerReplyTo({replyTo}: {replyTo: ComposerOptsPostRef}) {
     : null
 
   const {images, totalNumber} = useMemo(() => {
-    if (bsky.isType(app.bsky.embed.images.view, embed)) {
+    if (bsky.isType(appBskyEmbedImagesView, embed)) {
       return {images: embed.images, totalNumber: embed.images.length}
-    } else if (bsky.isType(app.bsky.embed.gallery.view, embed)) {
+    } else if (bsky.isType(appBskyEmbedGalleryView, embed)) {
       return {
         images: galleryItemsToImages(embed.items),
         totalNumber: embed.items.length,
       }
-    } else if (bsky.isType(app.bsky.embed.recordWithMedia.view, embed)) {
-      if (bsky.isType(app.bsky.embed.images.view, embed.media)) {
+    } else if (bsky.isType(appBskyEmbedRecordWithMediaView, embed)) {
+      if (bsky.isType(appBskyEmbedImagesView, embed.media)) {
         return {
           images: embed.media.images,
           totalNumber: embed.media.images.length,
         }
-      } else if (bsky.isType(app.bsky.embed.gallery.view, embed.media)) {
+      } else if (bsky.isType(appBskyEmbedGalleryView, embed.media)) {
         return {
           images: galleryItemsToImages(embed.media.items),
           totalNumber: embed.media.items.length,
@@ -167,7 +180,7 @@ function galleryItemsToImages(
   // The reply-to thumbnail only renders up to 4 tiles; slicing here keeps
   // the existing layout switch valid for galleries up to 10 items.
   return items
-    .filter(item => bsky.isType(app.bsky.embed.gallery.viewImage, item))
+    .filter(item => bsky.isType(appBskyEmbedGalleryViewImage, item))
     .slice(0, 4)
     .map(item => ({
       thumb: item.thumbnail,

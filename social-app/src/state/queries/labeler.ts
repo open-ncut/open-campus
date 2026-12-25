@@ -1,7 +1,5 @@
 import {type DidString} from '@atproto/syntax'
-import {addLabeler, removeLabeler} from '@bsky/sdk'
 import {useMutation, useQuery, useQueryClient} from '@tanstack/react-query'
-import {z} from 'zod'
 
 import {MAX_LABELERS} from '#/lib/constants'
 import {GCTIME, STALE} from '#/state/queries'
@@ -9,9 +7,15 @@ import {
   preferencesQueryKey,
   usePreferencesQuery,
 } from '#/state/queries/preferences'
-import {createQueryKey} from '#/state/queries/util'
+import {createQueryKey} from '#/state/queries/query-key'
 import {useAppviewClient, usePdsClient} from '#/state/session'
-import {app} from '#/lexicons'
+import {type app} from '#/lexicons'
+import {
+  main as appBskyActorGetProfiles,
+} from '#/lexicons/app/bsky/actor/getProfiles'
+import {
+  main as appBskyLabelerGetServices,
+} from '#/lexicons/app/bsky/labeler/getServices'
 
 const labelerInfoQueryKeyRoot = 'labeler-info'
 export const labelerInfoQueryKey = (did: string) => [
@@ -40,7 +44,7 @@ export function useLabelerInfoQuery({
     enabled: !!did && enabled !== false,
     queryKey: labelerInfoQueryKey(did as string),
     queryFn: async () => {
-      const res = await client.call(app.bsky.labeler.getServices, {
+      const res = await client.call(appBskyLabelerGetServices, {
         dids: [did! as DidString],
         detailed: true,
       })
@@ -55,7 +59,7 @@ export function useLabelersInfoQuery({dids}: {dids: string[]}) {
     enabled: !!dids.length,
     queryKey: labelersInfoQueryKey(dids),
     queryFn: async () => {
-      const res = await client.call(app.bsky.labeler.getServices, {
+      const res = await client.call(appBskyLabelerGetServices, {
         dids: dids as DidString[],
       })
       return res.views as app.bsky.labeler.defs.LabelerView[]
@@ -77,7 +81,7 @@ export function useLabelersDetailedInfoQuery({
     gcTime: GCTIME.INFINITY,
     staleTime: STALE.MINUTES.ONE,
     queryFn: async () => {
-      const res = await client.call(app.bsky.labeler.getServices, {
+      const res = await client.call(appBskyLabelerGetServices, {
         dids: dids as DidString[],
         detailed: true,
       })
@@ -92,6 +96,7 @@ export function useRemoveLabelersMutation() {
 
   return useMutation({
     async mutationFn({dids}: {dids: string[]}) {
+      const {removeLabeler} = await import('@bsky/sdk')
       await Promise.all(
         dids.map(did => client.call(removeLabeler, did as DidString)),
       )
@@ -112,11 +117,12 @@ export function useLabelerSubscriptionMutation() {
 
   return useMutation({
     async mutationFn({did, subscribe}: {did: string; subscribe: boolean}) {
-      // TODO
-      z.object({
-        did: z.string(),
-        subscribe: z.boolean(),
-      }).parse({did, subscribe})
+      if (typeof did !== 'string') {
+        throw new TypeError('Expected did to be a string')
+      }
+      if (typeof subscribe !== 'boolean') {
+        throw new TypeError('Expected subscribe to be a boolean')
+      }
 
       /**
        * If a user has invalid/takendown/deactivated labelers, we need to
@@ -132,7 +138,7 @@ export function useLabelerSubscriptionMutation() {
       ).map(l => l.did)
       const invalidLabelers: DidString[] = []
       if (labelerDids.length) {
-        const profiles = await appviewClient.call(app.bsky.actor.getProfiles, {
+        const profiles = await appviewClient.call(appBskyActorGetProfiles, {
           actors: labelerDids,
         })
         if (profiles) {
@@ -150,6 +156,7 @@ export function useLabelerSubscriptionMutation() {
           }
         }
       }
+      const {addLabeler, removeLabeler} = await import('@bsky/sdk')
       if (invalidLabelers.length) {
         await Promise.all(
           invalidLabelers.map(labelerDid =>

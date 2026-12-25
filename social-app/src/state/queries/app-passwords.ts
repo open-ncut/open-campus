@@ -1,7 +1,16 @@
 import {useMutation, useQuery, useQueryClient} from '@tanstack/react-query'
 
 import {STALE} from '#/state/queries'
-import {com} from '#/lexicons'
+import {type com} from '#/lexicons'
+import {
+  main as comAtprotoServerCreateAppPassword,
+} from '#/lexicons/com/atproto/server/createAppPassword'
+import {
+  main as comAtprotoServerListAppPasswords,
+} from '#/lexicons/com/atproto/server/listAppPasswords'
+import {
+  main as comAtprotoServerRevokeAppPassword,
+} from '#/lexicons/com/atproto/server/revokeAppPassword'
 import {usePdsClient} from '../session'
 
 const RQKEY_ROOT = 'app-passwords'
@@ -13,7 +22,7 @@ export function useAppPasswordsQuery() {
     staleTime: STALE.MINUTES.FIVE,
     queryKey: RQKEY(),
     queryFn: async () => {
-      const data = await client.call(com.atproto.server.listAppPasswords)
+      const data = await client.call(comAtprotoServerListAppPasswords)
       return data.passwords
     },
   })
@@ -28,7 +37,7 @@ export function useAppPasswordCreateMutation() {
     {name: string; privileged: boolean}
   >({
     mutationFn: async ({name, privileged}) => {
-      return await client.call(com.atproto.server.createAppPassword, {
+      return await client.call(comAtprotoServerCreateAppPassword, {
         name,
         privileged,
       })
@@ -46,7 +55,7 @@ export function useAppPasswordDeleteMutation() {
   const client = usePdsClient()
   return useMutation<void, Error, {name: string}>({
     mutationFn: async ({name}) => {
-      await client.call(com.atproto.server.revokeAppPassword, {
+      await client.call(comAtprotoServerRevokeAppPassword, {
         name,
       })
     },

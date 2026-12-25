@@ -1,5 +1,6 @@
 import {Trans, useLingui} from '@lingui/react/macro'
 
+import {MAX_DRAFT_GRAPHEME_LENGTH} from '#/lib/constants'
 import {atoms as a} from '#/alf'
 import {Button, ButtonText} from '#/components/Button'
 import * as Dialog from '#/components/Dialog'
@@ -110,8 +111,9 @@ export function DraftsButton({
             )
           ) : (
             <Trans>
-              You can only save drafts up to 1000 characters. Would you like to
-              discard this post before viewing your drafts?
+              You can only save drafts up to {MAX_DRAFT_GRAPHEME_LENGTH}{' '}
+              characters. Would you like to discard this post before viewing
+              your drafts?
             </Trans>
           )}
         </Prompt.DescriptionText>

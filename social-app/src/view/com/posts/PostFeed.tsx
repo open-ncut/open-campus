@@ -1,5 +1,7 @@
 import {
+  lazy,
   memo,
+  Suspense,
   useCallback,
   useEffect,
   useImperativeHandle,
@@ -65,15 +67,8 @@ import {
   AgeAssuranceDismissibleFeedBanner,
   useInternalState as useAgeAssuranceBannerState,
 } from '#/components/ageAssurance/AgeAssuranceDismissibleFeedBanner'
-import {ProgressGuide, SuggestedFollows} from '#/components/FeedInterstitials'
-import {
-  PostFeedVideoGridRow,
-  PostFeedVideoGridRowPlaceholder,
-  useVideoGridColumns,
-} from '#/components/feeds/PostFeedVideoGridRow'
 import {RepliesFeedLimited} from '#/components/feeds/RepliesFeedLimited'
-import {FeedTrendingTopicsInterstitial} from '#/components/interstitials/FeedTrendingTopics'
-import {TrendingVideos as TrendingVideosInterstitial} from '#/components/interstitials/TrendingVideos'
+import {useVideoGridColumns} from '#/components/feeds/useVideoGridColumns'
 import {isStandardSiteEmbed} from '#/components/Post/Embed/StandardSiteEmbed/utils'
 import {PostFeedSkeleton} from '#/components/PostFeedSkeleton'
 import {RichText} from '#/components/RichText'
@@ -81,13 +76,23 @@ import * as Toast from '#/components/Toast'
 import {useAnalytics} from '#/analytics'
 import {IS_IOS, IS_NATIVE, IS_WEB, OPEN_CAMPUS_CLOSED} from '#/env'
 import {useFeedFeedbackContext} from '#/features/feedFeedback'
+import {getItemsForFeedback} from '#/features/feedFeedback/items'
 import {DiscoverFeedLiveEventFeedsAndTrendingBanner} from '#/features/liveEvents/components/DiscoverFeedLiveEventFeedsAndTrendingBanner'
 import {
-  isStatusStillActive,
   isStatusValidForViewers,
   useLiveNowConfig,
-} from '#/features/liveNow'
-import {app} from '#/lexicons'
+} from '#/features/liveNow/status'
+import {isStatusStillActive} from '#/features/liveNow/utils'
+import {type app} from '#/lexicons'
+import {
+  view as appBskyEmbedExternalView,
+} from '#/lexicons/app/bsky/embed/external'
+import {
+  view as appBskyEmbedGalleryView,
+  viewImage as appBskyEmbedGalleryViewImage,
+} from '#/lexicons/app/bsky/embed/gallery'
+import {view as appBskyEmbedImagesView} from '#/lexicons/app/bsky/embed/images'
+import {view as appBskyEmbedVideoView} from '#/lexicons/app/bsky/embed/video'
 import * as bsky from '#/types/bsky'
 import {ComposerPrompt} from '../feeds/ComposerPrompt'
 import {CampusAllFeedLink} from './CustomFeedEmptyState'
@@ -97,6 +102,37 @@ import {PostFeedErrorMessage} from './PostFeedErrorMessage'
 import {PostFeedItem} from './PostFeedItem'
 import {ShowLessFollowup} from './ShowLessFollowup'
 import {ViewFullThread} from './ViewFullThread'
+
+const LazySuggestedFollows = lazy(() =>
+  import('#/components/FeedInterstitials').then(m => ({
+    default: m.SuggestedFollows,
+  })),
+)
+const LazyProgressGuide = lazy(() =>
+  import('#/components/FeedInterstitials').then(m => ({
+    default: m.ProgressGuide,
+  })),
+)
+const LazyFeedTrendingTopicsInterstitial = lazy(() =>
+  import('#/components/interstitials/FeedTrendingTopics').then(m => ({
+    default: m.FeedTrendingTopicsInterstitial,
+  })),
+)
+const LazyTrendingVideosInterstitial = lazy(() =>
+  import('#/components/interstitials/TrendingVideos').then(m => ({
+    default: m.TrendingVideos,
+  })),
+)
+const LazyPostFeedVideoGridRow = lazy(() =>
+  import('#/components/feeds/PostFeedVideoGridRow').then(m => ({
+    default: m.PostFeedVideoGridRow,
+  })),
+)
+const LazyPostFeedVideoGridRowPlaceholder = lazy(() =>
+  import('#/components/feeds/PostFeedVideoGridRow').then(m => ({
+    default: m.PostFeedVideoGridRowPlaceholder,
+  })),
+)
 
 type FeedRow =
   | {
@@ -186,27 +222,10 @@ type FeedRow =
       key: string
     }
 
-export function getItemsForFeedback(feedRow: FeedRow): {
-  item: FeedPostSliceItem
-  feedContext: string | undefined
-  reqId: string | undefined
-}[] {
-  if (feedRow.type === 'sliceItem') {
-    return feedRow.slice.items.map(item => ({
-      item,
-      feedContext: feedRow.slice.feedContext,
-      reqId: feedRow.slice.reqId,
-    }))
-  } else if (feedRow.type === 'videoGridRow') {
-    return feedRow.items.map((item, i) => ({
-      item,
-      feedContext: feedRow.feedContexts[i],
-      reqId: feedRow.reqIds[i],
-    }))
-  } else {
-    return []
-  }
-}
+// Re-exported for existing callers. Feed feedback imports the lightweight
+// module directly so it does not pull the feed list into its own dependency
+// graph.
+export {getItemsForFeedback}
 
 export type PostFeedRef = {
   refreshFeed: (
@@ -535,7 +554,7 @@ let PostFeed = ({
               )
               if (
                 item &&
-                bsky.isType(app.bsky.embed.video.view, item.post.embed) &&
+                bsky.isType(appBskyEmbedVideoView, item.post.embed) &&
                 !blockedOrMutedAuthors.includes(item.post.author.did)
               ) {
                 videos.push({
@@ -607,10 +626,6 @@ let PostFeed = ({
                         })
                       }
                     }
-                    arr.push({
-                      type: 'liveEventFeedsAndTrendingBanner',
-                      key: 'liveEventFeedsAndTrendingBanner-' + sliceIndex,
-                    })
                     // Show composer prompt for Discover and Following feeds
                     if (
                       hasSession &&
@@ -930,21 +945,37 @@ let PostFeed = ({
           />
         )
       } else if (row.type === 'interstitialFollows') {
-        return <SuggestedFollows feed={feed} />
+        return (
+          <Suspense fallback={null}>
+            <LazySuggestedFollows feed={feed} />
+          </Suspense>
+        )
       } else if (row.type === 'interstitialProgressGuide') {
-        return <ProgressGuide />
+        return (
+          <Suspense fallback={null}>
+            <LazyProgressGuide />
+          </Suspense>
+        )
       } else if (row.type === 'ageAssuranceBanner') {
         return <AgeAssuranceDismissibleFeedBanner />
       } else if (row.type === 'interstitialFeedTrendingTopics') {
         return (
-          <FeedTrendingTopicsInterstitial feedSliceIndex={row.feedSliceIndex} />
+          <Suspense fallback={null}>
+            <LazyFeedTrendingTopicsInterstitial
+              feedSliceIndex={row.feedSliceIndex}
+            />
+          </Suspense>
         )
       } else if (row.type === 'liveEventFeedsAndTrendingBanner') {
         return <DiscoverFeedLiveEventFeedsAndTrendingBanner />
       } else if (row.type === 'composerPrompt') {
         return <ComposerPrompt />
       } else if (row.type === 'interstitialTrendingVideos') {
-        return <TrendingVideosInterstitial />
+        return (
+          <Suspense fallback={null}>
+            <LazyTrendingVideosInterstitial />
+          </Suspense>
+        )
       } else if (row.type === 'fallbackMarker') {
         // HACK
         // tell the user we fell back to discover
@@ -983,11 +1014,13 @@ let PostFeed = ({
         return <ViewFullThread uri={row.uri} />
       } else if (row.type === 'videoGridRowPlaceholder') {
         return (
-          <View>
-            <PostFeedVideoGridRowPlaceholder />
-            <PostFeedVideoGridRowPlaceholder />
-            <PostFeedVideoGridRowPlaceholder />
-          </View>
+          <Suspense fallback={null}>
+            <View>
+              <LazyPostFeedVideoGridRowPlaceholder />
+              <LazyPostFeedVideoGridRowPlaceholder />
+              <LazyPostFeedVideoGridRowPlaceholder />
+            </View>
+          </Suspense>
         )
       } else if (row.type === 'videoGridRow') {
         let sourceContext: VideoFeedSourceContext
@@ -1006,10 +1039,12 @@ let PostFeed = ({
         }
 
         return (
-          <PostFeedVideoGridRow
-            items={row.items}
-            sourceContext={sourceContext}
-          />
+          <Suspense fallback={null}>
+            <LazyPostFeedVideoGridRow
+              items={row.items}
+              sourceContext={sourceContext}
+            />
+          </Suspense>
         )
       } else if (row.type === 'showLessFollowup') {
         return <ShowLessFollowup />
@@ -1142,7 +1177,7 @@ let PostFeed = ({
 
         // Standard site embed view tracking
         if (
-          bsky.isType(app.bsky.embed.external.view, post.embed) &&
+          bsky.isType(appBskyEmbedExternalView, post.embed) &&
           isStandardSiteEmbed(post.embed.external)
         ) {
           ax.metric('embed:standardSite:view', {url: post.embed.external.uri})
@@ -1150,19 +1185,19 @@ let PostFeed = ({
 
         // Photo embed impression tracking
         if (
-          bsky.isType(app.bsky.embed.images.view, post.embed) ||
-          bsky.isType(app.bsky.embed.gallery.view, post.embed)
+          bsky.isType(appBskyEmbedImagesView, post.embed) ||
+          bsky.isType(appBskyEmbedGalleryView, post.embed)
         ) {
           const totalImages = bsky.isType(
-            app.bsky.embed.gallery.view,
+            appBskyEmbedGalleryView,
             post.embed,
           )
             ? post.embed.items.filter(item =>
-                bsky.isType(app.bsky.embed.gallery.viewImage, item),
+                bsky.isType(appBskyEmbedGalleryViewImage, item),
               ).length
             : post.embed.images.length
           const useExpandedLayout = bsky.isType(
-            app.bsky.embed.gallery.view,
+            appBskyEmbedGalleryView,
             post.embed,
           )
             ? totalImages > 4

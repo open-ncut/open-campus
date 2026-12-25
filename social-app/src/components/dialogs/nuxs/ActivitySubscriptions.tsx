@@ -103,7 +103,7 @@ export function ActivitySubscriptionsNUX() {
               ]}>
               <Image
                 accessibilityIgnoresInvertColors
-                source={require('../../../../assets/images/activity_notifications_announcement.webp')}
+                source={require('../../../../assets/images/activity_notifications_announcement.avif')}
                 style={[
                   a.w_full,
                   {

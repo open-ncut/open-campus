@@ -5,10 +5,17 @@ import {
   useQueryClient,
 } from '@tanstack/react-query'
 
+import {registerProfileShadowScanner} from '#/state/cache/shadow-scanners'
 import {STALE} from '#/state/queries'
 import {useOnMarkAsRead} from '#/state/queries/messages/list-conversations'
 import {useChatClient} from '#/state/session'
-import {chat} from '#/lexicons'
+import {type chat} from '#/lexicons'
+import {
+  main as chatBskyConvoGetConvo,
+} from '#/lexicons/chat/bsky/convo/getConvo'
+import {
+  main as chatBskyConvoUpdateRead,
+} from '#/lexicons/chat/bsky/convo/updateRead'
 import {
   RQKEY_PARTIAL as UNREAD_COUNTS_PARTIAL_KEY,
   UNREAD_ACCEPTED_CAP,
@@ -29,7 +36,7 @@ export function useConvoQuery({convoId}: {convoId: string}) {
   return useQuery({
     queryKey: RQKEY(convoId),
     queryFn: async () => {
-      const data = await client.call(chat.bsky.convo.getConvo, {convoId})
+      const data = await client.call(chatBskyConvoGetConvo, {convoId})
       return data.convo
     },
     staleTime: STALE.INFINITY,
@@ -58,7 +65,7 @@ export function useMarkAsReadMutation() {
     }) => {
       if (!convoId) throw new Error('No convoId provided')
 
-      await client.call(chat.bsky.convo.updateRead, {
+      await client.call(chatBskyConvoUpdateRead, {
         convoId,
         messageId,
       })
@@ -195,3 +202,5 @@ export function* findAllProfilesInQueryData(
     }
   }
 }
+
+registerProfileShadowScanner(findAllProfilesInQueryData)

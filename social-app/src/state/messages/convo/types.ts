@@ -1,6 +1,6 @@
 import {type $Typed, type Client} from '@atproto/lex'
 
-import {type MessagesEventBus} from '#/state/messages/events/agent'
+import {type MessagesEventBusInterface as MessagesEventBus} from '#/state/messages/events/types'
 import {type ConvoWithDetails} from '#/components/dms/util'
 import {type app, type chat} from '#/lexicons'
 

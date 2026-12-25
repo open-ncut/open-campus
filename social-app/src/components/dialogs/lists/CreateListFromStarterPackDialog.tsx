@@ -1,5 +1,4 @@
 import {View} from 'react-native'
-import {TID} from '@atproto/common-web'
 import {type $Typed} from '@atproto/lex'
 import {AtUri, type AtUriString, toDatetimeString} from '@atproto/syntax'
 import {useLingui} from '@lingui/react/macro'
@@ -10,6 +9,7 @@ import chunk from 'lodash.chunk'
 
 import {until} from '#/lib/async/until'
 import {wait} from '#/lib/async/wait'
+import {TID} from '#/lib/atprotoCommonWeb'
 import {type NavigationProp} from '#/lib/routes/types'
 import {logger} from '#/logger'
 import {getAllListMembers} from '#/state/queries/list-members'
@@ -22,7 +22,11 @@ import {Loader} from '#/components/Loader'
 import * as Toast from '#/components/Toast'
 import {Text} from '#/components/Typography'
 import {useAnalytics} from '#/analytics'
-import {app, com} from '#/lexicons'
+import {type app, type com} from '#/lexicons'
+import {main as appBskyGraphGetList} from '#/lexicons/app/bsky/graph/getList'
+import {
+  main as comAtprotoRepoApplyWrites,
+} from '#/lexicons/com/atproto/repo/applyWrites'
 import {CreateOrEditListDialog} from './CreateOrEditListDialog'
 
 export function CreateListFromStarterPackDialog({
@@ -92,7 +96,7 @@ export function CreateListFromStarterPackDialog({
 
             const chunks = chunk(listitemWrites, 50)
             for (const c of chunks) {
-              await pdsClient.call(com.atproto.repo.applyWrites, {
+              await pdsClient.call(comAtprotoRepoApplyWrites, {
                 repo: currentAccount.did,
                 writes: c,
               })
@@ -103,7 +107,7 @@ export function CreateListFromStarterPackDialog({
               1e3,
               res => !!res?.items.length,
               () =>
-                appviewClient.call(app.bsky.graph.getList, {
+                appviewClient.call(appBskyGraphGetList, {
                   list: listUri as AtUriString,
                   limit: 1,
                 }),

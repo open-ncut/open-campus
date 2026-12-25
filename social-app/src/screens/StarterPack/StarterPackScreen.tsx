@@ -74,7 +74,10 @@ import * as Toast from '#/components/Toast'
 import {Text} from '#/components/Typography'
 import {useAnalytics} from '#/analytics'
 import {IS_WEB} from '#/env'
-import {app} from '#/lexicons'
+import {type app} from '#/lexicons'
+import {
+  main as appBskyGraphStarterpack,
+} from '#/lexicons/app/bsky/graph/starterpack'
 import * as bsky from '#/types/bsky'
 
 type StarterPackScreeProps = NativeStackScreenProps<
@@ -148,7 +151,7 @@ export function StarterPackScreenInner({
     starterPack &&
     (starterPack.list || starterPack?.creator?.did === currentAccount?.did) &&
     bsky.starterPack.isTrustedView(starterPack) &&
-    bsky.matches(app.bsky.graph.starterpack, starterPack.record)
+    bsky.matches(appBskyGraphStarterpack, starterPack.record)
 
   if (!did || !starterPack || !isValid || !moderationOpts) {
     return (
@@ -406,7 +409,7 @@ function Header({
     })
   }
 
-  if (!bsky.isType(app.bsky.graph.starterpack, record)) {
+  if (!bsky.isType(appBskyGraphStarterpack, record)) {
     return null
   }
 

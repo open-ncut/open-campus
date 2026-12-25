@@ -5,7 +5,12 @@ import {until} from '#/lib/async/until'
 import {useUpdateProfileVerificationCache} from '#/state/queries/verification/useUpdateProfileVerificationCache'
 import {useAppviewClient, usePdsClient, useSession} from '#/state/session'
 import {useAnalytics} from '#/analytics'
-import {app} from '#/lexicons'
+import {
+  main as appBskyActorGetProfile,
+} from '#/lexicons/app/bsky/actor/getProfile'
+import {
+  main as appBskyGraphVerification,
+} from '#/lexicons/app/bsky/graph/verification'
 import type * as bsky from '#/types/bsky'
 
 export function useVerificationCreateMutation() {
@@ -21,7 +26,7 @@ export function useVerificationCreateMutation() {
         throw new Error('User not logged in')
       }
 
-      const {uri} = await pdsClient.create(app.bsky.graph.verification, {
+      const {uri} = await pdsClient.create(appBskyGraphVerification, {
         subject: profile.did,
         createdAt: toDatetimeString(new Date()),
         handle: profile.handle,
@@ -42,7 +47,7 @@ export function useVerificationCreateMutation() {
           return false
         },
         () => {
-          return appviewClient.call(app.bsky.actor.getProfile, {
+          return appviewClient.call(appBskyActorGetProfile, {
             actor: profile.did ?? '',
           })
         },

@@ -16,7 +16,19 @@ import {
 import {useUpdatePostThreadThreadgateQueryCache} from '#/state/queries/usePostThread'
 import {usePdsClient} from '#/state/session'
 import {useThreadgateHiddenReplyUrisAPI} from '#/state/threadgate-hidden-replies'
-import {app, com} from '#/lexicons'
+import {type app} from '#/lexicons'
+import {
+  main as appBskyFeedThreadgate,
+} from '#/lexicons/app/bsky/feed/threadgate'
+import {
+  main as comAtprotoIdentityResolveHandle,
+} from '#/lexicons/com/atproto/identity/resolveHandle'
+import {
+  main as comAtprotoRepoGetRecord,
+} from '#/lexicons/com/atproto/repo/getRecord'
+import {
+  main as comAtprotoRepoPutRecord,
+} from '#/lexicons/com/atproto/repo/putRecord'
 import * as bsky from '#/types/bsky'
 
 export * from '#/state/queries/threadgate/types'
@@ -92,7 +104,7 @@ export async function getThreadgateRecord({
   const urip = new AtUri(postUri)
 
   if (!urip.host.startsWith('did:')) {
-    const {did} = await pdsClient.call(com.atproto.identity.resolveHandle, {
+    const {did} = await pdsClient.call(comAtprotoIdentityResolveHandle, {
       handle: urip.host as HandleString,
     })
     urip.host = did
@@ -113,14 +125,14 @@ export async function getThreadgateRecord({
         return true
       },
       () =>
-        pdsClient.call(com.atproto.repo.getRecord, {
+        pdsClient.call(comAtprotoRepoGetRecord, {
           repo: urip.host,
           collection: 'app.bsky.feed.threadgate',
           rkey: urip.rkeySafe,
         }),
     )
 
-    if (data.value && bsky.matches(app.bsky.feed.threadgate, data.value)) {
+    if (data.value && bsky.matches(appBskyFeedThreadgate, data.value)) {
       return data.value
     } else {
       return null
@@ -156,7 +168,7 @@ export async function writeThreadgateRecord({
   })
 
   await networkRetry(2, () =>
-    pdsClient.call(com.atproto.repo.putRecord, {
+    pdsClient.call(comAtprotoRepoPutRecord, {
       repo: pdsClient.assertDid,
       collection: 'app.bsky.feed.threadgate',
       rkey: postUrip.rkeySafe,
@@ -359,7 +371,7 @@ export class InvalidInteractionSettingsError extends Error {
 export function validateThreadgateRecordOrThrow(
   record: app.bsky.feed.threadgate.Main,
 ) {
-  const result = bsky.safeParse(app.bsky.feed.threadgate, record)
+  const result = bsky.safeParse(appBskyFeedThreadgate, record)
 
   if (result.success) {
     if ((result.value.hiddenReplies?.length ?? 0) > MAX_HIDDEN_REPLIES) {

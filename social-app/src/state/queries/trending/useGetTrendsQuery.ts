@@ -11,7 +11,10 @@ import {getContentLanguages} from '#/state/preferences/languages'
 import {STALE} from '#/state/queries'
 import {usePreferencesQuery} from '#/state/queries/preferences'
 import {useAppviewClient} from '#/state/session'
-import {app} from '#/lexicons'
+import {type app} from '#/lexicons'
+import {
+  main as appBskyUnspeccedGetTrends,
+} from '#/lexicons/app/bsky/unspecced/getTrends'
 
 export const DEFAULT_LIMIT = 10
 export const DEFAULT_FETCH_LIMIT = 20
@@ -66,7 +69,7 @@ export function useGetTrendsQuery(props: QueryProps = {}) {
     queryFn: async () => {
       const contentLangs = getContentLanguages().join(',')
       const data = await client.call(
-        app.bsky.unspecced.getTrends,
+        appBskyUnspeccedGetTrends,
         {
           limit: fetchLimit,
         },

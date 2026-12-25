@@ -1,16 +1,21 @@
-import {createContext, useContext, useMemo, useRef, useState} from 'react'
-import {msg} from '@lingui/core/macro'
-import {useLingui} from '@lingui/react'
-
 import {
-  ProgressGuideToast,
-  type ProgressGuideToastRef,
-} from '#/components/ProgressGuide/Toast'
+  createContext,
+  lazy,
+  Suspense,
+  useContext,
+  useMemo,
+  useRef,
+  useState,
+} from 'react'
+
+import {type ProgressGuideToastRef} from '#/components/ProgressGuide/Toast'
 import {useAnalytics} from '#/analytics'
 import {
   usePreferencesQuery,
   useSetActiveProgressGuideMutation,
 } from '../queries/preferences'
+
+const LazyLike10Follow7Toasts = lazy(() => import('./Like10Follow7Toasts'))
 
 export enum ProgressGuideAction {
   Like = 'like',
@@ -70,7 +75,6 @@ export function useProgressGuideControls() {
 
 export function Provider({children}: React.PropsWithChildren<{}>) {
   const ax = useAnalytics()
-  const {_} = useLingui()
   const {data: preferences} = usePreferencesQuery()
   const {mutateAsync, variables, isPending} =
     useSetActiveProgressGuideMutation()
@@ -208,33 +212,15 @@ export function Provider({children}: React.PropsWithChildren<{}>) {
       <ProgressGuideControlContext.Provider value={controls}>
         {children}
         {localGuideState?.guide === 'like-10-and-follow-7' && (
-          <>
-            <ProgressGuideToast
-              ref={firstLikeToastRef}
-              title={_(msg`Your first like!`)}
-              subtitle={_(msg`Like 10 posts to train the Discover feed`)}
+          <Suspense fallback={null}>
+            <LazyLike10Follow7Toasts
+              firstLikeToastRef={firstLikeToastRef}
+              fifthLikeToastRef={fifthLikeToastRef}
+              tenthLikeToastRef={tenthLikeToastRef}
+              fifthFollowToastRef={fifthFollowToastRef}
+              tenthFollowToastRef={tenthFollowToastRef}
             />
-            <ProgressGuideToast
-              ref={fifthLikeToastRef}
-              title={_(msg`Half way there!`)}
-              subtitle={_(msg`Like 10 posts to train the Discover feed`)}
-            />
-            <ProgressGuideToast
-              ref={tenthLikeToastRef}
-              title={_(msg`Task complete - 10 likes!`)}
-              subtitle={_(msg`The Discover feed now knows what you like`)}
-            />
-            <ProgressGuideToast
-              ref={fifthFollowToastRef}
-              title={_(msg`Half way there!`)}
-              subtitle={_(msg`Follow 10 accounts`)}
-            />
-            <ProgressGuideToast
-              ref={tenthFollowToastRef}
-              title={_(msg`Task complete - 10 follows!`)}
-              subtitle={_(msg`You've found some people to follow`)}
-            />
-          </>
+          </Suspense>
         )}
       </ProgressGuideControlContext.Provider>
     </ProgressGuideContext.Provider>

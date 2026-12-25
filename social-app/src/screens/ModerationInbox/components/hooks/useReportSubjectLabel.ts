@@ -7,7 +7,9 @@ import {sanitizeDisplayName} from '#/lib/strings/display-names'
 import {useModerationOpts} from '#/state/preferences/moderation-opts'
 import {useProfileQuery} from '#/state/queries/profile'
 import {useStarterPackQuery} from '#/state/queries/starter-packs'
-import {app} from '#/lexicons'
+import {
+  main as appBskyGraphStarterpack,
+} from '#/lexicons/app/bsky/graph/starterpack'
 import * as bsky from '#/types/bsky'
 import {
   getReportSubjectLabel,
@@ -37,7 +39,7 @@ export function useReportSubjectLabel(subject: ReportSubject) {
     moderationOpts &&
     'cid' in subject &&
     subject.cid === starterPack.cid &&
-    bsky.matches(app.bsky.graph.starterpack, starterPack.record)
+    bsky.matches(appBskyGraphStarterpack, starterPack.record)
       ? sanitizeDisplayName(starterPack.record.name)
       : undefined
   const profileDid =

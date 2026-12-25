@@ -1,9 +1,16 @@
-import {DEFAULT_LABEL_SETTINGS} from '@bsky/sdk/moderation'
+import {type LabelPreference} from '@bsky/sdk/moderation'
 
 import {
   type ThreadViewPreferences,
   type UsePreferencesQueryResponse,
 } from '#/state/queries/preferences/types'
+
+export const DEFAULT_LABEL_SETTINGS: Record<string, LabelPreference> = {
+  porn: 'hide',
+  sexual: 'warn',
+  nudity: 'ignore',
+  'graphic-media': 'warn',
+}
 
 /**
  * More strict than our default settings for logged in users.

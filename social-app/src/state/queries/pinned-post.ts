@@ -5,7 +5,10 @@ import {useMutation, useQueryClient} from '@tanstack/react-query'
 import {logger} from '#/logger'
 import {RQKEY as FEED_RQKEY} from '#/state/queries/post-feed'
 import * as Toast from '#/components/Toast'
-import {app, type com} from '#/lexicons'
+import {type com} from '#/lexicons'
+import {
+  main as appBskyActorGetProfile,
+} from '#/lexicons/app/bsky/actor/getProfile'
 import {updatePostShadow} from '../cache/post-shadow'
 import {useAppviewClient, useSession} from '../session'
 import {useProfileUpdateMutation} from './profile'
@@ -53,7 +56,7 @@ export function usePinnedPostMutation() {
 
         // get the currently pinned post so we can optimistically remove the pin from it
         assertSignedIn(currentAccount)
-        const profile = await client.call(app.bsky.actor.getProfile, {
+        const profile = await client.call(appBskyActorGetProfile, {
           actor: currentAccount.did,
         })
         prevPinnedPost = getPinnedPostUri(profile)

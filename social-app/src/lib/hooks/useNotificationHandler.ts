@@ -1,6 +1,5 @@
 import {useEffect} from 'react'
 import * as Notifications from 'expo-notifications'
-import {AtUri} from '@atproto/syntax'
 import {useLingui} from '@lingui/react/macro'
 import {
   CommonActions,
@@ -9,6 +8,17 @@ import {
 } from '@react-navigation/native'
 
 import {useAccountSwitcher} from '#/lib/hooks/useAccountSwitcher'
+import {
+  clearStoredAccountSwitchPayload,
+  getNotificationPayload,
+  getStoredAccountSwitchPayload,
+  isAccountScopedNotificationPayload,
+  isChatNotificationPayload,
+  type NotificationPayload,
+  type NotificationReason,
+  notificationToURL,
+  storePayloadForAccountSwitch,
+} from '#/lib/notifications/payload'
 import {logger as notyLogger} from '#/lib/notifications/util'
 import {getMessagesNavigationAction} from '#/lib/routes/navigation'
 import {type NavigationProp} from '#/lib/routes/types'
@@ -18,103 +28,11 @@ import {useSession} from '#/state/session'
 import {useLoggedOutViewControls} from '#/state/shell/logged-out'
 import {useCloseAllActiveElements} from '#/state/util'
 import {useAnalytics} from '#/analytics'
-import {IS_ANDROID, IS_IOS, OPEN_CAMPUS_CLOSED} from '#/env'
+import {IS_ANDROID} from '#/env'
 import {navigateToPath, resetToTab} from '#/Navigation'
 import {router} from '#/routes'
 
-export type NotificationReason =
-  | 'like'
-  | 'repost'
-  | 'follow'
-  | 'mention'
-  | 'reply'
-  | 'quote'
-  | 'chat-message'
-  | 'chat-reaction'
-  | 'chat-added-to-group'
-  | 'chat-removed-from-group'
-  | 'chat-join-request-rejected'
-  | 'starterpack-joined'
-  | 'like-via-repost'
-  | 'repost-via-repost'
-  | 'verified'
-  | 'unverified'
-  | 'subscribed-post'
-  | 'moderation-inbox'
-  | 'system-notice'
-
-type ChatNotificationReason = Extract<NotificationReason, `chat-${string}`>
-
-/**
- * Manually overridden type, but retains the possibility of
- * `notification.request.trigger.payload` being `undefined`, as specified in
- * the source types.
- */
-export type NotificationPayload =
-  | undefined
-  | {
-      reason: Exclude<
-        NotificationReason,
-        ChatNotificationReason | 'moderation-inbox' | 'system-notice'
-      >
-      uri: string
-      subject: string
-      recipientDid: string
-    }
-  | {
-      reason: 'moderation-inbox'
-      recipientDid: string
-    }
-  | {
-      reason: 'system-notice'
-      title: string
-      body: string
-      level: 'info' | 'warning'
-      url?: string
-      recipientDid: string
-    }
-  | {
-      reason: 'chat-message'
-      convoId: string
-      messageId: string
-      recipientDid: string
-    }
-  | {
-      reason: 'chat-reaction'
-      convoId: string
-      messageId: string
-      recipientDid: string
-    }
-  | {
-      reason:
-        | 'chat-added-to-group'
-        | 'chat-removed-from-group'
-        | 'chat-join-request-rejected'
-      convoId: string
-      recipientDid: string
-    }
-
-export type ChatNotificationPayload = Extract<
-  NonNullable<NotificationPayload>,
-  {reason: ChatNotificationReason}
->
-
-export function isChatNotificationPayload(
-  payload: NonNullable<NotificationPayload>,
-): payload is ChatNotificationPayload {
-  return payload.reason.startsWith('chat-')
-}
-
-export function isAccountScopedNotificationPayload(
-  payload: NonNullable<NotificationPayload>,
-): boolean {
-  return (
-    OPEN_CAMPUS_CLOSED ||
-    payload.reason === 'moderation-inbox' ||
-    payload.reason === 'system-notice' ||
-    isChatNotificationPayload(payload)
-  )
-}
+export * from '#/lib/notifications/payload'
 
 const DEFAULT_HANDLER_OPTIONS = {
   shouldShowBanner: false,
@@ -122,13 +40,6 @@ const DEFAULT_HANDLER_OPTIONS = {
   shouldPlaySound: false,
   shouldSetBadge: true,
 } satisfies Notifications.NotificationBehavior
-
-/**
- * Cached notification payload if we handled a notification while the user was
- * using a different account. This is consumed after we finish switching
- * accounts.
- */
-let storedAccountSwitchPayload: NotificationPayload
 
 /**
  * Used to ensure we don't handle the same notification twice
@@ -270,7 +181,7 @@ export function useNotificationsHandler() {
         isAccountScopedNotificationPayload(payload) &&
         payload.recipientDid !== currentAccount?.did
       ) {
-        if (storedAccountSwitchPayload) return
+        if (getStoredAccountSwitchPayload()) return
         storePayloadForAccountSwitch(payload)
         closeAllActiveElements()
 
@@ -431,13 +342,14 @@ export function useNotificationsHandler() {
 
     // Whenever there's a stored payload, that means we had to switch accounts before handling the notification.
     // Whenever currentAccount changes, we should try to handle it again.
+    const storedPayload = getStoredAccountSwitchPayload()
     if (
-      storedAccountSwitchPayload &&
-      isAccountScopedNotificationPayload(storedAccountSwitchPayload) &&
-      currentAccount?.did === storedAccountSwitchPayload.recipientDid
+      storedPayload &&
+      isAccountScopedNotificationPayload(storedPayload) &&
+      currentAccount?.did === storedPayload.recipientDid
     ) {
-      handleNotification(storedAccountSwitchPayload)
-      storedAccountSwitchPayload = undefined
+      handleNotification(storedPayload)
+      clearStoredAccountSwitchPayload()
     }
 
     return () => {
@@ -455,87 +367,4 @@ export function useNotificationsHandler() {
     onPressSwitchAccount,
     setShowLoggedOut,
   ])
-}
-
-export function storePayloadForAccountSwitch(payload: NotificationPayload) {
-  storedAccountSwitchPayload = payload
-}
-
-export function getNotificationPayload(
-  e: Notifications.Notification,
-): NotificationPayload | null {
-  if (
-    e.request.trigger == null ||
-    typeof e.request.trigger !== 'object' ||
-    !('type' in e.request.trigger) ||
-    e.request.trigger.type !== 'push'
-  ) {
-    return null
-  }
-
-  const payload = (
-    IS_IOS ? e.request.trigger.payload : e.request.content.data
-  ) as NotificationPayload
-
-  if (
-    typeof payload?.reason === 'string' &&
-    (!OPEN_CAMPUS_CLOSED || typeof payload.recipientDid === 'string')
-  ) {
-    return payload
-  } else {
-    if (payload) {
-      notyLogger.debug('getNotificationPayload: received unknown payload', {
-        identifier: e.request.identifier,
-      })
-    }
-    return null
-  }
-}
-
-export function notificationToURL(payload: NotificationPayload): string | null {
-  switch (payload?.reason) {
-    case 'like':
-    case 'repost':
-    case 'like-via-repost':
-    case 'repost-via-repost': {
-      const urip = new AtUri(payload.subject)
-      if (urip.collection === 'app.bsky.feed.post') {
-        return `/profile/${urip.host}/post/${urip.rkey}`
-      } else {
-        return '/notifications'
-      }
-    }
-    case 'reply':
-    case 'quote':
-    case 'mention':
-    case 'subscribed-post': {
-      const urip = new AtUri(payload.uri)
-      if (urip.collection === 'app.bsky.feed.post') {
-        return `/profile/${urip.host}/post/${urip.rkey}`
-      } else {
-        return '/notifications'
-      }
-    }
-    case 'follow':
-    case 'starterpack-joined': {
-      const urip = new AtUri(payload.uri)
-      return `/profile/${urip.host}`
-    }
-    case 'chat-message':
-    case 'chat-reaction':
-    case 'chat-added-to-group':
-    case 'chat-removed-from-group':
-    case 'chat-join-request-rejected':
-      // should be handled separately
-      return null
-    case 'verified':
-    case 'unverified':
-    case 'system-notice':
-      return '/notifications'
-    case 'moderation-inbox':
-      return '/moderation/inbox'
-    default:
-      // do nothing if we don't know what to do with it
-      return null
-  }
 }

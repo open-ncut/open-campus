@@ -4,8 +4,18 @@ import {
   useInfiniteQuery,
 } from '@tanstack/react-query'
 
+import {registerProfileShadowScanner} from '#/state/cache/shadow-scanners'
 import {useChatClient} from '#/state/session'
-import {chat} from '#/lexicons'
+import {type chat} from '#/lexicons'
+import {
+  convoView as chatBskyConvoDefsConvoView,
+} from '#/lexicons/chat/bsky/convo/defs'
+import {
+  main as chatBskyConvoListConvoRequests,
+} from '#/lexicons/chat/bsky/convo/listConvoRequests'
+import {
+  joinRequestConvoView as chatBskyGroupDefsJoinRequestConvoView,
+} from '#/lexicons/chat/bsky/group/defs'
 import * as bsky from '#/types/bsky'
 
 const DEFAULT_LIMIT = 10
@@ -28,7 +38,7 @@ export function useListConvoRequests({
     enabled,
     queryKey: RQKEY(limit),
     queryFn: async ({pageParam}) => {
-      return await client.call(chat.bsky.convo.listConvoRequests, {
+      return await client.call(chatBskyConvoListConvoRequests, {
         limit,
         cursor: pageParam,
       })
@@ -61,7 +71,7 @@ export function optimisticUpdate(
       ...page,
       requests: page.requests.map((item): ConvoRequestItem => {
         if (
-          bsky.isType(chat.bsky.convo.defs.convoView, item) &&
+          bsky.isType(chatBskyConvoDefsConvoView, item) &&
           item.id === chatId
         ) {
           return {
@@ -87,7 +97,7 @@ export function optimisticDelete(
       ...page,
       requests: page.requests.filter(
         item =>
-          !bsky.isType(chat.bsky.convo.defs.convoView, item) ||
+          !bsky.isType(chatBskyConvoDefsConvoView, item) ||
           item.id !== chatId,
       ),
     })),
@@ -104,7 +114,7 @@ export function markAllRead(
     pages: old.pages.map(page => ({
       ...page,
       requests: page.requests.map((item): ConvoRequestItem => {
-        if (bsky.isType(chat.bsky.convo.defs.convoView, item)) {
+        if (bsky.isType(chatBskyConvoDefsConvoView, item)) {
           return {
             ...item,
             $type: 'chat.bsky.convo.defs#convoView',
@@ -129,7 +139,7 @@ export function optimisticDeleteJoinRequest(
       ...page,
       requests: page.requests.filter(
         item =>
-          !bsky.isType(chat.bsky.group.defs.joinRequestConvoView, item) ||
+          !bsky.isType(chatBskyGroupDefsJoinRequestConvoView, item) ||
           item.convoId !== convoId,
       ),
     })),
@@ -150,14 +160,14 @@ export function* findAllProfilesInQueryData(
 
     for (const page of queryData.pages) {
       for (const item of page.requests) {
-        if (bsky.isType(chat.bsky.convo.defs.convoView, item)) {
+        if (bsky.isType(chatBskyConvoDefsConvoView, item)) {
           for (const member of item.members) {
             if (member.did === did) {
               yield member
             }
           }
         } else if (
-          bsky.isType(chat.bsky.group.defs.joinRequestConvoView, item)
+          bsky.isType(chatBskyGroupDefsJoinRequestConvoView, item)
         ) {
           if (item.owner.did === did) {
             yield item.owner
@@ -167,3 +177,5 @@ export function* findAllProfilesInQueryData(
     }
   }
 }
+
+registerProfileShadowScanner(findAllProfilesInQueryData)

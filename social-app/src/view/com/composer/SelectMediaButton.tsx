@@ -122,6 +122,7 @@ const extensionToMimeType: Record<
   mov: 'video/quicktime',
   webm: 'video/webm',
   webp: 'image/webp',
+  avif: 'image/avif',
   gif: 'image/gif',
   jpg: 'image/jpeg',
   jpeg: 'image/jpeg',

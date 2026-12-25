@@ -8,7 +8,8 @@ import {
   MAX_CATCH_UP_PAGES,
 } from '#/state/messages/events/const'
 import {type MessagesEventBusEvent} from '#/state/messages/events/types'
-import {chat} from '#/lexicons'
+import {type chat} from '#/lexicons'
+import {main as chatBskyConvoGetLog} from '#/lexicons/chat/bsky/convo/getLog'
 
 type Log = chat.bsky.convo.getLog.$OutputBody['logs'][number]
 
@@ -28,7 +29,7 @@ function createFakeChatService() {
   let pagesUntilFailure = Infinity
 
   function getLog(method: unknown, params: {cursor?: string}) {
-    if (method !== chat.bsky.convo.getLog) {
+    if (method !== chatBskyConvoGetLog) {
       throw new Error('unexpected method')
     }
     calls.push(params)

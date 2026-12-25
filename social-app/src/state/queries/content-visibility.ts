@@ -6,7 +6,12 @@ import {createQueryKey} from '#/state/queries/util'
 import {usePdsClient, useSession} from '#/state/session'
 import * as Toast from '#/components/Toast'
 import {useAnalytics} from '#/analytics'
-import {app} from '#/lexicons'
+import {type app} from '#/lexicons'
+import {
+  $build as appBskyActorContentVisibilityDeclarationBuild,
+  $parse as appBskyActorContentVisibilityDeclarationParse,
+  main as appBskyActorContentVisibilityDeclaration,
+} from '#/lexicons/app/bsky/actor/contentVisibilityDeclaration'
 
 export const contentVisibilityQueryKey = (did: string) =>
   createQueryKey('content-visibility', {did})
@@ -21,18 +26,18 @@ export function useContentVisibilityQuery() {
     queryFn: async () => {
       try {
         const response = await client.get(
-          app.bsky.actor.contentVisibilityDeclaration,
+          appBskyActorContentVisibilityDeclaration,
           {
             repo: did!,
             rkey: 'self',
           },
         )
-        return app.bsky.actor.contentVisibilityDeclaration.$parse(
+        return appBskyActorContentVisibilityDeclarationParse(
           response.value,
         )
       } catch (error) {
         if (isRecordNotFoundError(error)) {
-          return app.bsky.actor.contentVisibilityDeclaration.$build({
+          return appBskyActorContentVisibilityDeclarationBuild({
             hideFromAlgorithmicRecommendations: false,
           })
         }
@@ -55,10 +60,10 @@ export function useContentVisibilityMutation() {
     mutationFn: async (hideFromAlgorithmicRecommendations: boolean) => {
       if (!did) throw new Error('Not signed in')
 
-      const record = app.bsky.actor.contentVisibilityDeclaration.$build({
+      const record = appBskyActorContentVisibilityDeclarationBuild({
         hideFromAlgorithmicRecommendations,
       })
-      await client.put(app.bsky.actor.contentVisibilityDeclaration, record, {
+      await client.put(appBskyActorContentVisibilityDeclaration, record, {
         repo: did,
         rkey: 'self',
       })
@@ -72,7 +77,7 @@ export function useContentVisibilityMutation() {
         )
       queryClient.setQueryData(
         queryKey,
-        app.bsky.actor.contentVisibilityDeclaration.$build({
+        appBskyActorContentVisibilityDeclarationBuild({
           hideFromAlgorithmicRecommendations,
         }),
       )

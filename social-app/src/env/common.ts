@@ -1,15 +1,14 @@
 import {type DidString} from '@atproto/syntax'
 
-import packageJson from '#/../package.json'
 import {resolveOpenCampusClosed} from '#/env/openCampusClosed'
+import {RELEASE_VERSION} from '#/env/releaseVersion'
 
 /**
  * The semver version of the app, as defined in `package.json.`
  *
  * N.B. The fallback is needed for Render.com deployments
  */
-export const RELEASE_VERSION: string =
-  process.env.EXPO_PUBLIC_RELEASE_VERSION || packageJson.version
+export {RELEASE_VERSION}
 
 /**
  * The env the app is running in e.g. development, testflight, production, e2e

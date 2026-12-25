@@ -5,7 +5,41 @@ import {
   type ParsedReportSubject,
   type ReportSubject,
 } from '#/components/moderation/ReportDialog/types'
-import {app, com, place, site, social} from '#/lexicons'
+import {type com} from '#/lexicons'
+import {
+  profileLinkView as appBskyActorDefsProfileLinkView,
+  profileView as appBskyActorDefsProfileView,
+  profileViewBasic as appBskyActorDefsProfileViewBasic,
+  profileViewDetailed as appBskyActorDefsProfileViewDetailed,
+  statusView as appBskyActorDefsStatusView,
+} from '#/lexicons/app/bsky/actor/defs'
+import {
+  viewArticle as appBskyEmbedExternalViewArticle,
+  viewGallery as appBskyEmbedExternalViewGallery,
+} from '#/lexicons/app/bsky/embed/external'
+import {
+  generatorView as appBskyFeedDefsGeneratorView,
+  postView as appBskyFeedDefsPostView,
+} from '#/lexicons/app/bsky/feed/defs'
+import {main as appBskyFeedPost} from '#/lexicons/app/bsky/feed/post'
+import {
+  listView as appBskyGraphDefsListView,
+  starterPackView as appBskyGraphDefsStarterPackView,
+} from '#/lexicons/app/bsky/graph/defs'
+import {
+  main as comAtprotoRepoStrongRef,
+} from '#/lexicons/com/atproto/repo/strongRef'
+import {
+  $type as placeStreamLivestreamType,
+} from '#/lexicons/place/stream/livestream'
+import {
+  $type as siteStandardDocumentType,
+} from '#/lexicons/site/standard/document'
+import {
+  $type as siteStandardPublicationType,
+} from '#/lexicons/site/standard/publication'
+import {$type as socialGrainGalleryType} from '#/lexicons/social/grain/gallery'
+import {$type as socialGrainPhotoType} from '#/lexicons/social/grain/photo'
 import * as bsky from '#/types/bsky'
 
 export function parseReportSubject(
@@ -28,16 +62,16 @@ export function parseReportSubject(
   }
 
   if (
-    bsky.isType(app.bsky.actor.defs.profileViewBasic, subject) ||
-    bsky.isType(app.bsky.actor.defs.profileView, subject) ||
-    bsky.isType(app.bsky.actor.defs.profileViewDetailed, subject)
+    bsky.isType(appBskyActorDefsProfileViewBasic, subject) ||
+    bsky.isType(appBskyActorDefsProfileView, subject) ||
+    bsky.isType(appBskyActorDefsProfileViewDetailed, subject)
   ) {
     return {
       type: 'account',
       did: subject.did,
       nsid: 'app.bsky.actor.profile',
     }
-  } else if (bsky.isType(app.bsky.actor.defs.statusView, subject)) {
+  } else if (bsky.isType(appBskyActorDefsStatusView, subject)) {
     if (!subject.uri || !subject.cid) return
     return {
       type: 'status',
@@ -45,49 +79,49 @@ export function parseReportSubject(
       cid: subject.cid,
       nsid: 'app.bsky.actor.status',
     }
-  } else if (bsky.isType(app.bsky.graph.defs.listView, subject)) {
+  } else if (bsky.isType(appBskyGraphDefsListView, subject)) {
     return {
       type: 'list',
       uri: subject.uri,
       cid: subject.cid,
       nsid: 'app.bsky.graph.list',
     }
-  } else if (bsky.isType(app.bsky.feed.defs.generatorView, subject)) {
+  } else if (bsky.isType(appBskyFeedDefsGeneratorView, subject)) {
     return {
       type: 'feed',
       uri: subject.uri,
       cid: subject.cid,
       nsid: 'app.bsky.feed.generator',
     }
-  } else if (bsky.isType(app.bsky.graph.defs.starterPackView, subject)) {
+  } else if (bsky.isType(appBskyGraphDefsStarterPackView, subject)) {
     return {
       type: 'starterPack',
       uri: subject.uri,
       cid: subject.cid,
       nsid: 'app.bsky.graph.starterPack',
     }
-  } else if (bsky.isType(app.bsky.actor.defs.profileLinkView, subject)) {
+  } else if (bsky.isType(appBskyActorDefsProfileLinkView, subject)) {
     return {
       type: 'profileLink',
       uri: subject.uri,
       cid: subject.cid,
       nsid: 'app.bsky.actor.link',
     }
-  } else if (bsky.isType(com.atproto.repo.strongRef.main, subject)) {
+  } else if (bsky.isType(comAtprotoRepoStrongRef, subject)) {
     return parseRecordRef(subject)
   } else if (
-    bsky.isType(app.bsky.embed.external.viewArticle, subject) ||
-    bsky.isType(app.bsky.embed.external.viewGallery, subject)
+    bsky.isType(appBskyEmbedExternalViewArticle, subject) ||
+    bsky.isType(appBskyEmbedExternalViewGallery, subject)
   ) {
     /*
      * The view's own uri is the external destination, so report the first
      * valid record it was associated with instead.
      */
     return getAssociatedReportSubjects(subject.associatedRefs)[0]?.parsedSubject
-  } else if (bsky.isType(app.bsky.feed.defs.postView, subject)) {
+  } else if (bsky.isType(appBskyFeedDefsPostView, subject)) {
     const record = subject.record
     const embed = bsky.post.parseEmbed(subject.embed)
-    if (bsky.isType(app.bsky.feed.post, record)) {
+    if (bsky.isType(appBskyFeedPost, record)) {
       return {
         type: 'post',
         uri: subject.uri,
@@ -152,7 +186,7 @@ export function getAssociatedReportSubjects(
  * unrecognized collections are still reportable as a generic record.
  */
 function parseRecordRef(ref: unknown): ParsedReportSubject | undefined {
-  if (!bsky.matches(com.atproto.repo.strongRef.main, ref)) return
+  if (!bsky.matches(comAtprotoRepoStrongRef, ref)) return
   const uri = parseAtUriString(ref.uri)
   if (!uri.success || !uri.value.collection || !uri.value.rkey) return
   const nsid = uri.value.collection
@@ -161,15 +195,15 @@ function parseRecordRef(ref: unknown): ParsedReportSubject | undefined {
 
 function getRecordType(nsid: string) {
   switch (nsid) {
-    case site.standard.document.$type:
+    case siteStandardDocumentType:
       return 'article'
-    case site.standard.publication.$type:
+    case siteStandardPublicationType:
       return 'publication'
-    case social.grain.photo.$type:
+    case socialGrainPhotoType:
       return 'photo'
-    case social.grain.gallery.$type:
+    case socialGrainGalleryType:
       return 'gallery'
-    case place.stream.livestream.$type:
+    case placeStreamLivestreamType:
       return 'livestream'
     default:
       return 'record'

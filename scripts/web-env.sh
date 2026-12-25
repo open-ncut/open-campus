@@ -31,6 +31,10 @@ export EXPO_PUBLIC_OPEN_CAMPUS_CLOSED="${EXPO_PUBLIC_OPEN_CAMPUS_CLOSED:-true}"
 export EXPO_PUBLIC_OPEN_CAMPUS_DID="${EXPO_PUBLIC_OPEN_CAMPUS_DID:-did:web:${OPEN_CAMPUS_DOMAIN}}"
 export EXPO_PUBLIC_BLUESKY_PROXY_DID="${EXPO_PUBLIC_BLUESKY_PROXY_DID:-${EXPO_PUBLIC_OPEN_CAMPUS_DID}}"
 export EXPO_PUBLIC_PLC_DIRECTORY_URL="${EXPO_PUBLIC_PLC_DIRECTORY_URL:-${EXPO_PUBLIC_OPEN_CAMPUS_SERVICE}/plc}"
+if [ -z "${EXPO_PUBLIC_RELEASE_VERSION:-}" ] && [ -f "$SOCIAL_APP_DIR/package.json" ]; then
+  EXPO_PUBLIC_RELEASE_VERSION="$(sed -n 's/^[[:space:]]*"version":[[:space:]]*"\([^"]*\)".*/\1/p' "$SOCIAL_APP_DIR/package.json" | head -n 1)"
+  export EXPO_PUBLIC_RELEASE_VERSION
+fi
 
 export BROWSER="${BROWSER:-none}"
 # Metro 的懒加载拆包依赖 eval()，会被封闭模式 CSP 拦截，统一关闭。

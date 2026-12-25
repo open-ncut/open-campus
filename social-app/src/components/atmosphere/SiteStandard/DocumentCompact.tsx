@@ -16,7 +16,10 @@ import {Link} from '#/components/Link'
 import {Text} from '#/components/Typography'
 import {useAnalytics} from '#/analytics'
 import {IS_NATIVE} from '#/env'
-import {type app, site} from '#/lexicons'
+import {type app} from '#/lexicons'
+import {
+  $type as siteStandardDocumentType,
+} from '#/lexicons/site/standard/document'
 
 type DocumentCompactProps = ssTypes.PreviewProps &
   ssTypes.PublicApiProps & {
@@ -189,7 +192,7 @@ function DocumentCompactBase({
         <AtmosphereCardMenu
           type="article"
           item={view}
-          reportableTypes={[site.standard.document.$type]}
+          reportableTypes={[siteStandardDocumentType]}
           author={view.associatedProfiles?.[0]}
           offsetY={paddingTop}
           offsetX={paddingRight}

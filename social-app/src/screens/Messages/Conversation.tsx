@@ -39,14 +39,16 @@ import {useAgeAssuranceCopy} from '#/components/ageAssurance/useAgeAssuranceCopy
 import {
   EmailDialogScreenID,
   useEmailDialogControl,
-} from '#/components/dialogs/EmailDialog'
+} from '#/components/dialogs/EmailDialog/useEmailDialogControl'
 import {MessagesListBlockedFooter} from '#/components/dms/MessagesListBlockedFooter'
 import {MessagesListHeader} from '#/components/dms/MessagesListHeader'
 import {type ConvoWithDetails, parseConvoView} from '#/components/dms/util'
 import {Error} from '#/components/Error'
 import * as Layout from '#/components/Layout'
 import {IS_LIQUID_GLASS} from '#/env'
-import {chat} from '#/lexicons'
+import {
+  groupConvo as chatBskyConvoDefsGroupConvo,
+} from '#/lexicons/chat/bsky/convo/defs'
 import * as bsky from '#/types/bsky'
 import {ChatDisabled} from './components/ChatDisabled'
 import {ChatEnded} from './components/ChatEnded'
@@ -182,7 +184,7 @@ function InnerReady({
 
   const unreadRequestCount =
     convo?.kind === 'group' &&
-    bsky.isType(chat.bsky.convo.defs.groupConvo, convo.view.kind)
+    bsky.isType(chatBskyConvoDefsGroupConvo, convo.view.kind)
       ? (convo.view.kind.unreadJoinRequestCount ?? 0)
       : 0
   const {mutate: markJoinRequestsRead} = useMarkJoinRequestsRead(convo?.view.id)

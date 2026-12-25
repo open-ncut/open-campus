@@ -2,7 +2,13 @@ import {useMutation, useQueryClient} from '@tanstack/react-query'
 
 import {logger} from '#/logger'
 import {useChatClient} from '#/state/session'
-import {chat} from '#/lexicons'
+import {type chat} from '#/lexicons'
+import {
+  groupConvo as chatBskyConvoDefsGroupConvo,
+} from '#/lexicons/chat/bsky/convo/defs'
+import {
+  main as chatBskyGroupUpdateJoinRequestsRead,
+} from '#/lexicons/chat/bsky/group/updateJoinRequestsRead'
 import * as bsky from '#/types/bsky'
 import {RQKEY as CONVO_KEY} from './conversation'
 import {
@@ -17,7 +23,7 @@ export function useMarkJoinRequestsRead(convoId: string | undefined) {
   return useMutation({
     mutationFn: async () => {
       if (!convoId) throw new Error('No convoId provided')
-      await client.call(chat.bsky.group.updateJoinRequestsRead, {convoId})
+      await client.call(chatBskyGroupUpdateJoinRequestsRead, {convoId})
     },
     onMutate: () => {
       if (!convoId) return
@@ -29,7 +35,7 @@ export function useMarkJoinRequestsRead(convoId: string | undefined) {
       queryClient.setQueryData<chat.bsky.convo.defs.ConvoView | undefined>(
         CONVO_KEY(convoId),
         old => {
-          if (!old || !bsky.isType(chat.bsky.convo.defs.groupConvo, old.kind))
+          if (!old || !bsky.isType(chatBskyConvoDefsGroupConvo, old.kind))
             return old
           return {
             ...old,
@@ -52,7 +58,7 @@ export function useMarkJoinRequestsRead(convoId: string | undefined) {
               convos: page.convos.map(convo => {
                 if (
                   convo.id !== convoId ||
-                  !bsky.isType(chat.bsky.convo.defs.groupConvo, convo.kind)
+                  !bsky.isType(chatBskyConvoDefsGroupConvo, convo.kind)
                 ) {
                   return convo
                 }

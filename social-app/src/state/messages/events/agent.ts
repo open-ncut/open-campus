@@ -19,14 +19,16 @@ import {
   MessagesEventBusDispatchEvent,
   MessagesEventBusErrorCode,
   type MessagesEventBusEvent,
+  type MessagesEventBusInterface,
   type MessagesEventBusParams,
   MessagesEventBusStatus,
 } from '#/state/messages/events/types'
-import {chat} from '#/lexicons'
+import {type chat} from '#/lexicons'
+import {main as chatBskyConvoGetLog} from '#/lexicons/chat/bsky/convo/getLog'
 
 const logger = Logger.create(Logger.Context.DMsAgent)
 
-export class MessagesEventBus {
+export class MessagesEventBus implements MessagesEventBusInterface {
   private id: string
 
   private chatClient: Client
@@ -127,13 +129,13 @@ export class MessagesEventBus {
         switch (action.event) {
           case MessagesEventBusDispatchEvent.Ready: {
             this.status = MessagesEventBusStatus.Ready
-            this.resetPoll()
+            this.resetPoll(false)
             this.emitter.emit('event', {type: 'connect'})
             break
           }
           case MessagesEventBusDispatchEvent.Background: {
             this.status = MessagesEventBusStatus.Backgrounded
-            this.resetPoll()
+            this.resetPoll(false)
             this.emitter.emit('event', {type: 'connect'})
             break
           }
@@ -271,7 +273,7 @@ export class MessagesEventBus {
 
     try {
       const response = await networkRetry(2, () => {
-        return this.chatClient.call(chat.bsky.convo.getLog, {})
+        return this.chatClient.call(chatBskyConvoGetLog, {})
       })
       // throw new Error('UNCOMMENT TO TEST INIT FAILURE')
 
@@ -329,14 +331,14 @@ export class MessagesEventBus {
     }
   }
 
-  private resetPoll() {
+  private resetPoll(immediate = true) {
     this.pollInterval = this.getPollInterval()
     this.stopPoll()
-    this.startPoll()
+    this.startPoll(immediate)
   }
 
-  private startPoll() {
-    if (!this.isPolling) this.poll()
+  private startPoll(immediate = true) {
+    if (immediate && !this.isPolling) this.poll()
 
     this.pollIntervalRef = setInterval(() => {
       if (this.isPolling) return
@@ -372,7 +374,7 @@ export class MessagesEventBus {
        */
       for (let page = 1; ; page++) {
         const response = await networkRetry(2, () => {
-          return this.chatClient.call(chat.bsky.convo.getLog, {
+          return this.chatClient.call(chatBskyConvoGetLog, {
             cursor: this.latestRev,
           })
         })
@@ -409,7 +411,7 @@ export class MessagesEventBus {
            * rather than replaying the rest of the backlog a page at a time.
            */
           const {cursor} = await networkRetry(2, () => {
-            return this.chatClient.call(chat.bsky.convo.getLog, {})
+            return this.chatClient.call(chatBskyConvoGetLog, {})
           })
           if (cursor && (!this.latestRev || cursor > this.latestRev)) {
             this.latestRev = cursor

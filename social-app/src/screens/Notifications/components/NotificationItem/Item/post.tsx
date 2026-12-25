@@ -32,7 +32,8 @@ import {ProfileBadges} from '#/components/ProfileBadges'
 import {ProfileHoverCard} from '#/components/ProfileHoverCard'
 import {RichText} from '#/components/RichText'
 import {Text} from '#/components/Typography'
-import {app} from '#/lexicons'
+import {type app} from '#/lexicons'
+import {main as appBskyFeedPost} from '#/lexicons/app/bsky/feed/post'
 import * as bsky from '#/types/bsky'
 import {Strong, useDisplayName} from './text'
 
@@ -200,7 +201,7 @@ function ReplyContextPost({
     ? moderatePost(post, moderationOpts).ui('contentList').blur
     : false
 
-  const record = bsky.isType(app.bsky.feed.post, post.record)
+  const record = bsky.isType(appBskyFeedPost, post.record)
     ? post.record
     : undefined
   let preview = record ? toOneLine(record.text) : ''
@@ -274,7 +275,7 @@ function ReplyContextPost({
  */
 export function PostBody({post}: {post: PostView}) {
   const moderationOpts = useModerationOpts()
-  const record = bsky.isType(app.bsky.feed.post, post.record)
+  const record = bsky.isType(appBskyFeedPost, post.record)
     ? post.record
     : undefined
   const richText =
@@ -389,7 +390,7 @@ export function PostActions({post}: {post: PostView}) {
   const shadow = usePostShadow(post)
 
   if (shadow === POST_TOMBSTONE) return null
-  if (!bsky.isType(app.bsky.feed.post, shadow.record)) return null
+  if (!bsky.isType(appBskyFeedPost, shadow.record)) return null
 
   return <PostActionsInner post={shadow} record={shadow.record} />
 }

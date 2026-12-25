@@ -9,7 +9,15 @@ import {logger} from '#/logger'
 import {STALE} from '#/state/queries/index'
 import {createQueryKey, type StructuredQueryKey} from '#/state/queries/util'
 import {useChatClient} from '#/state/session'
-import {chat} from '#/lexicons'
+import {type chat} from '#/lexicons'
+import {
+  disabledJoinLinkPreviewView as chatBskyGroupDefsDisabledJoinLinkPreviewView,
+  invalidJoinLinkPreviewView as chatBskyGroupDefsInvalidJoinLinkPreviewView,
+  joinLinkPreviewView as chatBskyGroupDefsJoinLinkPreviewView,
+} from '#/lexicons/chat/bsky/group/defs'
+import {
+  main as chatBskyGroupGetJoinLinkPreviews,
+} from '#/lexicons/chat/bsky/group/getJoinLinkPreviews'
 import * as bsky from '#/types/bsky'
 
 /**
@@ -36,9 +44,9 @@ export function isKnownJoinLinkPreview(
   preview: unknown,
 ): preview is KnownChatInvitePreview {
   return (
-    bsky.isType(chat.bsky.group.defs.joinLinkPreviewView, preview) ||
-    bsky.isType(chat.bsky.group.defs.disabledJoinLinkPreviewView, preview) ||
-    bsky.isType(chat.bsky.group.defs.invalidJoinLinkPreviewView, preview)
+    bsky.isType(chatBskyGroupDefsJoinLinkPreviewView, preview) ||
+    bsky.isType(chatBskyGroupDefsDisabledJoinLinkPreviewView, preview) ||
+    bsky.isType(chatBskyGroupDefsInvalidJoinLinkPreviewView, preview)
   )
 }
 
@@ -106,7 +114,7 @@ export function setJoinLinkPreviewRequestedForCode(
         ...old,
         joinLinkPreviews: old.joinLinkPreviews.map(preview => {
           if (
-            bsky.isType(chat.bsky.group.defs.joinLinkPreviewView, preview) &&
+            bsky.isType(chatBskyGroupDefsJoinLinkPreviewView, preview) &&
             preview.code === code
           ) {
             return {
@@ -146,7 +154,7 @@ export function invalidateJoinLinkPreviewsForConvo(
       return (
         data?.joinLinkPreviews.some(
           preview =>
-            bsky.isType(chat.bsky.group.defs.joinLinkPreviewView, preview) &&
+            bsky.isType(chatBskyGroupDefsJoinLinkPreviewView, preview) &&
             preview.convoId === convoId,
         ) ?? false
       )
@@ -195,7 +203,7 @@ async function fetchJoinLinkPreviews({
   hasSession: boolean
 }) {
   return await (hasSession ? client : getPublicChatClient()).call(
-    chat.bsky.group.getJoinLinkPreviews,
+    chatBskyGroupGetJoinLinkPreviews,
     {codes},
   )
 }
@@ -234,16 +242,24 @@ export function useJoinLinkPreviewsQuery({
   })
 }
 
+export function prefetchJoinLinkPreviews(
+  queryClient: QueryClient,
+  client: Client,
+  {codes, hasSession}: {codes: string[]; hasSession: boolean},
+): Promise<void> {
+  return queryClient.prefetchQuery({
+    queryKey: createJoinLinkPreviewQueryKey({codes, hasSession}),
+    queryFn: () => fetchJoinLinkPreviews({client, codes, hasSession}),
+    staleTime: STALE.SECONDS.FIFTEEN,
+  })
+}
+
 export function usePrefetchJoinLinkPreviews() {
   const client = useChatClient()
   const queryClient = useQueryClient()
 
   return ({codes, hasSession}: {codes: string[]; hasSession: boolean}) => {
-    return queryClient.prefetchQuery({
-      queryKey: createJoinLinkPreviewQueryKey({codes, hasSession}),
-      queryFn: () => fetchJoinLinkPreviews({client, codes, hasSession}),
-      staleTime: STALE.SECONDS.FIFTEEN,
-    })
+    return prefetchJoinLinkPreviews(queryClient, client, {codes, hasSession})
   }
 }
 

@@ -1,4 +1,4 @@
-import {useCallback, useEffect, useMemo, useRef, useState} from 'react'
+import {lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState} from 'react'
 import {ScrollView, View} from 'react-native'
 import Animated, {
   Easing,
@@ -30,19 +30,18 @@ import {
 } from '#/alf'
 import {Button, ButtonIcon, ButtonText} from '#/components/Button'
 import {useDialogControl} from '#/components/Dialog'
+import {createLazyDialog} from '#/components/Dialog/LazyDialog'
 import * as FeedCard from '#/components/FeedCard'
 import {ArrowRight_Stroke2_Corner0_Rounded as ArrowRight} from '#/components/icons/Arrow'
 import {Hashtag_Stroke2_Corner0_Rounded as Hashtag} from '#/components/icons/Hashtag'
 import {TimesLarge_Stroke2_Corner0_Rounded as X} from '#/components/icons/Times'
 import {InlineLinkText} from '#/components/Link'
 import * as ProfileCard from '#/components/ProfileCard'
-import {ProgressGuideList} from '#/components/ProgressGuide/List'
 import {Text} from '#/components/Typography'
 import {type Metrics, useAnalytics} from '#/analytics'
 import {IS_IOS} from '#/env'
 import {type app} from '#/lexicons'
 import type * as bsky from '#/types/bsky'
-import {FollowDialogWithoutGuide} from './ProgressGuide/FollowDialog'
 
 const DISMISS_ANIMATION_DURATION = 200
 
@@ -499,7 +498,7 @@ export function ProfileGrid({
           </Button>
         </View>
       </View>
-      <FollowDialogWithoutGuide control={followDialogControl} />
+      <LazyFollowDialogWithoutGuide control={followDialogControl} />
       <LayoutAnimationConfig skipExiting skipEntering>
         {gtMobile ? (
           <View style={[a.p_lg, a.pt_md]}>
@@ -706,7 +705,23 @@ export function ProgressGuide() {
         a.py_lg,
         !gtMobile && {marginTop: 4},
       ]}>
-      <ProgressGuideList />
+      <Suspense fallback={null}>
+        <LazyProgressGuideList />
+      </Suspense>
     </View>
   )
 }
+
+const LazyProgressGuideList = lazy(() =>
+  import('#/components/ProgressGuide/List').then(m => ({
+    default: m.ProgressGuideList,
+  })),
+)
+
+const LazyFollowDialogWithoutGuide = createLazyDialog(
+  () =>
+    import('./ProgressGuide/FollowDialog').then(
+      m => m.FollowDialogWithoutGuide,
+    ),
+  props => props.control,
+)

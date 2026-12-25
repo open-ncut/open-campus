@@ -18,7 +18,10 @@ import {FeedCardSkeleton} from '#/components/FeedCardSkeleton'
 import {Link} from '#/components/Link'
 import {RichText} from '#/components/RichText'
 import {Text} from '#/components/Typography'
-import {app} from '#/lexicons'
+import {type app} from '#/lexicons'
+import {
+  generatorView as appBskyFeedDefsGeneratorView,
+} from '#/lexicons/app/bsky/feed/defs'
 import * as bsky from '#/types/bsky'
 import {MissingFeed} from './MissingFeed'
 
@@ -44,7 +47,7 @@ export function FeedSourceCard({
 }: FeedSourceCardProps) {
   if (feedData) {
     let feed: FeedSourceInfo
-    if (bsky.isType(app.bsky.feed.defs.generatorView, feedData)) {
+    if (bsky.isType(appBskyFeedDefsGeneratorView, feedData)) {
       feed = hydrateFeedGenerator(feedData)
     } else {
       feed = hydrateList(feedData)

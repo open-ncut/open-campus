@@ -21,7 +21,9 @@ import {Link} from '#/components/Link'
 import {MediaInsetBorder} from '#/components/MediaInsetBorder'
 import * as Hider from '#/components/moderation/Hider'
 import {Text} from '#/components/Typography'
-import {app} from '#/lexicons'
+import {type app} from '#/lexicons'
+import {view as appBskyEmbedVideoView} from '#/lexicons/app/bsky/embed/video'
+import {main as appBskyFeedPost} from '#/lexicons/app/bsky/feed/post'
 import * as bsky from '#/types/bsky'
 
 function getBlackColor(t: ReturnType<typeof useTheme>) {
@@ -71,10 +73,10 @@ export function VideoPostCard({
    * Filtering should be done at a higher level, such as `PostFeed` or
    * `PostFeedVideoGridRow`, but we need to protect here as well.
    */
-  if (!bsky.isType(app.bsky.embed.video.view, embed)) return null
+  if (!bsky.isType(appBskyEmbedVideoView, embed)) return null
 
   const author = post.author
-  const text = bsky.isType(app.bsky.feed.post, post.record)
+  const text = bsky.isType(appBskyFeedPost, post.record)
     ? post.record?.text
     : ''
   const likeCount = post?.likeCount ?? 0
@@ -379,7 +381,7 @@ export function CompactVideoPostCard({
    * Filtering should be done at a higher level, such as `PostFeed` or
    * `PostFeedVideoGridRow`, but we need to protect here as well.
    */
-  if (!bsky.isType(app.bsky.embed.video.view, embed)) return null
+  if (!bsky.isType(appBskyEmbedVideoView, embed)) return null
 
   const likeCount = post?.likeCount ?? 0
   const showLikeCount = false

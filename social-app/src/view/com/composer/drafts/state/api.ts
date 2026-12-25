@@ -24,7 +24,10 @@ import {type VideoState} from '#/view/com/composer/state/video'
 import {type AnalyticsContextType} from '#/analytics'
 import {getDeviceId} from '#/analytics/identifiers'
 import {type Gif} from '#/features/gifPicker/types'
-import {app} from '#/lexicons'
+import {type app} from '#/lexicons'
+import {
+  draftEmbedImage as appBskyDraftDefsDraftEmbedImage,
+} from '#/lexicons/app/bsky/draft/defs'
 import * as bsky from '#/types/bsky'
 import {logger} from './logger'
 import {type DraftPostDisplay, type DraftSummary} from './schema'
@@ -382,7 +385,7 @@ export function draftViewToSummary({
     // Process gallery
     if (post.embedGallery) {
       for (const item of post.embedGallery.items) {
-        if (!bsky.isType(app.bsky.draft.defs.draftEmbedImage, item)) continue
+        if (!bsky.isType(appBskyDraftDefsDraftEmbedImage, item)) continue
         meta.mediaCount++
         meta.hasMedia = true
         const exists = storage.mediaExists(item.localRef.path)
@@ -529,7 +532,7 @@ export async function draftToComposerPosts(
       }
       if (post.embedGallery && post.embedGallery.items.length > 0) {
         const galleryImages = post.embedGallery.items.filter(item =>
-          bsky.isType(app.bsky.draft.defs.draftEmbedImage, item),
+          bsky.isType(appBskyDraftDefsDraftEmbedImage, item),
         )
         restoredImages.push(
           ...(await restoreDraftImages(galleryImages, loadedMedia)),
@@ -695,7 +698,7 @@ export function extractLocalRefs(
     }
     if (post.embedGallery) {
       for (const item of post.embedGallery.items) {
-        if (!bsky.isType(app.bsky.draft.defs.draftEmbedImage, item)) continue
+        if (!bsky.isType(appBskyDraftDefsDraftEmbedImage, item)) continue
         refs.add(item.localRef.path)
       }
     }

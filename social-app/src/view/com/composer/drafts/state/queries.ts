@@ -12,7 +12,22 @@ import {useAppviewClient, useChatClient} from '#/state/session'
 import {type ComposerState} from '#/view/com/composer/state/composer'
 import {useAnalytics} from '#/analytics'
 import {getDeviceId} from '#/analytics/identifiers'
-import {app} from '#/lexicons'
+import {type app} from '#/lexicons'
+import {
+  main as appBskyDraftCreateDraft,
+} from '#/lexicons/app/bsky/draft/createDraft'
+import {
+  draftEmbedImage as appBskyDraftDefsDraftEmbedImage,
+} from '#/lexicons/app/bsky/draft/defs'
+import {
+  main as appBskyDraftDeleteDraft,
+} from '#/lexicons/app/bsky/draft/deleteDraft'
+import {
+  main as appBskyDraftGetDrafts,
+} from '#/lexicons/app/bsky/draft/getDrafts'
+import {
+  main as appBskyDraftUpdateDraft,
+} from '#/lexicons/app/bsky/draft/updateDraft'
 import * as bsky from '#/types/bsky'
 import {composerStateToDraft, draftViewToSummary} from './api'
 import {logger} from './logger'
@@ -32,7 +47,7 @@ export function useDraftsQuery() {
     queryFn: async ({pageParam}) => {
       // Ensure media cache is populated before checking which media exists
       await storage.ensureMediaCachePopulated()
-      const data = await client.call(app.bsky.draft.getDrafts, {
+      const data = await client.call(appBskyDraftGetDrafts, {
         cursor: pageParam,
       })
       return {
@@ -85,7 +100,7 @@ export async function loadDraftMedia(
     // Load gallery
     if (post.embedGallery) {
       for (const item of post.embedGallery.items) {
-        if (!bsky.isType(app.bsky.draft.defs.draftEmbedImage, item)) continue
+        if (!bsky.isType(appBskyDraftDefsDraftEmbedImage, item)) continue
         try {
           const url = await storage.loadMediaFromLocal(item.localRef.path)
           loadedMedia.set(item.localRef.path, url)
@@ -161,7 +176,7 @@ export function useSaveDraftMutation() {
         logger.debug('updating existing draft on server', {
           draftId: existingDraftId,
         })
-        await client.call(app.bsky.draft.updateDraft, {
+        await client.call(appBskyDraftUpdateDraft, {
           draft: {
             id: existingDraftId,
             draft,
@@ -171,7 +186,7 @@ export function useSaveDraftMutation() {
       } else {
         // Create new draft
         logger.debug('creating new draft on server')
-        const data = await client.call(app.bsky.draft.createDraft, {draft})
+        const data = await client.call(appBskyDraftCreateDraft, {draft})
         draftId = data.id
         logger.debug('created new draft', {draftId})
       }
@@ -229,7 +244,7 @@ export function useSaveDraftMutation() {
               view.id === draftId &&
               lexEquals(lexToJson(view.draft), expectedDraft),
           ) ?? false,
-        () => client.call(app.bsky.draft.getDrafts, {limit: 100}),
+        () => client.call(appBskyDraftGetDrafts, {limit: 100}),
       )
       if (!didObserveSave) {
         /*
@@ -243,7 +258,7 @@ export function useSaveDraftMutation() {
     },
     onError: error => {
       // Check for draft limit error
-      if (matchXrpcError(error, app.bsky.draft.createDraft)) {
+      if (matchXrpcError(error, appBskyDraftCreateDraft)) {
         logger.error('Draft limit reached', {safeMessage: error.message})
         // Error will be handled by caller
       } else if (!isNetworkError(error)) {
@@ -271,7 +286,7 @@ export function useDeleteDraftMutation() {
       draft: app.bsky.draft.defs.Draft
     }) => {
       // Delete from server first - if this fails, we keep local media for retry
-      await client.call(app.bsky.draft.deleteDraft, {id: draftId})
+      await client.call(appBskyDraftDeleteDraft, {id: draftId})
     },
     onSuccess: async (_, {draft}) => {
       // Only delete local media after server deletion succeeds
@@ -283,7 +298,7 @@ export function useDeleteDraftMutation() {
         }
         if (post.embedGallery) {
           for (const item of post.embedGallery.items) {
-            if (!bsky.isType(app.bsky.draft.defs.draftEmbedImage, item))
+            if (!bsky.isType(appBskyDraftDefsDraftEmbedImage, item))
               continue
             await storage.deleteMediaFromLocal(item.localRef.path)
           }
@@ -321,7 +336,7 @@ export function useCleanupPublishedDraftMutation() {
         mediaFileCount: originalLocalRefs.size,
       })
       // Delete from server first
-      await client.call(app.bsky.draft.deleteDraft, {
+      await client.call(appBskyDraftDeleteDraft, {
         id: draftId,
       })
       logger.debug('deleted draft from server', {draftId})

@@ -11,7 +11,8 @@ import {
   getContentLanguages,
 } from '#/state/preferences/languages'
 import {isCampusDiscoverFeed} from '#/state/queries/discover-feed'
-import {app} from '#/lexicons'
+import {type app} from '#/lexicons'
+import {main as appBskyFeedGetFeed} from '#/lexicons/app/bsky/feed/getFeed'
 import {type FeedAPI, type FeedAPIResponse} from './types'
 import {
   createBskyFeedHeaders,
@@ -47,7 +48,7 @@ export class CustomFeedAPI implements FeedAPI {
   async peekLatest(): Promise<app.bsky.feed.defs.FeedViewPost> {
     const contentLangs = getContentLanguages().join(',')
     const data = await this.client.call(
-      app.bsky.feed.getFeed,
+      appBskyFeedGetFeed,
       {
         ...this.params,
         limit: 1,
@@ -82,7 +83,7 @@ export class CustomFeedAPI implements FeedAPI {
     const data =
       this.client.did || isCampusDiscover
         ? await this.client.call(
-            app.bsky.feed.getFeed,
+            appBskyFeedGetFeed,
             {
               ...this.params,
               cursor,
@@ -176,7 +177,7 @@ async function getFeedOrNull(
 ): Promise<app.bsky.feed.getFeed.$OutputBody | null> {
   try {
     return await getLoggedOutAppviewClient(includeDeviceSessionHeaders).call(
-      app.bsky.feed.getFeed,
+      appBskyFeedGetFeed,
       params,
       {
         signal,

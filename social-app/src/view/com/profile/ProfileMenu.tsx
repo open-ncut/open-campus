@@ -19,6 +19,7 @@ import {useSession} from '#/state/session'
 import {EventStopper} from '#/view/com/util/EventStopper'
 import {Button, ButtonIcon} from '#/components/Button'
 import {useDialogControl} from '#/components/Dialog'
+import {createLazyDialog} from '#/components/Dialog/LazyDialog'
 import {UserAddRemoveListsDialog} from '#/components/dialogs/lists/UserAddRemoveListsDialog'
 import {StarterPackDialog} from '#/components/dialogs/StarterPackDialog'
 import {ArrowOutOfBoxModified_Stroke2_Corner2_Rounded as ArrowOutOfBoxIcon} from '#/components/icons/ArrowOutOfBox'
@@ -61,16 +62,35 @@ import {VerificationCreatePrompt} from '#/components/verification/VerificationCr
 import {VerificationRemovePrompt} from '#/components/verification/VerificationRemovePrompt'
 import {useAnalytics} from '#/analytics'
 import {IS_WEB} from '#/env'
-import {useActorStatus, useLiveNowConfig} from '#/features/liveNow'
-import {EditLiveDialog} from '#/features/liveNow/components/EditLiveDialog'
-import {GoLiveDialog} from '#/features/liveNow/components/GoLiveDialog'
-import {GoLiveDisabledDialog} from '#/features/liveNow/components/GoLiveDisabledDialog'
+import {useActorStatus, useLiveNowConfig} from '#/features/liveNow/status'
 import {
   ReportLinkDialog,
   useReportableProfileLinks,
 } from '#/features/profileLinks'
 import {type app} from '#/lexicons'
 import {useDevMode} from '#/storage/hooks/dev-mode'
+
+const LazyGoLiveDisabledDialog = createLazyDialog(
+  () =>
+    import('#/features/liveNow/components/GoLiveDisabledDialog').then(
+      m => m.GoLiveDisabledDialog,
+    ),
+  props => props.control,
+)
+const LazyEditLiveDialog = createLazyDialog(
+  () =>
+    import('#/features/liveNow/components/EditLiveDialog').then(
+      m => m.EditLiveDialog,
+    ),
+  props => props.control,
+)
+const LazyGoLiveDialog = createLazyDialog(
+  () =>
+    import('#/features/liveNow/components/GoLiveDialog').then(
+      m => m.GoLiveDialog,
+    ),
+  props => props.control,
+)
 
 let ProfileMenu = ({
   profile,
@@ -642,18 +662,18 @@ let ProfileMenu = ({
         verifications={currentAccountVerifications}
       />
       {status.isDisabled ? (
-        <GoLiveDisabledDialog
+        <LazyGoLiveDisabledDialog
           control={goLiveDisabledDialogControl}
           status={status}
         />
       ) : status.isActive ? (
-        <EditLiveDialog
+        <LazyEditLiveDialog
           control={goLiveDialogControl}
           status={status}
           embed={status.embed}
         />
       ) : (
-        <GoLiveDialog control={goLiveDialogControl} profile={profile} />
+        <LazyGoLiveDialog control={goLiveDialogControl} profile={profile} />
       )}
     </EventStopper>
   )

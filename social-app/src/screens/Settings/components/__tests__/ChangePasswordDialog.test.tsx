@@ -1,7 +1,9 @@
 import {act} from 'react'
 import {fireEvent, render, screen} from '@testing-library/react-native'
 
-import {com} from '#/lexicons'
+import {
+  main as comAtprotoServerResetPassword,
+} from '#/lexicons/com/atproto/server/resetPassword'
 import {ChangePasswordDialog} from '../ChangePasswordDialog'
 
 const mockCall = jest.fn()
@@ -175,7 +177,7 @@ describe('ChangePasswordDialog', () => {
     fillCodeStage()
     await submit()
 
-    expect(mockCall).toHaveBeenCalledWith(com.atproto.server.resetPassword, {
+    expect(mockCall).toHaveBeenCalledWith(comAtprotoServerResetPassword, {
       token: 'ABCDE-23456',
       password: 'new-password',
     })

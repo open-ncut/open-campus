@@ -8,6 +8,7 @@ import {
   dangerousGetPostShadow,
   updatePostShadow,
 } from '#/state/cache/post-shadow'
+import {registerPostShadowScanner,registerProfileShadowScanner} from '#/state/cache/shadow-scanners'
 import {findAllPostsInQueryData as findAllPostsInBookmarksQueryData} from '#/state/queries/bookmarks/useBookmarksQuery'
 import {
   findAllPostsInQueryData as findAllPostsInExploreFeedPreviewsQueryData,
@@ -36,7 +37,10 @@ import {
   embedViewRecordToPostView,
   getEmbeddedPost,
 } from '#/state/queries/util'
-import {app} from '#/lexicons'
+import {type app} from '#/lexicons'
+import {
+  threadItemPost as appBskyUnspeccedDefsThreadItemPost,
+} from '#/lexicons/app/bsky/unspecced/defs'
 import * as bsky from '#/types/bsky'
 
 export function createCacheMutator({
@@ -92,7 +96,7 @@ export function createCacheMutator({
           const parent = thread[i]
 
           if (
-            !bsky.isType(app.bsky.unspecced.defs.threadItemPost, parent.value)
+            !bsky.isType(appBskyUnspeccedDefsThreadItemPost, parent.value)
           )
             continue
           if (parent.uri !== parentUri) continue
@@ -130,7 +134,7 @@ export function createCacheMutator({
           const isParentBelowRoot = parent.depth > 0
           const optimisticReply = replies.at(0)
           const opIsReplier = bsky.isType(
-            app.bsky.unspecced.defs.threadItemPost,
+            appBskyUnspeccedDefsThreadItemPost,
             optimisticReply?.value,
           )
             ? opDid === optimisticReply.value.post.author.did
@@ -189,7 +193,7 @@ export function createCacheMutator({
           for (let i = 0; i < thread.length; i++) {
             const existingPost = thread[i]
             if (
-              !bsky.isType(app.bsky.unspecced.defs.threadItemPost, post.value)
+              !bsky.isType(appBskyUnspeccedDefsThreadItemPost, post.value)
             )
               continue
 
@@ -306,7 +310,7 @@ export function* findAllPostsInQueryData(
     const {thread} = queryData
 
     for (const item of thread) {
-      if (bsky.isType(app.bsky.unspecced.defs.threadItemPost, item.value)) {
+      if (bsky.isType(appBskyUnspeccedDefsThreadItemPost, item.value)) {
         if (didOrHandleUriMatches(atUri, item.value.post)) {
           yield item.value.post
         }
@@ -335,7 +339,7 @@ export function* findAllProfilesInQueryData(
     const {thread} = queryData
 
     for (const item of thread) {
-      if (bsky.isType(app.bsky.unspecced.defs.threadItemPost, item.value)) {
+      if (bsky.isType(appBskyUnspeccedDefsThreadItemPost, item.value)) {
         if (item.value.post.author.did === did) {
           yield item.value.post.author
         }
@@ -367,7 +371,7 @@ export function useUpdatePostThreadThreadgateQueryCache() {
         for (let i = 0; i < thread.length; i++) {
           const item = thread[i]
 
-          if (!bsky.isType(app.bsky.unspecced.defs.threadItemPost, item.value))
+          if (!bsky.isType(appBskyUnspeccedDefsThreadItemPost, item.value))
             continue
 
           if (item.depth === 0) {
@@ -403,3 +407,6 @@ export function useUpdatePostThreadThreadgateQueryCache() {
     [qc, context],
   )
 }
+
+registerProfileShadowScanner(findAllProfilesInQueryData)
+registerPostShadowScanner(findAllPostsInQueryData)

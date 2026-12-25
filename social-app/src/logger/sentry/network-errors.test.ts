@@ -6,9 +6,11 @@ import {
   isExpectedSentryNetworkError,
   type SentryErrorEvent as ErrorEvent,
 } from '#/logger/sentry/network-errors'
-import {com} from '#/lexicons'
+import {
+  main as comAtprotoServerDescribeServer,
+} from '#/lexicons/com/atproto/server/describeServer'
 
-const method = getMain(com.atproto.server.describeServer)
+const method = getMain(comAtprotoServerDescribeServer)
 
 /** An `XrpcResponseError` for a response that carried no JSON error payload. */
 function statusOnlyError(status: number) {

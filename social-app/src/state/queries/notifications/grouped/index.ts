@@ -6,6 +6,7 @@ import {
   useInfiniteQuery,
 } from '@tanstack/react-query'
 
+import {registerPostShadowScanner,registerProfileShadowScanner} from '#/state/cache/shadow-scanners'
 import {useModerationOpts} from '#/state/preferences/moderation-opts'
 import {STALE} from '#/state/queries'
 import {useContentFilterPrefQuery} from '#/state/queries/content-filters'
@@ -40,7 +41,13 @@ import {
 } from '#/state/queries/util'
 import {useAppviewClient, useSession} from '#/state/session'
 import {useThreadgateHiddenReplyUris} from '#/state/threadgate-hidden-replies'
-import {app} from '#/lexicons'
+import {type app} from '#/lexicons'
+import {
+  main as appBskyActorGetProfiles,
+} from '#/lexicons/app/bsky/actor/getProfiles'
+import {
+  main as appBskyNotificationGetGroupedNotifications,
+} from '#/lexicons/app/bsky/notification/getGroupedNotifications'
 import type * as bsky from '#/types/bsky'
 
 export type {
@@ -129,7 +136,7 @@ export async function peekGroupedNotifications(
   feed: GroupedNotificationsFeed,
 ): Promise<GroupedNotificationsPeek> {
   const requestedAt = Date.now()
-  const res = await client.call(app.bsky.notification.getGroupedNotifications, {
+  const res = await client.call(appBskyNotificationGetGroupedNotifications, {
     feed,
     limit: 1,
   })
@@ -177,7 +184,7 @@ export function useGroupedNotificationsQuery({
     async queryFn({pageParam}): Promise<LoadedGroupedNotificationsPage> {
       const requestedAt = Date.now()
       const res = await client.call(
-        app.bsky.notification.getGroupedNotifications,
+        appBskyNotificationGetGroupedNotifications,
         {
           feed,
           limit: PAGE_SIZE,
@@ -306,7 +313,7 @@ export function useGroupActorsQuery({
     staleTime: STALE.INFINITY,
     queryKey: createGroupActorsQueryKey({notificationId}),
     async queryFn({pageParam}): Promise<GroupActorsPage> {
-      const res = await client.call(app.bsky.actor.getProfiles, {
+      const res = await client.call(appBskyActorGetProfiles, {
         actors: pageParam,
       })
       return createGroupActorsPage(pageParam, res.profiles)
@@ -464,3 +471,6 @@ export function* findAllProfilesInQueryData(
     }
   }
 }
+
+registerProfileShadowScanner(findAllProfilesInQueryData)
+registerPostShadowScanner(findAllPostsInQueryData)

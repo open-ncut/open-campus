@@ -7,9 +7,13 @@ import {
   useQueryClient,
 } from '@tanstack/react-query'
 
+import {registerProfileShadowScanner} from '#/state/cache/shadow-scanners'
 import {STALE} from '#/state/queries'
 import {useAppviewClient} from '#/state/session'
-import {app} from '#/lexicons'
+import {type app} from '#/lexicons'
+import {
+  main as appBskyGraphGetSuggestedFollowsByActor,
+} from '#/lexicons/app/bsky/graph/getSuggestedFollowsByActor'
 import type * as bsky from '#/types/bsky'
 
 const suggestedFollowsQueryKeyRoot = 'suggested-follows'
@@ -35,7 +39,7 @@ export function useSuggestedFollowsByActorQuery({
     queryKey: suggestedFollowsByActorQueryKey(did),
     queryFn: async () => {
       const data = await client.call(
-        app.bsky.graph.getSuggestedFollowsByActor,
+        appBskyGraphGetSuggestedFollowsByActor,
         {
           actor: did as DidString,
         },
@@ -151,3 +155,5 @@ function* findAllProfilesInSuggestedFollowsByActorQueryData(
     }
   }
 }
+
+registerProfileShadowScanner(findAllProfilesInQueryData)

@@ -41,7 +41,11 @@ import {
   useSettleAtTop,
 } from '#/features/followingV2/home/useSettleAtTop'
 import {useSettleScrollHandlers} from '#/features/followingV2/home/useSettleScrollHandlers'
-import {app} from '#/lexicons'
+import {type app} from '#/lexicons'
+import {main as appBskyFeedGetFeed} from '#/lexicons/app/bsky/feed/getFeed'
+import {
+  main as appBskyFeedGetTimeline,
+} from '#/lexicons/app/bsky/feed/getTimeline'
 import {
   FOLLOWING_SNAPSHOT_VERSION,
   type FollowingSnapshot,
@@ -181,11 +185,11 @@ const mockClient = {
 }
 
 function endpointOf(method: unknown, params: {feed?: string}) {
-  if (method === app.bsky.feed.getTimeline) return 'timeline'
-  if (method === app.bsky.feed.getFeed && params.feed === DISCOVER_FEED_URI) {
+  if (method === appBskyFeedGetTimeline) return 'timeline'
+  if (method === appBskyFeedGetFeed && params.feed === DISCOVER_FEED_URI) {
     return 'discover'
   }
-  if (method === app.bsky.feed.getFeed && params.feed === CUSTOM) {
+  if (method === appBskyFeedGetFeed && params.feed === CUSTOM) {
     return 'custom'
   }
   throw new Error('Unexpected request')
@@ -1674,7 +1678,7 @@ describe('staging new posts on Home Following', () => {
     method: unknown,
     params: {cursor?: string; since?: string; limit: number},
   ) {
-    if (method !== app.bsky.feed.getTimeline) {
+    if (method !== appBskyFeedGetTimeline) {
       throw new Error('Unexpected request')
     }
     if (params.limit === 1) {

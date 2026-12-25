@@ -1,3 +1,3 @@
-import {toast} from 'sonner'
+import {dismissToast} from '#/components/Toast/webToast'
 
-export const dismiss = toast.dismiss
+export const dismiss = dismissToast

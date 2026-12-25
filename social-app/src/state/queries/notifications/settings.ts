@@ -9,7 +9,19 @@ import {
 import {logger} from '#/logger'
 import {useAppviewClient, useChatClient} from '#/state/session'
 import * as Toast from '#/components/Toast'
-import {app, chat} from '#/lexicons'
+import {type app, type chat} from '#/lexicons'
+import {
+  main as appBskyNotificationGetPreferences,
+} from '#/lexicons/app/bsky/notification/getPreferences'
+import {
+  main as appBskyNotificationPutPreferencesV2,
+} from '#/lexicons/app/bsky/notification/putPreferencesV2'
+import {
+  main as chatBskyNotificationGetPreferences,
+} from '#/lexicons/chat/bsky/notification/getPreferences'
+import {
+  main as chatBskyNotificationPutPreferences,
+} from '#/lexicons/chat/bsky/notification/putPreferences'
 
 const RQKEY_ROOT = 'notification-settings'
 const RQKEY_APP = [RQKEY_ROOT, 'app']
@@ -68,7 +80,7 @@ export function useNotificationSettingsQuery({
   return useQuery({
     queryKey: RQKEY_APP,
     queryFn: async (): Promise<AppNotificationSettingsPreferences> => {
-      const data = await client.call(app.bsky.notification.getPreferences)
+      const data = await client.call(appBskyNotificationGetPreferences)
       return appPreferencesWithoutChat(data.preferences)
     },
     enabled,
@@ -83,7 +95,7 @@ export function useChatNotificationSettingsQuery({
   return useQuery({
     queryKey: RQKEY_CHAT,
     queryFn: async (): Promise<ChatNotificationSettingsPreferences> => {
-      const data = await client.call(chat.bsky.notification.getPreferences)
+      const data = await client.call(chatBskyNotificationGetPreferences)
       return chatPreferencesForSettings(data.preferences)
     },
     enabled,
@@ -104,12 +116,12 @@ export function useNotificationSettingsUpdateMutation() {
       await Promise.all([
         hasUpdates(appUpdate)
           ? appviewClient.call(
-              app.bsky.notification.putPreferencesV2,
+              appBskyNotificationPutPreferencesV2,
               appUpdate,
             )
           : undefined,
         hasUpdates(chatUpdate)
-          ? chatClient.call(chat.bsky.notification.putPreferences, chatUpdate)
+          ? chatClient.call(chatBskyNotificationPutPreferences, chatUpdate)
           : undefined,
       ])
     },

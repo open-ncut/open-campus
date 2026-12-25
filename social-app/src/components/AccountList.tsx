@@ -17,7 +17,7 @@ import {ChevronRight_Stroke2_Corner0_Rounded as ChevronIcon} from '#/components/
 import {PlusLarge_Stroke2_Corner0_Rounded as PlusIcon} from '#/components/icons/Plus'
 import {ProfileBadges} from '#/components/ProfileBadges'
 import {Text} from '#/components/Typography'
-import {useActorStatus} from '#/features/liveNow'
+import {useActorStatus} from '#/features/liveNow/status'
 import {type app} from '#/lexicons'
 
 export function AccountList({

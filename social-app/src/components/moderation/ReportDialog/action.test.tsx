@@ -2,7 +2,12 @@ import {type ReactNode} from 'react'
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query'
 import {act, renderHook, waitFor} from '@testing-library/react-native'
 
-import {com, tools} from '#/lexicons'
+import {
+  main as comAtprotoModerationCreateReport,
+} from '#/lexicons/com/atproto/moderation/createReport'
+import {
+  reasonMisleadingSpam as toolsOzoneReportDefsReasonMisleadingSpam,
+} from '#/lexicons/tools/ozone/report/defs'
 import {useSubmitReportMutation} from './action'
 import {initialState, type ReportState} from './state'
 import {type ParsedReportSubject} from './types'
@@ -32,7 +37,7 @@ const state = {
   ...initialState,
   selectedOption: {
     title: 'Spam',
-    reason: tools.ozone.report.defs.reasonMisleadingSpam.value,
+    reason: toolsOzoneReportDefsReasonMisleadingSpam.value,
   },
   selectedLabeler: {
     creator: {did: labelerDid, handle: 'labeler.test'},
@@ -99,9 +104,9 @@ describe('useSubmitReportMutation', () => {
       await waitFor(() => expect(result.current.isSuccess).toBe(true))
       expect(mockCall).toHaveBeenCalledTimes(1)
       expect(mockCall).toHaveBeenCalledWith(
-        com.atproto.moderation.createReport,
+        comAtprotoModerationCreateReport,
         {
-          reasonType: tools.ozone.report.defs.reasonMisleadingSpam.value,
+          reasonType: toolsOzoneReportDefsReasonMisleadingSpam.value,
           reason: 'some details',
           subject: {
             $type: 'com.atproto.repo.strongRef',
@@ -131,7 +136,7 @@ describe('useSubmitReportMutation', () => {
 
     await waitFor(() => expect(result.current.isSuccess).toBe(true))
     expect(mockCall).toHaveBeenCalledWith(
-      com.atproto.moderation.createReport,
+      comAtprotoModerationCreateReport,
       expect.objectContaining({reason: 'some details'}),
       expect.objectContaining({service: null}),
     )

@@ -3,7 +3,10 @@ import {
   type ReportCategoryConfig,
   type ReportOption,
 } from '#/components/moderation/ReportDialog/utils/useReportOptions'
-import {type app, tools} from '#/lexicons'
+import {type app} from '#/lexicons'
+import {
+  reasonSexualNCII as toolsOzoneReportDefsReasonSexualNCII,
+} from '#/lexicons/tools/ozone/report/defs'
 
 export type NciiQualification = {
   isDepicted?: boolean
@@ -126,7 +129,7 @@ export function reducer(state: ReportState, action: ReportAction): ReportState {
     case 'selectOption': {
       const requiresQualification =
         action.externalNciiForm !== false &&
-        action.option.reason === tools.ozone.report.defs.reasonSexualNCII.value
+        action.option.reason === toolsOzoneReportDefsReasonSexualNCII.value
       return {
         ...state,
         selectedOption: action.option,

@@ -18,7 +18,10 @@ import {MediaInsetBorder} from '#/components/MediaInsetBorder'
 import {useStarterPackLink} from '#/components/StarterPack/StarterPackCard'
 import {SubtleHover} from '#/components/SubtleHover'
 import {Text} from '#/components/Typography'
-import {app} from '#/lexicons'
+import {type app} from '#/lexicons'
+import {
+  main as appBskyGraphStarterpack,
+} from '#/lexicons/app/bsky/graph/starterpack'
 import * as bsky from '#/types/bsky'
 
 export function StarterPackCard({
@@ -45,7 +48,7 @@ export function StarterPackCard({
   const record = view.record
   const isOwnStarterPack = view.creator?.did === currentAccount?.did
 
-  if (!bsky.isType(app.bsky.graph.starterpack, record)) {
+  if (!bsky.isType(appBskyGraphStarterpack, record)) {
     return null
   }
 

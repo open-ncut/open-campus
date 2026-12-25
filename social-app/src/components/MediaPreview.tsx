@@ -12,7 +12,10 @@ import {MediaInsetBorder} from '#/components/MediaInsetBorder'
 import * as PeekMenu from '#/components/PeekMenu'
 import {Text} from '#/components/Typography'
 import {PlayButtonIcon} from '#/components/video/PlayButtonIcon'
-import {app} from '#/lexicons'
+import {type app} from '#/lexicons'
+import {
+  viewImage as appBskyEmbedGalleryViewImage,
+} from '#/lexicons/app/bsky/embed/gallery'
 import * as bsky from '#/types/bsky'
 
 /**
@@ -55,7 +58,7 @@ export function Embed({
     const tiles: React.ReactNode[] = []
     for (const item of e.view.items) {
       if (tiles.length >= 4) break
-      if (!bsky.isType(app.bsky.embed.gallery.viewImage, item)) continue
+      if (!bsky.isType(appBskyEmbedGalleryViewImage, item)) continue
       if (peekable) {
         const image: app.bsky.embed.images.ViewImage = {
           thumb: item.thumbnail,

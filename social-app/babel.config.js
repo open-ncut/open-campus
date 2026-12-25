@@ -76,6 +76,15 @@ const workletsPluginOptions = {
  * @returns {import("@babel/core").InputOptions}
  */
 module.exports = function (api) {
+  const isWeb = api.caller(caller => caller?.platform === 'web')
+  const workletsOptions = isWeb
+    ? {
+        bundleMode: false,
+        omitNativeOnlyData: true,
+        strictGlobal: true,
+      }
+    : workletsPluginOptions
+
   return {
     presets: [
       [
@@ -120,7 +129,7 @@ module.exports = function (api) {
         : []),
 
       stripSymbolLocs,
-      ['react-native-worklets/plugin', workletsPluginOptions], // NOTE: this plugin MUST be last
+      ['react-native-worklets/plugin', workletsOptions], // NOTE: this plugin MUST be last
     ],
   }
 }

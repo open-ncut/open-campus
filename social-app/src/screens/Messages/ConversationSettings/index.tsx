@@ -56,7 +56,16 @@ import * as Toast from '#/components/Toast'
 import {Text} from '#/components/Typography'
 import {useAnalytics} from '#/analytics'
 import {IS_WEB} from '#/env'
-import {chat} from '#/lexicons'
+import {type chat} from '#/lexicons'
+import {
+  groupConvoMember as chatBskyActorDefsGroupConvoMember,
+} from '#/lexicons/chat/bsky/actor/defs'
+import {
+  groupConvo as chatBskyConvoDefsGroupConvo,
+} from '#/lexicons/chat/bsky/convo/defs'
+import {
+  main as chatBskyConvoUnlockConvo,
+} from '#/lexicons/chat/bsky/convo/unlockConvo'
 import * as bsky from '#/types/bsky'
 import {InviteLinkDialog} from '../components/InviteLinkDialog'
 import {AddMembersLink} from './AddMembersLink'
@@ -182,7 +191,7 @@ function isGroupMember(
   // Kind is missing when the account has been deleted.
   return (
     member.kind === undefined ||
-    bsky.isType(chat.bsky.actor.defs.groupConvoMember, member.kind)
+    bsky.isType(chatBskyActorDefsGroupConvoMember, member.kind)
   )
 }
 
@@ -420,7 +429,7 @@ function SettingsHeader({
     isPending: isLocking,
   } = useLockConvo(convoId, {
     onSuccess: (data, {silent}) => {
-      if (!bsky.isType(chat.bsky.convo.defs.groupConvo, data.convo.kind)) return
+      if (!bsky.isType(chatBskyConvoDefsGroupConvo, data.convo.kind)) return
       if (silent) return
       if (data.convo.kind.lockStatus === 'locked') {
         ax.metric('groupchat:owner:lock', {convoId})
@@ -435,7 +444,7 @@ function SettingsHeader({
         logger.error('Failed to lock group chat', {message: e})
         Toast.show(l`Failed to lock group chat`, {type: 'error'})
       } else if (
-        matchXrpcError(e, chat.bsky.convo.unlockConvo) ===
+        matchXrpcError(e, chatBskyConvoUnlockConvo) ===
         'ConvoLockedByModeration'
       ) {
         Toast.show(l`This chat is locked by a moderation action`, {

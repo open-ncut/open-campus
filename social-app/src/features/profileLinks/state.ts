@@ -15,7 +15,9 @@ import {STALE} from '#/state/queries'
 import {createQueryKey} from '#/state/queries/util'
 import {usePdsClient} from '#/state/session'
 import {useAgeAssurance} from '#/ageAssurance'
-import {app} from '#/lexicons'
+import {type app} from '#/lexicons'
+import {main as appBskyActorLink} from '#/lexicons/app/bsky/actor/link'
+import {main as appBskyActorProfile} from '#/lexicons/app/bsky/actor/profile'
 import {
   filterModeratedLinkViews,
   linksFromProfileView,
@@ -66,7 +68,7 @@ export function useOwnProfileLinksQuery(did: DidString, {enabled = true} = {}) {
     queryFn: async (): Promise<ProfileLink[]> => {
       let refs: StrongRef[] | undefined
       try {
-        const res = await pdsClient.get(app.bsky.actor.profile, {repo: did})
+        const res = await pdsClient.get(appBskyActorProfile, {repo: did})
         refs = res.value.links
       } catch (e) {
         if (isRecordNotFoundError(e)) return []
@@ -75,7 +77,7 @@ export function useOwnProfileLinksQuery(did: DidString, {enabled = true} = {}) {
       const records = await Promise.all(
         (refs ?? []).map(async ref => {
           try {
-            const res = await pdsClient.get(app.bsky.actor.link, {
+            const res = await pdsClient.get(appBskyActorLink, {
               repo: did,
               rkey: new AtUri(ref.uri).rkey,
             })
@@ -138,11 +140,11 @@ export function useWriteProfileLinks() {
           createdAt: toDatetimeString(new Date()),
         }
         const res = before?.uri
-          ? await pdsClient.put(app.bsky.actor.link, record, {
+          ? await pdsClient.put(appBskyActorLink, record, {
               repo: did,
               rkey: new AtUri(before.uri).rkey,
             })
-          : await pdsClient.create(app.bsky.actor.link, record, {repo: did})
+          : await pdsClient.create(appBskyActorLink, record, {repo: did})
         return {uri: res.uri, cid: res.cid}
       }),
     )
@@ -156,7 +158,7 @@ export function useWriteProfileLinks() {
       try {
         await Promise.all(
           removed.map(link =>
-            pdsClient.delete(app.bsky.actor.link, {
+            pdsClient.delete(appBskyActorLink, {
               repo: did,
               rkey: new AtUri(link.uri!).rkey,
             }),

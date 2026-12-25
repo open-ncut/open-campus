@@ -18,7 +18,9 @@ import BroadcastChannel from '#/lib/broadcast'
 import {resetBadgeCount} from '#/lib/notifications/notifications'
 import {useModerationOpts} from '#/state/preferences/moderation-opts'
 import {useAppviewClient, useSession} from '#/state/session'
-import {app} from '#/lexicons'
+import {
+  main as appBskyNotificationUpdateSeen,
+} from '#/lexicons/app/bsky/notification/updateSeen'
 import {type Notification, type UnreadCheck} from './types'
 import {
   fetchUnreadCheckPage,
@@ -159,7 +161,7 @@ export function Provider({children}: React.PropsWithChildren<{}>) {
     return {
       async markAllRead({seenAt}) {
         // update server
-        await client.call(app.bsky.notification.updateSeen, {
+        await client.call(appBskyNotificationUpdateSeen, {
           // toISOString always emits the Z-suffixed form the format requires
           seenAt: seenAt.toISOString() as ISODatetimeString,
         })

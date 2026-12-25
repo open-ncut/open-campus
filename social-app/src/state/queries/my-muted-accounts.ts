@@ -5,8 +5,10 @@ import {
   useInfiniteQuery,
 } from '@tanstack/react-query'
 
+import {registerProfileShadowScanner} from '#/state/cache/shadow-scanners'
 import {useAppviewClient} from '#/state/session'
-import {app} from '#/lexicons'
+import {type app} from '#/lexicons'
+import {main as appBskyGraphGetMutes} from '#/lexicons/app/bsky/graph/getMutes'
 
 const RQKEY_ROOT = 'my-muted-accounts'
 export const RQKEY = () => [RQKEY_ROOT]
@@ -23,7 +25,7 @@ export function useMyMutedAccountsQuery() {
   >({
     queryKey: RQKEY(),
     async queryFn({pageParam}: {pageParam: RQPageParam}) {
-      return await client.call(app.bsky.graph.getMutes, {
+      return await client.call(appBskyGraphGetMutes, {
         limit: 30,
         cursor: pageParam,
       })
@@ -55,3 +57,5 @@ export function* findAllProfilesInQueryData(
     }
   }
 }
+
+registerProfileShadowScanner(findAllProfilesInQueryData)

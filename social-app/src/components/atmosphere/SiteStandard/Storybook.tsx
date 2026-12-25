@@ -11,7 +11,13 @@ import {
   PublicationCard,
 } from '#/components/atmosphere/SiteStandard/Publication'
 import {H1, H2} from '#/components/Typography'
-import {type app, site} from '#/lexicons'
+import {type app} from '#/lexicons'
+import {
+  $type as siteStandardDocumentType,
+} from '#/lexicons/site/standard/document'
+import {
+  $type as siteStandardPublicationType,
+} from '#/lexicons/site/standard/publication'
 
 const IMAGE =
   'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAIAAAAmkwkpAAAAGklEQVR42mOQ9bsBRLpX9gMRAwoHQkGEUDgAaFoYGUn9uwMAAAAASUVORK5CYII='
@@ -29,7 +35,7 @@ const publication = {
   logo: IMAGE,
   associatedRefs: [
     {
-      uri: `at://${author.did}/${site.standard.publication.$type}/storybook`,
+      uri: `at://${author.did}/${siteStandardPublicationType}/storybook`,
       cid: 'bafyreicl6ujc6ncfktctxxroxognfn7d2fqavvrryoc2lv6m4i6hpbkfti',
     },
   ],
@@ -48,7 +54,7 @@ const document = {
   publisher: publication,
   associatedRefs: [
     {
-      uri: `at://${author.did}/${site.standard.document.$type}/storybook`,
+      uri: `at://${author.did}/${siteStandardDocumentType}/storybook`,
       cid: 'bafyreig3yg2msah74sgvow25uxddqbabex3f3mh6hysess3w5kmgiv6zqy',
     },
     ...publication.associatedRefs,

@@ -19,7 +19,12 @@ import {Loader} from '#/components/Loader'
 import * as Toast from '#/components/Toast'
 import {Text} from '#/components/Typography'
 import {IS_NATIVE} from '#/env'
-import {com} from '#/lexicons'
+import {
+  main as comAtprotoServerRequestPasswordReset,
+} from '#/lexicons/com/atproto/server/requestPasswordReset'
+import {
+  main as comAtprotoServerResetPassword,
+} from '#/lexicons/com/atproto/server/resetPassword'
 
 enum Stages {
   RequestCode = 'RequestCode',
@@ -85,7 +90,7 @@ function Inner({
     setError('')
     setIsProcessing(true)
     try {
-      await client.call(com.atproto.server.requestPasswordReset, {
+      await client.call(comAtprotoServerRequestPasswordReset, {
         email: currentAccount.email,
       })
       setStage(Stages.ChangePassword)
@@ -125,7 +130,7 @@ function Inner({
     setError('')
     setIsProcessing(true)
     try {
-      await client.call(com.atproto.server.resetPassword, {
+      await client.call(comAtprotoServerResetPassword, {
         token: formattedCode,
         password: newPassword,
       })
@@ -152,7 +157,7 @@ function Inner({
           l`Unable to contact your service. Please check your internet connection and try again.`,
         )
       } else if (
-        matchXrpcError(e, com.atproto.server.resetPassword) === 'InvalidToken'
+        matchXrpcError(e, comAtprotoServerResetPassword) === 'InvalidToken'
       ) {
         setError(l`This confirmation code is not valid. Please try again.`)
       } else {

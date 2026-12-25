@@ -9,7 +9,20 @@ import {
   type ParentPost,
   type PostGroup,
 } from '#/state/queries/notifications/grouped/types'
-import {app} from '#/lexicons'
+import {type app} from '#/lexicons'
+import {
+  profileViewBasic as appBskyActorDefsProfileViewBasic,
+} from '#/lexicons/app/bsky/actor/defs'
+import {
+  blockedPost as appBskyFeedDefsBlockedPost,
+  generatorView as appBskyFeedDefsGeneratorView,
+  notFoundPost as appBskyFeedDefsNotFoundPost,
+  postView as appBskyFeedDefsPostView,
+} from '#/lexicons/app/bsky/feed/defs'
+import {
+  starterPackViewBasic as appBskyGraphDefsStarterPackViewBasic,
+} from '#/lexicons/app/bsky/graph/defs'
+import * as appBskyNotificationGetGroupedNotifications from '#/lexicons/app/bsky/notification/getGroupedNotifications'
 import * as bsky from '#/types/bsky'
 
 type OutputBody = app.bsky.notification.getGroupedNotifications.$OutputBody
@@ -19,7 +32,7 @@ type PostView = app.bsky.feed.defs.PostView
 type GeneratorView = app.bsky.feed.defs.GeneratorView
 type StarterPackView = app.bsky.graph.defs.StarterPackViewBasic
 
-const defs = app.bsky.notification.getGroupedNotifications
+const defs = appBskyNotificationGetGroupedNotifications
 
 /**
  * Lookups built from a page's `relatedViews`, plus the viewer to exclude from
@@ -92,17 +105,17 @@ function createContext(
     starterPacks: new Map(),
   }
   for (const view of relatedViews ?? []) {
-    if (bsky.isType(app.bsky.actor.defs.profileViewBasic, view)) {
+    if (bsky.isType(appBskyActorDefsProfileViewBasic, view)) {
       ctx.profiles.set(view.did, view)
-    } else if (bsky.isType(app.bsky.feed.defs.postView, view)) {
+    } else if (bsky.isType(appBskyFeedDefsPostView, view)) {
       ctx.posts.set(view.uri, {type: 'post', post: view})
-    } else if (bsky.isType(app.bsky.feed.defs.blockedPost, view)) {
+    } else if (bsky.isType(appBskyFeedDefsBlockedPost, view)) {
       ctx.posts.set(view.uri, {type: 'blocked'})
-    } else if (bsky.isType(app.bsky.feed.defs.notFoundPost, view)) {
+    } else if (bsky.isType(appBskyFeedDefsNotFoundPost, view)) {
       ctx.posts.set(view.uri, {type: 'notFound'})
-    } else if (bsky.isType(app.bsky.feed.defs.generatorView, view)) {
+    } else if (bsky.isType(appBskyFeedDefsGeneratorView, view)) {
       ctx.generators.set(view.uri, view)
-    } else if (bsky.isType(app.bsky.graph.defs.starterPackViewBasic, view)) {
+    } else if (bsky.isType(appBskyGraphDefsStarterPackViewBasic, view)) {
       ctx.starterPacks.set(view.uri, view)
     }
   }

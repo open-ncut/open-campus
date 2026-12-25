@@ -8,7 +8,10 @@ import {
 
 import {createQueryKey} from '#/state/queries/util'
 import {useAppviewClient} from '#/state/session'
-import {app} from '#/lexicons'
+import {type app} from '#/lexicons'
+import {
+  main as appBskyGraphGetListsWithMembership,
+} from '#/lexicons/app/bsky/graph/getListsWithMembership'
 
 export type ListWithMembership =
   app.bsky.graph.getListsWithMembership.ListWithMembership
@@ -35,7 +38,7 @@ export function useListsWithMembershipQuery({
   >({
     queryKey: createListsWithMembershipQueryKey({actor: actor ?? ''}),
     queryFn: async ({pageParam}: {pageParam?: string}) => {
-      return await client.call(app.bsky.graph.getListsWithMembership, {
+      return await client.call(appBskyGraphGetListsWithMembership, {
         // the enabled flag prevents this from running until actor is set
         actor: actor! as AtIdentifierString,
         limit: 50,

@@ -19,7 +19,10 @@ pub(super) fn routes(state: &AppState) -> Router<AppState> {
             "/admin/labelers",
             get(labeler::admin_list_labelers).post(labeler::admin_add_labeler),
         )
-        .route("/admin/labelers/{did}", delete(labeler::admin_remove_labeler))
+        .route(
+            "/admin/labelers/{did}",
+            delete(labeler::admin_remove_labeler),
+        )
         .route("/admin/share/stats", get(share::share_stats))
         .route(
             "/admin/notifications/system",

@@ -1,6 +1,10 @@
 import {type Client} from '@atproto/lex'
 
-import {app} from '#/lexicons'
+import {type app} from '#/lexicons'
+import {main as appBskyFeedGetFeed} from '#/lexicons/app/bsky/feed/getFeed'
+import {
+  main as appBskyFeedGetTimeline,
+} from '#/lexicons/app/bsky/feed/getTimeline'
 import {FALLBACK_MARKER_POST, HomeFeedAPI} from './home'
 
 jest.mock('#/state/preferences/languages', () => ({
@@ -27,14 +31,14 @@ function createHomeApi({
       method: unknown,
       params: {cursor?: string; since?: string; limit: number},
     ) => {
-      if (method === app.bsky.feed.getTimeline) {
+      if (method === appBskyFeedGetTimeline) {
         return {
           cursor: timelineCursor,
           startCursor,
           feed: [post(`timeline-${bounds(params)}`)],
         }
       }
-      if (method === app.bsky.feed.getFeed) {
+      if (method === appBskyFeedGetFeed) {
         return {cursor: 'next', feed: [post(`discover-${params.cursor}`)]}
       }
       throw new Error('Unexpected request')
@@ -46,7 +50,7 @@ function createHomeApi({
   const requested = () =>
     call.mock.calls.map(
       ([method, params]) =>
-        `${method === app.bsky.feed.getTimeline ? 'timeline' : 'discover'} ${bounds(params)}`,
+        `${method === appBskyFeedGetTimeline ? 'timeline' : 'discover'} ${bounds(params)}`,
     )
   return {api, requested}
 }

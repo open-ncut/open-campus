@@ -7,7 +7,13 @@ import {
 
 import {logger} from '#/logger'
 import {useChatClient} from '#/state/session'
-import {chat} from '#/lexicons'
+import {type chat} from '#/lexicons'
+import {
+  groupConvo as chatBskyConvoDefsGroupConvo,
+} from '#/lexicons/chat/bsky/convo/defs'
+import {
+  main as chatBskyGroupRemoveMembers,
+} from '#/lexicons/chat/bsky/group/removeMembers'
 import * as bsky from '#/types/bsky'
 import {RQKEY as CONVO_KEY} from './conversation'
 import {RQKEY_ROOT as CONVO_LIST_KEY} from './list-conversations'
@@ -29,7 +35,7 @@ export function useRemoveFromGroupChat(
   return useMutation({
     mutationFn: async ({members}: {members: string[]}) => {
       if (!convoId) throw new Error('No convoId provided')
-      return await client.call(chat.bsky.group.removeMembers, {
+      return await client.call(chatBskyGroupRemoveMembers, {
         convoId,
         // callers pass already-resolved actor dids
         members: members as DidString[],
@@ -55,7 +61,7 @@ export function useRemoveFromGroupChat(
           if (!prev) return
           const nextMembers = prev.members.filter(m => !members.includes(m.did))
           const removed = prev.members.length - nextMembers.length
-          if (!bsky.isType(chat.bsky.convo.defs.groupConvo, prev.kind)) {
+          if (!bsky.isType(chatBskyConvoDefsGroupConvo, prev.kind)) {
             return {...prev, members: nextMembers}
           }
           return {
@@ -83,7 +89,7 @@ export function useRemoveFromGroupChat(
                 m => !members.includes(m.did),
               )
               const removed = convo.members.length - nextMembers.length
-              if (!bsky.isType(chat.bsky.convo.defs.groupConvo, convo.kind)) {
+              if (!bsky.isType(chatBskyConvoDefsGroupConvo, convo.kind)) {
                 return {...convo, members: nextMembers}
               }
               return {

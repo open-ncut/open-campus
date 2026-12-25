@@ -1,7 +1,6 @@
 import {type Insets} from 'react-native'
 import {type Service} from '@atproto/lex'
 import {type DidString} from '@atproto/syntax'
-import {api} from '@bsky/sdk'
 
 import {IS_WEB, OPEN_CAMPUS_CLOSED} from '#/env'
 import {
@@ -100,9 +99,9 @@ export const MAX_DISPLAY_NAME = 64
 export const MAX_DESCRIPTION = 256
 export const MAX_PRONOUNS = 20
 
-export const MAX_GRAPHEME_LENGTH = 300
+export const MAX_GRAPHEME_LENGTH = 2000
 
-export const MAX_DRAFT_GRAPHEME_LENGTH = 1000
+export const MAX_DRAFT_GRAPHEME_LENGTH = 2000
 
 export const MAX_DM_GRAPHEME_LENGTH = 1000
 
@@ -183,6 +182,8 @@ export const BACK_HITSLOP = HITSLOP_30
 export const MAX_POST_LINES = 25
 
 export const BSKY_APP_ACCOUNT_DID = 'did:plc:z72i7hdynmk6r22z27h6tvur'
+export const BLUESKY_MODERATION_DID =
+  'did:plc:ar7c4by46qjdydhdevvrndac' as DidString
 
 export const BSKY_FEED_OWNER_DIDS = [
   BSKY_APP_ACCOUNT_DID,
@@ -340,7 +341,7 @@ export const CHAT_PROXY_SERVICE: Service = `${CHAT_PROXY_DID}#bsky_chat`
  * that labeler's creator did instead, so this is a per-call option rather than a
  * client-level one like {@link CHAT_PROXY_SERVICE}.
  */
-export const MOD_PROXY_SERVICE: Service = `${MOD_PROXY_DID || api.moderation.did}#atproto_labeler`
+export const MOD_PROXY_SERVICE: Service = `${MOD_PROXY_DID || BLUESKY_MODERATION_DID}#atproto_labeler`
 
 /**
  * The notification service's proxy target, in the `did#service_id` form a lex

@@ -454,6 +454,7 @@ async function downloadImage(
 const MIME_TO_EXT: Record<string, string> = {
   'image/jpeg': 'jpg',
   'image/webp': 'webp',
+  'image/avif': 'avif',
   'image/png': 'png',
   'image/gif': 'gif',
 }

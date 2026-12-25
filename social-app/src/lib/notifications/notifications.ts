@@ -19,7 +19,13 @@ import {type SessionAccount, usePdsClient, useSession} from '#/state/session'
 import {useAgeAssurance} from '#/ageAssurance'
 import {useAnalytics} from '#/analytics'
 import {IS_DEV, IS_NATIVE, OPEN_CAMPUS_CLOSED} from '#/env'
-import {app} from '#/lexicons'
+import {type app} from '#/lexicons'
+import {
+  main as appBskyNotificationRegisterPush,
+} from '#/lexicons/app/bsky/notification/registerPush'
+import {
+  main as appBskyNotificationUnregisterPush,
+} from '#/lexicons/app/bsky/notification/unregisterPush'
 
 /**
  * A resumed single-use account client with the service origin used to pick the
@@ -82,7 +88,7 @@ async function _registerPushToken({
       platform: payload.platform,
     })
 
-    await client.call(app.bsky.notification.registerPush, payload, {
+    await client.call(appBskyNotificationRegisterPush, payload, {
       service: NOTIF_SERVICE,
     })
 
@@ -373,7 +379,7 @@ export async function unregisterPushToken(clients: TemporaryPushClient[]) {
     if (token) {
       for (const {client, service} of clients) {
         await client.call(
-          app.bsky.notification.unregisterPush,
+          appBskyNotificationUnregisterPush,
           {
             serviceDid: pushServiceDid(service),
             platform: Platform.OS,

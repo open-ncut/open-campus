@@ -3,8 +3,6 @@ import {type QueryClient, queryOptions, useQuery} from '@tanstack/react-query'
 import {
   type LinkResolvers,
   type ResolvedLink,
-  resolveGif,
-  resolveLink,
 } from '#/lib/api/resolve'
 import {STALE} from '#/state/queries/index'
 import {useAppviewClient, useChatClient} from '#/state/session'
@@ -20,7 +18,10 @@ export function resolveLinkQueryOptions(clients: LinkResolvers, url: string) {
   return queryOptions({
     staleTime: STALE.HOURS.ONE,
     queryKey: RQKEY_LINK(url),
-    queryFn: () => resolveLink(clients, url),
+    queryFn: async () => {
+      const {resolveLink} = await import('#/lib/api/resolve')
+      return await resolveLink(clients, url)
+    },
   })
 }
 
@@ -53,6 +54,7 @@ export function useResolveGifQuery(gif: Gif) {
     staleTime: STALE.HOURS.ONE,
     queryKey: RQKEY_GIF(gif.url),
     queryFn: async () => {
+      const {resolveGif} = await import('#/lib/api/resolve')
       return await resolveGif(gif)
     },
   })
@@ -62,6 +64,7 @@ export function fetchResolveGifQuery(queryClient: QueryClient, gif: Gif) {
     staleTime: STALE.HOURS.ONE,
     queryKey: RQKEY_GIF(gif.url),
     queryFn: async () => {
+      const {resolveGif} = await import('#/lib/api/resolve')
       return await resolveGif(gif)
     },
   })

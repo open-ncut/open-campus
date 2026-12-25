@@ -17,7 +17,9 @@ import {Loader} from '#/components/Loader'
 import {Text} from '#/components/Typography'
 import {useAnalytics} from '#/analytics'
 import {IS_WEB, OPEN_CAMPUS_CLOSED} from '#/env'
-import {com} from '#/lexicons'
+import {
+  main as comAtprotoServerResetPassword,
+} from '#/lexicons/com/atproto/server/resetPassword'
 import {FormContainer} from './FormContainer'
 
 export const SetNewPasswordForm = ({
@@ -71,7 +73,7 @@ export const SetNewPasswordForm = ({
        * pins the host to the official campus service.
        */
       const client = createServiceClient(effectiveServiceUrl)
-      await client.call(com.atproto.server.resetPassword, {
+      await client.call(comAtprotoServerResetPassword, {
         token: formattedCode,
         password,
       })

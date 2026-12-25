@@ -8,7 +8,10 @@ import {useStarterPackQuery} from '#/state/queries/starter-packs'
 import {useSubjectPreviewProfile} from '#/screens/ModerationInbox/components/hooks/useSubjectPreviewProfile'
 import {atoms as a} from '#/alf'
 import {Text} from '#/components/Typography'
-import {app, type tools} from '#/lexicons'
+import {type tools} from '#/lexicons'
+import {
+  main as appBskyGraphStarterpack,
+} from '#/lexicons/app/bsky/graph/starterpack'
 import * as bsky from '#/types/bsky'
 import {canShowBskyRecordSnapshot} from './bskyRecordSnapshot'
 import {BskyRecordSnapshotPreview} from './BskyRecordSnapshotPreview'
@@ -41,10 +44,10 @@ export function StarterPackSubjectPreview({
     report.subject.cid === query.data.cid
       ? query.data
       : undefined
-  const record = bsky.matches(app.bsky.graph.starterpack, report.record)
+  const record = bsky.matches(appBskyGraphStarterpack, report.record)
     ? report.record
     : starterPack &&
-        bsky.matches(app.bsky.graph.starterpack, starterPack.record)
+        bsky.matches(appBskyGraphStarterpack, starterPack.record)
       ? starterPack.record
       : undefined
   const contentModeration = new ModerationDecision()

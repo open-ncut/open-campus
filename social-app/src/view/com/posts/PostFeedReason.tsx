@@ -14,7 +14,11 @@ import {Repost_Stroke2_Corner3_Rounded as RepostIcon} from '#/components/icons/R
 import {Link} from '#/components/Link'
 import {ProfileHoverCard} from '#/components/ProfileHoverCard'
 import {Text} from '#/components/Typography'
-import {app} from '#/lexicons'
+import {type app} from '#/lexicons'
+import {
+  reasonPin as appBskyFeedDefsReasonPin,
+  reasonRepost as appBskyFeedDefsReasonRepost,
+} from '#/lexicons/app/bsky/feed/defs'
 import * as bsky from '#/types/bsky'
 import {FeedNameText} from '../util/FeedInfoText'
 
@@ -65,7 +69,7 @@ export function PostFeedReason({
     )
   }
 
-  if (bsky.isType(app.bsky.feed.defs.reasonRepost, reason)) {
+  if (bsky.isType(appBskyFeedDefsReasonRepost, reason)) {
     const isOwner = reason.by.did === currentAccount?.did
     const reposter = createSanitizedDisplayName(
       reason.by,
@@ -104,7 +108,7 @@ export function PostFeedReason({
     )
   }
 
-  if (bsky.isType(app.bsky.feed.defs.reasonPin, reason)) {
+  if (bsky.isType(appBskyFeedDefsReasonPin, reason)) {
     return (
       <View style={styles.includeReason}>
         <PinIcon

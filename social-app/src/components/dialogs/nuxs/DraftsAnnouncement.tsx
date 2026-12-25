@@ -87,7 +87,7 @@ export function DraftsAnnouncement() {
           </View>
           <Image
             accessibilityIgnoresInvertColors
-            source={require('../../../../assets/images/drafts_announcement_nux.webp')}
+            source={require('../../../../assets/images/drafts_announcement_nux.avif')}
             style={[
               a.w_full,
               {

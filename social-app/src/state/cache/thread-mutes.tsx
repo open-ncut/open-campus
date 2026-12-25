@@ -8,7 +8,9 @@ import {
 import {type AtUriString} from '@atproto/syntax'
 
 import * as persisted from '#/state/persisted'
-import {app} from '#/lexicons'
+import {
+  main as appBskyGraphMuteThread,
+} from '#/lexicons/app/bsky/graph/muteThread'
 import {useAppviewClient, useSession} from '../session'
 
 type StateContext = Map<string, boolean>
@@ -89,7 +91,7 @@ function useMigrateMutes(setThreadMute: SetStateContext) {
           setThreadMute(root, true)
 
           await client
-            .call(app.bsky.graph.muteThread, {
+            .call(appBskyGraphMuteThread, {
               // the persisted list only ever holds post at-uris
               root: root as AtUriString,
             })

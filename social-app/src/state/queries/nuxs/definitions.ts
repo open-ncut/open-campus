@@ -1,5 +1,3 @@
-import type zod from 'zod'
-
 import {type BaseNux} from '#/state/queries/nuxs/types'
 
 export enum Nux {
@@ -94,7 +92,12 @@ export type AppNux = BaseNux<
     }
 >
 
-export const NuxSchemas: Record<Nux, zod.ZodObject<any> | undefined> = {
+export type NuxSchema = {
+  safeParse: (value: unknown) => {success: boolean}
+  parse: (value: unknown) => unknown
+}
+
+export const NuxSchemas: Record<Nux, NuxSchema | undefined> = {
   [Nux.NeueTypography]: undefined,
   [Nux.ExploreInterestsCard]: undefined,
   [Nux.InitialVerificationAnnouncement]: undefined,

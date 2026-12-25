@@ -3,9 +3,11 @@ import {describe, expect, test} from '@jest/globals'
 
 import {AbortError} from '#/lib/async/cancelable'
 import {isNetworkError} from '#/lib/network-error'
-import {com} from '#/lexicons'
+import {
+  main as comAtprotoServerDescribeServer,
+} from '#/lexicons/com/atproto/server/describeServer'
 
-const method = getMain(com.atproto.server.describeServer)
+const method = getMain(comAtprotoServerDescribeServer)
 
 describe('isNetworkError', () => {
   test.each([

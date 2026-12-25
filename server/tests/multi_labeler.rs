@@ -365,7 +365,13 @@ async fn multi_labeler_lifecycle_scoping_query_and_moderation_isolation() {
 
     // Also emit a default campus labeler label on the post
     db.with_conn(|conn| {
-        labels::emit_label(conn, &state.config, &post_uri, Some(&post_cid), labels::LABEL_SPAM)
+        labels::emit_label(
+            conn,
+            &state.config,
+            &post_uri,
+            Some(&post_cid),
+            labels::LABEL_SPAM,
+        )
     })
     .unwrap();
 
@@ -558,4 +564,3 @@ async fn multi_labeler_lifecycle_scoping_query_and_moderation_isolation() {
     .await;
     assert!(revoked_profile["associated"].get("labeler").is_none());
 }
-

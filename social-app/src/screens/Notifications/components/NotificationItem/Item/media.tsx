@@ -11,7 +11,16 @@ import {Image} from '#/components/images/AuthenticatedImage'
 import {Text} from '#/components/Typography'
 import {PlayButtonIcon} from '#/components/video/PlayButtonIcon'
 import {IS_WEB} from '#/env'
-import {app} from '#/lexicons'
+import {type app} from '#/lexicons'
+import {
+  view as appBskyEmbedGalleryView,
+  viewImage as appBskyEmbedGalleryViewImage,
+} from '#/lexicons/app/bsky/embed/gallery'
+import {view as appBskyEmbedImagesView} from '#/lexicons/app/bsky/embed/images'
+import {
+  view as appBskyEmbedRecordWithMediaView,
+} from '#/lexicons/app/bsky/embed/recordWithMedia'
+import {view as appBskyEmbedVideoView} from '#/lexicons/app/bsky/embed/video'
 import * as bsky from '#/types/bsky'
 import {useItemContext} from './Root'
 
@@ -52,25 +61,25 @@ export function usePostMediaBlurred(post: app.bsky.feed.defs.PostView) {
 export function getPostThumbnails(
   embed: app.bsky.feed.defs.PostView['embed'],
 ): Thumbnail[] {
-  const media = bsky.isType(app.bsky.embed.recordWithMedia.view, embed)
+  const media = bsky.isType(appBskyEmbedRecordWithMediaView, embed)
     ? embed.media
     : embed
 
-  if (bsky.isType(app.bsky.embed.images.view, media)) {
+  if (bsky.isType(appBskyEmbedImagesView, media)) {
     return media.images.map(image => ({
       uri: image.thumb,
       alt: image.alt,
       isPlayable: false,
     }))
   }
-  if (bsky.isType(app.bsky.embed.gallery.view, media)) {
+  if (bsky.isType(appBskyEmbedGalleryView, media)) {
     return media.items.flatMap(item =>
-      bsky.isType(app.bsky.embed.gallery.viewImage, item)
+      bsky.isType(appBskyEmbedGalleryViewImage, item)
         ? [{uri: item.thumbnail, alt: item.alt, isPlayable: false}]
         : [],
     )
   }
-  if (bsky.isType(app.bsky.embed.video.view, media)) {
+  if (bsky.isType(appBskyEmbedVideoView, media)) {
     return [{uri: media.thumbnail, alt: media.alt ?? '', isPlayable: true}]
   }
   // External link/GIF previews are not loaded in closed mode.

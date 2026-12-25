@@ -1,6 +1,8 @@
 import {type RichText} from '@bsky/sdk/richtext'
 
-import {app} from '#/lexicons'
+import {
+  link as appBskyRichtextFacetLink,
+} from '#/lexicons/app/bsky/richtext/facet'
 import * as bsky from '#/types/bsky'
 import {linkRequiresWarning} from './url-helpers'
 
@@ -16,7 +18,7 @@ export function richTextToString(rt: RichText, loose: boolean): string {
   for (const segment of rt.segments()) {
     const link = segment.link
 
-    if (link && bsky.matches(app.bsky.richtext.facet.link, link)) {
+    if (link && bsky.matches(appBskyRichtextFacetLink, link)) {
       const href = link.uri
       const text = segment.text
 

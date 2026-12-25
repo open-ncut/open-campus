@@ -1,10 +1,9 @@
-import {TID} from '@atproto/common-web'
 import {type Client} from '@atproto/lex'
 import {PasswordSession} from '@atproto/lex-password-session'
 import {toDatetimeString} from '@atproto/syntax'
-import {overwriteSavedFeeds, setPersonalDetails, upsertProfile} from '@bsky/sdk'
 
 import {networkRetry} from '#/lib/async/retry'
+import {TID} from '#/lib/atprotoCommonWeb'
 import {
   DISCOVER_SAVED_FEED,
   IS_PROD_SERVICE,
@@ -174,9 +173,10 @@ function snapshotNewAccount(
 }
 
 function savePersonalDetails(client: Client, birthDate: Date) {
-  return retryPostSignupTask('set birthDate', 3, () =>
-    client.call(setPersonalDetails, {birthDate}),
-  )
+  return retryPostSignupTask('set birthDate', 3, async () => {
+    const {setPersonalDetails} = await import('@bsky/sdk')
+    return client.call(setPersonalDetails, {birthDate})
+  })
 }
 
 function initializeProfile(
@@ -191,8 +191,9 @@ function initializeProfile(
     isProd: boolean
   },
 ) {
-  return retryPostSignupTask('set initial profile', 3, () =>
-    client.call(upsertProfile, prev => {
+  return retryPostSignupTask('set initial profile', 3, async () => {
+    const {upsertProfile} = await import('@bsky/sdk')
+    return client.call(upsertProfile, prev => {
       const next: Partial<app.bsky.actor.profile.Main> = prev || {}
       if (isProd) {
         next.displayName = handle
@@ -201,17 +202,18 @@ function initializeProfile(
         next.createdAt = prev?.createdAt || toDatetimeString(new Date())
       }
       return next
-    }),
-  )
+    })
+  })
 }
 
 function initializeSavedFeeds(client: Client) {
-  return retryPostSignupTask('set initial feeds', 1, () =>
-    client.call(overwriteSavedFeeds, [
+  return retryPostSignupTask('set initial feeds', 1, async () => {
+    const {overwriteSavedFeeds} = await import('@bsky/sdk')
+    return client.call(overwriteSavedFeeds, [
       {...DISCOVER_SAVED_FEED, id: TID.nextStr()},
       {...TIMELINE_SAVED_FEED, id: TID.nextStr()},
-    ]),
-  )
+    ])
+  })
 }
 
 function restrictChatAfterAgeAssurance(

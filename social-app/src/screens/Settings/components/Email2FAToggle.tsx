@@ -7,7 +7,7 @@ import {useDialogControl} from '#/components/Dialog'
 import {
   EmailDialogScreenID,
   useEmailDialogControl,
-} from '#/components/dialogs/EmailDialog'
+} from '#/components/dialogs/EmailDialog/useEmailDialogControl'
 import {DisableEmail2FADialog} from './DisableEmail2FADialog'
 import * as SettingsList from './SettingsList'
 

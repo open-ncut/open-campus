@@ -10,9 +10,8 @@ import {
   usePhotoLibraryPermission,
   useVideoLibraryPermission,
 } from '#/lib/hooks/usePermissions'
-import {openCamera, openUnifiedPicker} from '#/lib/media/picker'
 import {useCurrentAccountProfile} from '#/state/queries/useCurrentAccountProfile'
-import {MAX_GALLERY_IMAGES} from '#/view/com/composer/state/composer'
+import {MAX_GALLERY_IMAGES} from '#/view/com/composer/state/constants'
 import {UserAvatar} from '#/view/com/util/UserAvatar'
 import {atoms as a, native, useTheme, web} from '#/alf'
 import {Button} from '#/components/Button'
@@ -67,6 +66,7 @@ export function ComposerPrompt() {
       }
 
       const selectionCountRemaining = MAX_GALLERY_IMAGES
+      const {openUnifiedPicker} = await import('#/lib/media/picker')
       const {assets, canceled} = await sheetWrapper(
         openUnifiedPicker({selectionCountRemaining}),
       )
@@ -116,6 +116,7 @@ export function ComposerPrompt() {
         }
       }
 
+      const {openCamera} = await import('#/lib/media/picker')
       const image = await openCamera({
         mediaTypes: 'images',
       })

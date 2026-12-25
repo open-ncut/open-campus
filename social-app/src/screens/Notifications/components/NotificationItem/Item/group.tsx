@@ -28,7 +28,7 @@ import {
 } from '#/state/queries/notifications/grouped/group-actors'
 import {type NotificationType} from '#/state/queries/notifications/types'
 import {formatCount} from '#/view/com/util/numeric/format'
-import {PreviewableUserAvatar} from '#/view/com/util/UserAvatar'
+import {PreviewableUserAvatar} from '#/view/com/util/UserAvatarInteractive'
 import {atoms as a, useTheme} from '#/alf'
 import {Button} from '#/components/Button'
 import {TinyChevronBottom_Stroke2_Corner0_Rounded as TinyChevronIcon} from '#/components/icons/TinyChevronBottom'

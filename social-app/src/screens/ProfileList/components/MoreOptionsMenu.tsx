@@ -41,7 +41,12 @@ import {
 import * as Toast from '#/components/Toast'
 import {useAnalytics} from '#/analytics'
 import {IS_WEB} from '#/env'
-import {app} from '#/lexicons'
+import {type app} from '#/lexicons'
+import {
+  curatelist as appBskyGraphDefsCuratelist,
+  modlist as appBskyGraphDefsModlist,
+  referencelist as appBskyGraphDefsReferencelist,
+} from '#/lexicons/app/bsky/graph/defs'
 
 export function MoreOptionsMenu({
   list,
@@ -66,10 +71,10 @@ export function MoreOptionsMenu({
   const {mutateAsync: muteList} = useListMuteMutation()
   const {mutateAsync: blockList} = useListBlockMutation()
 
-  const isCurateList = list.purpose === app.bsky.graph.defs.curatelist.value
-  const isModList = list.purpose === app.bsky.graph.defs.modlist.value
+  const isCurateList = list.purpose === appBskyGraphDefsCuratelist.value
+  const isModList = list.purpose === appBskyGraphDefsModlist.value
   const isReferenceList =
-    list.purpose === app.bsky.graph.defs.referencelist.value
+    list.purpose === appBskyGraphDefsReferencelist.value
   const isBlocking = !!list.viewer?.blocked
   const isMuting = !!list.viewer?.muted
   const isPinned = Boolean(savedFeedConfig?.pinned)

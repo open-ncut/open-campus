@@ -19,7 +19,9 @@ import {useGlobalDialogsControlContext} from '#/components/dialogs/Context'
 import {Image} from '#/components/images/AuthenticatedImage'
 import {AnalyticsContext, useAnalyticsBase, utils} from '#/analytics'
 import {IS_NATIVE, IS_WEB} from '#/env'
-import {com} from '#/lexicons'
+import {
+  main as comAtprotoServerGetSession,
+} from '#/lexicons/com/atproto/server/getSession'
 import {emitSessionDropped} from '../events'
 import {getPublicAppviewClient} from './clients'
 import {createSessionBundleAndCreateAccount} from './create-account'
@@ -501,7 +503,7 @@ export function Provider({children}: React.PropsWithChildren<{}>) {
       .bundle as unknown as SessionBundle
     const signal = cancelPendingTask()
     /* getSession targets the PDS; only the persisted account fields are patched. */
-    const data = await bundle.pdsClient.call(com.atproto.server.getSession, {})
+    const data = await bundle.pdsClient.call(comAtprotoServerGetSession, {})
     if (signal.aborted) return
     store.dispatch({
       type: 'partial-refresh-session',

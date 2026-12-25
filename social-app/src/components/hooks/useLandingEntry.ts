@@ -4,10 +4,16 @@ import {httpStarterPackUriToAtUri} from '#/lib/strings/starter-pack'
 import {useSetActiveStarterPack} from '#/state/shell/landing'
 
 export function useLandingEntry() {
-  const [ready, setReady] = useState(false)
+  const [ready, setReady] = useState(
+    () =>
+      typeof window !== 'undefined' &&
+      !httpStarterPackUriToAtUri(window.location.href),
+  )
   const setActiveStarterPack = useSetActiveStarterPack()
 
   useEffect(() => {
+    if (ready) return
+
     const href = window.location.href
     const url = new URL(href)
 
@@ -25,7 +31,7 @@ export function useLandingEntry() {
     }
 
     setReady(true)
-  }, [setActiveStarterPack])
+  }, [ready, setActiveStarterPack])
 
   return ready
 }

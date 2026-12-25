@@ -43,7 +43,7 @@ import {AvatarStackWithFetch} from '#/components/AvatarStack'
 import {Button, ButtonText} from '#/components/Button'
 import {useIsFindContactsFeatureEnabledBasedOnGeolocation} from '#/components/contacts/country-allowlist'
 import {useDialogControl} from '#/components/Dialog'
-import {SwitchAccountDialog} from '#/components/dialogs/SwitchAccount'
+import {createLazyDialog} from '#/components/Dialog/LazyDialog'
 import {Accessibility_Stroke2_Corner2_Rounded as AccessibilityIcon} from '#/components/icons/Accessibility'
 import {Beaker_Stroke2_Corner2_Rounded as BeakerIcon} from '#/components/icons/Beaker'
 import {Bell_Stroke2_Corner0_Rounded as NotificationIcon} from '#/components/icons/Bell'
@@ -77,10 +77,18 @@ import * as Toast from '#/components/Toast'
 import {Text} from '#/components/Typography'
 import {useAnalytics} from '#/analytics'
 import {IS_INTERNAL, IS_IOS, IS_NATIVE, OPEN_CAMPUS_CLOSED} from '#/env'
-import {useActorStatus} from '#/features/liveNow'
+import {useActorStatus} from '#/features/liveNow/status'
 import {type app} from '#/lexicons'
 import {device, useStorage} from '#/storage'
 import {useActivitySubscriptionsNudged} from '#/storage/hooks/activity-subscriptions-nudged'
+
+const LazySwitchAccountDialog = createLazyDialog(
+  () =>
+    import('#/components/dialogs/SwitchAccount').then(
+      m => m.SwitchAccountDialog,
+    ),
+  props => props.control,
+)
 
 type Props = NativeStackScreenProps<CommonNavigatorParams, 'Settings'>
 export function SettingsScreen({}: Props) {
@@ -358,7 +366,7 @@ export function SettingsScreen({}: Props) {
         confirmButtonColor="negative"
       />
 
-      <SwitchAccountDialog control={switchAccountControl} />
+      <LazySwitchAccountDialog control={switchAccountControl} />
     </Layout.Screen>
   )
 }

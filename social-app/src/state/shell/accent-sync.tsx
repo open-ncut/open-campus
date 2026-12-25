@@ -2,9 +2,10 @@ import {useCallback, useEffect, useRef} from 'react'
 
 import {logger} from '#/logger'
 import {
-  readAccentPref,
+  parseAccentPref,
   useSetAccentPrefMutation,
 } from '#/state/queries/accent-pref'
+import {useRawPreferencesQuery} from '#/state/queries/raw-preferences'
 import {usePdsClient} from '#/state/session'
 import {type AccentId} from '#/alf/accentPresets'
 import {useSetThemePrefs, useThemePrefs} from './color-mode'
@@ -16,6 +17,7 @@ import {useSetThemePrefs, useThemePrefs} from './color-mode'
  */
 export function useAccentSync() {
   const client = usePdsClient()
+  const rawPreferences = useRawPreferencesQuery()
   const {accent} = useThemePrefs()
   const {setAccent} = useSetThemePrefs()
   const {mutate: pushAccent} = useSetAccentPrefMutation()
@@ -26,43 +28,52 @@ export function useAccentSync() {
   }, [accent])
 
   const did = client.did
+  const startedDidRef = useRef<string | undefined>(undefined)
+  const localAtStartRef = useRef<AccentId>(accent)
+  const settledDidRef = useRef<string | undefined>(undefined)
 
   useEffect(() => {
-    if (!did) return
+    if (startedDidRef.current === did) return
+    startedDidRef.current = did
+    localAtStartRef.current = accentRef.current
+    settledDidRef.current = undefined
+  }, [did])
 
-    let cancelled = false
-    const localAtStart = accentRef.current
+  useEffect(() => {
+    if (!did || settledDidRef.current === did) return
+    if (rawPreferences.status === 'pending') return
 
-    void (async () => {
-      try {
-        const pref = await readAccentPref(client)
-        if (cancelled) return
+    settledDidRef.current = did
 
-        if (pref.accent) {
-          if (
-            accentRef.current === localAtStart &&
-            pref.accent !== localAtStart
-          ) {
-            setAccent(pref.accent)
-          }
-          return
-        }
-
-        if (!pref.found) {
-          // First sync for this account: keep the local choice.
-          pushAccent(accentRef.current)
-        }
-      } catch (error) {
-        logger.warn('Failed to load accent preference', {
-          safeMessage: error instanceof Error ? error.message : String(error),
-        })
-      }
-    })()
-
-    return () => {
-      cancelled = true
+    if (rawPreferences.status === 'error') {
+      const error = rawPreferences.error
+      logger.warn('Failed to load accent preference', {
+        safeMessage: error instanceof Error ? error.message : String(error),
+      })
+      return
     }
-  }, [client, did, setAccent, pushAccent])
+
+    const localAtStart = localAtStartRef.current
+    const pref = parseAccentPref(rawPreferences.data)
+    if (pref.accent) {
+      if (accentRef.current === localAtStart && pref.accent !== localAtStart) {
+        setAccent(pref.accent)
+      }
+      return
+    }
+
+    if (!pref.found) {
+      // First sync for this account: keep the local choice.
+      pushAccent(accentRef.current)
+    }
+  }, [
+    did,
+    rawPreferences.data,
+    rawPreferences.error,
+    rawPreferences.status,
+    setAccent,
+    pushAccent,
+  ])
 }
 
 export function useSetAccentSynced() {

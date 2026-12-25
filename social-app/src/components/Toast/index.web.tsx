@@ -1,8 +1,6 @@
-import {isValidElement} from 'react'
+import {isValidElement, lazy, Suspense, useEffect, useState} from 'react'
 import {nanoid} from 'nanoid/non-secure'
-import {toast as sonner, Toaster} from 'sonner'
 
-import {atoms as a} from '#/alf'
 import {DURATION} from '#/components/Toast/const'
 import {
   Icon as ToastIcon,
@@ -11,6 +9,12 @@ import {
   ToastConfigProvider,
 } from '#/components/Toast/Toast'
 import {type BaseToastOptions} from '#/components/Toast/types'
+import {
+  dismissToast,
+  hasPendingToasts,
+  showToast,
+  subscribeToastOutlet,
+} from '#/components/Toast/webToast'
 
 export {DURATION} from '#/components/Toast/const'
 export * from '#/components/Toast/Toast'
@@ -20,21 +24,33 @@ export {type ToastType} from '#/components/Toast/types'
  * Toasts are rendered in a global outlet, which is placed at the top of the
  * component tree.
  */
+const LazyWebToaster = lazy(() =>
+  import('#/components/Toast/WebToaster').then(m => ({
+    default: m.WebToaster,
+  })),
+)
+
 export function ToastOutlet() {
+  const [mounted, setMounted] = useState(false)
+
+  useEffect(() => {
+    if (hasPendingToasts()) setMounted(true)
+    return subscribeToastOutlet(() => setMounted(true))
+  }, [])
+
+  if (!mounted) return null
+
   return (
-    <Toaster
-      position="bottom-left"
-      gap={a.gap_sm.gap}
-      offset={a.p_xl.padding}
-      mobileOffset={a.p_xl.padding}
-    />
+    <Suspense fallback={null}>
+      <LazyWebToaster />
+    </Suspense>
   )
 }
 
 /**
  * Access the full Sonner API
  */
-export const api = sonner
+export const api = {dismiss: dismissToast}
 
 /**
  * Our base toast API, using the `Toast` export of this file.
@@ -46,7 +62,7 @@ export function show(
   const id = nanoid()
 
   if (typeof content === 'string') {
-    sonner(
+    showToast(
       <ToastConfigProvider id={id} type={type}>
         <ToastOuter>
           <ToastIcon />
@@ -61,7 +77,7 @@ export function show(
       },
     )
   } else if (isValidElement(content)) {
-    sonner(
+    showToast(
       <ToastConfigProvider id={id} type={type}>
         {content}
       </ToastConfigProvider>,

@@ -11,9 +11,9 @@ import {getCurrentRoute, isTab} from '#/lib/routes/helpers'
 import {makeProfileLink} from '#/lib/routes/links'
 import {type CommonNavigatorParams} from '#/lib/routes/types'
 import {useHomeBadge} from '#/state/home-badge'
-import {useUnreadMessageCount} from '#/state/queries/messages/list-conversations'
+import {useUnreadMessageCount} from '#/state/queries/messages/get-unread-counts'
 import {useUnreadNotifications} from '#/state/queries/notifications/unread'
-import {useProfileQuery} from '#/state/queries/profile'
+import {useProfileQuery} from '#/state/queries/profile-query'
 import {useSession} from '#/state/session'
 import {useShellLayout} from '#/state/shell/shell-layout'
 import {Link} from '#/view/com/util/Link'
@@ -22,8 +22,8 @@ import {atoms as a, useTheme} from '#/alf'
 import {CampusBrandLockup} from '#/components/auth/CampusBrandLockup'
 import {LoggedOutAuthButtons} from '#/components/auth/LoggedOutAuthButtons'
 import {useLoggedOutAuthActions} from '#/components/auth/useLoggedOutAuthActions'
-import {useDialogControl} from '#/components/Dialog'
-import {SwitchAccountDialog} from '#/components/dialogs/SwitchAccount'
+import {useDialogControl} from '#/components/Dialog/context'
+import {createLazyDialog} from '#/components/Dialog/LazyDialog'
 import {
   Bell_Filled_Corner0_Rounded as BellFilled,
   Bell_Stroke2_Corner0_Rounded as Bell,
@@ -45,6 +45,14 @@ import {useAgeAssurance} from '#/ageAssurance'
 import {useAnalytics} from '#/analytics'
 import {isFollowingV2HomeDotEnabled} from '#/features/followingV2/eligibility'
 import {styles} from './BottomBarStyles'
+
+const LazySwitchAccountDialog = createLazyDialog(
+  () =>
+    import('#/components/dialogs/SwitchAccount').then(
+      m => m.SwitchAccountDialog,
+    ),
+  props => props.control,
+)
 
 type NavItemValue = 'home' | 'search' | 'chat' | 'notifications' | 'profile'
 
@@ -72,7 +80,7 @@ export function BottomBarWeb() {
 
   return (
     <>
-      <SwitchAccountDialog control={accountSwitchControl} />
+      <LazySwitchAccountDialog control={accountSwitchControl} />
 
       <Animated.View
         role="navigation"

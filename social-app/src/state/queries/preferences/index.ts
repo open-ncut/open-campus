@@ -1,26 +1,6 @@
 import {useCallback} from 'react'
 import {type DidString} from '@atproto/syntax'
-import {
-  addSavedFeeds,
-  type BskyFeedViewPreference,
-  dismissNudges,
-  getPreferences,
-  overwriteSavedFeeds,
-  queueNudges,
-  removeMutedWord,
-  removeMutedWords,
-  removeSavedFeeds,
-  setActiveProgressGuide,
-  setAdultContentEnabled,
-  setContentLabelPref,
-  setFeedViewPrefs,
-  setIsBetaUser,
-  setThreadViewPrefs,
-  setVerificationPrefs,
-  updateMutedWord,
-  updateSavedFeeds,
-  upsertMutedWords,
-} from '@bsky/sdk'
+import {type BskyFeedViewPreference, type BskyPreferences} from '@bsky/sdk'
 import {type LabelPreference} from '@bsky/sdk/moderation'
 import {useMutation, useQuery, useQueryClient} from '@tanstack/react-query'
 
@@ -34,16 +14,27 @@ import {
   DEFAULT_THREAD_VIEW_PREFS,
 } from '#/state/queries/preferences/const'
 import {
+  hasSavedFeedsPrefV2,
+  parseV2ActorPreferences,
+} from '#/state/queries/preferences/parsePreferences'
+import {
   type ThreadViewPreferences,
   type UsePreferencesQueryResponse,
 } from '#/state/queries/preferences/types'
-import {createQueryKey} from '#/state/queries/util'
+import {createQueryKey} from '#/state/queries/query-key'
+import {
+  callGetActorPreferencesDeduped,
+  rawPreferencesQueryKey,
+} from '#/state/queries/raw-preferences'
 import {useAppviewClient, useChatClient, usePdsClient} from '#/state/session'
 import {applyLabelersToClient, saveLabelers} from '#/state/session/moderation'
 import {useAgeAssurance} from '#/ageAssurance'
 import {makeAgeRestrictedModerationPrefs} from '#/ageAssurance/util'
 import {useAnalytics} from '#/analytics'
-import {app} from '#/lexicons'
+import {type app} from '#/lexicons'
+import {
+  main as appBskyActorPutPreferences,
+} from '#/lexicons/app/bsky/actor/putPreferences'
 
 export * from '#/state/queries/preferences/const'
 export * from '#/state/queries/preferences/moderation'
@@ -56,6 +47,7 @@ export const preferencesQueryKey = createQueryKey(
 )
 
 export function usePreferencesQuery() {
+  const queryClient = useQueryClient()
   const client = usePdsClient()
   const appviewClient = useAppviewClient()
   const chatClient = useChatClient()
@@ -71,7 +63,15 @@ export function usePreferencesQuery() {
       if (!client.did) {
         return DEFAULT_LOGGED_OUT_PREFERENCES
       } else {
-        const res = await client.call(getPreferences)
+        const rawPrefs = await callGetActorPreferencesDeduped(client)
+        queryClient.setQueryData(rawPreferencesQueryKey, rawPrefs)
+        let res: BskyPreferences
+        if (hasSavedFeedsPrefV2(rawPrefs)) {
+          res = parseV2ActorPreferences(rawPrefs)
+        } else {
+          const {getPreferences} = await import('@bsky/sdk')
+          res = await client.call(getPreferences)
+        }
 
         const labelerDids = res.moderationPrefs.labelers.map(l => l.did)
 
@@ -156,7 +156,7 @@ export function useClearPreferencesMutation() {
 
   return useMutation({
     mutationFn: async () => {
-      await client.call(app.bsky.actor.putPreferences, {preferences: []})
+      await client.call(appBskyActorPutPreferences, {preferences: []})
       // triggers a refetch
       await queryClient.invalidateQueries({
         queryKey: preferencesQueryKey,
@@ -176,6 +176,7 @@ export function usePreferencesSetContentLabelMutation() {
     {label: string; visibility: LabelPreference; labelerDid: string | undefined}
   >({
     mutationFn: async ({label, visibility, labelerDid}) => {
+      const {setContentLabelPref} = await import('@bsky/sdk')
       await client.call(setContentLabelPref, {
         key: label,
         value: visibility,
@@ -204,6 +205,7 @@ export function useSetContentLabelMutation() {
       visibility: LabelPreference
       labelerDid?: string
     }) => {
+      const {setContentLabelPref} = await import('@bsky/sdk')
       await client.call(setContentLabelPref, {
         key: label,
         value: visibility,
@@ -223,6 +225,7 @@ export function usePreferencesSetAdultContentMutation() {
 
   return useMutation<void, unknown, {enabled: boolean}>({
     mutationFn: async ({enabled}) => {
+      const {setAdultContentEnabled} = await import('@bsky/sdk')
       await client.call(setAdultContentEnabled, enabled)
       // triggers a refetch
       await queryClient.invalidateQueries({
@@ -238,6 +241,7 @@ export function useSetFeedViewPreferencesMutation() {
 
   return useMutation<void, unknown, Partial<BskyFeedViewPreference>>({
     mutationFn: async prefs => {
+      const {setFeedViewPrefs} = await import('@bsky/sdk')
       /*
        * special handling here, merged into `feedViewPrefs` above, since
        * following was previously called `home`
@@ -263,6 +267,7 @@ export function useSetThreadViewPreferencesMutation({
 
   return useMutation<void, unknown, Partial<ThreadViewPreferences>>({
     mutationFn: async prefs => {
+      const {setThreadViewPrefs} = await import('@bsky/sdk')
       await client.call(setThreadViewPrefs, prefs)
       // triggers a refetch
       await queryClient.invalidateQueries({
@@ -280,6 +285,7 @@ export function useOverwriteSavedFeedsMutation() {
 
   return useMutation<void, unknown, app.bsky.actor.defs.SavedFeed[]>({
     mutationFn: async savedFeeds => {
+      const {overwriteSavedFeeds} = await import('@bsky/sdk')
       await client.call(overwriteSavedFeeds, savedFeeds)
       // triggers a refetch
       await queryClient.invalidateQueries({
@@ -299,6 +305,7 @@ export function useAddSavedFeedsMutation() {
     Pick<app.bsky.actor.defs.SavedFeed, 'type' | 'value' | 'pinned'>[]
   >({
     mutationFn: async savedFeeds => {
+      const {addSavedFeeds} = await import('@bsky/sdk')
       await client.call(addSavedFeeds, savedFeeds)
       // triggers a refetch
       await queryClient.invalidateQueries({
@@ -314,6 +321,7 @@ export function useRemoveFeedMutation() {
 
   return useMutation<void, unknown, Pick<app.bsky.actor.defs.SavedFeed, 'id'>>({
     mutationFn: async savedFeed => {
+      const {removeSavedFeeds} = await import('@bsky/sdk')
       await client.call(removeSavedFeeds, [savedFeed.id])
       // triggers a refetch
       await queryClient.invalidateQueries({
@@ -335,6 +343,9 @@ export function useReplaceForYouWithDiscoverFeedMutation() {
       forYouFeedConfig: app.bsky.actor.defs.SavedFeed | undefined
       discoverFeedConfig: app.bsky.actor.defs.SavedFeed | undefined
     }) => {
+      const {addSavedFeeds, removeSavedFeeds, updateSavedFeeds} = await import(
+        '@bsky/sdk'
+      )
       if (forYouFeedConfig) {
         await client.call(removeSavedFeeds, [forYouFeedConfig.id])
       }
@@ -368,6 +379,7 @@ export function useUpdateSavedFeedsMutation() {
 
   return useMutation<void, unknown, app.bsky.actor.defs.SavedFeed[]>({
     mutationFn: async feeds => {
+      const {updateSavedFeeds} = await import('@bsky/sdk')
       await client.call(updateSavedFeeds, feeds)
 
       // triggers a refetch
@@ -384,6 +396,7 @@ export function useUpsertMutedWordsMutation() {
 
   return useMutation({
     mutationFn: async (mutedWords: app.bsky.actor.defs.MutedWord[]) => {
+      const {upsertMutedWords} = await import('@bsky/sdk')
       await client.call(upsertMutedWords, mutedWords)
       // triggers a refetch
       await queryClient.invalidateQueries({
@@ -399,6 +412,7 @@ export function useUpdateMutedWordMutation() {
 
   return useMutation({
     mutationFn: async (mutedWord: app.bsky.actor.defs.MutedWord) => {
+      const {updateMutedWord} = await import('@bsky/sdk')
       await client.call(updateMutedWord, mutedWord)
       // triggers a refetch
       await queryClient.invalidateQueries({
@@ -414,6 +428,7 @@ export function useRemoveMutedWordMutation() {
 
   return useMutation({
     mutationFn: async (mutedWord: app.bsky.actor.defs.MutedWord) => {
+      const {removeMutedWord} = await import('@bsky/sdk')
       await client.call(removeMutedWord, mutedWord)
       // triggers a refetch
       await queryClient.invalidateQueries({
@@ -429,6 +444,7 @@ export function useRemoveMutedWordsMutation() {
 
   return useMutation({
     mutationFn: async (mutedWords: app.bsky.actor.defs.MutedWord[]) => {
+      const {removeMutedWords} = await import('@bsky/sdk')
       await client.call(removeMutedWords, mutedWords)
       // triggers a refetch
       await queryClient.invalidateQueries({
@@ -444,6 +460,7 @@ export function useQueueNudgesMutation() {
 
   return useMutation({
     mutationFn: async (nudges: string | string[]) => {
+      const {queueNudges} = await import('@bsky/sdk')
       await client.call(queueNudges, Array.isArray(nudges) ? nudges : [nudges])
       // triggers a refetch
       await queryClient.invalidateQueries({
@@ -459,6 +476,7 @@ export function useDismissNudgesMutation() {
 
   return useMutation({
     mutationFn: async (nudges: string | string[]) => {
+      const {dismissNudges} = await import('@bsky/sdk')
       await client.call(
         dismissNudges,
         Array.isArray(nudges) ? nudges : [nudges],
@@ -479,6 +497,7 @@ export function useSetActiveProgressGuideMutation() {
     mutationFn: async (
       guide: app.bsky.actor.defs.BskyAppProgressGuide | undefined,
     ) => {
+      const {setActiveProgressGuide} = await import('@bsky/sdk')
       await client.call(setActiveProgressGuide, guide)
       // triggers a refetch
       await queryClient.invalidateQueries({
@@ -494,6 +513,7 @@ export function useSetIsBetaUserMutation() {
 
   return useMutation({
     mutationFn: async (isBetaUser: boolean) => {
+      const {setIsBetaUser} = await import('@bsky/sdk')
       await client.call(setIsBetaUser, isBetaUser)
       // triggers a refetch
       await queryClient.invalidateQueries({
@@ -510,6 +530,7 @@ export function useSetVerificationPrefsMutation() {
 
   return useMutation<void, unknown, app.bsky.actor.defs.VerificationPrefs>({
     mutationFn: async prefs => {
+      const {setVerificationPrefs} = await import('@bsky/sdk')
       await client.call(setVerificationPrefs, prefs)
       if (prefs.hideBadges) {
         ax.metric('verification:settings:hideBadges', {})

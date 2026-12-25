@@ -64,6 +64,7 @@ export function createLexClient(
     includeDeviceSessionHeaders ? withDeviceSessionHeaders(agent) : agent,
     {
       strictResponseProcessing: false,
+      validateResponse: false,
       ...clientOptions,
     },
   )

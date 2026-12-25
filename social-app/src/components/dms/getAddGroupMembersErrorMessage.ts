@@ -1,11 +1,13 @@
 import {msg} from '@lingui/core/macro'
 
 import {matchXrpcError} from '#/lib/xrpc-error'
-import {chat} from '#/lexicons'
+import {
+  main as chatBskyGroupAddMembers,
+} from '#/lexicons/chat/bsky/group/addMembers'
 
 /** Explains server rejections even when cached profiles allow selection. */
 export function getAddGroupMembersErrorMessage(error: unknown) {
-  switch (matchXrpcError(error, chat.bsky.group.addMembers)) {
+  switch (matchXrpcError(error, chatBskyGroupAddMembers)) {
     case 'BlockedSubject':
       return msg`Members could not be added because you have blocked one of the selected accounts.`
     case 'BlockedActor':

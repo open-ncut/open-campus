@@ -37,7 +37,13 @@ import * as Toast from '#/components/Toast'
 import {Text} from '#/components/Typography'
 import {useAnalytics} from '#/analytics'
 import {OPEN_CAMPUS_CLOSED} from '#/env'
-import {tools} from '#/lexicons'
+import {type tools} from '#/lexicons'
+import {
+  main as toolsOzoneInboxAppealActionedSubject,
+} from '#/lexicons/tools/ozone/inbox/appealActionedSubject'
+import {
+  main as toolsOzoneInboxGetActionedSubject,
+} from '#/lexicons/tools/ozone/inbox/getActionedSubject'
 import {AccountActionTimeline} from './components/AccountActionTimeline'
 import {ActionSummaryText} from './components/ActionSummaryText'
 import {ContentBlock} from './components/ContentBlock'
@@ -97,7 +103,7 @@ export function ModerationInboxNoticeDetailsScreen({
   const data = subjectQuery.data?.pages[0]
   const isLoading = !data && !subjectQuery.isError
   const notFound =
-    matchXrpcError(subjectQuery.error, tools.ozone.inbox.getActionedSubject) ===
+    matchXrpcError(subjectQuery.error, toolsOzoneInboxGetActionedSubject) ===
     'NotFound'
   const canMarkSeen =
     hasSession && !!moderationService && !!subject && !notFound && !!data
@@ -364,7 +370,7 @@ function AppealDialog({
   const invalidateInbox = useModerationInboxCacheMutation()
   const errorCode = matchXrpcError(
     appeal.error,
-    tools.ozone.inbox.appealActionedSubject,
+    toolsOzoneInboxAppealActionedSubject,
   )
   let errorMessage: string
   switch (errorCode) {

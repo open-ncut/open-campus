@@ -37,13 +37,17 @@ import {
   shouldHideFeedItem,
 } from '#/lib/content-filters'
 import {logger} from '#/logger'
+import {registerPostShadowScanner,registerProfileShadowScanner} from '#/state/cache/shadow-scanners'
 import {STALE} from '#/state/queries'
 import {useContentFilterPrefQuery} from '#/state/queries/content-filters'
 import {DEFAULT_LOGGED_OUT_PREFERENCES} from '#/state/queries/preferences/const'
 import {useAppviewClient, useSession} from '#/state/session'
 import * as userActionHistory from '#/state/userActionHistory'
 import {KnownError} from '#/view/com/posts/PostFeedErrorMessage'
-import {app} from '#/lexicons'
+import {type app} from '#/lexicons'
+import {
+  postView as appBskyFeedDefsPostView,
+} from '#/lexicons/app/bsky/feed/defs'
 import * as bsky from '#/types/bsky'
 import {useFeedTuners} from '../preferences/feed-tuners'
 import {useModerationOpts} from '../preferences/moderation-opts'
@@ -550,7 +554,7 @@ export function* findAllPostsInQueryData(
           yield embedViewRecordToPostView(quotedPost)
         }
 
-        if (bsky.isType(app.bsky.feed.defs.postView, item.reply?.parent)) {
+        if (bsky.isType(appBskyFeedDefsPostView, item.reply?.parent)) {
           if (didOrHandleUriMatches(atUri, item.reply.parent)) {
             yield item.reply.parent
           }
@@ -564,7 +568,7 @@ export function* findAllPostsInQueryData(
           }
         }
 
-        if (bsky.isType(app.bsky.feed.defs.postView, item.reply?.root)) {
+        if (bsky.isType(appBskyFeedDefsPostView, item.reply?.root)) {
           if (didOrHandleUriMatches(atUri, item.reply.root)) {
             yield item.reply.root
           }
@@ -628,13 +632,13 @@ export function* findAllProfilesInQueryData(
           yield quotedPost.author
         }
         if (
-          bsky.isType(app.bsky.feed.defs.postView, item.reply?.parent) &&
+          bsky.isType(appBskyFeedDefsPostView, item.reply?.parent) &&
           item.reply?.parent?.author.did === did
         ) {
           yield item.reply.parent.author
         }
         if (
-          bsky.isType(app.bsky.feed.defs.postView, item.reply?.root) &&
+          bsky.isType(appBskyFeedDefsPostView, item.reply?.root) &&
           item.reply?.root?.author.did === did
         ) {
           yield item.reply.root.author
@@ -671,32 +675,13 @@ function assertSomePostsPassModeration(
   }
 }
 
-export function resetPostsFeedQueries(queryClient: QueryClient, timeout = 0) {
-  setTimeout(() => {
-    queryClient.resetQueries({
-      predicate: query => query.queryKey[0] === RQKEY_ROOT,
-    })
-  }, timeout)
-}
-
-export function resetProfilePostsQueries(
-  queryClient: QueryClient,
-  did: string,
-  timeout = 0,
-) {
-  setTimeout(() => {
-    queryClient.resetQueries({
-      predicate: query =>
-        !!(
-          query.queryKey[0] === RQKEY_ROOT &&
-          (query.queryKey[1] as string)?.includes(did)
-        ),
-    })
-  }, timeout)
-}
+export {resetPostsFeedQueries, resetProfilePostsQueries} from './post-feed-reset'
 
 export function isFeedPostSlice(v: any): v is FeedPostSlice {
   return (
     v && typeof v === 'object' && '_isFeedPostSlice' in v && v._isFeedPostSlice
   )
 }
+
+registerProfileShadowScanner(findAllProfilesInQueryData)
+registerPostShadowScanner(findAllPostsInQueryData)

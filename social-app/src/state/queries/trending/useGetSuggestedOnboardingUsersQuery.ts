@@ -2,11 +2,15 @@ import {type QueryClient, useQuery} from '@tanstack/react-query'
 
 import {createBskyTopicsHeader} from '#/lib/api/feed/utils'
 import {logger} from '#/logger'
+import {registerProfileShadowScanner} from '#/state/cache/shadow-scanners'
 import {getContentLanguages} from '#/state/preferences/languages'
 import {STALE} from '#/state/queries'
 import {usePreferencesQuery} from '#/state/queries/preferences'
 import {useAppviewClient} from '#/state/session'
-import {app} from '#/lexicons'
+import {type app} from '#/lexicons'
+import {
+  main as appBskyUnspeccedGetSuggestedOnboardingUsers,
+} from '#/lexicons/app/bsky/unspecced/getSuggestedOnboardingUsers'
 
 export type QueryProps = {
   category?: string | null
@@ -40,7 +44,7 @@ export function useGetSuggestedOnboardingUsersQuery(props: QueryProps) {
       const overrideInterests = props.overrideInterests.join(',')
 
       const data = await client.call(
-        app.bsky.unspecced.getSuggestedOnboardingUsers,
+        appBskyUnspeccedGetSuggestedOnboardingUsers,
         {
           category: props.category ?? undefined,
           limit: props.limit || 10,
@@ -83,3 +87,5 @@ export function* findAllProfilesInQueryData(
     }
   }
 }
+
+registerProfileShadowScanner(findAllProfilesInQueryData)

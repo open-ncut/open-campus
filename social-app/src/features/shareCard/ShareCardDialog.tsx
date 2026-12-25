@@ -135,9 +135,12 @@ function ShareCardDialogInner({
      * shrunk. Removing that scale while `busy === 'save'` requires a paint.
      */
     if (IS_WEB) await waitForPaint()
-    const uri = await previewRef.current?.capture?.()
-    if (!uri) throw new Error('Share card capture returned no data')
-    return uri
+    const capture = async () => {
+      const uri = await previewRef.current?.capture?.()
+      if (!uri) throw new Error('Share card capture returned no data')
+      return uri
+    }
+    return IS_WEB ? withDetachedCspMeta(capture) : capture()
   }
 
   const onCopyLink = async () => {
@@ -363,6 +366,40 @@ function waitForPaint() {
   return new Promise<void>(resolve => {
     requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
   })
+}
+
+/**
+ * html2canvas clones the document, including its CSP `<meta>`, into a hidden
+ * `about:blank` iframe. In Firefox `'self'` in that cloned meta no longer
+ * matches the page origin, so same-origin `/blobs` images (such as poll option
+ * thumbnails) are blocked from loading. Temporarily detaching the meta from
+ * the live head keeps the active document CSP enforced while allowing the
+ * clone to load same-origin images; restore it as soon as capture finishes.
+ */
+async function withDetachedCspMeta<T>(run: () => Promise<T>): Promise<T> {
+  if (typeof document === 'undefined') return run()
+  const metas = Array.from(document.querySelectorAll('meta')).filter(
+    meta =>
+      meta.getAttribute('http-equiv')?.toLowerCase() ===
+      'content-security-policy',
+  )
+  const saved = metas.map(meta => ({
+    meta,
+    parent: meta.parentNode,
+    nextSibling: meta.nextSibling,
+  }))
+  for (const {meta} of saved) meta.remove()
+  try {
+    return await run()
+  } finally {
+    for (const {meta, parent, nextSibling} of saved) {
+      if (!parent) continue
+      parent.insertBefore(
+        meta,
+        nextSibling?.parentNode === parent ? nextSibling : null,
+      )
+    }
+  }
 }
 
 function downloadDataUri(dataUri: string, filename: string) {

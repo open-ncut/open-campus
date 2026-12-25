@@ -1,6 +1,5 @@
 import {useCallback, useState} from 'react'
 import {View} from 'react-native'
-import {TID} from '@atproto/common-web'
 import {type Un$Typed} from '@atproto/lex'
 import {type AtUriString, toDatetimeString} from '@atproto/syntax'
 import {overwriteSavedFeeds, setInterestsPref, upsertProfile} from '@bsky/sdk'
@@ -9,7 +8,8 @@ import {useLingui} from '@lingui/react'
 import {Trans} from '@lingui/react/macro'
 import {useQueryClient} from '@tanstack/react-query'
 
-import {uploadBlob} from '#/lib/api'
+import {uploadBlob} from '#/lib/api/upload-blob'
+import {TID} from '#/lib/atprotoCommonWeb'
 import {
   BSKY_APP_ACCOUNT_DID,
   DISCOVER_SAVED_FEED,
@@ -44,7 +44,13 @@ import {ArrowRight_Stroke2_Corner0_Rounded as ArrowRight} from '#/components/ico
 import {Loader} from '#/components/Loader'
 import {useAnalytics} from '#/analytics'
 import {IS_WEB, OPEN_CAMPUS_CLOSED} from '#/env'
-import {app} from '#/lexicons'
+import {type app} from '#/lexicons'
+import {
+  main as appBskyGraphGetStarterPack,
+} from '#/lexicons/app/bsky/graph/getStarterPack'
+import {
+  main as appBskyGraphStarterpack,
+} from '#/lexicons/app/bsky/graph/starterpack'
 import * as bsky from '#/types/bsky'
 import {ValuePropositionPager} from './ValuePropositionPager'
 
@@ -70,7 +76,7 @@ export function StepFinished() {
 
     if (activeStarterPack?.uri) {
       try {
-        const spRes = await appviewClient.call(app.bsky.graph.getStarterPack, {
+        const spRes = await appviewClient.call(appBskyGraphGetStarterPack, {
           starterPack: activeStarterPack.uri as AtUriString,
         })
         starterPack = spRes.starterPack
@@ -216,7 +222,7 @@ export function StepFinished() {
       usedStarterPack: Boolean(starterPack),
       starterPackName:
         starterPack &&
-        bsky.isType(app.bsky.graph.starterpack, starterPack.record)
+        bsky.isType(appBskyGraphStarterpack, starterPack.record)
           ? starterPack.record.name
           : undefined,
       starterPackCreator: starterPack?.creator.did,

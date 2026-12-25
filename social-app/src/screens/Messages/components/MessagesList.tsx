@@ -65,7 +65,17 @@ import {Loader} from '#/components/Loader'
 import {Text} from '#/components/Typography'
 import {useAnalytics} from '#/analytics'
 import {IS_ANDROID, IS_NATIVE, IS_WEB} from '#/env'
-import {app, chat} from '#/lexicons'
+import {type app, type chat} from '#/lexicons'
+import {
+  link as appBskyRichtextFacetLink,
+} from '#/lexicons/app/bsky/richtext/facet'
+import {
+  deletedMessageView as chatBskyConvoDefsDeletedMessageView,
+  messageView as chatBskyConvoDefsMessageView,
+} from '#/lexicons/chat/bsky/convo/defs'
+import {
+  joinLinkPreviewView as chatBskyGroupDefsJoinLinkPreviewView,
+} from '#/lexicons/chat/bsky/group/defs'
 import * as bsky from '#/types/bsky'
 import {ChatStatusInfo} from './ChatStatusInfo'
 import {groupSystemMessages, type RenderItem} from './groupSystemMessages'
@@ -113,8 +123,8 @@ function getNeighborMessage(
     neighbor.type === 'deleted-message'
   ) {
     if (
-      bsky.isType(chat.bsky.convo.defs.messageView, neighbor.message) ||
-      bsky.isType(chat.bsky.convo.defs.deletedMessageView, neighbor.message)
+      bsky.isType(chatBskyConvoDefsMessageView, neighbor.message) ||
+      bsky.isType(chatBskyConvoDefsDeletedMessageView, neighbor.message)
     ) {
       return neighbor.message
     }
@@ -557,7 +567,7 @@ export function MessagesList({
         const linkFacet = rt.facets?.find(facet =>
           facet.features.find(
             feature =>
-              bsky.isType(app.bsky.richtext.facet.link, feature) &&
+              bsky.isType(appBskyRichtextFacetLink, feature) &&
               predicate(feature.uri),
           ),
         )
@@ -684,7 +694,7 @@ export function MessagesList({
       if (
         embedView?.$type === 'chat.bsky.embed.joinLink#view' &&
         bsky.isType(
-          chat.bsky.group.defs.joinLinkPreviewView,
+          chatBskyGroupDefsJoinLinkPreviewView,
           embedView.joinLinkPreview,
         )
       ) {

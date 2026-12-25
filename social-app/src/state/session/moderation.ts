@@ -1,10 +1,15 @@
 import {type Client, Client as LexClient} from '@atproto/lex'
 import {type DidString} from '@atproto/syntax'
-import {api} from '@bsky/sdk'
 
-import {IS_TEST_USER, OPEN_CAMPUS_LABELER_DID} from '#/lib/constants'
+import {
+  BLUESKY_MODERATION_DID,
+  IS_TEST_USER,
+  OPEN_CAMPUS_LABELER_DID,
+} from '#/lib/constants'
 import {OPEN_CAMPUS_CLOSED} from '#/env'
-import {com} from '#/lexicons'
+import {
+  main as comAtprotoIdentityResolveHandle,
+} from '#/lexicons/com/atproto/identity/resolveHandle'
 import {account as accountStorage} from '#/storage'
 import {
   configureAdditionalModerationAuthorities,
@@ -71,8 +76,8 @@ export function applyLabelersToClient(
  */
 export function defaultAppLabelers(): DidString[] {
   return OPEN_CAMPUS_CLOSED
-    ? [api.moderation.did, OPEN_CAMPUS_LABELER_DID]
-    : [api.moderation.did]
+    ? [BLUESKY_MODERATION_DID, OPEN_CAMPUS_LABELER_DID]
+    : [BLUESKY_MODERATION_DID]
 }
 
 export function configureModerationForGuest() {
@@ -120,7 +125,7 @@ function switchToDefaultAppLabelers() {
 async function trySwitchToTestAppLabeler(client: Client) {
   const did = (
     await client
-      .call(com.atproto.identity.resolveHandle, {
+      .call(comAtprotoIdentityResolveHandle, {
         handle: 'mod-authority.test',
       })
       .catch(_ => undefined)

@@ -1,4 +1,15 @@
-import {app} from '#/lexicons'
+import {type app} from '#/lexicons'
+import {view as appBskyEmbedRecordView} from '#/lexicons/app/bsky/embed/record'
+import {
+  view as appBskyEmbedRecordWithMediaView,
+} from '#/lexicons/app/bsky/embed/recordWithMedia'
+import {
+  blockedPost as appBskyFeedDefsBlockedPost,
+  notFoundPost as appBskyFeedDefsNotFoundPost,
+  postView as appBskyFeedDefsPostView,
+  reasonRepost as appBskyFeedDefsReasonRepost,
+} from '#/lexicons/app/bsky/feed/defs'
+import {main as appBskyFeedPost} from '#/lexicons/app/bsky/feed/post'
 import * as bsky from '#/types/bsky'
 import {isPostInLanguage} from '../../locale/helpers'
 import {FALLBACK_MARKER_POST} from './feed/home'
@@ -94,7 +105,7 @@ export class FeedViewPostsSlice {
     this.isOrphan = false
     this.isThreadMuted = post.viewer?.threadMuted ?? false
     this.feedPostUri = post.uri
-    if (bsky.isType(app.bsky.feed.defs.postView, reply?.root)) {
+    if (bsky.isType(appBskyFeedDefsPostView, reply?.root)) {
       this.rootUri = reply.root.uri
     } else {
       this.rootUri = post.uri
@@ -110,19 +121,19 @@ export class FeedViewPostsSlice {
       return
     }
     if (
-      !bsky.isType(app.bsky.feed.post, post.record) ||
-      !bsky.matches(app.bsky.feed.post, post.record)
+      !bsky.isType(appBskyFeedPost, post.record) ||
+      !bsky.matches(appBskyFeedPost, post.record)
     ) {
       return
     }
     const parent = reply?.parent
-    const isParentBlocked = bsky.isType(app.bsky.feed.defs.blockedPost, parent)
+    const isParentBlocked = bsky.isType(appBskyFeedDefsBlockedPost, parent)
     const isParentNotFound = bsky.isType(
-      app.bsky.feed.defs.notFoundPost,
+      appBskyFeedDefsNotFoundPost,
       parent,
     )
     let parentAuthor: app.bsky.actor.defs.ProfileViewBasic | undefined
-    if (bsky.isType(app.bsky.feed.defs.postView, parent)) {
+    if (bsky.isType(appBskyFeedDefsPostView, parent)) {
       parentAuthor = parent.author
     }
     this.items.push({
@@ -145,18 +156,18 @@ export class FeedViewPostsSlice {
       return
     }
     if (
-      !bsky.isType(app.bsky.feed.defs.postView, parent) ||
-      !bsky.isType(app.bsky.feed.post, parent.record) ||
-      !bsky.matches(app.bsky.feed.post, parent.record)
+      !bsky.isType(appBskyFeedDefsPostView, parent) ||
+      !bsky.isType(appBskyFeedPost, parent.record) ||
+      !bsky.matches(appBskyFeedPost, parent.record)
     ) {
       this.isOrphan = true
       return
     }
     const root = reply.root
     const rootIsView =
-      bsky.isType(app.bsky.feed.defs.postView, root) ||
-      bsky.isType(app.bsky.feed.defs.blockedPost, root) ||
-      bsky.isType(app.bsky.feed.defs.notFoundPost, root)
+      bsky.isType(appBskyFeedDefsPostView, root) ||
+      bsky.isType(appBskyFeedDefsBlockedPost, root) ||
+      bsky.isType(appBskyFeedDefsNotFoundPost, root)
     /*
      * If the parent is also the root, we just so happen to have the data we
      * need to compute if the parent's parent (grandparent) is blocked. This
@@ -169,10 +180,10 @@ export class FeedViewPostsSlice {
         : undefined
     const grandparentAuthor = reply.grandparentAuthor
     const isGrandparentBlocked = Boolean(
-      grandparent && bsky.isType(app.bsky.feed.defs.blockedPost, grandparent),
+      grandparent && bsky.isType(appBskyFeedDefsBlockedPost, grandparent),
     )
     const isGrandparentNotFound = Boolean(
-      grandparent && bsky.isType(app.bsky.feed.defs.notFoundPost, grandparent),
+      grandparent && bsky.isType(appBskyFeedDefsNotFoundPost, grandparent),
     )
     this.items.unshift({
       post: parent,
@@ -190,9 +201,9 @@ export class FeedViewPostsSlice {
       // de-deduping
     }
     if (
-      !bsky.isType(app.bsky.feed.defs.postView, root) ||
-      !bsky.isType(app.bsky.feed.post, root.record) ||
-      !bsky.matches(app.bsky.feed.post, root.record)
+      !bsky.isType(appBskyFeedDefsPostView, root) ||
+      !bsky.isType(appBskyFeedPost, root.record) ||
+      !bsky.matches(appBskyFeedPost, root.record)
     ) {
       this.isOrphan = true
       return
@@ -218,14 +229,14 @@ export class FeedViewPostsSlice {
   get isQuotePost() {
     const embed = this._feedPost.post.embed
     return (
-      bsky.isType(app.bsky.embed.record.view, embed) ||
-      bsky.isType(app.bsky.embed.recordWithMedia.view, embed)
+      bsky.isType(appBskyEmbedRecordView, embed) ||
+      bsky.isType(appBskyEmbedRecordWithMediaView, embed)
     )
   }
 
   get isReply() {
     return (
-      bsky.isType(app.bsky.feed.post, this._feedPost.post.record) &&
+      bsky.isType(appBskyFeedPost, this._feedPost.post.record) &&
       !!this._feedPost.post.record.reply
     )
   }
@@ -246,7 +257,7 @@ export class FeedViewPostsSlice {
 
   get isRepost() {
     const reason = this._feedPost.reason
-    return bsky.isType(app.bsky.feed.defs.reasonRepost, reason)
+    return bsky.isType(appBskyFeedDefsReasonRepost, reason)
   }
 
   get likeCount() {
@@ -264,13 +275,13 @@ export class FeedViewPostsSlice {
     let grandparentAuthor: app.bsky.actor.defs.ProfileViewBasic | undefined
     let rootAuthor: app.bsky.actor.defs.ProfileViewBasic | undefined
     if (feedPost.reply) {
-      if (bsky.isType(app.bsky.feed.defs.postView, feedPost.reply.parent)) {
+      if (bsky.isType(appBskyFeedDefsPostView, feedPost.reply.parent)) {
         parentAuthor = feedPost.reply.parent.author
       }
       if (feedPost.reply.grandparentAuthor) {
         grandparentAuthor = feedPost.reply.grandparentAuthor
       }
-      if (bsky.isType(app.bsky.feed.defs.postView, feedPost.reply.root)) {
+      if (bsky.isType(appBskyFeedDefsPostView, feedPost.reply.root)) {
         rootAuthor = feedPost.reply.root.author
       }
     }

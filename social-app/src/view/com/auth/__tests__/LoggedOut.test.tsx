@@ -102,7 +102,7 @@ describe('LoggedOut', () => {
     expect(screen.getByTestId('mockSplash')).toBeTruthy()
   })
 
-  it('preserves standard login and create-account entry states', () => {
+  it('preserves standard login and create-account entry states', async () => {
     expect(getInitialScreenState(undefined)).toBe(
       LoggedOutScreenState.S_LoginOrCreateAccount,
     )
@@ -116,11 +116,11 @@ describe('LoggedOut', () => {
 
     mockRequestedAccountSwitchTo = 'new'
     const signupRender = renderLoggedOut()
-    expect(screen.getByTestId('mockSignup')).toBeTruthy()
+    expect(await screen.findByTestId('mockSignup')).toBeTruthy()
     signupRender.unmount()
 
     mockRequestedAccountSwitchTo = 'did:plc:alice123'
     renderLoggedOut()
-    expect(screen.getByTestId('mockLogin')).toBeTruthy()
+    expect(await screen.findByTestId('mockLogin')).toBeTruthy()
   })
 })

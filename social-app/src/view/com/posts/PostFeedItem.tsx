@@ -22,7 +22,7 @@ import {useSession} from '#/state/session'
 import {useMergedThreadgateHiddenReplies} from '#/state/threadgate-hidden-replies'
 import {Link} from '#/view/com/util/Link'
 import {PostMeta} from '#/view/com/util/PostMeta'
-import {PreviewableUserAvatar} from '#/view/com/util/UserAvatar'
+import {PreviewableUserAvatar} from '#/view/com/util/UserAvatarInteractive'
 import {
   POST_NUMBER_INLINE_OFFSET,
   ThreadItemPostNumber,
@@ -55,8 +55,15 @@ import {
   useFeedFeedbackContext,
 } from '#/features/feedFeedback'
 import {stashPostSource} from '#/features/feedFeedback/postSource'
-import {useActorStatus} from '#/features/liveNow'
-import {app} from '#/lexicons'
+import {useActorStatus} from '#/features/liveNow/status'
+import {type app} from '#/lexicons'
+import {
+  reasonRepost as appBskyFeedDefsReasonRepost,
+} from '#/lexicons/app/bsky/feed/defs'
+import {main as appBskyFeedPost} from '#/lexicons/app/bsky/feed/post'
+import {
+  main as appBskyFeedThreadgate,
+} from '#/lexicons/app/bsky/feed/threadgate'
 import * as bsky from '#/types/bsky'
 import {PostFeedReason} from './PostFeedReason'
 
@@ -279,7 +286,7 @@ let FeedItemInner = ({
          * schema's input type, whose `$type` is optional, so the `$Typed` arm
          * of `FeedViewPost['reason']` needs the assertion back.
          */
-        reason: bsky.isType(app.bsky.feed.defs.reasonRepost, reason)
+        reason: bsky.isType(appBskyFeedDefsReasonRepost, reason)
           ? (reason as app.bsky.feed.defs.FeedViewPost['reason'])
           : undefined,
         feedContext,
@@ -306,7 +313,7 @@ let FeedItemInner = ({
    * then we may have a threadgate record to reference
    */
   const threadgateRecord = bsky.isType(
-    app.bsky.feed.threadgate,
+    appBskyFeedThreadgate,
     rootPost.threadgate?.record,
   )
     ? rootPost.threadgate.record
@@ -319,7 +326,7 @@ let FeedItemInner = ({
   })
   const additionalPostAlerts: AppModerationCause[] = useMemo(() => {
     const isPostHiddenByThreadgate = threadgateHiddenReplies.has(post.uri)
-    const rootPostUri = bsky.isType(app.bsky.feed.post, post.record)
+    const rootPostUri = bsky.isType(appBskyFeedPost, post.record)
       ? post.record?.reply?.root?.uri || post.uri
       : undefined
     const isControlledByViewer =

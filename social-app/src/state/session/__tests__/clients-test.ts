@@ -19,7 +19,15 @@ jest.mock('jwt-decode', () => ({
 }))
 
 import {BLUESKY_PROXY_HEADER, CHAT_PROXY_SERVICE} from '#/lib/constants'
-import {app, chat, com} from '#/lexicons'
+import {
+  main as appBskyActorGetProfile,
+} from '#/lexicons/app/bsky/actor/getProfile'
+import {
+  main as chatBskyConvoListConvos,
+} from '#/lexicons/chat/bsky/convo/listConvos'
+import {
+  main as comAtprotoServerGetSession,
+} from '#/lexicons/com/atproto/server/getSession'
 import {configureGlobalAppLabelers} from '../additional-moderation-authorities'
 import {
   buildAppviewClient,
@@ -100,7 +108,7 @@ describe('buildAppviewClient', () => {
   it('routes client.call through the session to the network', async () => {
     const client = buildAppviewClient(makeSession(fetchMock))
 
-    const body = await client.call(app.bsky.actor.getProfile, {actor: HANDLE})
+    const body = await client.call(appBskyActorGetProfile, {actor: HANDLE})
 
     expect(body.handle).toBe(HANDLE)
     expect(urlsOf(fetchMock).join()).toContain(`actor=${HANDLE}`)
@@ -109,7 +117,7 @@ describe('buildAppviewClient', () => {
   it('emits the appview proxy header', async () => {
     const client = buildAppviewClient(makeSession(fetchMock))
 
-    await client.call(app.bsky.actor.getProfile, {actor: HANDLE})
+    await client.call(appBskyActorGetProfile, {actor: HANDLE})
 
     expect(
       headersFor(fetchMock, 'app.bsky.actor.getProfile').get('atproto-proxy'),
@@ -119,7 +127,7 @@ describe('buildAppviewClient', () => {
   it('emits the device and session headers', async () => {
     const client = buildAppviewClient(makeSession(fetchMock))
 
-    await client.call(app.bsky.actor.getProfile, {actor: HANDLE})
+    await client.call(appBskyActorGetProfile, {actor: HANDLE})
 
     const headers = headersFor(fetchMock, 'app.bsky.actor.getProfile')
     expect(headers.get('x-atproto-device-id')).toBe('device-123')
@@ -130,7 +138,7 @@ describe('buildAppviewClient', () => {
     const client = buildAppviewClient(makeSession(fetchMock))
     client.setLabelers(['did:plc:labeler'])
 
-    await client.call(app.bsky.actor.getProfile, {actor: HANDLE})
+    await client.call(appBskyActorGetProfile, {actor: HANDLE})
 
     const labelers = headersFor(fetchMock, 'app.bsky.actor.getProfile').get(
       'atproto-accept-labelers',
@@ -155,7 +163,7 @@ describe('buildAppviewClient', () => {
     configureGlobalAppLabelers(['did:plc:global-labeler'])
     const client = buildAppviewClient(makeSession(fetchMock))
 
-    await client.call(app.bsky.actor.getProfile, {actor: HANDLE})
+    await client.call(appBskyActorGetProfile, {actor: HANDLE})
 
     const labelers = headersFor(fetchMock, 'app.bsky.actor.getProfile').get(
       'atproto-accept-labelers',
@@ -170,7 +178,7 @@ describe('buildAppviewClient', () => {
   it('sends the session access token', async () => {
     const client = buildAppviewClient(makeSession(fetchMock))
 
-    await client.call(app.bsky.actor.getProfile, {actor: HANDLE})
+    await client.call(appBskyActorGetProfile, {actor: HANDLE})
 
     expect(
       headersFor(fetchMock, 'app.bsky.actor.getProfile').get('authorization'),
@@ -193,7 +201,7 @@ describe('buildPdsClient', () => {
 
   it('sends the session access token', async () => {
     await buildPdsClient(makeSession(fetchMock)).call(
-      com.atproto.server.getSession,
+      comAtprotoServerGetSession,
       {},
     )
 
@@ -213,7 +221,7 @@ describe('buildPdsClient', () => {
     configureGlobalAppLabelers(['did:plc:global-labeler'])
 
     await buildPdsClient(makeSession(fetchMock)).call(
-      com.atproto.server.getSession,
+      comAtprotoServerGetSession,
       {},
     )
 
@@ -230,7 +238,7 @@ describe('buildPdsClient', () => {
      * absolutizes it against its didDoc endpoint or, absent one, its service.
      */
     await buildPdsClient(makeSession(fetchMock)).call(
-      com.atproto.server.getSession,
+      comAtprotoServerGetSession,
       {},
     )
 
@@ -256,7 +264,7 @@ describe('buildChatClient', () => {
   it('emits the chat proxy header exactly once, with the session token', async () => {
     /* the stub body fails listConvos output validation; headers are recorded pre-parse */
     await buildChatClient(makeSession(fetchMock))
-      .call(chat.bsky.convo.listConvos, {})
+      .call(chatBskyConvoListConvos, {})
       .catch(() => {})
 
     const headers = headersFor(fetchMock, 'chat.bsky.convo.listConvos')
@@ -274,7 +282,7 @@ describe('buildChatClient', () => {
     const client = buildChatClient(makeSession(fetchMock))
     configureGlobalAppLabelers(['did:plc:global-labeler'])
 
-    await client.call(chat.bsky.convo.listConvos, {}).catch(() => {})
+    await client.call(chatBskyConvoListConvos, {}).catch(() => {})
 
     const labelers = headersFor(fetchMock, 'chat.bsky.convo.listConvos').get(
       'atproto-accept-labelers',
@@ -290,7 +298,7 @@ describe('buildChatClient', () => {
     const client = buildChatClient(makeSession(fetchMock))
     client.setLabelers(['did:plc:labeler'])
 
-    await client.call(chat.bsky.convo.listConvos, {}).catch(() => {})
+    await client.call(chatBskyConvoListConvos, {}).catch(() => {})
 
     const labelers = headersFor(fetchMock, 'chat.bsky.convo.listConvos').get(
       'atproto-accept-labelers',
@@ -320,7 +328,7 @@ describe('routeSessionToPds', () => {
     const session = makeSession(fetchMock)
     const client = buildPdsClient(routeSessionToPds(session, PDS_HOST))
 
-    await client.call(com.atproto.server.getSession, {})
+    await client.call(comAtprotoServerGetSession, {})
 
     expect(urlsOf(fetchMock)).toEqual([
       `${PDS_HOST}/xrpc/com.atproto.server.getSession`,
@@ -331,7 +339,7 @@ describe('routeSessionToPds', () => {
     const session = makeSession(fetchMock)
     const client = buildPdsClient(routeSessionToPds(session, PDS_HOST))
 
-    await client.call(com.atproto.server.getSession, {})
+    await client.call(comAtprotoServerGetSession, {})
 
     expect(
       headersFor(fetchMock, 'com.atproto.server.getSession').get(
@@ -357,7 +365,7 @@ describe('routeSessionToPds', () => {
     const session = makeSession(fetchMock, DIDDOC_PDS_HOST)
     const client = buildPdsClient(routeSessionToPds(session, PDS_HOST))
 
-    await client.call(com.atproto.server.getSession, {})
+    await client.call(comAtprotoServerGetSession, {})
 
     expect(urlsOf(fetchMock)).toEqual([
       `${PDS_HOST}/xrpc/com.atproto.server.getSession`,
@@ -371,7 +379,7 @@ describe('routeSessionToPds', () => {
      */
     const client = buildPdsClient(makeSession(fetchMock, DIDDOC_PDS_HOST))
 
-    await client.call(com.atproto.server.getSession, {})
+    await client.call(comAtprotoServerGetSession, {})
 
     expect(urlsOf(fetchMock)).toEqual([
       `${DIDDOC_PDS_HOST}/xrpc/com.atproto.server.getSession`,
@@ -396,7 +404,7 @@ describe('getUnauthenticatedThrowingClient', () => {
      */
     const fetchMock = makeProfileFetch()
     const err = await getUnauthenticatedThrowingClient()
-      .call(com.atproto.server.getSession, {})
+      .call(comAtprotoServerGetSession, {})
       .then(() => undefined)
       .catch((e: unknown) => e)
 

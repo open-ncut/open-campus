@@ -3,7 +3,10 @@ import {useMutation, useQueryClient} from '@tanstack/react-query'
 import {logger} from '#/logger'
 import {invalidateJoinLinkPreviewsForConvo} from '#/state/queries/join-links'
 import {useChatClient} from '#/state/session'
-import {chat} from '#/lexicons'
+import {type chat} from '#/lexicons'
+import {
+  main as chatBskyConvoLeaveConvo,
+} from '#/lexicons/chat/bsky/convo/leaveConvo'
 import {
   type ConvoRequestListQueryData,
   optimisticDelete as optimisticDeleteRequest,
@@ -41,7 +44,7 @@ export function useLeaveConvo(
     mutationFn: async () => {
       if (!convoId) throw new Error('No convoId provided')
 
-      return await client.call(chat.bsky.convo.leaveConvo, {convoId})
+      return await client.call(chatBskyConvoLeaveConvo, {convoId})
     },
     onMutate: () => {
       const prevConvoListQueries =

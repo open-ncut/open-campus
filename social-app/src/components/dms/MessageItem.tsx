@@ -38,7 +38,7 @@ import {useModerationOpts} from '#/state/preferences/moderation-opts'
 import {useProfileBlockMutationQueue} from '#/state/queries/profile'
 import {unstableCacheProfileView} from '#/state/queries/unstable-profile-cache'
 import {useSession} from '#/state/session'
-import {PreviewableUserAvatar} from '#/view/com/util/UserAvatar'
+import {PreviewableUserAvatar} from '#/view/com/util/UserAvatarInteractive'
 import {atoms as a, native, platform, tokens, useTheme, utils} from '#/alf'
 import {isOnlyEmoji} from '#/alf/typography'
 import {Button} from '#/components/Button'
@@ -52,7 +52,16 @@ import * as ProfileCard from '#/components/ProfileCard'
 import * as Prompt from '#/components/Prompt'
 import {RichText} from '#/components/RichText'
 import {Text} from '#/components/Typography'
-import {app, chat} from '#/lexicons'
+import {type chat} from '#/lexicons'
+import {view as appBskyEmbedRecordView} from '#/lexicons/app/bsky/embed/record'
+import {
+  deletedMessageView as chatBskyConvoDefsDeletedMessageView,
+  messageBeforeUserJoinedGroupView as chatBskyConvoDefsMessageBeforeUserJoinedGroupView,
+  messageView as chatBskyConvoDefsMessageView,
+} from '#/lexicons/chat/bsky/convo/defs'
+import {
+  view as chatBskyEmbedJoinLinkView,
+} from '#/lexicons/chat/bsky/embed/joinLink'
 import * as bsky from '#/types/bsky'
 import {DateDivider} from './DateDivider'
 import {MessageItemEmbed} from './MessageItemEmbed'
@@ -79,11 +88,11 @@ export type MessageItemNeighbor =
 
 function messageIsReply(message: MessageItemNeighbor): boolean {
   return (
-    bsky.isType(chat.bsky.convo.defs.messageView, message) &&
-    (bsky.isType(chat.bsky.convo.defs.messageView, message.replyTo) ||
-      bsky.isType(chat.bsky.convo.defs.deletedMessageView, message.replyTo) ||
+    bsky.isType(chatBskyConvoDefsMessageView, message) &&
+    (bsky.isType(chatBskyConvoDefsMessageView, message.replyTo) ||
+      bsky.isType(chatBskyConvoDefsDeletedMessageView, message.replyTo) ||
       bsky.isType(
-        chat.bsky.convo.defs.messageBeforeUserJoinedGroupView,
+        chatBskyConvoDefsMessageBeforeUserJoinedGroupView,
         message.replyTo,
       ))
   )
@@ -109,7 +118,7 @@ function isWithinClusterBoundary({
     return true
   }
   if (!isFromSameSender) return true
-  if (bsky.isType(chat.bsky.convo.defs.messageView, adjacentMessage)) {
+  if (bsky.isType(chatBskyConvoDefsMessageView, adjacentMessage)) {
     const currentSentAt = message.sentAt
     const thisDate = new Date(currentSentAt)
     const adjDate = new Date(adjacentMessage.sentAt)
@@ -154,17 +163,17 @@ let MessageItem = ({
   // tombstone, or a before-joined placeholder. Narrow away the open-union
   // fallback so we only render shapes we understand.
   const replyTo =
-    bsky.isType(chat.bsky.convo.defs.messageView, message.replyTo) ||
-    bsky.isType(chat.bsky.convo.defs.deletedMessageView, message.replyTo) ||
+    bsky.isType(chatBskyConvoDefsMessageView, message.replyTo) ||
+    bsky.isType(chatBskyConvoDefsDeletedMessageView, message.replyTo) ||
     bsky.isType(
-      chat.bsky.convo.defs.messageBeforeUserJoinedGroupView,
+      chatBskyConvoDefsMessageBeforeUserJoinedGroupView,
       message.replyTo,
     )
       ? message.replyTo
       : undefined
   const replyToMessageId =
     replyTo &&
-    !bsky.isType(chat.bsky.convo.defs.messageBeforeUserJoinedGroupView, replyTo)
+    !bsky.isType(chatBskyConvoDefsMessageBeforeUserJoinedGroupView, replyTo)
       ? replyTo.id
       : undefined
   const onPressReplyTo = replyToMessageId
@@ -179,11 +188,11 @@ let MessageItem = ({
     message.sender?.did != null && message.sender.did === currentAccount?.did
 
   const prevIsMessage = bsky.isType(
-    chat.bsky.convo.defs.messageView,
+    chatBskyConvoDefsMessageView,
     prevMessage,
   )
   const nextIsMessage = bsky.isType(
-    chat.bsky.convo.defs.messageView,
+    chatBskyConvoDefsMessageView,
     nextMessage,
   )
 
@@ -213,7 +222,7 @@ let MessageItem = ({
   })
 
   const hasLargeGapFromPrev =
-    !bsky.isType(chat.bsky.convo.defs.messageView, prevMessage) ||
+    !bsky.isType(chatBskyConvoDefsMessageView, prevMessage) ||
     new Date(message.sentAt).getTime() -
       new Date(prevMessage.sentAt).getTime() >
       MESSAGE_GAP_THRESHOLD_MS
@@ -263,8 +272,8 @@ let MessageItem = ({
   const isEmojiOnly = isOnlyEmoji(message.text)
 
   const hasEmbed =
-    bsky.isType(app.bsky.embed.record.view, message.embed) ||
-    bsky.isType(chat.bsky.embed.joinLink.view, message.embed)
+    bsky.isType(appBskyEmbedRecordView, message.embed) ||
+    bsky.isType(chatBskyEmbedJoinLinkView, message.embed)
   const hasEmbedAndText = hasEmbed && rt.text.length > 0
 
   const targetBottomRadius = squaredBottomCorner
@@ -525,7 +534,7 @@ let MessageItem = ({
                   message={message}
                   senderProfile={profile}
                   moderationOpts={moderationOpts}>
-                  {bsky.isType(app.bsky.embed.record.view, message.embed) && (
+                  {bsky.isType(appBskyEmbedRecordView, message.embed) && (
                     <MessageItemEmbed
                       embed={message.embed}
                       isFromSelf={isFromSelf}
@@ -538,7 +547,7 @@ let MessageItem = ({
                     />
                   )}
                   {bsky.isType(
-                    chat.bsky.embed.joinLink.view,
+                    chatBskyEmbedJoinLinkView,
                     message.embed,
                   ) && (
                     <MessageItemInviteEmbed
@@ -811,8 +820,8 @@ function ReplyCaption({
 
   let caption: string = ''
   if (
-    bsky.isType(chat.bsky.convo.defs.messageView, replyTo) ||
-    bsky.isType(chat.bsky.convo.defs.deletedMessageView, replyTo)
+    bsky.isType(chatBskyConvoDefsMessageView, replyTo) ||
+    bsky.isType(chatBskyConvoDefsDeletedMessageView, replyTo)
   ) {
     const originalSenderIsSelf = replyTo.sender.did === currentAccount?.did
     const originalProfile = relatedProfiles.get(replyTo.sender.did)
@@ -897,8 +906,8 @@ function ReplyQuote({
   const getReplyPreviewText = useReplyPreviewText()
 
   const senderDid =
-    bsky.isType(chat.bsky.convo.defs.messageView, replyTo) ||
-    bsky.isType(chat.bsky.convo.defs.deletedMessageView, replyTo)
+    bsky.isType(chatBskyConvoDefsMessageView, replyTo) ||
+    bsky.isType(chatBskyConvoDefsDeletedMessageView, replyTo)
       ? replyTo.sender.did
       : undefined
   const senderProfile = useMaybeProfileShadow(
@@ -928,10 +937,10 @@ function ReplyQuote({
       comment: 'A reply summary in chat',
     })
     subtle = true
-  } else if (bsky.isType(chat.bsky.convo.defs.messageView, replyTo)) {
+  } else if (bsky.isType(chatBskyConvoDefsMessageView, replyTo)) {
     ;({text, subtle} = getReplyPreviewText(replyTo))
   } else if (
-    bsky.isType(chat.bsky.convo.defs.messageBeforeUserJoinedGroupView, replyTo)
+    bsky.isType(chatBskyConvoDefsMessageBeforeUserJoinedGroupView, replyTo)
   ) {
     text = l({
       message: `(message sent before you joined)`,

@@ -19,10 +19,10 @@ import {ProfileBadges} from '#/components/ProfileBadges'
 import {ProfileHoverCard} from '#/components/ProfileHoverCard'
 import {Text} from '#/components/Typography'
 import {IS_ANDROID} from '#/env'
-import {useActorStatus} from '#/features/liveNow'
+import {useActorStatus} from '#/features/liveNow/status'
 import {type app} from '#/lexicons'
 import {TimeElapsed} from './TimeElapsed'
-import {PreviewableUserAvatar} from './UserAvatar'
+import {PreviewableUserAvatar} from './UserAvatarInteractive'
 
 interface PostMetaOpts {
   author: app.bsky.actor.defs.ProfileViewBasic

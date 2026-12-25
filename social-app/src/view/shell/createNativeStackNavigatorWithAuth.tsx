@@ -1,4 +1,4 @@
-import {useEffect, useRef} from 'react'
+import {lazy, Suspense, useEffect, useRef} from 'react'
 import {View} from 'react-native'
 // Based on @react-navigation/native-stack/src/navigators/createNativeStackNavigator.ts
 // MIT License
@@ -39,14 +39,26 @@ import {
   useLoggedOutView,
   useLoggedOutViewControls,
 } from '#/state/shell/logged-out'
-import {LoggedOut} from '#/view/com/auth/LoggedOut'
 import {atoms as a, useLayoutBreakpoints} from '#/alf'
 import {PolicyUpdateOverlay} from '#/components/PolicyUpdateOverlay'
 import {IS_WEB, OPEN_CAMPUS_CLOSED} from '#/env'
-import {Onboarding, SignupQueued} from '#/navigationScreens'
 import {BottomBarWeb} from './bottom-bar/BottomBarWeb'
-import {DesktopLeftNav} from './desktop/LeftNav'
-import {DesktopRightNav} from './desktop/RightNav'
+
+const LazyLoggedOut = lazy(() =>
+  import('#/view/com/auth/LoggedOut').then(m => ({default: m.LoggedOut})),
+)
+const LazyOnboarding = lazy(() =>
+  import('#/screens/Onboarding').then(m => ({default: m.Onboarding})),
+)
+const LazySignupQueued = lazy(() =>
+  import('#/screens/SignupQueued').then(m => ({default: m.SignupQueued})),
+)
+const LazyDesktopLeftNav = lazy(() =>
+  import('./desktop/LeftNav').then(m => ({default: m.DesktopLeftNav})),
+)
+const LazyDesktopRightNav = lazy(() =>
+  import('./desktop/RightNav').then(m => ({default: m.DesktopRightNav})),
+)
 
 // On web, only this many screens (beyond Home + focused) stay mounted.
 // Older screens are unmounted to prevent memory growth during long sessions.
@@ -175,19 +187,35 @@ function NativeStackNavigator({
   ])
 
   if (isBlockedByAuthWall) {
-    return <LoggedOut />
+    return (
+      <Suspense fallback={null}>
+        <LazyLoggedOut />
+      </Suspense>
+    )
   }
   if (shouldRedirectAuthenticatedGuest) {
     return null
   }
   if (hasSession && currentAccount?.signupQueued) {
-    return <SignupQueued />
+    return (
+      <Suspense fallback={null}>
+        <LazySignupQueued />
+      </Suspense>
+    )
   }
   if (showLoggedOut) {
-    return <LoggedOut onDismiss={() => setShowLoggedOut(false)} />
+    return (
+      <Suspense fallback={null}>
+        <LazyLoggedOut onDismiss={() => setShowLoggedOut(false)} />
+      </Suspense>
+    )
   }
   if (onboardingState.isActive) {
-    return <Onboarding />
+    return (
+      <Suspense fallback={null}>
+        <LazyOnboarding />
+      </Suspense>
+    )
   }
   // On web, limit how many screens stay mounted to prevent memory growth.
   // Home is always pinned, the focused screen is always mounted, and the
@@ -262,9 +290,15 @@ function NativeStackNavigator({
           {showBottomBar ? (
             <BottomBarWeb />
           ) : (
-            <DesktopLeftNav routeName={activeRoute.name} />
+            <Suspense fallback={null}>
+              <LazyDesktopLeftNav routeName={activeRoute.name} />
+            </Suspense>
           )}
-          {!isMobile && <DesktopRightNav routeName={activeRoute.name} />}
+          {!isMobile && (
+            <Suspense fallback={null}>
+              <LazyDesktopRightNav routeName={activeRoute.name} />
+            </Suspense>
+          )}
         </>
       )}
 

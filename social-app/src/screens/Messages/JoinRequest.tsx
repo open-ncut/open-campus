@@ -20,15 +20,17 @@ import {ImageBackground} from '#/components/images/AuthenticatedImage'
 import {ProfileBadges} from '#/components/ProfileBadges'
 import {Text} from '#/components/Typography'
 import {useAnalytics} from '#/analytics'
-import {chat} from '#/lexicons'
+import {
+  joinLinkPreviewView as chatBskyGroupDefsJoinLinkPreviewView,
+} from '#/lexicons/chat/bsky/group/defs'
 import * as bsky from '#/types/bsky'
 
-const desktopDarkBg = require('../../../assets/images/chat-desktop-bg-dark.webp')
-const desktopDimBg = require('../../../assets/images/chat-desktop-bg-dim.webp')
-const desktopLightBg = require('../../../assets/images/chat-desktop-bg-light.webp')
-const mobileDarkBg = require('../../../assets/images/chat-mobile-bg-dark.webp')
-const mobileDimBg = require('../../../assets/images/chat-mobile-bg-dim.webp')
-const mobileLightBg = require('../../../assets/images/chat-mobile-bg-light.webp')
+const desktopDarkBg = require('../../../assets/images/chat-desktop-bg-dark.avif')
+const desktopDimBg = require('../../../assets/images/chat-desktop-bg-dim.avif')
+const desktopLightBg = require('../../../assets/images/chat-desktop-bg-light.avif')
+const mobileDarkBg = require('../../../assets/images/chat-mobile-bg-dark.avif')
+const mobileDimBg = require('../../../assets/images/chat-mobile-bg-dim.avif')
+const mobileLightBg = require('../../../assets/images/chat-mobile-bg-light.avif')
 
 function getBackgroundImage(themeName: ThemeName, gtMobile: boolean) {
   switch (themeName) {
@@ -86,7 +88,7 @@ export function JoinRequest({setScreenState}: Props) {
           {error ||
           (data &&
             !bsky.isType(
-              chat.bsky.group.defs.joinLinkPreviewView,
+              chatBskyGroupDefsJoinLinkPreviewView,
               joinLinkPreview,
             )) ? (
             <Wrapper>
@@ -106,7 +108,7 @@ export function JoinRequest({setScreenState}: Props) {
           ) : data &&
             moderationOpts &&
             bsky.isType(
-              chat.bsky.group.defs.joinLinkPreviewView,
+              chatBskyGroupDefsJoinLinkPreviewView,
               joinLinkPreview,
             ) ? (
             <Wrapper>

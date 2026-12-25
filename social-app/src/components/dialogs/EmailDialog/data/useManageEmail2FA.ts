@@ -2,7 +2,9 @@ import {useMutation} from '@tanstack/react-query'
 
 import {checkAndFormatResetCode} from '#/lib/strings/password'
 import {usePdsClient, useSession, useSessionApi} from '#/state/session'
-import {com} from '#/lexicons'
+import {
+  main as comAtprotoServerUpdateEmail,
+} from '#/lexicons/com/atproto/server/updateEmail'
 
 export function useManageEmail2FA() {
   const pdsClient = usePdsClient()
@@ -19,7 +21,7 @@ export function useManageEmail2FA() {
         throw new Error('No email found for the current account')
       }
 
-      await pdsClient.call(com.atproto.server.updateEmail, {
+      await pdsClient.call(comAtprotoServerUpdateEmail, {
         email: currentAccount.email,
         emailAuthFactor: enabled,
         token: token ? checkAndFormatResetCode(token) || token : token,

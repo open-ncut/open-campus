@@ -1,7 +1,16 @@
 import {useMutation, useQueryClient} from '@tanstack/react-query'
 
 import {useChatClient} from '#/state/session'
-import {chat} from '#/lexicons'
+import {type chat} from '#/lexicons'
+import {
+  groupConvo as chatBskyConvoDefsGroupConvo,
+} from '#/lexicons/chat/bsky/convo/defs'
+import {
+  main as chatBskyConvoLockConvo,
+} from '#/lexicons/chat/bsky/convo/lockConvo'
+import {
+  main as chatBskyConvoUnlockConvo,
+} from '#/lexicons/chat/bsky/convo/unlockConvo'
 import * as bsky from '#/types/bsky'
 import {
   rollbackConvoOptimistic,
@@ -31,15 +40,15 @@ export function useLockConvo(
     mutationFn: async ({lock}: {lock: boolean; silent?: boolean}) => {
       if (!convoId) throw new Error('No convoId provided')
       if (lock) {
-        return await client.call(chat.bsky.convo.lockConvo, {convoId})
+        return await client.call(chatBskyConvoLockConvo, {convoId})
       } else {
-        return await client.call(chat.bsky.convo.unlockConvo, {convoId})
+        return await client.call(chatBskyConvoUnlockConvo, {convoId})
       }
     },
     onMutate: ({lock}) => {
       if (!convoId) return
       return updateConvoOptimistic(queryClient, convoId, prev => {
-        if (!bsky.isType(chat.bsky.convo.defs.groupConvo, prev.kind))
+        if (!bsky.isType(chatBskyConvoDefsGroupConvo, prev.kind))
           return undefined
         return {
           ...prev,

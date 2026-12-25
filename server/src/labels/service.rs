@@ -191,7 +191,10 @@ fn validate_label_value_definition(def: &Value) -> AppResult<()> {
     Ok(())
 }
 
-pub(crate) fn declared_label_values(conn: &Connection, labeler_did: &str) -> AppResult<Vec<String>> {
+pub(crate) fn declared_label_values(
+    conn: &Connection,
+    labeler_did: &str,
+) -> AppResult<Vec<String>> {
     let Some((_, record)) = auxiliary::find(conn, labeler_did, LABELER_SERVICE_COLLECTION, "self")?
     else {
         return Err(AppError::bad_request(
@@ -201,7 +204,9 @@ pub(crate) fn declared_label_values(conn: &Connection, labeler_did: &str) -> App
     let values = record
         .pointer("/policies/labelValues")
         .and_then(Value::as_array)
-        .ok_or_else(|| AppError::bad_request("Labeler service record is missing policies.labelValues"))?;
+        .ok_or_else(|| {
+            AppError::bad_request("Labeler service record is missing policies.labelValues")
+        })?;
     Ok(values
         .iter()
         .filter_map(Value::as_str)
@@ -219,17 +224,16 @@ fn labeler_like_stats(
         params![uri],
         |row| row.get(0),
     )?;
-    let viewer_like = viewer_did
-        .and_then(|viewer| {
-            conn.query_row(
-                "SELECT uri FROM feed_likes WHERE feed_uri = ?1 AND user_did = ?2",
-                params![uri, viewer],
-                |row| row.get::<_, String>(0),
-            )
-            .optional()
-            .ok()
-            .flatten()
-        });
+    let viewer_like = viewer_did.and_then(|viewer| {
+        conn.query_row(
+            "SELECT uri FROM feed_likes WHERE feed_uri = ?1 AND user_did = ?2",
+            params![uri, viewer],
+            |row| row.get::<_, String>(0),
+        )
+        .optional()
+        .ok()
+        .flatten()
+    });
     Ok((like_count, viewer_like))
 }
 
@@ -253,9 +257,7 @@ pub(crate) fn labeler_service_view(
         if !labels.is_empty() {
             view["labels"] = json!(labels);
         }
-        if !detailed
-            && let Some(obj) = view.as_object_mut()
-        {
+        if !detailed && let Some(obj) = view.as_object_mut() {
             obj.insert("$type".into(), json!("app.bsky.labeler.defs#labelerView"));
             obj.remove("policies");
         }

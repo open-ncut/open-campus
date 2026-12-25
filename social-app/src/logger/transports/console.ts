@@ -1,8 +1,14 @@
-import {format} from 'date-fns/format'
-
 import {LogLevel, type Transport} from '#/logger/types'
 import {prepareMetadata} from '#/logger/util'
 import {IS_WEB} from '#/env'
+
+function formatTimeHHMMSS(timestamp: number): string {
+  const date = new Date(timestamp)
+  const hours = String(date.getHours()).padStart(2, '0')
+  const minutes = String(date.getMinutes()).padStart(2, '0')
+  const seconds = String(date.getSeconds()).padStart(2, '0')
+  return `${hours}:${minutes}:${seconds}`
+}
 
 /**
  * Used in dev mode to nicely log to the console
@@ -25,7 +31,7 @@ export const consoleTransport: Transport = (
       [LogLevel.Error]: 'red',
     }[level]
 
-    const timestampStr = format(timestamp, 'HH:mm:ss')
+    const timestampStr = formatTimeHHMMSS(timestamp)
     const contextStr = context ? ` (${context})` : ''
     const messageStr = message ? ` ${message.toString()}` : ''
 
@@ -54,7 +60,7 @@ export const consoleTransport: Transport = (
       }[level],
     )
 
-    let msg = `${colorize(format(timestamp, 'HH:mm:ss'))}`
+    let msg = `${colorize(formatTimeHHMMSS(timestamp))}`
     if (context) {
       msg += ` ${colorize(`(${context})`)}`
     }

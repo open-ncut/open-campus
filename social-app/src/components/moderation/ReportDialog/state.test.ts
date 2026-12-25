@@ -1,4 +1,8 @@
-import {type app, tools} from '#/lexicons'
+import {type app} from '#/lexicons'
+import {
+  reasonSexualNCII as toolsOzoneReportDefsReasonSexualNCII,
+  reasonSexualUnlabeled as toolsOzoneReportDefsReasonSexualUnlabeled,
+} from '#/lexicons/tools/ozone/report/defs'
 import {
   getNciiQualificationOutcome,
   initialState,
@@ -8,12 +12,12 @@ import {
 
 const nciiOption = {
   title: 'Non-consensual intimate imagery',
-  reason: tools.ozone.report.defs.reasonSexualNCII.value,
+  reason: toolsOzoneReportDefsReasonSexualNCII.value,
 }
 
 const otherOption = {
   title: 'Unlabeled adult content',
-  reason: tools.ozone.report.defs.reasonSexualUnlabeled.value,
+  reason: toolsOzoneReportDefsReasonSexualUnlabeled.value,
 }
 
 function selectNciiOption(state: ReportState = initialState) {

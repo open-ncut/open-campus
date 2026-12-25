@@ -18,7 +18,37 @@ import {createQueryKey} from '#/state/queries/util'
 import {useAppviewClient, useSession} from '#/state/session'
 import * as Toast from '#/components/Toast'
 import {OPEN_CAMPUS_CLOSED} from '#/env'
-import {tools} from '#/lexicons'
+import {type tools} from '#/lexicons'
+import {
+  main as toolsOzoneInboxAppealActionedSubject,
+} from '#/lexicons/tools/ozone/inbox/appealActionedSubject'
+import {
+  main as toolsOzoneInboxGetAccountStatus,
+} from '#/lexicons/tools/ozone/inbox/getAccountStatus'
+import {
+  main as toolsOzoneInboxGetActionedSubject,
+} from '#/lexicons/tools/ozone/inbox/getActionedSubject'
+import {
+  main as toolsOzoneInboxGetNotificationPreferences,
+} from '#/lexicons/tools/ozone/inbox/getNotificationPreferences'
+import {
+  main as toolsOzoneInboxGetReport,
+} from '#/lexicons/tools/ozone/inbox/getReport'
+import {
+  main as toolsOzoneInboxGetUnreadCount,
+} from '#/lexicons/tools/ozone/inbox/getUnreadCount'
+import {
+  main as toolsOzoneInboxListActionedSubjects,
+} from '#/lexicons/tools/ozone/inbox/listActionedSubjects'
+import {
+  main as toolsOzoneInboxListReports,
+} from '#/lexicons/tools/ozone/inbox/listReports'
+import {
+  main as toolsOzoneInboxPutNotificationPreferences,
+} from '#/lexicons/tools/ozone/inbox/putNotificationPreferences'
+import {
+  main as toolsOzoneInboxUpdateSeen,
+} from '#/lexicons/tools/ozone/inbox/updateSeen'
 
 const QUERY_KEY_ROOT = 'moderation-inbox'
 
@@ -47,7 +77,7 @@ export function useModerationInboxReportsQuery(filter: ReportsFilter) {
     }),
     queryFn: async ({pageParam}) =>
       await client.call(
-        tools.ozone.inbox.listReports,
+        toolsOzoneInboxListReports,
         {filter, limit: 100, cursor: pageParam},
         {service: inboxService()},
       ),
@@ -81,7 +111,7 @@ export function useModerationInboxReportQuery({
         throw new Error('Missing moderation service or report ID')
       }
       return await client.call(
-        tools.ozone.inbox.getReport,
+        toolsOzoneInboxGetReport,
         {id},
         {service: inboxService(moderationService)},
       )
@@ -106,7 +136,7 @@ export function useModerationInboxActionedSubjectsQuery(
     }),
     queryFn: async ({pageParam}) =>
       await client.call(
-        tools.ozone.inbox.listActionedSubjects,
+        toolsOzoneInboxListActionedSubjects,
         {filter, limit: 30, cursor: pageParam},
         {service: inboxService()},
       ),
@@ -126,7 +156,7 @@ export function useModerationInboxAccountStatusQuery() {
     queryKey: createQueryKey(QUERY_KEY_ROOT, {did, endpoint: 'accountStatus'}),
     queryFn: async () =>
       await client.call(
-        tools.ozone.inbox.getAccountStatus,
+        toolsOzoneInboxGetAccountStatus,
         {},
         {service: inboxService()},
       ),
@@ -158,7 +188,7 @@ export function useModerationInboxSubjectQuery({
         throw new Error('Missing moderation service or subject')
       }
       return await client.call(
-        tools.ozone.inbox.getActionedSubject,
+        toolsOzoneInboxGetActionedSubject,
         {subject, limit: 50, cursor: pageParam},
         {service: inboxService(moderationService)},
       )
@@ -179,13 +209,13 @@ export function useAppealModerationInboxSubjectMutation(
     mutationFn: async (
       input: tools.ozone.inbox.appealActionedSubject.$InputBody,
     ) =>
-      await client.call(tools.ozone.inbox.appealActionedSubject, input, {
+      await client.call(toolsOzoneInboxAppealActionedSubject, input, {
         service: inboxService(moderationService),
       }),
     onError: error => {
       if (
         !isNetworkError(error) &&
-        !matchXrpcError(error, tools.ozone.inbox.appealActionedSubject)
+        !matchXrpcError(error, toolsOzoneInboxAppealActionedSubject)
       ) {
         logger.error('Could not submit moderation inbox appeal', {
           safeMessage: error,
@@ -253,7 +283,7 @@ export function useModerationInboxUnreadCountQuery() {
     queryKey: createQueryKey(QUERY_KEY_ROOT, {did, endpoint: 'unreadCount'}),
     queryFn: async () =>
       await client.call(
-        tools.ozone.inbox.getUnreadCount,
+        toolsOzoneInboxGetUnreadCount,
         {},
         {service: inboxService()},
       ),
@@ -274,7 +304,7 @@ export function useModerationInboxNotificationPreferencesQuery() {
     }),
     queryFn: async () =>
       await client.call(
-        tools.ozone.inbox.getNotificationPreferences,
+        toolsOzoneInboxGetNotificationPreferences,
         {},
         {service: inboxService()},
       ),
@@ -298,7 +328,7 @@ export function useUpdateModerationInboxNotificationPreferencesMutation() {
       preferences: tools.ozone.inbox.putNotificationPreferences.$InputBody,
     ) =>
       await client.call(
-        tools.ozone.inbox.putNotificationPreferences,
+        toolsOzoneInboxPutNotificationPreferences,
         preferences,
         {service: inboxService()},
       ),
@@ -335,7 +365,7 @@ export function useUpdateModerationInboxSeenMutation({
 
   return useMutation({
     mutationFn: async (input: tools.ozone.inbox.updateSeen.$InputBody) =>
-      await client.call(tools.ozone.inbox.updateSeen, input, {
+      await client.call(toolsOzoneInboxUpdateSeen, input, {
         service: inboxService(),
       }),
     onSuccess: async () => {

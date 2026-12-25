@@ -23,7 +23,7 @@ import {useGetConvoForMembers} from '#/state/queries/messages/get-convo-for-memb
 import {useProfileFollowMutationQueue} from '#/state/queries/profile'
 import {unstableCacheProfileView} from '#/state/queries/unstable-profile-cache'
 import {useSession} from '#/state/session'
-import {PreviewableUserAvatar} from '#/view/com/util/UserAvatar'
+import {PreviewableUserAvatar} from '#/view/com/util/UserAvatarInteractive'
 import {atoms as a, tokens, useTheme} from '#/alf'
 import {AvatarStack} from '#/components/AvatarStack'
 import {Button} from '#/components/Button'
@@ -38,7 +38,9 @@ import {SubtleHover} from '#/components/SubtleHover'
 import * as Toast from '#/components/Toast'
 import {Text} from '#/components/Typography'
 import {type Metrics} from '#/analytics'
-import {app} from '#/lexicons'
+import {
+  main as appBskyGraphStarterpack,
+} from '#/lexicons/app/bsky/graph/starterpack'
 import * as bsky from '#/types/bsky'
 import {AVATAR_SIZE} from './Avatar'
 import {SuppressHoverContext, useRowHover, useSuppressHover} from './hover'
@@ -57,7 +59,7 @@ const PILL_HEIGHT = 24
 export function getStarterPackName(
   starterPack: bsky.starterPack.AnyStarterPackView,
 ) {
-  return bsky.isType(app.bsky.graph.starterpack, starterPack.record)
+  return bsky.isType(appBskyGraphStarterpack, starterPack.record)
     ? starterPack.record.name
     : undefined
 }

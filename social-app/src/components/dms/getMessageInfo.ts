@@ -8,7 +8,18 @@ import {
   toBskyAppUrl,
   toShortUrl,
 } from '#/lib/strings/url-helpers'
-import {app, chat} from '#/lexicons'
+import {type chat} from '#/lexicons'
+import {
+  view as appBskyEmbedRecordView,
+  viewRecord as appBskyEmbedRecordViewRecord,
+} from '#/lexicons/app/bsky/embed/record'
+import {
+  groupConvo as chatBskyConvoDefsGroupConvo,
+  messageView as chatBskyConvoDefsMessageView,
+} from '#/lexicons/chat/bsky/convo/defs'
+import {
+  view as chatBskyEmbedJoinLinkView,
+} from '#/lexicons/chat/bsky/embed/joinLink'
 import * as bsky from '#/types/bsky'
 
 export type UserMessageInfo = {
@@ -53,7 +64,7 @@ export function getMessageInfo({
   primaryProfile?: bsky.profile.AnyProfileView
   i18n: I18n
 }): UserMessageInfo | null {
-  if (!bsky.isType(chat.bsky.convo.defs.messageView, convo.lastMessage)) {
+  if (!bsky.isType(chatBskyConvoDefsMessageView, convo.lastMessage)) {
     return null
   }
 
@@ -62,7 +73,7 @@ export function getMessageInfo({
   const senderDid = lastMessage.sender?.did
   const sender = convo.members.find(m => m.did === senderDid)
   const name = sender ? createSanitizedDisplayName(sender) : null
-  const isGroup = bsky.isType(chat.bsky.convo.defs.groupConvo, convo.kind)
+  const isGroup = bsky.isType(chatBskyConvoDefsGroupConvo, convo.kind)
 
   const reportableMessage = isFromMe ? undefined : lastMessage
   const isBlockedMessage = isDidBlockedInConvo({
@@ -100,10 +111,10 @@ export function getMessageInfo({
       msg`(contains embedded content)`,
     )
 
-    if (bsky.isType(app.bsky.embed.record.view, lastMessage.embed)) {
+    if (bsky.isType(appBskyEmbedRecordView, lastMessage.embed)) {
       const embed = lastMessage.embed
 
-      if (bsky.isType(app.bsky.embed.record.viewRecord, embed.record)) {
+      if (bsky.isType(appBskyEmbedRecordViewRecord, embed.record)) {
         const record = embed.record
         const path = postUriToRelativePath(record.uri, {
           handle: record.author.handle,
@@ -114,7 +125,7 @@ export function getMessageInfo({
       } else {
         message = prefix(defaultEmbeddedContentMessage)
       }
-    } else if (bsky.isType(chat.bsky.embed.joinLink.view, lastMessage.embed)) {
+    } else if (bsky.isType(chatBskyEmbedJoinLinkView, lastMessage.embed)) {
       message = prefix(i18n._(msg`(chat invite link)`))
     } else {
       message = prefix(defaultEmbeddedContentMessage)

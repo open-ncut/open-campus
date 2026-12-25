@@ -20,7 +20,7 @@ import {type ThreadItem} from '#/state/queries/usePostThread/types'
 import {useSession} from '#/state/session'
 import {type OnPostSuccessData} from '#/state/shell/composer'
 import {useMergedThreadgateHiddenReplies} from '#/state/threadgate-hidden-replies'
-import {PreviewableUserAvatar} from '#/view/com/util/UserAvatar'
+import {PreviewableUserAvatar} from '#/view/com/util/UserAvatarInteractive'
 import {LikesStat} from '#/screens/PostThread/components/LikesStat'
 import {PostViewCount} from '#/screens/PostThread/components/PostViewCount'
 import {ThreadItemAnchorFollowButton} from '#/screens/PostThread/components/ThreadItemAnchorFollowButton'
@@ -59,8 +59,9 @@ import {Text} from '#/components/Typography'
 import {WhoCanReply} from '#/components/WhoCanReply'
 import {Features, useAnalytics} from '#/analytics'
 import {useFeedItemFeedback} from '#/features/feedFeedback'
-import {useActorStatus} from '#/features/liveNow'
-import {app} from '#/lexicons'
+import {useActorStatus} from '#/features/liveNow/status'
+import {type app} from '#/lexicons'
+import {main as appBskyFeedPost} from '#/lexicons/app/bsky/feed/post'
 import * as bsky from '#/types/bsky'
 
 export function ThreadItemAnchor({
@@ -611,7 +612,7 @@ function BackdatedPostIndicator({post}: {post: app.bsky.feed.defs.PostView}) {
   const control = Prompt.usePromptControl()
 
   const indexedAt = new Date(post.indexedAt)
-  const createdAt = bsky.isType(app.bsky.feed.post, post.record)
+  const createdAt = bsky.isType(appBskyFeedPost, post.record)
     ? new Date(post.record.createdAt)
     : new Date(post.indexedAt)
 

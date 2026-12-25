@@ -6,8 +6,12 @@ import {
   useInfiniteQuery,
 } from '@tanstack/react-query'
 
+import {registerProfileShadowScanner} from '#/state/cache/shadow-scanners'
 import {useAppviewClient} from '#/state/session'
-import {app} from '#/lexicons'
+import {type app} from '#/lexicons'
+import {
+  main as appBskyGraphGetKnownFollowers,
+} from '#/lexicons/app/bsky/graph/getKnownFollowers'
 
 const PAGE_SIZE = 50
 type RQPageParam = string | undefined
@@ -26,7 +30,7 @@ export function useProfileKnownFollowersQuery(did: string | undefined) {
   >({
     queryKey: RQKEY(did || ''),
     async queryFn({pageParam}: {pageParam: RQPageParam}) {
-      return await client.call(app.bsky.graph.getKnownFollowers, {
+      return await client.call(appBskyGraphGetKnownFollowers, {
         // the enabled flag prevents this from running until did is set
         actor: did! as DidString,
         limit: PAGE_SIZE,
@@ -61,3 +65,5 @@ export function* findAllProfilesInQueryData(
     }
   }
 }
+
+registerProfileShadowScanner(findAllProfilesInQueryData)

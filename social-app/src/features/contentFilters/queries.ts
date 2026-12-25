@@ -1,5 +1,4 @@
 import {type Unknown$TypedObject} from '@atproto/lex'
-import {updatePreferences} from '@bsky/sdk'
 import {
   type QueryClient,
   useMutation,
@@ -8,16 +7,20 @@ import {
 } from '@tanstack/react-query'
 
 import {STALE} from '#/state/queries'
+import {
+  fetchRawPreferences,
+  rawPreferencesQueryKey,
+} from '#/state/queries/raw-preferences'
 import {createQueryKey} from '#/state/queries/util'
 import {usePdsClient} from '#/state/session'
-import {app, social} from '#/lexicons'
+import {contentFilterPref as socialOpencampusDefsContentFilterPref} from '#/lexicons/social/opencampus/defs'
 
 export type ContentFilterPref = {
   hideUnfollowedSynced: boolean
 }
 
 export const CONTENT_FILTER_PREF_TYPE =
-  social.opencampus.defs.contentFilterPref.$type
+  socialOpencampusDefsContentFilterPref.$type
 
 const DEFAULT_CONTENT_FILTER_PREF: ContentFilterPref = {
   hideUnfollowedSynced: false,
@@ -83,6 +86,7 @@ export function parseContentFilterPref(
 
 export function useContentFilterPrefQuery() {
   const client = usePdsClient()
+  const queryClient = useQueryClient()
 
   return useQuery({
     staleTime: STALE.MINUTES.FIVE,
@@ -91,8 +95,8 @@ export function useContentFilterPrefQuery() {
       if (!client.did) {
         return {...DEFAULT_CONTENT_FILTER_PREF}
       }
-      const res = await client.call(app.bsky.actor.getPreferences)
-      return parseContentFilterPref(res.preferences)
+      const preferences = await fetchRawPreferences(queryClient, client)
+      return parseContentFilterPref(preferences)
     },
   })
 }
@@ -104,7 +108,9 @@ export function useSetContentFilterPrefMutation() {
   return useMutation<ContentFilterPref, unknown, Partial<ContentFilterPref>>({
     mutationFn: async update => {
       let nextPref: ContentFilterPref = {...DEFAULT_CONTENT_FILTER_PREF}
+      let nextEntry: Unknown$TypedObject | undefined
 
+      const {updatePreferences} = await import('@bsky/sdk')
       await client.call(updatePreferences, prefs => {
         const existing = prefs.find(isContentFilterPrefEntry)
         const current = parseContentFilterPref(prefs)
@@ -117,8 +123,9 @@ export function useSetContentFilterPrefMutation() {
 
         const entry = {
           ...existing,
-          ...social.opencampus.defs.contentFilterPref.$build(nextPref),
+          ...socialOpencampusDefsContentFilterPref.$build(nextPref),
         } as Unknown$TypedObject
+        nextEntry = entry
 
         return [...prefs.filter(p => !isContentFilterPrefEntry(p)), entry]
       })
@@ -132,6 +139,20 @@ export function useSetContentFilterPrefMutation() {
        * only this dedicated query needs to change.
        */
       queryClient.setQueryData(contentFilterPrefQueryKey, nextPref)
+      /*
+       * Keep the shared raw preferences cache in sync too, so a later refetch
+       * does not parse the pre-mutation entry.
+       */
+      queryClient.setQueryData<readonly unknown[] | undefined>(
+        rawPreferencesQueryKey,
+        preferences => {
+          if (!preferences || !nextEntry) return preferences
+          return [
+            ...preferences.filter(p => !isContentFilterPrefEntry(p)),
+            nextEntry,
+          ]
+        },
+      )
 
       return nextPref
     },

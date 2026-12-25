@@ -6,7 +6,10 @@ import {useQueryClient} from '@tanstack/react-query'
 
 import {useHaptics} from '#/lib/haptics'
 import {resolveLocalAssetUrl} from '#/lib/media/localAsset'
-import {buildResponsiveThumbSource} from '#/lib/media/responsiveBlob'
+import {
+  buildResponsiveAvatarSource,
+  buildResponsiveThumbSource,
+} from '#/lib/media/responsiveBlob'
 import {updatePostShadow} from '#/state/cache/post-shadow'
 import {useGetPost} from '#/state/queries/post'
 import {useRequireAuth, useSession} from '#/state/session'
@@ -63,7 +66,7 @@ export function PollEmbed({
       uri,
       key,
       cardSource: buildResponsiveThumbSource(uri, 'grid') ?? {uri},
-      thumbSource: buildResponsiveThumbSource(uri, 'grid') ?? {uri},
+      thumbSource: buildResponsiveAvatarSource(uri, 48) ?? {uri},
     }
   })
 

@@ -9,6 +9,7 @@ import {
 } from '@tanstack/react-query'
 import throttle from 'lodash.throttle'
 
+import {registerProfileShadowScanner} from '#/state/cache/shadow-scanners'
 import {useCurrentConvoId} from '#/state/messages/current-convo-id'
 import {useMessagesEventBus} from '#/state/messages/events'
 import {
@@ -16,17 +17,58 @@ import {
   invalidateJoinLinkPreviewsForConvo,
 } from '#/state/queries/join-links'
 import {useChatClient, useSession} from '#/state/session'
-import {chat} from '#/lexicons'
+import {type chat} from '#/lexicons'
+import {
+  convoView as chatBskyConvoDefsConvoView,
+  deletedMessageView as chatBskyConvoDefsDeletedMessageView,
+  groupConvo as chatBskyConvoDefsGroupConvo,
+  logAcceptConvo as chatBskyConvoDefsLogAcceptConvo,
+  logAddMember as chatBskyConvoDefsLogAddMember,
+  logAddReaction as chatBskyConvoDefsLogAddReaction,
+  logApproveJoinRequest as chatBskyConvoDefsLogApproveJoinRequest,
+  logBeginConvo as chatBskyConvoDefsLogBeginConvo,
+  logCreateJoinLink as chatBskyConvoDefsLogCreateJoinLink,
+  logCreateMessage as chatBskyConvoDefsLogCreateMessage,
+  logDeleteMessage as chatBskyConvoDefsLogDeleteMessage,
+  logDisableJoinLink as chatBskyConvoDefsLogDisableJoinLink,
+  logEditGroup as chatBskyConvoDefsLogEditGroup,
+  logEditJoinLink as chatBskyConvoDefsLogEditJoinLink,
+  logEnableJoinLink as chatBskyConvoDefsLogEnableJoinLink,
+  logIncomingJoinRequest as chatBskyConvoDefsLogIncomingJoinRequest,
+  logLeaveConvo as chatBskyConvoDefsLogLeaveConvo,
+  logLockConvo as chatBskyConvoDefsLogLockConvo,
+  logLockConvoPermanently as chatBskyConvoDefsLogLockConvoPermanently,
+  logMemberJoin as chatBskyConvoDefsLogMemberJoin,
+  logMemberLeave as chatBskyConvoDefsLogMemberLeave,
+  logMuteConvo as chatBskyConvoDefsLogMuteConvo,
+  logOutgoingJoinRequest as chatBskyConvoDefsLogOutgoingJoinRequest,
+  logReadConvo as chatBskyConvoDefsLogReadConvo,
+  logReadJoinRequests as chatBskyConvoDefsLogReadJoinRequests,
+  logReadMessage as chatBskyConvoDefsLogReadMessage,
+  logRejectJoinRequest as chatBskyConvoDefsLogRejectJoinRequest,
+  logRemoveMember as chatBskyConvoDefsLogRemoveMember,
+  logRemoveReaction as chatBskyConvoDefsLogRemoveReaction,
+  logUnlockConvo as chatBskyConvoDefsLogUnlockConvo,
+  logUnmuteConvo as chatBskyConvoDefsLogUnmuteConvo,
+  logWithdrawIncomingJoinRequest as chatBskyConvoDefsLogWithdrawIncomingJoinRequest,
+  logWithdrawOutgoingJoinRequest as chatBskyConvoDefsLogWithdrawOutgoingJoinRequest,
+  messageAndReactionView as chatBskyConvoDefsMessageAndReactionView,
+  messageView as chatBskyConvoDefsMessageView,
+  systemMessageDataAddMember as chatBskyConvoDefsSystemMessageDataAddMember,
+  systemMessageDataMemberJoin as chatBskyConvoDefsSystemMessageDataMemberJoin,
+  systemMessageDataMemberLeave as chatBskyConvoDefsSystemMessageDataMemberLeave,
+  systemMessageDataRemoveMember as chatBskyConvoDefsSystemMessageDataRemoveMember,
+} from '#/lexicons/chat/bsky/convo/defs'
+import {
+  main as chatBskyConvoListConvos,
+} from '#/lexicons/chat/bsky/convo/listConvos'
 import * as bsky from '#/types/bsky'
 import {
   RQKEY as CONVO_KEY,
   RQKEY_ROOT as CONVO_RQKEY_ROOT,
 } from './conversation'
-import {
-  RQKEY_PARTIAL as UNREAD_COUNTS_RQKEY_PARTIAL,
-  UNREAD_ACCEPTED_CAP,
-  useUnreadCountsQuery,
-} from './get-unread-counts'
+import {CONVO_LIST_RQKEY_ROOT} from './convo-list-key'
+import {RQKEY_PARTIAL as UNREAD_COUNTS_RQKEY_PARTIAL} from './get-unread-counts'
 import {
   type ConvoRequestListQueryData,
   optimisticDelete as optimisticDeleteRequest,
@@ -41,7 +83,7 @@ import {
 
 const DEFAULT_LIMIT = 10
 
-export const RQKEY_ROOT = 'convo-list'
+export const RQKEY_ROOT = CONVO_LIST_RQKEY_ROOT
 export const RQKEY = (
   status: 'accepted' | 'request' | 'all',
   readState: 'all' | 'unread' = 'all',
@@ -77,7 +119,7 @@ export function convoMatchesQueryKey(
   >
   if (status !== 'all' && status !== convo.status) return false
   if (readState === 'unread' && convo.unreadCount === 0) return false
-  if (bsky.isType(chat.bsky.convo.defs.groupConvo, convo.kind)) {
+  if (bsky.isType(chatBskyConvoDefsGroupConvo, convo.kind)) {
     if (kind === 'direct') return false
     if (lockStatus && convo.kind.lockStatus !== lockStatus) return false
   } else {
@@ -126,7 +168,7 @@ export function useListConvosQuery({
     enabled,
     queryKey: RQKEY(status ?? 'all', readState, kind, lockStatus, limit),
     queryFn: async ({pageParam}) => {
-      return await client.call(chat.bsky.convo.listConvos, {
+      return await client.call(chatBskyConvoListConvos, {
         limit,
         cursor: pageParam,
         readState: readState === 'unread' ? 'unread' : undefined,
@@ -147,14 +189,15 @@ export function ListConvosProvider({children}: {children: React.ReactNode}) {
     return <>{children}</>
   }
 
-  return <ListConvosProviderInner>{children}</ListConvosProviderInner>
+  return (
+    <>
+      <ListConvosEffects />
+      {children}
+    </>
+  )
 }
 
-export function ListConvosProviderInner({
-  children,
-}: {
-  children: React.ReactNode
-}) {
+export function ListConvosEffects() {
   const messagesBus = useMessagesEventBus()
   const queryClient = useQueryClient()
   const {currentConvoId} = useCurrentConvoId()
@@ -314,34 +357,34 @@ export function ListConvosProviderInner({
         }
 
         for (const log of events.logs) {
-          if (bsky.isType(chat.bsky.convo.defs.logBeginConvo, log)) {
+          if (bsky.isType(chatBskyConvoDefsLogBeginConvo, log)) {
             debouncedRefetch()
-          } else if (bsky.isType(chat.bsky.convo.defs.logLeaveConvo, log)) {
+          } else if (bsky.isType(chatBskyConvoDefsLogLeaveConvo, log)) {
             deleteConvoFromAllLists(log.convoId)
             // The viewer is no longer in this convo (they left on another
             // device, or were removed - removed members receive a
             // logLeaveConvo, not a logRemoveMember). Refetch any cached join
             // link preview so its viewer state reflects the lost membership.
             void invalidateJoinLinkPreviewsForConvo(queryClient, log.convoId)
-          } else if (bsky.isType(chat.bsky.convo.defs.logDeleteMessage, log)) {
+          } else if (bsky.isType(chatBskyConvoDefsLogDeleteMessage, log)) {
             updateConvoInAllLists(
               log.convoId,
               withRevGuard(log.rev, convo => {
                 if (
                   (bsky.isType(
-                    chat.bsky.convo.defs.deletedMessageView,
+                    chatBskyConvoDefsDeletedMessageView,
                     log.message,
                   ) ||
                     bsky.isType(
-                      chat.bsky.convo.defs.messageView,
+                      chatBskyConvoDefsMessageView,
                       log.message,
                     )) &&
                   (bsky.isType(
-                    chat.bsky.convo.defs.deletedMessageView,
+                    chatBskyConvoDefsDeletedMessageView,
                     convo.lastMessage,
                   ) ||
                     bsky.isType(
-                      chat.bsky.convo.defs.messageView,
+                      chatBskyConvoDefsMessageView,
                       convo.lastMessage,
                     ))
                 ) {
@@ -357,7 +400,7 @@ export function ListConvosProviderInner({
                 }
               }),
             )
-          } else if (bsky.isType(chat.bsky.convo.defs.logCreateMessage, log)) {
+          } else if (bsky.isType(chatBskyConvoDefsLogCreateMessage, log)) {
             // Store in a new var to avoid TS errors due to closures.
             const logRef: chat.bsky.convo.defs.LogCreateMessage = log
 
@@ -411,11 +454,11 @@ export function ListConvosProviderInner({
               unreadCount:
                 foundConvo.id !== currentConvoId
                   ? (bsky.isType(
-                      chat.bsky.convo.defs.messageView,
+                      chatBskyConvoDefsMessageView,
                       logRef.message,
                     ) ||
                       bsky.isType(
-                        chat.bsky.convo.defs.deletedMessageView,
+                        chatBskyConvoDefsDeletedMessageView,
                         logRef.message,
                       )) &&
                     logRef.message.sender.did !== currentAccount?.did
@@ -489,7 +532,7 @@ export function ListConvosProviderInner({
                 old => moveConvoToTopInRequests(updatedConvo, old),
               )
             }
-          } else if (bsky.isType(chat.bsky.convo.defs.logReadMessage, log)) {
+          } else if (bsky.isType(chatBskyConvoDefsLogReadMessage, log)) {
             updateConvoInAllLists(
               log.convoId,
               withRevGuard(log.rev, convo => ({
@@ -498,7 +541,7 @@ export function ListConvosProviderInner({
                 rev: log.rev,
               })),
             )
-          } else if (bsky.isType(chat.bsky.convo.defs.logReadConvo, log)) {
+          } else if (bsky.isType(chatBskyConvoDefsLogReadConvo, log)) {
             updateConvoInAllLists(
               log.convoId,
               withRevGuard(log.rev, convo => ({
@@ -507,7 +550,7 @@ export function ListConvosProviderInner({
                 rev: log.rev,
               })),
             )
-          } else if (bsky.isType(chat.bsky.convo.defs.logAcceptConvo, log)) {
+          } else if (bsky.isType(chatBskyConvoDefsLogAcceptConvo, log)) {
             const requestQueries =
               queryClient.getQueriesData<ConvoListQueryData>({
                 queryKey: RQKEY_PARTIAL('request'),
@@ -589,7 +632,7 @@ export function ListConvosProviderInner({
                 }
               },
             )
-          } else if (bsky.isType(chat.bsky.convo.defs.logMuteConvo, log)) {
+          } else if (bsky.isType(chatBskyConvoDefsLogMuteConvo, log)) {
             mutateConvoView(
               log.convoId,
               withRevGuard(log.rev, convo => ({
@@ -598,7 +641,7 @@ export function ListConvosProviderInner({
                 rev: log.rev,
               })),
             )
-          } else if (bsky.isType(chat.bsky.convo.defs.logUnmuteConvo, log)) {
+          } else if (bsky.isType(chatBskyConvoDefsLogUnmuteConvo, log)) {
             mutateConvoView(
               log.convoId,
               withRevGuard(log.rev, convo => ({
@@ -607,11 +650,11 @@ export function ListConvosProviderInner({
                 rev: log.rev,
               })),
             )
-          } else if (bsky.isType(chat.bsky.convo.defs.logLockConvo, log)) {
+          } else if (bsky.isType(chatBskyConvoDefsLogLockConvo, log)) {
             mutateConvoView(
               log.convoId,
               withRevGuard(log.rev, convo => {
-                if (bsky.isType(chat.bsky.convo.defs.groupConvo, convo.kind)) {
+                if (bsky.isType(chatBskyConvoDefsGroupConvo, convo.kind)) {
                   return {
                     ...convo,
                     kind: {...convo.kind, lockStatus: 'locked'},
@@ -626,11 +669,11 @@ export function ListConvosProviderInner({
             void queryClient.invalidateQueries({
               queryKey: CONVO_KEY(log.convoId),
             })
-          } else if (bsky.isType(chat.bsky.convo.defs.logUnlockConvo, log)) {
+          } else if (bsky.isType(chatBskyConvoDefsLogUnlockConvo, log)) {
             mutateConvoView(
               log.convoId,
               withRevGuard(log.rev, convo => {
-                if (bsky.isType(chat.bsky.convo.defs.groupConvo, convo.kind)) {
+                if (bsky.isType(chatBskyConvoDefsGroupConvo, convo.kind)) {
                   return {
                     ...convo,
                     kind: {
@@ -646,12 +689,12 @@ export function ListConvosProviderInner({
               }),
             )
           } else if (
-            bsky.isType(chat.bsky.convo.defs.logLockConvoPermanently, log)
+            bsky.isType(chatBskyConvoDefsLogLockConvoPermanently, log)
           ) {
             mutateConvoView(
               log.convoId,
               withRevGuard(log.rev, convo => {
-                if (bsky.isType(chat.bsky.convo.defs.groupConvo, convo.kind)) {
+                if (bsky.isType(chatBskyConvoDefsGroupConvo, convo.kind)) {
                   return {
                     ...convo,
                     kind: {...convo.kind, lockStatus: 'locked-permanently'},
@@ -662,20 +705,20 @@ export function ListConvosProviderInner({
               }),
             )
           } else if (
-            bsky.isType(chat.bsky.convo.defs.logCreateJoinLink, log) ||
-            bsky.isType(chat.bsky.convo.defs.logEditJoinLink, log) ||
-            bsky.isType(chat.bsky.convo.defs.logEnableJoinLink, log) ||
-            bsky.isType(chat.bsky.convo.defs.logDisableJoinLink, log)
+            bsky.isType(chatBskyConvoDefsLogCreateJoinLink, log) ||
+            bsky.isType(chatBskyConvoDefsLogEditJoinLink, log) ||
+            bsky.isType(chatBskyConvoDefsLogEnableJoinLink, log) ||
+            bsky.isType(chatBskyConvoDefsLogDisableJoinLink, log)
           ) {
             // Join link data not included in the log event, trigger refetch to get it
             debouncedRefetch()
-          } else if (bsky.isType(chat.bsky.convo.defs.logEditGroup, log)) {
+          } else if (bsky.isType(chatBskyConvoDefsLogEditGroup, log)) {
             // Updated group details (name etc.) aren't included in the log
             // event, so refetch to pick them up.
             debouncedRefetch()
           } else if (
-            bsky.isType(chat.bsky.convo.defs.logApproveJoinRequest, log) ||
-            bsky.isType(chat.bsky.convo.defs.logRejectJoinRequest, log)
+            bsky.isType(chatBskyConvoDefsLogApproveJoinRequest, log) ||
+            bsky.isType(chatBskyConvoDefsLogRejectJoinRequest, log)
           ) {
             // Route through mutateConvoView (not updateConvoInAllLists) so the
             // single-convo cache updates too, keeping the in-convo requests
@@ -687,7 +730,7 @@ export function ListConvosProviderInner({
               ),
             )
           } else if (
-            bsky.isType(chat.bsky.convo.defs.logIncomingJoinRequest, log)
+            bsky.isType(chatBskyConvoDefsLogIncomingJoinRequest, log)
           ) {
             // Route through mutateConvoView (not updateConvoInAllLists) so the
             // single-convo cache updates too, letting the in-convo requests
@@ -699,7 +742,7 @@ export function ListConvosProviderInner({
               ),
             )
           } else if (
-            bsky.isType(chat.bsky.convo.defs.logReadJoinRequests, log)
+            bsky.isType(chatBskyConvoDefsLogReadJoinRequests, log)
           ) {
             // The owner marked join requests as read (possibly on another
             // device). Zero the unread count but keep the total, mirroring the
@@ -707,7 +750,7 @@ export function ListConvosProviderInner({
             mutateConvoView(
               log.convoId,
               withRevGuard(log.rev, convo => {
-                if (!bsky.isType(chat.bsky.convo.defs.groupConvo, convo.kind)) {
+                if (!bsky.isType(chatBskyConvoDefsGroupConvo, convo.kind)) {
                   return {...convo, rev: log.rev}
                 }
                 return {
@@ -718,14 +761,14 @@ export function ListConvosProviderInner({
               }),
             )
           } else if (
-            bsky.isType(chat.bsky.convo.defs.logOutgoingJoinRequest, log)
+            bsky.isType(chatBskyConvoDefsLogOutgoingJoinRequest, log)
           ) {
             // Viewer isn't in the chat yet, but the inbox surfaces outgoing
             // requests, so refetch to pick up the new entry.
             debouncedRefetch()
           } else if (
             bsky.isType(
-              chat.bsky.convo.defs.logWithdrawIncomingJoinRequest,
+              chatBskyConvoDefsLogWithdrawIncomingJoinRequest,
               log,
             )
           ) {
@@ -739,7 +782,7 @@ export function ListConvosProviderInner({
             )
           } else if (
             bsky.isType(
-              chat.bsky.convo.defs.logWithdrawOutgoingJoinRequest,
+              chatBskyConvoDefsLogWithdrawOutgoingJoinRequest,
               log,
             )
           ) {
@@ -749,7 +792,7 @@ export function ListConvosProviderInner({
               {queryKey: [REQUESTS_RQKEY_ROOT]},
               old => optimisticDeleteJoinRequest(log.convoId, old),
             )
-          } else if (bsky.isType(chat.bsky.convo.defs.logAddReaction, log)) {
+          } else if (bsky.isType(chatBskyConvoDefsLogAddReaction, log)) {
             updateConvoInAllLists(
               log.convoId,
               withRevGuard(log.rev, convo => {
@@ -779,10 +822,10 @@ export function ListConvosProviderInner({
                 }
               }),
             )
-          } else if (bsky.isType(chat.bsky.convo.defs.logAddMember, log)) {
+          } else if (bsky.isType(chatBskyConvoDefsLogAddMember, log)) {
             const data = log.message.data
             if (
-              bsky.isType(chat.bsky.convo.defs.systemMessageDataAddMember, data)
+              bsky.isType(chatBskyConvoDefsSystemMessageDataAddMember, data)
             ) {
               handleMemberAdded(
                 log.convoId,
@@ -796,11 +839,11 @@ export function ListConvosProviderInner({
               queryKey: CONVO_KEY(log.convoId),
             })
             debouncedRefetch()
-          } else if (bsky.isType(chat.bsky.convo.defs.logRemoveMember, log)) {
+          } else if (bsky.isType(chatBskyConvoDefsLogRemoveMember, log)) {
             const data = log.message.data
             if (
               bsky.isType(
-                chat.bsky.convo.defs.systemMessageDataRemoveMember,
+                chatBskyConvoDefsSystemMessageDataRemoveMember,
                 data,
               )
             ) {
@@ -811,11 +854,11 @@ export function ListConvosProviderInner({
               queryKey: CONVO_KEY(log.convoId),
             })
             debouncedRefetch()
-          } else if (bsky.isType(chat.bsky.convo.defs.logMemberJoin, log)) {
+          } else if (bsky.isType(chatBskyConvoDefsLogMemberJoin, log)) {
             const data = log.message.data
             if (
               bsky.isType(
-                chat.bsky.convo.defs.systemMessageDataMemberJoin,
+                chatBskyConvoDefsSystemMessageDataMemberJoin,
                 data,
               )
             ) {
@@ -830,11 +873,11 @@ export function ListConvosProviderInner({
               queryKey: CONVO_KEY(log.convoId),
             })
             debouncedRefetch()
-          } else if (bsky.isType(chat.bsky.convo.defs.logMemberLeave, log)) {
+          } else if (bsky.isType(chatBskyConvoDefsLogMemberLeave, log)) {
             const data = log.message.data
             if (
               bsky.isType(
-                chat.bsky.convo.defs.systemMessageDataMemberLeave,
+                chatBskyConvoDefsSystemMessageDataMemberLeave,
                 data,
               )
             ) {
@@ -844,7 +887,7 @@ export function ListConvosProviderInner({
               queryKey: CONVO_KEY(log.convoId),
             })
             debouncedRefetch()
-          } else if (bsky.isType(chat.bsky.convo.defs.logRemoveReaction, log)) {
+          } else if (bsky.isType(chatBskyConvoDefsLogRemoveReaction, log)) {
             queryClient.setQueriesData(
               {queryKey: [RQKEY_ROOT]},
               (old?: ConvoListQueryData) =>
@@ -856,11 +899,11 @@ export function ListConvosProviderInner({
                       // if the convo is the same
                       log.convoId === convo.id &&
                       bsky.isType(
-                        chat.bsky.convo.defs.messageAndReactionView,
+                        chatBskyConvoDefsMessageAndReactionView,
                         convo.lastReaction,
                       ) &&
                       bsky.isType(
-                        chat.bsky.convo.defs.messageView,
+                        chatBskyConvoDefsMessageView,
                         log.message,
                       ) &&
                       // ...and the message is the same
@@ -901,45 +944,8 @@ export function ListConvosProviderInner({
     debouncedInvalidateUnreadCounts,
   ])
 
-  return <>{children}</>
-}
+  return null
 
-export function useUnreadMessageCount(): {
-  count: number
-  numUnread?: string
-  hasNew: boolean
-} {
-  const {data} = useUnreadCountsQuery()
-  const accepted = data?.unreadAcceptedConvos ?? 0
-  const request = data?.unreadRequestConvos ?? 0
-
-  if (accepted > 0) {
-    return {
-      count: accepted,
-      // accepted is sentinel-capped at UNREAD_ACCEPTED_CAP (meaning "more than
-      // cap - 1"). show the "+" overflow label only when accepted is actually
-      // capped, otherwise clamp the number to cap - 1 so we never surface the
-      // sentinel value (100) itself
-      numUnread:
-        accepted >= UNREAD_ACCEPTED_CAP
-          ? `${UNREAD_ACCEPTED_CAP - 1}+`
-          : String(Math.min(accepted, UNREAD_ACCEPTED_CAP - 1)),
-      // only needed when numUnread is undefined
-      hasNew: false,
-    }
-  } else if (request > 0) {
-    return {
-      count: 1,
-      numUnread: undefined,
-      hasNew: true,
-    }
-  } else {
-    return {
-      count: 0,
-      numUnread: undefined,
-      hasNew: false,
-    }
-  }
 }
 
 export type ConvoListQueryData = {
@@ -1012,7 +1018,7 @@ function applyJoinRequestCountDelta(
   delta: 1 | -1,
 ): chat.bsky.convo.defs.ConvoView {
   // Join requests are only meaningful for group convos.
-  if (!bsky.isType(chat.bsky.convo.defs.groupConvo, convo.kind)) {
+  if (!bsky.isType(chatBskyConvoDefsGroupConvo, convo.kind)) {
     return {...convo, rev}
   }
   // Bump the total and unread counts together. Both are clamped at 0 and
@@ -1047,7 +1053,7 @@ function moveConvoToTopInRequests(
     pages: old.pages.map((page, i) => {
       const filtered = page.requests.filter(
         item =>
-          !bsky.isType(chat.bsky.convo.defs.convoView, item) ||
+          !bsky.isType(chatBskyConvoDefsConvoView, item) ||
           item.id !== updatedConvo.id,
       )
       if (i === 0) {
@@ -1068,7 +1074,7 @@ function removeMemberFromConvoView(
   alreadyRemovedMember: boolean,
 ): chat.bsky.convo.defs.ConvoView {
   // Member add/remove/join/leave events are only meaningful for group convos.
-  if (!bsky.isType(chat.bsky.convo.defs.groupConvo, convo.kind)) return convo
+  if (!bsky.isType(chatBskyConvoDefsGroupConvo, convo.kind)) return convo
   const nextMembers = convo.members.filter(m => m.did !== did)
   return {
     ...convo,
@@ -1090,7 +1096,7 @@ function addMemberToConvoView(
   alreadyKnownMember: boolean,
 ): chat.bsky.convo.defs.ConvoView {
   // Member add/remove/join/leave events are only meaningful for group convos.
-  if (!bsky.isType(chat.bsky.convo.defs.groupConvo, convo.kind)) return convo
+  if (!bsky.isType(chatBskyConvoDefsGroupConvo, convo.kind)) return convo
   const alreadyInCuratedList = convo.members.some(m => m.did === member.did)
   const nextMembers = alreadyInCuratedList
     ? convo.members
@@ -1156,3 +1162,5 @@ export function* findAllProfilesInQueryData(
     }
   }
 }
+
+registerProfileShadowScanner(findAllProfilesInQueryData)

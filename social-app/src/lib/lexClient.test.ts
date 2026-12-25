@@ -6,7 +6,9 @@ jest.mock('#/analytics/identifiers', () => ({
 }))
 
 import {getDeviceId, getSessionId} from '#/analytics/identifiers'
-import {app} from '#/lexicons'
+import {
+  main as appBskyActorGetProfile,
+} from '#/lexicons/app/bsky/actor/getProfile'
 import {createLexClient} from './lexClient'
 
 const fetchHandler = jest.fn(
@@ -36,9 +38,9 @@ describe('createLexClient', () => {
       {includeDeviceSessionHeaders: true},
     )
 
-    await client.call(app.bsky.actor.getProfile, {actor: 'alice.test'})
+    await client.call(appBskyActorGetProfile, {actor: 'alice.test'})
     jest.mocked(getSessionId).mockReturnValue('session-456')
-    await client.call(app.bsky.actor.getProfile, {actor: 'alice.test'})
+    await client.call(appBskyActorGetProfile, {actor: 'alice.test'})
 
     expect(requestHeaders(0).get('x-atproto-device-id')).toBe('device-123')
     expect(requestHeaders(0).get('x-atproto-session-id')).toBe('session-123')
@@ -51,7 +53,7 @@ describe('createLexClient', () => {
     jest.mocked(getSessionId).mockReturnValue('session-123')
     const client = createLexClient({fetchHandler})
 
-    await client.call(app.bsky.actor.getProfile, {actor: 'alice.test'})
+    await client.call(appBskyActorGetProfile, {actor: 'alice.test'})
 
     expect(requestHeaders(0).get('x-atproto-device-id')).toBeNull()
     expect(requestHeaders(0).get('x-atproto-session-id')).toBeNull()
@@ -65,7 +67,7 @@ describe('createLexClient', () => {
       {includeDeviceSessionHeaders: true},
     )
 
-    await client.call(app.bsky.actor.getProfile, {actor: 'alice.test'})
+    await client.call(appBskyActorGetProfile, {actor: 'alice.test'})
 
     expect(requestHeaders(0).get('x-atproto-device-id')).toBeNull()
     expect(requestHeaders(0).get('x-atproto-session-id')).toBe('session-123')

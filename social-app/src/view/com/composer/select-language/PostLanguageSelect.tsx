@@ -11,7 +11,7 @@ import {useLingui} from '@lingui/react'
 import {Trans} from '@lingui/react/macro'
 
 import {LANG_DROPDOWN_HITSLOP} from '#/lib/constants'
-import {codeToLanguageName} from '#/locale/helpers'
+import {codeToLanguageName} from '#/locale/languageMapHelpers'
 import {
   fromPostLanguages,
   useLanguagePrefs,

@@ -8,7 +8,17 @@ import {atoms as a, useTheme} from '#/alf'
 import {ButtonText} from '#/components/Button'
 import {Link} from '#/components/Link'
 import {Text} from '#/components/Typography'
-import {place, site, social, type tools} from '#/lexicons'
+import {type tools} from '#/lexicons'
+import {
+  $type as placeStreamLivestreamType,
+} from '#/lexicons/place/stream/livestream'
+import {
+  $type as siteStandardDocumentType,
+} from '#/lexicons/site/standard/document'
+import {
+  $type as siteStandardPublicationType,
+} from '#/lexicons/site/standard/publication'
+import {$type as socialGrainGalleryType} from '#/lexicons/social/grain/gallery'
 import {getAccountPreview} from '../util/accountData'
 import {AccountSubjectPreview} from './AccountSubjectPreview'
 import {AtmosphereSubjectPreview} from './AtmosphereSubjectPreview'
@@ -118,10 +128,10 @@ export function ReportSubjectPreview({
           />
         )
         break
-      case site.standard.document.$type:
-      case site.standard.publication.$type:
-      case place.stream.livestream.$type:
-      case social.grain.gallery.$type:
+      case siteStandardDocumentType:
+      case siteStandardPublicationType:
+      case placeStreamLivestreamType:
+      case socialGrainGalleryType:
         preview = (
           <AtmosphereSubjectPreview
             report={report}

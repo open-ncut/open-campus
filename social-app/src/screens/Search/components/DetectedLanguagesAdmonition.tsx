@@ -2,7 +2,7 @@ import {useMemo} from 'react'
 import {Trans, useLingui} from '@lingui/react/macro'
 
 import {augmentSearchQuery} from '#/lib/strings/helpers'
-import {codeToLanguageName} from '#/locale/helpers'
+import {codeToLanguageName} from '#/locale/languageMapHelpers'
 import {useLanguagePrefs} from '#/state/preferences/languages'
 import {useSearchPostsV2Query} from '#/state/queries/search-posts-v2'
 import {type SearchFilters} from '#/screens/Search/searchParams'
