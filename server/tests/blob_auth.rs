@@ -326,7 +326,7 @@ async fn on_mode_rejects_expired_revoked_version_bumped_and_deactivated_sessions
     let expired_jwt = encode(
         &Header::default(),
         &expired_claims,
-        &EncodingKey::from_secret(f.jwt_secret.as_bytes()),
+        &EncodingKey::from_secret(f.jwt_secret.as_bytes()).unwrap(),
     )
     .unwrap();
     let expired_cookie = format!("{BLOB_COOKIE_NAME_DEV}={expired_jwt}");

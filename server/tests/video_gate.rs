@@ -94,7 +94,7 @@ fn mint_service_token(secret: &str, scope: &str, ttl: Duration) -> (String, Clai
     let token = encode(
         &Header::default(),
         &claims,
-        &EncodingKey::from_secret(secret.as_bytes()),
+        &EncodingKey::from_secret(secret.as_bytes()).unwrap(),
     )
     .unwrap();
     (token, claims)

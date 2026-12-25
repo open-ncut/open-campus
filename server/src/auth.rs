@@ -118,7 +118,7 @@ pub(crate) fn issue_versioned_tokens(
         jti: Uuid::new_v4().to_string(),
         ..access_claims.clone()
     };
-    let key = EncodingKey::from_secret(secret.as_bytes());
+    let key = EncodingKey::from_secret(secret.as_bytes()).map_err(|e| format!("jwt error: {e}"))?;
     let access =
         encode(&Header::default(), &access_claims, &key).map_err(|e| format!("jwt error: {e}"))?;
     let refresh =
@@ -140,7 +140,7 @@ pub fn issue_admin_token(did: &str, secret: &str, session_version: u64) -> Resul
         session_version,
         app_password_id: None,
     };
-    let key = EncodingKey::from_secret(secret.as_bytes());
+    let key = EncodingKey::from_secret(secret.as_bytes()).map_err(|e| format!("jwt error: {e}"))?;
     encode(&Header::default(), &claims, &key).map_err(|e| format!("jwt error: {e}"))
 }
 
@@ -349,12 +349,8 @@ pub(crate) async fn validate_account_session(
 }
 
 pub fn verify_token(token: &str, secret: &str, expected_scope: &str) -> Option<Claims> {
-    let data = decode::<Claims>(
-        token,
-        &DecodingKey::from_secret(secret.as_bytes()),
-        &Validation::default(),
-    )
-    .ok()?;
+    let key = DecodingKey::from_secret(secret.as_bytes()).ok()?;
+    let data = decode::<Claims>(token, &key, &Validation::default()).ok()?;
     if data.claims.scope != expected_scope {
         return None;
     }
@@ -374,13 +370,10 @@ pub fn verify_main_password_token(
 }
 
 pub fn decode_any_token(token: &str, secret: &str) -> Option<Claims> {
-    decode::<Claims>(
-        token,
-        &DecodingKey::from_secret(secret.as_bytes()),
-        &Validation::default(),
-    )
-    .ok()
-    .map(|data| data.claims)
+    let key = DecodingKey::from_secret(secret.as_bytes()).ok()?;
+    decode::<Claims>(token, &key, &Validation::default())
+        .ok()
+        .map(|data| data.claims)
 }
 
 pub fn extract_bearer(headers: &HeaderMap) -> Option<&str> {

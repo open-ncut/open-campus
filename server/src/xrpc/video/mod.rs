@@ -127,12 +127,9 @@ async fn service_auth(
     // Preserve the parent credential's revocation and session-version fields.
     claims.scope = scope.into();
     claims.iat = now;
-    let token = encode(
-        &Header::default(),
-        &claims,
-        &EncodingKey::from_secret(secret.as_bytes()),
-    )
-    .map_err(|_| XrpcError::internal("Cannot issue a video service token"))?;
+    let token = EncodingKey::from_secret(secret.as_bytes())
+        .and_then(|k| encode(&Header::default(), &claims, &k))
+        .map_err(|_| XrpcError::internal("Cannot issue a video service token"))?;
     Ok(Json(json!({"token": token})))
 }
 

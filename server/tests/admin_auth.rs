@@ -409,7 +409,7 @@ async fn app_password_login_and_app_password_claims_are_rejected() {
     let forged_token = encode(
         &Header::default(),
         &forged_app_pw_admin_claims,
-        &EncodingKey::from_secret(fx.jwt_secret.as_bytes()),
+        &EncodingKey::from_secret(fx.jwt_secret.as_bytes()).unwrap(),
     )
     .unwrap();
     let rejected = send(
