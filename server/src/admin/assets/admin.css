@@ -137,7 +137,7 @@ pre {
 
 .grid-2 {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
   gap: 16px;
   margin-bottom: 16px;
 }
@@ -147,6 +147,42 @@ pre {
   grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
   gap: 12px;
   margin-bottom: 16px;
+}
+
+.grid-2 > .card, .grid-4 > .card {
+  min-width: 0;
+  margin-bottom: 0;
+}
+
+.metric {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-weight: 600;
+}
+
+.metric:hover {
+  border-color: var(--accent);
+  text-decoration: none;
+}
+
+.metric .stat-value {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.danger {
+  color: var(--danger);
+}
+
+.alert-warn {
+  background: var(--warn-bg);
+  border-color: #fde68a;
+}
+
+.invite-filter {
+  margin-bottom: 12px;
 }
 
 .stat-label {

@@ -7,7 +7,7 @@ use crate::{
     },
     state::AppState,
     xrpc::{
-        XrpcError,
+        XrpcError, XrpcResult,
         misc::{AllSyncStatus, load_all_sync_status},
         moderation::{
             Action, AdminReport, AppealEntry, AppealStatus, AuditEntry, ReportDetail, ReportLink,
@@ -26,6 +26,7 @@ use axum::{
     response::{Html, IntoResponse, Redirect, Response},
     routing::{get, post},
 };
+use campus_core::db::{SyncHealthSummary, load_sync_health_summary};
 use chrono::Utc;
 use rusqlite::{TransactionBehavior, params};
 use serde::Deserialize;
@@ -139,26 +140,57 @@ pub(crate) struct LoginTemplate<'a> {
 struct OverviewTemplate<'a> {
     nav: &'static str,
     admin_handle: &'a str,
-    sync: AllSyncStatus,
+    overview: Overview,
 }
 
 #[derive(Template)]
 #[template(path = "admin/partials/sync_table.html")]
 struct SyncTablePartialTemplate {
+    overview: Overview,
+}
+
+struct Overview {
+    open_reports: i64,
+    pending_appeals: i64,
+    health: SyncHealthSummary,
+    stale_minutes: i64,
     sync: AllSyncStatus,
+}
+
+async fn load_overview(state: &AppState) -> XrpcResult<Overview> {
+    let stale_minutes = state.config.sync_stale_minutes;
+    let sync = load_all_sync_status(state).await?;
+    state
+        .db
+        .read(move |conn| {
+            let (open_reports, pending_appeals) = conn.query_row(
+                "SELECT (SELECT COUNT(*) FROM moderation_reports WHERE status = 'open'),
+                    (SELECT COUNT(*) FROM moderation_inbox_appeals WHERE resolved_at IS NULL)",
+                [],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )?;
+            Ok(Overview {
+                open_reports,
+                pending_appeals,
+                health: load_sync_health_summary(conn, stale_minutes)?,
+                stale_minutes,
+                sync,
+            })
+        })
+        .await
 }
 
 async fn overview_page(
     State(state): State<AppState>,
     Extension(session): Extension<AdminSession>,
 ) -> Response {
-    match load_all_sync_status(&state).await {
-        Ok(sync) => render_template(
+    match load_overview(&state).await {
+        Ok(overview) => render_template(
             StatusCode::OK,
             OverviewTemplate {
                 nav: "overview",
                 admin_handle: &session.handle,
-                sync,
+                overview,
             },
         ),
         Err(err) => err.into_response(),
@@ -166,8 +198,8 @@ async fn overview_page(
 }
 
 async fn sync_status_partial(State(state): State<AppState>) -> Response {
-    match load_all_sync_status(&state).await {
-        Ok(sync) => render_template(StatusCode::OK, SyncTablePartialTemplate { sync }),
+    match load_overview(&state).await {
+        Ok(overview) => render_template(StatusCode::OK, SyncTablePartialTemplate { overview }),
         Err(err) => err.into_response(),
     }
 }

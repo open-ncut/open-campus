@@ -284,6 +284,23 @@ async fn overview_sync_status_and_htmx_partial_escape_html_and_use_no_cdn() {
         "expected escaped script tag in body"
     );
 
+    assert!(page.body.contains("/admin/ui/static/admin.js"));
+    assert!(page.body.contains("/admin/ui/reports?status=open"));
+    assert!(page.body.contains("/admin/ui/appeals?status=pending"));
+    assert!(
+        page.body
+            .contains("待处理举报 <strong class=\"stat-value\">0</strong>")
+    );
+    insert_report(&fx.db, POST_URI, POST_CID, "待复核");
+    let closed = insert_report(&fx.db, POST_URI, POST_CID, "已驳回");
+    fx.db.with_conn(|conn| {
+        conn.execute(
+            "UPDATE moderation_reports SET status='dismissed' WHERE id=?1",
+            [closed],
+        )
+        .unwrap();
+    });
+
     // HTMX partial refresh returns fragment without full <html> shell.
     let partial = send(
         &fx.app,
@@ -302,6 +319,11 @@ async fn overview_sync_status_and_htmx_partial_escape_html_and_use_no_cdn() {
     assert_eq!(partial.status, StatusCode::OK);
     assert!(!partial.body.contains("<!doctype html>"));
     assert!(partial.body.contains("ncut-dlxy"));
+    assert!(
+        partial
+            .body
+            .contains("待处理举报 <strong class=\"stat-value\">1</strong>")
+    );
 }
 
 #[tokio::test]

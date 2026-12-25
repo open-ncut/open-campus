@@ -1,3 +1,19 @@
+<nav class="grid-4" aria-label="值班看板">
+  <a class="card metric" href="/admin/ui/reports?status=open">
+    待处理举报 <strong class="stat-value">{{ overview.open_reports }}</strong>
+  </a>
+  <a class="card metric" href="/admin/ui/appeals?status=pending">
+    待处理申诉 <strong class="stat-value">{{ overview.pending_appeals }}</strong>
+  </a>
+  <a class="card metric" href="#sources">
+    同步超时 <strong class="stat-value {% if overview.health.stale_sources > 0 %}danger{% endif %}">{{ overview.health.stale_sources }}</strong>
+  </a>
+  <a class="card metric" href="#sources">
+    同步失败 <strong class="stat-value {% if overview.health.failing_sources > 0 %}danger{% endif %}">{{ overview.health.failing_sources }}</strong>
+  </a>
+</nav>
+
+{% let sync = overview.sync %}
 <div class="grid-2">
   <section class="card">
     <h2>哆啦校圈 (dlxy)</h2>
@@ -41,7 +57,8 @@
 </div>
 
 <section class="card">
-  <h2>同步源列表</h2>
+  <h2 id="sources">同步源列表</h2>
+  <p class="muted">已启用 {{ overview.health.enabled_sources }} 个源。超过 {{ overview.stale_minutes }} 分钟未同步或缺少同步时间的启用源计为超时，可能与失败数重叠。</p>
   {% if sync.sources.is_empty() %}
   <p class="muted">暂无已配置的同步源记录。</p>
   {% else %}

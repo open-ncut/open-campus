@@ -4,7 +4,7 @@
 
 {% block content %}
 <div class="page-header">
-  <h1>分享统计（{{ stats.from }} 至 {{ stats.to }}）</h1>
+  <h1>分享统计（{{ stats.from }} 至 {{ stats.to }}，UTC）</h1>
   <nav class="tabs" aria-label="时间范围">
     <a class="tab {% if stats.days == 7 %}active{% endif %}" href="/admin/ui/share?days=7">近 7 天</a>
     <a class="tab {% if stats.days == 30 %}active{% endif %}" href="/admin/ui/share?days=30">近 30 天</a>

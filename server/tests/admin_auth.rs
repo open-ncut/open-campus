@@ -270,7 +270,7 @@ async fn admin_can_login_access_ui_and_logout_with_strict_cookie_attributes() {
     .await;
     assert_eq!(dash.status, StatusCode::OK);
     assert!(dash.body.contains(ADMIN_HANDLE));
-    assert!(dash.body.contains("概览：同步状态"));
+    assert!(dash.body.contains("值班概览"));
 
     // Logout clears cookie and revokes JWT so replaying old cookie fails.
     let logout = send(
