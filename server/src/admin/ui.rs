@@ -7,6 +7,7 @@ use crate::{
     },
     state::AppState,
     xrpc::{
+        XrpcError,
         misc::{AllSyncStatus, load_all_sync_status},
         moderation::{
             Action, AdminReport, AppealEntry, AppealStatus, AuditEntry, ReportDetail, ReportLink,
@@ -39,6 +40,7 @@ pub(crate) fn static_routes() -> Router<AppState> {
     Router::new()
         .route("/admin/ui/static/htmx-2.0.4.min.js", get(serve_htmx))
         .route("/admin/ui/static/admin.css", get(serve_css))
+        .route("/admin/ui/static/admin.js", get(serve_admin_js))
 }
 
 pub(crate) fn protected_routes() -> Router<AppState> {
@@ -95,6 +97,16 @@ async fn serve_htmx() -> Response {
         HTMX_JS,
     )
         .into_response()
+}
+
+async fn serve_admin_js() -> impl IntoResponse {
+    (
+        [(
+            header::CONTENT_TYPE,
+            "application/javascript; charset=utf-8",
+        )],
+        include_str!("assets/admin.js"),
+    )
 }
 
 async fn serve_css() -> Response {
@@ -650,7 +662,7 @@ async fn appeal_resolve_submit(
                 },
             )
             .optional()
-            .map_err(crate::xrpc::XrpcError::from)
+            .map_err(XrpcError::from)
         })
         .await;
 
@@ -805,6 +817,8 @@ struct NoticeForm {
     body: String,
     #[serde(default)]
     recipients: String,
+    #[serde(default)]
+    confirm_all: bool,
 }
 
 async fn notices_submit(
@@ -829,21 +843,28 @@ async fn notices_submit(
         .filter(|s| !s.is_empty())
         .map(str::to_owned)
         .collect();
-    let recipients = if recipients_list.is_empty() {
-        None
+    // The dispatch API treats None as a broadcast. Never infer that intent
+    // from an empty list, including input consisting only of delimiters.
+    let result = if form.confirm_all && !form.recipients.trim().is_empty() {
+        Err(XrpcError::bad_request(
+            "已填写接收人，不能同时选择全站发送。请核对发送范围。",
+        ))
+    } else if !form.confirm_all && recipients_list.is_empty() {
+        Err(XrpcError::bad_request(
+            "请填写接收人 DID。如需发送给全部活跃用户，请单独勾选全站发送。",
+        ))
     } else {
-        Some(recipients_list)
+        let req = SystemNoticeRequest {
+            title: form.title.clone(),
+            body: form.body.clone(),
+            level: form.level.clone(),
+            url,
+            recipients: (!form.confirm_all).then_some(recipients_list),
+        };
+        dispatch_system_notice(&state, req, &session.did).await
     };
 
-    let req = SystemNoticeRequest {
-        title: form.title.clone(),
-        body: form.body.clone(),
-        level: form.level.clone(),
-        url,
-        recipients,
-    };
-
-    match dispatch_system_notice(&state, req, &session.did).await {
+    match result {
         Ok(sent) => {
             let msg = format!("系统通知已发送给 {sent} 位活跃用户，并写入审计日志。");
             if htmx {
@@ -874,7 +895,7 @@ async fn notices_submit(
         Err(err) => {
             if htmx {
                 render_template(
-                    StatusCode::BAD_REQUEST,
+                    err.status,
                     NoticeResultPartial {
                         flash_ok: None,
                         flash_error: Some(err.message),
@@ -882,7 +903,7 @@ async fn notices_submit(
                 )
             } else {
                 render_template(
-                    StatusCode::BAD_REQUEST,
+                    err.status,
                     NoticesTemplate {
                         nav: "notices",
                         admin_handle: &session.handle,
@@ -1076,7 +1097,7 @@ async fn invites_issue_submit(
                     actor: actor_did.clone(),
                 },
             )
-            .map_err(crate::xrpc::XrpcError::bad_request)?;
+            .map_err(XrpcError::bad_request)?;
 
             let target = issued
                 .inviter_did
@@ -1194,7 +1215,7 @@ async fn invites_revoke_submit(
             let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
             let revoked =
                 admin_revoke_tx(&tx, AdminRevokeTarget::ById(invite_id), reason, &actor_did)
-                    .map_err(crate::xrpc::XrpcError::bad_request)?;
+                    .map_err(XrpcError::bad_request)?;
 
             let details = json!({
                 "revoked": revoked,
@@ -1249,7 +1270,7 @@ async fn admins_page(
 ) -> Response {
     match state
         .db
-        .read(|conn| list_admins_conn(conn).map_err(crate::xrpc::XrpcError::from))
+        .read(|conn| list_admins_conn(conn).map_err(XrpcError::from))
         .await
     {
         Ok(admins) => render_template(

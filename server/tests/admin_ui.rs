@@ -170,6 +170,20 @@ async fn setup() -> Fixture {
     }
 }
 
+async fn post_form(fx: &Fixture, path: &str, data: &str, htmx: bool) -> Resp {
+    let mut request = Request::post(path)
+        .header(header::ORIGIN, PUBLIC_URL)
+        .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
+        .header(
+            header::COOKIE,
+            format!("{ADMIN_COOKIE_NAME}={}", fx.admin_cookie),
+        );
+    if htmx {
+        request = request.header("hx-request", "true");
+    }
+    send(&fx.app, request.body(Body::from(data.to_owned())).unwrap()).await
+}
+
 fn insert_report(db: &Db, uri: &str, cid: &str, reason: &str) -> i64 {
     db.with_conn(|conn| {
         conn.query_row(
@@ -920,4 +934,54 @@ async fn invite_issue_and_revoke_roll_back_atomically_when_audit_insert_fails() 
         revoke_audits, 0,
         "invite_audit_log revoke entry must roll back when moderation_audit_log insert fails"
     );
+}
+
+#[tokio::test]
+async fn notice_broadcast_requires_explicit_confirmation_and_empty_recipients() {
+    let fx = setup().await;
+    let path = "/admin/ui/notices";
+    for recipients in [
+        "",
+        "recipients=%20%0A",
+        "recipients=%2C%0D%0A%2C",
+        "recipients=did:plc:userbob&confirm_all=true",
+        "recipients=%2C&confirm_all=true",
+    ] {
+        let data = format!("title=Test&level=info&body=Hello&{recipients}");
+        for htmx in [false, true] {
+            let resp = post_form(&fx, path, &data, htmx).await;
+            assert_eq!(resp.status, StatusCode::BAD_REQUEST);
+            assert_eq!(resp.body.contains("<!doctype html>"), !htmx);
+            assert!(resp.body.contains("role=\"alert\""));
+            assert!(resp.body.contains("全站发送"));
+        }
+    }
+    fx.db.with_conn(|conn| {
+        for sql in [
+            "SELECT COUNT(*) FROM notifications",
+            "SELECT COUNT(*) FROM moderation_audit_log WHERE action='sendSystemNotice'",
+        ] {
+            assert_eq!(conn.query_row(sql, [], |r| r.get::<_, i64>(0)).unwrap(), 0);
+        }
+    });
+    let sent = post_form(
+        &fx,
+        path,
+        "title=Test&level=info&body=Hello&recipients=&confirm_all=true",
+        true,
+    )
+    .await;
+    assert_eq!(sent.status, StatusCode::OK);
+    assert!(sent.body.contains("已发送给 2 位活跃用户"));
+    fx.db.with_conn(|conn| {
+        let scope: String = conn
+            .query_row(
+                "SELECT json_extract(details_json, '$.scope') FROM moderation_audit_log
+             WHERE action='sendSystemNotice' AND actor=?1",
+                [ADMIN_DID],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(scope, "all");
+    });
 }
