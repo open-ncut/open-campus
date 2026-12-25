@@ -1,19 +1,12 @@
-import {useEffect, useState} from 'react'
 import {type FontVariant, type TextStyle} from 'react-native'
 
+import {CUSTOM_FONT_FAMILY} from '#/alf/customFont'
 import {IS_ANDROID, IS_WEB} from '#/env'
 import {type Device, device} from '#/storage'
 
 export type MutableTextStyle = {-readonly [K in keyof TextStyle]: TextStyle[K]}
 
 const WEB_FONT_FAMILIES = `system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif, "Apple Color Emoji", "Segoe UI Emoji"`
-let fontStyleElement: unknown = null
-let customFontDataCache: Device['customFontData'] | undefined
-let customFontDataCacheFetched = false
-let customFontDataListeners = new Set<
-  (data: Device['customFontData'] | undefined) => void
->()
-let oldCustomFontUrl: string | undefined
 
 const factor = 0.0625 // 1 - (15/16)
 const fontScaleMultipliers: Record<Device['fontScale'], number> = {
@@ -36,82 +29,13 @@ export function setFontScale(fontScale: Device['fontScale']) {
   device.set(['fontScale'], fontScale)
 }
 
-export function getFontFamily() {
-  return device.get(['fontFamily']) || 'theme'
+export function getFontFamily(): Device['fontFamily'] {
+  const fontFamily = device.get(['fontFamily']) || 'theme'
+  return !IS_WEB && fontFamily === 'customFont' ? 'theme' : fontFamily
 }
 
 export function setFontFamily(fontFamily: Device['fontFamily']) {
   device.set(['fontFamily'], fontFamily)
-}
-
-function asyncFetchFontData() {
-  if (!IS_WEB) return
-  const request = indexedDB.open('bs-idb-fonts', 1)
-  request.onsuccess = () => {
-    const db = request.result
-    const tx = db.transaction('fonts', 'readonly')
-    const req = tx.objectStore('fonts').get(0)
-    req.onsuccess = () => {
-      const result = req.result
-      const customFontData = result
-        ? (result as {data: Device['customFontData']}).data
-        : undefined
-      customFontDataCache = customFontData
-      for (const listener of customFontDataListeners) {
-        listener(customFontData)
-      }
-      db.close()
-    }
-    req.onerror = () => db.close()
-  }
-  request.onupgradeneeded = () => {
-    const db = request.result
-    db.createObjectStore('fonts', {keyPath: 'id'})
-  }
-}
-
-export function getCustomFontData() {
-  if (!IS_WEB) return undefined
-  if (!customFontDataCacheFetched) {
-    customFontDataCacheFetched = true
-    asyncFetchFontData()
-  }
-  return customFontDataCache || undefined
-}
-
-export function setCustomFontData(
-  customFontData: Device['customFontData'],
-): Promise<void> {
-  if (customFontDataCache === customFontData) return Promise.resolve()
-  customFontDataCache = customFontData
-  for (const listener of customFontDataListeners) {
-    listener(customFontData)
-  }
-  return new Promise<void>((resolve, reject) => {
-    if (IS_WEB) {
-      const request = indexedDB.open('bs-idb-fonts', 1)
-      request.onerror = () => reject(new Error('DB Error'))
-      request.onsuccess = () => {
-        const db = request.result
-        const tx = db.transaction('fonts', 'readwrite')
-        tx.objectStore('fonts').put({id: 0, data: customFontData})
-        tx.oncomplete = () => {
-          db.close()
-          resolve()
-        }
-        tx.onabort = tx.onerror = () => {
-          db.close()
-          reject(new Error('DB Error'))
-        }
-      }
-      request.onupgradeneeded = () => {
-        const db = request.result
-        db.createObjectStore('fonts', {keyPath: 'id'})
-      }
-    } else {
-      resolve()
-    }
-  })
 }
 
 /*
@@ -176,28 +100,8 @@ export function applyFonts(
     if (IS_WEB) {
       style.fontFamily = style.fontFamily || WEB_FONT_FAMILIES
 
-      // apply custom font only on web
       if (fontFamily === 'customFont') {
-        style.fontFamily = 'BsIdbCustomFont, ' + style.fontFamily
-      }
-      let styleElement = fontStyleElement as HTMLStyleElement | null
-      if (styleElement === null) {
-        styleElement = document.createElement('style')
-        document.head.appendChild(styleElement)
-        fontStyleElement = styleElement
-      }
-      if (customFontDataCache == null && styleElement.dataset.hash) {
-        styleElement.dataset.hash = ''
-        styleElement.textContent = ''
-      }
-      if (
-        customFontDataCache != null &&
-        styleElement.dataset.hash !== customFontDataCache[1]
-      ) {
-        const url = URL.createObjectURL(new Blob([new Uint8Array(customFontDataCache[0])]))
-        oldCustomFontUrl = url
-        styleElement.dataset.hash = customFontDataCache[1]
-        styleElement.textContent = `@font-face{font-family:"BsIdbCustomFont";src:url(${url})}`
+        style.fontFamily = `${CUSTOM_FONT_FAMILY}, ${style.fontFamily}`
       }
     }
 
@@ -207,19 +111,6 @@ export function applyFonts(
      */
     style.letterSpacing = 0.25
   }
-}
-
-export function useCustomFontData(): Device['customFontData'] | undefined {
-  const [customFontData, setCustomFontData] = useState<
-    Device['customFontData'] | undefined
-  >(getCustomFontData())
-  useEffect(() => {
-    customFontDataListeners.add(setCustomFontData)
-    return () => {
-      customFontDataListeners.delete(setCustomFontData)
-    }
-  }, [])
-  return customFontData
 }
 
 /**

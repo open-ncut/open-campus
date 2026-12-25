@@ -1,15 +1,26 @@
-import {createContext, useCallback, useContext, useMemo, useState} from 'react'
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+} from 'react'
 import {type Theme, type ThemeName, utils as baseUtils} from '@bsky.app/alf'
 
 import {
+  clearCustomFont as clearPersistedCustomFont,
+  type CustomFontFileInput,
+  type CustomFontInfo,
+  loadSavedCustomFont,
+  saveCustomFont as persistCustomFont,
+} from '#/alf/customFont'
+import {
   computeFontScaleMultiplier,
-  getCustomFontData,
   getFontFamily,
   getFontScale,
-  setCustomFontData as persistCustomFontData,
   setFontFamily as persistFontFamily,
   setFontScale as persistFontScale,
-  useCustomFontData,
 } from '#/alf/fonts'
 import {themes} from '#/alf/themes'
 import {
@@ -18,6 +29,7 @@ import {
   lighten,
   rgbToHex,
 } from '#/alf/util/colorGeneration'
+import {IS_WEB} from '#/env'
 import {type Device} from '#/storage'
 
 export {type TextStyleProp, type Theme, type ViewStyleProp} from '@bsky.app/alf'
@@ -25,6 +37,7 @@ export * from '#/alf/accent'
 export * from '#/alf/accentPresets'
 export {atoms} from '#/alf/atoms'
 export * from '#/alf/breakpoints'
+export * from '#/alf/customFont'
 export * from '#/alf/fonts'
 export * as tokens from '#/alf/tokens'
 export * from '#/alf/util/flatten'
@@ -47,12 +60,11 @@ export type Alf = {
     scale: Exclude<Device['fontScale'], undefined>
     scaleMultiplier: number
     family: Device['fontFamily']
-    customFontData: Device['customFontData']
+    customFont: CustomFontInfo | null
     setFontScale: (fontScale: Exclude<Device['fontScale'], undefined>) => void
     setFontFamily: (fontFamily: Device['fontFamily']) => void
-    setCustomFontData: (
-      customFontData: Device['customFontData'],
-    ) => Promise<void>
+    setCustomFont: (file: CustomFontFileInput) => Promise<void>
+    clearCustomFont: () => Promise<void>
   }
   /**
    * Feature flags or other gated options
@@ -71,10 +83,11 @@ export const Context = createContext<Alf>({
     scale: getFontScale(),
     scaleMultiplier: computeFontScaleMultiplier(getFontScale()),
     family: getFontFamily(),
-    customFontData: getCustomFontData(),
+    customFont: null,
     setFontScale: () => {},
     setFontFamily: () => {},
-    setCustomFontData: async () => {},
+    setCustomFont: async () => {},
+    clearCustomFont: async () => {},
   },
   flags: {},
 })
@@ -102,11 +115,31 @@ export function ThemeProvider({
     },
     [setFontScale],
   )
-  const customFontData = useCustomFontData()
-  const setCustomFontDataAndPersist = useCallback<
-    Alf['fonts']['setCustomFontData']
-  >(async cd => {
-    await persistCustomFontData(cd)
+  const [customFont, setCustomFontState] = useState<CustomFontInfo | null>(null)
+  useEffect(() => {
+    if (!IS_WEB) return
+    let cancelled = false
+    void loadSavedCustomFont().then(info => {
+      if (!cancelled && info) {
+        setCustomFontState(info)
+      }
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [])
+  const setCustomFontAndPersist = useCallback<Alf['fonts']['setCustomFont']>(
+    async file => {
+      const info = await persistCustomFont(file)
+      setCustomFontState(info)
+    },
+    [],
+  )
+  const clearCustomFontAndPersist = useCallback<
+    Alf['fonts']['clearCustomFont']
+  >(async () => {
+    await clearPersistedCustomFont()
+    setCustomFontState(null)
   }, [])
   const [fontFamily, setFontFamily] = useState<Alf['fonts']['family']>(() =>
     getFontFamily(),
@@ -115,9 +148,6 @@ export function ThemeProvider({
     ff => {
       setFontFamily(ff)
       persistFontFamily(ff)
-      if (ff !== 'customFont') {
-        void setCustomFontDataAndPersist(undefined)
-      }
     },
     [setFontFamily],
   )
@@ -135,10 +165,11 @@ export function ThemeProvider({
         scale: fontScale,
         scaleMultiplier: fontScaleMultiplier,
         family: fontFamily,
-        customFontData: customFontData,
+        customFont,
         setFontScale: setFontScaleAndPersist,
         setFontFamily: setFontFamilyAndPersist,
-        setCustomFontData: setCustomFontDataAndPersist,
+        setCustomFont: setCustomFontAndPersist,
+        clearCustomFont: clearCustomFontAndPersist,
       },
       flags: {},
     }
@@ -148,8 +179,9 @@ export function ThemeProvider({
     setFontScaleAndPersist,
     fontFamily,
     setFontFamilyAndPersist,
-    customFontData,
-    setCustomFontDataAndPersist,
+    customFont,
+    setCustomFontAndPersist,
+    clearCustomFontAndPersist,
     fontScaleMultiplier,
     themesOverride,
   ])

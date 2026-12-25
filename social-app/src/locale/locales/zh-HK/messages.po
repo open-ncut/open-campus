@@ -1316,7 +1316,7 @@ msgstr "關於"
 msgid "Abusive or discriminatory behavior"
 msgstr "虐待或歧視行爲"
 
-#: src/screens/Settings/AppearanceSettings.tsx:278
+#: src/screens/Settings/AppearanceSettings.tsx:388
 msgid "Accent color"
 msgstr ""
 
@@ -2319,13 +2319,13 @@ msgid "Appeal under review"
 msgstr ""
 
 #: src/Navigation.tsx:466
-#: src/screens/Settings/AppearanceSettings.tsx:88
+#: src/screens/Settings/AppearanceSettings.tsx:132
 #: src/screens/Settings/Settings.tsx:275
 #: src/screens/Settings/Settings.tsx:278
 msgid "Appearance"
 msgstr "外觀"
 
-#: src/screens/Settings/AppearanceSettings.tsx:298
+#: src/screens/Settings/AppearanceSettings.tsx:408
 msgid "Applies this accent color"
 msgstr ""
 
@@ -2575,7 +2575,7 @@ msgstr "返去傾偈"
 msgid "Back to sign in"
 msgstr "返回登入"
 
-#: src/components/Post/Translated/TranslationRating.tsx:74
+#: src/components/Post/Translated/TranslationRating.tsx:80
 msgid "Bad translation"
 msgstr ""
 
@@ -2782,7 +2782,7 @@ msgstr "網誌"
 msgid "bloomscrolling booksky"
 msgstr "bloomscrolling booksky"
 
-#: src/screens/Settings/AppearanceSettings.tsx:267
+#: src/screens/Settings/AppearanceSettings.tsx:377
 msgid "Blue"
 msgstr ""
 
@@ -3714,7 +3714,7 @@ msgid "Color"
 msgstr "顏色"
 
 #: src/components/dialogs/Embed.tsx:150
-#: src/screens/Settings/AppearanceSettings.tsx:96
+#: src/screens/Settings/AppearanceSettings.tsx:140
 msgid "Color mode"
 msgstr "顏色模式"
 
@@ -4537,6 +4537,10 @@ msgstr ""
 msgid "Custom"
 msgstr "自訂"
 
+#: src/screens/Settings/AppearanceSettings.tsx:208
+msgid "Custom Font"
+msgstr "自訂字型"
+
 #: src/components/dialogs/Embed.tsx:140
 msgid "Customization options"
 msgstr "自訂選項"
@@ -4555,8 +4559,8 @@ msgstr "危險物質或藥物濫用"
 
 #: src/components/dialogs/Embed.tsx:164
 #: src/components/dialogs/Embed.tsx:166
-#: src/screens/Settings/AppearanceSettings.tsx:108
-#: src/screens/Settings/AppearanceSettings.tsx:129
+#: src/screens/Settings/AppearanceSettings.tsx:152
+#: src/screens/Settings/AppearanceSettings.tsx:173
 msgid "Dark"
 msgstr "深色"
 
@@ -4565,7 +4569,7 @@ msgctxt "Name of app icon variant"
 msgid "Dark"
 msgstr "深色"
 
-#: src/screens/Settings/AppearanceSettings.tsx:121
+#: src/screens/Settings/AppearanceSettings.tsx:165
 msgid "Dark theme"
 msgstr "深色主題"
 
@@ -4603,7 +4607,7 @@ msgstr "拒絕此建議語言"
 msgid "Deepfake adult content"
 msgstr "Deepfake 成人內容"
 
-#: src/screens/Settings/AppearanceSettings.tsx:175
+#: src/screens/Settings/AppearanceSettings.tsx:285
 msgid "Default"
 msgstr "預設"
 
@@ -4780,7 +4784,7 @@ msgstr "對話框：調整邊啲人可以喺呢條帖文度互動"
 msgid "Dialog: Set search filters"
 msgstr "對話框：設定搵嘢篩選條件"
 
-#: src/screens/Settings/AppearanceSettings.tsx:125
+#: src/screens/Settings/AppearanceSettings.tsx:169
 msgid "Dim"
 msgstr "昏暗"
 
@@ -5950,6 +5954,11 @@ msgstr "取用唔到位置資訊，唔該試多次。"
 msgid "Failed to save draft"
 msgstr "存儲唔到草稿"
 
+#: src/screens/Settings/AppearanceSettings.tsx:244
+#: src/screens/Settings/AppearanceSettings.tsx:252
+msgid "Failed to save font"
+msgstr "儲存唔到字型"
+
 #: src/components/Lightbox/Lightbox.web.tsx:325
 msgid "Failed to save image"
 msgstr "下載唔到圖片"
@@ -6469,11 +6478,11 @@ msgstr ""
 msgid "Follows you"
 msgstr "跟緊你"
 
-#: src/screens/Settings/AppearanceSettings.tsx:147
+#: src/screens/Settings/AppearanceSettings.tsx:191
 msgid "Font"
 msgstr "字型"
 
-#: src/screens/Settings/AppearanceSettings.tsx:167
+#: src/screens/Settings/AppearanceSettings.tsx:277
 msgid "Font size"
 msgstr "字型大細"
 
@@ -6493,7 +6502,7 @@ msgstr "基於保安理由，我哋需要傳送驗證碼到你嘅電郵地址 <0
 msgid "For security reasons, you won't be able to view this again. If you lose this app password, you'll need to generate a new one."
 msgstr "基於保安理由，你唔可以再睇返呢個密碼。若然你真係唔知呢個密碼嘅話，你最好去生成一個新嘅密碼。"
 
-#: src/screens/Settings/AppearanceSettings.tsx:149
+#: src/screens/Settings/AppearanceSettings.tsx:193
 msgid "For the best experience, we recommend using the theme font."
 msgstr "爲咗有最佳體驗，我哋建議使用主題字型。"
 
@@ -6859,7 +6868,7 @@ msgstr "去到用戶嘅個人檔案"
 msgid "Going live is currently disabled for your account"
 msgstr "你帳號嘅直播功能已被停用"
 
-#: src/components/Post/Translated/TranslationRating.tsx:60
+#: src/components/Post/Translated/TranslationRating.tsx:66
 msgid "Good translation"
 msgstr ""
 
@@ -7173,7 +7182,7 @@ msgstr "係咪要隱藏呢個回覆？"
 #: src/components/dms/MessageContextMenu.tsx:198
 #: src/components/dms/TranslatedMessage.tsx:91
 #: src/components/dms/TranslatedMessage.tsx:177
-#: src/components/Post/Translated/TranslationHeader.tsx:231
+#: src/components/Post/Translated/TranslationHeader.tsx:229
 #: src/components/PostControls/PostMenu/PostMenuItems.tsx:734
 #: src/components/PostControls/PostMenu/PostMenuItems.tsx:736
 msgid "Hide translation"
@@ -7538,7 +7547,7 @@ msgstr "用戶名稱或密碼唔啱"
 msgid "Increment counter"
 msgstr ""
 
-#: src/screens/Settings/AppearanceSettings.tsx:272
+#: src/screens/Settings/AppearanceSettings.tsx:382
 msgid "Indigo"
 msgstr ""
 
@@ -7873,7 +7882,7 @@ msgstr "語言設定"
 msgid "Languages"
 msgstr "語言"
 
-#: src/screens/Settings/AppearanceSettings.tsx:179
+#: src/screens/Settings/AppearanceSettings.tsx:289
 msgid "Larger"
 msgstr "大啲"
 
@@ -8024,7 +8033,7 @@ msgstr "行啦我哋！"
 
 #: src/components/dialogs/Embed.tsx:159
 #: src/components/dialogs/Embed.tsx:161
-#: src/screens/Settings/AppearanceSettings.tsx:104
+#: src/screens/Settings/AppearanceSettings.tsx:148
 msgid "Light"
 msgstr "淺色"
 
@@ -10349,7 +10358,7 @@ msgstr "或用第個帳號繼續。"
 msgid "Or, sign in to one of your other accounts."
 msgstr "或登入你其他嘅帳號。"
 
-#: src/screens/Settings/AppearanceSettings.tsx:271
+#: src/screens/Settings/AppearanceSettings.tsx:381
 msgid "Orange"
 msgstr ""
 
@@ -10612,7 +10621,7 @@ msgstr "固定到首頁"
 msgid "Pin to your profile"
 msgstr "固定到你嘅個人檔案"
 
-#: src/screens/Settings/AppearanceSettings.tsx:270
+#: src/screens/Settings/AppearanceSettings.tsx:380
 msgid "Pink"
 msgstr ""
 
@@ -11218,7 +11227,7 @@ msgstr "發布回覆"
 msgid "Publish reply"
 msgstr "發布回覆"
 
-#: src/screens/Settings/AppearanceSettings.tsx:269
+#: src/screens/Settings/AppearanceSettings.tsx:379
 msgid "Purple"
 msgstr ""
 
@@ -11291,7 +11300,7 @@ msgstr "引用呢條篇帖文"
 msgid "Rate limit exceeded – you've tried to change your handle too many times in a short period. Please wait a minute before trying again."
 msgstr "超過咗速率限制——你喺短時間內改過帳號代碼太多，唔該等陣試多次。"
 
-#: src/components/Post/Translated/TranslationRating.tsx:56
+#: src/components/Post/Translated/TranslationRating.tsx:62
 msgid "Rate this translation:"
 msgstr ""
 
@@ -11481,6 +11490,7 @@ msgstr ""
 #: src/screens/Messages/ConversationSettings/Member.tsx:162
 #: src/screens/Messages/ConversationSettings/prompts.tsx:170
 #: src/screens/Moderation/index.tsx:536
+#: src/screens/Settings/AppearanceSettings.tsx:268
 #: src/screens/Settings/Settings.tsx:733
 #: src/view/com/posts/PostFeedErrorMessage.tsx:219
 msgid "Remove"
@@ -12263,8 +12273,8 @@ msgstr "試多次執行上一個出錯誤嘅動作"
 #: src/components/moderation/ReportDialog/index.tsx:383
 #: src/components/Post/Embed/VideoEmbed/VideoEmbedInner/VideoFallback.tsx:56
 #: src/components/Post/Embed/VideoEmbed/VideoEmbedInner/VideoFallback.tsx:59
-#: src/components/Post/Translated/TranslationHeader.tsx:221
-#: src/components/Post/Translated/TranslationHeader.tsx:227
+#: src/components/Post/Translated/TranslationHeader.tsx:219
+#: src/components/Post/Translated/TranslationHeader.tsx:225
 #: src/components/StarterPack/ProfileStarterPacks.tsx:371
 #: src/features/contentFilters/ContentFiltersSettingsScreen.tsx:187
 #: src/features/contentFilters/ContentFiltersSettingsScreen.tsx:192
@@ -12505,6 +12515,11 @@ msgstr "已儲存到你嘅動態源度"
 #: src/view/com/composer/drafts/DraftsButton.tsx:77
 msgid "Saving draft…"
 msgstr ""
+
+#: src/screens/Settings/AppearanceSettings.tsx:242
+#: src/screens/Settings/AppearanceSettings.tsx:250
+msgid "Saving..."
+msgstr "儲存緊..."
 
 #: src/components/dialogs/NewskieDialog/index.tsx:119
 #: src/screens/Notifications/components/NotificationItem/Item/profile.tsx:295
@@ -12821,6 +12836,11 @@ msgstr "揀選傾偈「{name}」"
 #: src/screens/Settings/LanguageSettings.tsx:240
 msgid "Select content languages"
 msgstr "揀選內容語言"
+
+#: src/screens/Settings/AppearanceSettings.tsx:245
+#: src/screens/Settings/AppearanceSettings.tsx:253
+msgid "Select custom font file"
+msgstr "揀選自訂字型檔案"
 
 #: src/features/liveNow/components/GoLiveDialog.tsx:190
 msgid "Select duration"
@@ -13352,8 +13372,8 @@ msgstr "睇多啲回覆"
 msgid "Show or hide the intro card"
 msgstr ""
 
-#: src/components/Post/Translated/TranslationHeader.tsx:172
-#: src/components/Post/Translated/TranslationHeader.tsx:178
+#: src/components/Post/Translated/TranslationHeader.tsx:171
+#: src/components/Post/Translated/TranslationHeader.tsx:177
 msgid "Show original"
 msgstr ""
 
@@ -13395,8 +13415,8 @@ msgstr "喺動態中顯示轉發帖文"
 msgid "Show samples of your saved feeds in your Following feed"
 msgstr "喺「Following」動態源度顯示你儲存咗嘅動態源中嘅精選帖文"
 
-#: src/components/Post/Translated/TranslationHeader.tsx:109
-#: src/components/Post/Translated/TranslationHeader.tsx:114
+#: src/components/Post/Translated/TranslationHeader.tsx:108
+#: src/components/Post/Translated/TranslationHeader.tsx:113
 msgid "Show translation"
 msgstr ""
 
@@ -13593,7 +13613,7 @@ msgstr ""
 msgid "Small card"
 msgstr ""
 
-#: src/screens/Settings/AppearanceSettings.tsx:171
+#: src/screens/Settings/AppearanceSettings.tsx:281
 msgid "Smaller"
 msgstr "細啲"
 
@@ -14109,8 +14129,9 @@ msgstr "同步中"
 
 #: src/components/dialogs/Embed.tsx:154
 #: src/components/dialogs/Embed.tsx:156
-#: src/screens/Settings/AppearanceSettings.tsx:100
-#: src/screens/Settings/AppearanceSettings.tsx:154
+#: src/screens/Settings/AppearanceSettings.tsx:144
+#: src/screens/Settings/AppearanceSettings.tsx:200
+#: src/screens/Settings/AppearanceSettings.tsx:214
 msgid "System"
 msgstr "系統"
 
@@ -14247,7 +14268,7 @@ msgstr "攪掂晒 - 讚夠 10 條帖文！"
 msgid "Teach our algorithm what you like"
 msgstr "敎識我哋嘅演算法知你鍾意啲乜"
 
-#: src/screens/Settings/AppearanceSettings.tsx:268
+#: src/screens/Settings/AppearanceSettings.tsx:378
 msgid "Teal"
 msgstr ""
 
@@ -14538,7 +14559,8 @@ msgstr "你提供嘅驗證碼無效。請確保你用咗正確嘅驗證連結，
 msgid "The video could not be uploaded to your hosting provider. Please try again."
 msgstr "影片無法上載到你的託管服務提供者。唔該試多次。"
 
-#: src/screens/Settings/AppearanceSettings.tsx:158
+#: src/screens/Settings/AppearanceSettings.tsx:204
+#: src/screens/Settings/AppearanceSettings.tsx:218
 msgid "Theme"
 msgstr "主題"
 
@@ -15290,21 +15312,21 @@ msgstr "話題"
 msgid "Translate"
 msgstr "翻譯"
 
-#: src/components/Post/Translated/TranslationHeader.tsx:318
+#: src/components/Post/Translated/TranslationHeader.tsx:314
 msgid "Translate to"
 msgstr ""
 
 #: src/components/dms/TranslatedMessage.tsx:173
-#: src/components/Post/Translated/TranslationHeader.tsx:168
+#: src/components/Post/Translated/TranslationHeader.tsx:167
 msgid "Translated"
 msgstr "已翻譯"
 
-#: src/components/Post/Translated/TranslationHeader.tsx:166
+#: src/components/Post/Translated/TranslationHeader.tsx:165
 msgid "Translated from {language}"
 msgstr ""
 
 #: src/components/dms/TranslatedMessage.tsx:54
-#: src/components/Post/Translated/TranslationHeader.tsx:133
+#: src/components/Post/Translated/TranslationHeader.tsx:131
 msgid "Translating"
 msgstr "翻譯緊"
 
@@ -15319,8 +15341,8 @@ msgstr "翻譯緊……"
 msgid "Translation service is currently unavailable."
 msgstr "翻譯服務暫不可用。"
 
-#: src/components/Post/Translated/TranslationHeader.tsx:297
-#: src/components/Post/Translated/TranslationHeader.tsx:300
+#: src/components/Post/Translated/TranslationHeader.tsx:293
+#: src/components/Post/Translated/TranslationHeader.tsx:296
 msgid "Translation settings"
 msgstr ""
 
@@ -15929,7 +15951,7 @@ msgstr "已使用"
 msgid "Used for account recovery"
 msgstr "用於找回帳號"
 
-#: src/screens/Settings/AppearanceSettings.tsx:286
+#: src/screens/Settings/AppearanceSettings.tsx:396
 msgid "Used for buttons, links and highlights."
 msgstr ""
 

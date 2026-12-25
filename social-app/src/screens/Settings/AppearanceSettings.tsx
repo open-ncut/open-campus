@@ -1,4 +1,4 @@
-import {useCallback, useState} from 'react'
+import {useCallback, useRef, useState} from 'react'
 import {Pressable, View} from 'react-native'
 import Animated, {
   FadeInUp,
@@ -9,7 +9,6 @@ import Animated, {
 import {msg} from '@lingui/core/macro'
 import {useLingui} from '@lingui/react'
 import {Trans} from '@lingui/react/macro'
-import {sha256} from 'js-sha256'
 
 import {
   type CommonNavigatorParams,
@@ -26,6 +25,7 @@ import {
   type Alf,
   atoms as a,
   getAccentSwatch,
+  MAX_CUSTOM_FONT_BYTES,
   native,
   useAlf,
   useTheme,
@@ -47,6 +47,8 @@ type Props = NativeStackScreenProps<CommonNavigatorParams, 'AppearanceSettings'>
 export function AppearanceSettingsScreen({}: Props) {
   const {_} = useLingui()
   const {fonts} = useAlf()
+  const t = useTheme()
+  const fontInputRef = useRef<HTMLInputElement>(null)
 
   const {colorMode, darkTheme, accent} = useThemePrefs()
   const {setColorMode, setDarkTheme} = useSetThemePrefs()
@@ -82,12 +84,43 @@ export function AppearanceSettingsScreen({}: Props) {
     [fonts],
   )
 
-  const onChangeCustomFontData = useCallback(
-    async (value: Alf['fonts']['customFontData']) => {
-      await fonts.setCustomFontData(value)
+  const onPickCustomFont = useCallback(
+    async (evt: React.ChangeEvent<HTMLInputElement>) => {
+      const file = evt.target.files?.[0]
+      evt.target.value = ''
+      if (!file) return
+      if (file.size === 0 || file.size > MAX_CUSTOM_FONT_BYTES) {
+        setCustomFontWriteFailed(true)
+        return
+      }
+      setCustomFontWriting(true)
+      try {
+        const data = await file.arrayBuffer()
+        await fonts.setCustomFont({name: file.name, size: file.size, data})
+        setCustomFontWriteFailed(false)
+      } catch (e) {
+        console.warn(e)
+        setCustomFontWriteFailed(true)
+      } finally {
+        setCustomFontWriting(false)
+      }
     },
     [fonts],
   )
+
+  const onClearCustomFont = useCallback(async () => {
+    if (customFontWriting) return
+    setCustomFontWriting(true)
+    try {
+      await fonts.clearCustomFont()
+      setCustomFontWriteFailed(false)
+    } catch (e) {
+      console.warn(e)
+      setCustomFontWriteFailed(true)
+    } finally {
+      setCustomFontWriting(false)
+    }
+  }, [customFontWriting, fonts])
 
   return (
     <LayoutAnimationConfig skipExiting skipEntering>
@@ -192,63 +225,52 @@ export function AppearanceSettingsScreen({}: Props) {
               />
 
               {IS_WEB && fonts.family === 'customFont' && (
-                <SettingsList.PressableItem
-                  disabled={customFontWriting}
-                  label={
-                    customFontWriting
-                      ? _(msg`Saving...`)
-                      : customFontWriteFailed
-                        ? _(msg`Failed to save font`)
-                        : _(msg`Select custom font file`)
-                  }
-                  onPress={() => {
-                    if (IS_WEB) {
-                      const input = document.createElement('input')
-                      input.type = 'file'
-                      input.style.opacity = '0'
-                      input.style.position = 'fixed'
-                      document.body.appendChild(input)
-                      input.addEventListener('change', () => {
-                        if (input.files && input.files.length) {
-                          const file = input.files[0]
-                          const reader = new FileReader()
-                          setCustomFontWriting(true)
-                          reader.addEventListener(
-                            'load',
-                            () =>
-                              void (async () => {
-                                const hash = sha256(
-                                  reader.result as ArrayBuffer,
-                                )
-                                try {
-                                  await onChangeCustomFontData([reader.result as ArrayBuffer, hash])
-                                  setCustomFontWriteFailed(false)
-                                } catch (e) {
-                                  console.warn(e)
-                                  setCustomFontWriteFailed(true)
-                                }
-                                setCustomFontWriting(false)
-                              })(),
-                          )
-                          reader.addEventListener('error', () => {
-                            setCustomFontWriteFailed(true)
-                            setCustomFontWriting(false)
-                          })
-                          setTimeout(() => reader.readAsArrayBuffer(file), 100)
-                        }
-                      })
-                      input.click()
-                      setTimeout(() => input.remove(), 1000)
+                <>
+                  <input
+                    ref={fontInputRef}
+                    type="file"
+                    accept=".ttf,.otf,.woff,.woff2,font/ttf,font/otf,font/woff,font/woff2"
+                    style={a.hidden}
+                    onChange={e => void onPickCustomFont(e)}
+                    disabled={customFontWriting}
+                    aria-disabled={customFontWriting}
+                  />
+                  <SettingsList.PressableItem
+                    disabled={customFontWriting}
+                    label={
+                      customFontWriting
+                        ? _(msg`Saving...`)
+                        : customFontWriteFailed
+                          ? _(msg`Failed to save font`)
+                          : _(msg`Select custom font file`)
                     }
-                  }}>
-                  <SettingsList.ItemText>
-                    {customFontWriting
-                      ? _(msg`Saving...`)
-                      : customFontWriteFailed
-                        ? _(msg`Failed to save font`)
-                        : _(msg`Select custom font file`)}
-                  </SettingsList.ItemText>
-                </SettingsList.PressableItem>
+                    onPress={() => fontInputRef.current?.click()}>
+                    <SettingsList.ItemText>
+                      {customFontWriting
+                        ? _(msg`Saving...`)
+                        : customFontWriteFailed
+                          ? _(msg`Failed to save font`)
+                          : _(msg`Select custom font file`)}
+                    </SettingsList.ItemText>
+                  </SettingsList.PressableItem>
+                  {fonts.customFont && (
+                    <SettingsList.Item>
+                      <Text
+                        style={[
+                          a.text_sm,
+                          t.atoms.text_contrast_medium,
+                          a.flex_1,
+                        ]}
+                        numberOfLines={1}>
+                        {fonts.customFont.name}
+                      </Text>
+                      <SettingsList.BadgeButton
+                        label={_(msg`Remove`)}
+                        onPress={() => void onClearCustomFont()}
+                      />
+                    </SettingsList.Item>
+                  )}
+                </>
               )}
 
               <AppearanceToggleButtonGroup
