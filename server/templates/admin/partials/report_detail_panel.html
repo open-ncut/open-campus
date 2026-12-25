@@ -11,9 +11,8 @@
     <dl class="kv-list">
       <dt>状态</dt>
       <dd>
-        <span class="badge {% if detail.status == "open" %}badge-open{% else if detail.status == "resolved" %}badge-resolved{% endif %}">
-          {{ detail.status }}
-        </span>
+        {% let status = detail.status %}
+        {% include "admin/partials/report_status.html" %}
       </dd>
       <dt>举报人</dt>
       <dd class="mono">{{ detail.reported_by }}</dd>
@@ -80,7 +79,8 @@
         action="/admin/ui/reports/{{ detail.id }}/action"
         hx-post="/admin/ui/reports/{{ detail.id }}/action"
         hx-target="#report-detail-panel"
-        hx-swap="outerHTML"
+        hx-swap="outerHTML show:top"
+        hx-disabled-elt="find button"
       >
         <h3>添加标签并解决</h3>
         <input type="hidden" name="action" value="emitLabel">
@@ -107,7 +107,8 @@
         action="/admin/ui/reports/{{ detail.id }}/action"
         hx-post="/admin/ui/reports/{{ detail.id }}/action"
         hx-target="#report-detail-panel"
-        hx-swap="outerHTML"
+        hx-swap="outerHTML show:top"
+        hx-disabled-elt="find button"
       >
         <h3>移除标签</h3>
         <input type="hidden" name="action" value="negateLabel">
@@ -135,7 +136,8 @@
         action="/admin/ui/reports/{{ detail.id }}/action"
         hx-post="/admin/ui/reports/{{ detail.id }}/action"
         hx-target="#report-detail-panel"
-        hx-swap="outerHTML"
+        hx-swap="outerHTML show:top"
+        hx-disabled-elt="find button"
       >
         <h3>下架帖子并解决</h3>
         <input type="hidden" name="action" value="takedownPost">
@@ -143,7 +145,7 @@
           <label for="takedown-note">下架说明</label>
           <input id="takedown-note" type="text" name="note" placeholder="可选">
         </div>
-        <button type="submit" class="btn-danger">下架帖子</button>
+        <button type="submit" class="btn-danger" data-confirm="确认下架举报 #{{ detail.id }} 对应的帖子并结束处理？">下架帖子</button>
       </form>
       {% endif %}
 
@@ -154,7 +156,8 @@
         action="/admin/ui/reports/{{ detail.id }}/action"
         hx-post="/admin/ui/reports/{{ detail.id }}/action"
         hx-target="#report-detail-panel"
-        hx-swap="outerHTML"
+        hx-swap="outerHTML show:top"
+        hx-disabled-elt="find button"
       >
         <h3>驳回举报</h3>
         <input type="hidden" name="action" value="dismissReport">
@@ -162,7 +165,7 @@
           <label for="dismiss-note">驳回理由</label>
           <input id="dismiss-note" type="text" name="note" placeholder="可选">
         </div>
-        <button type="submit">驳回举报</button>
+        <button type="submit" data-confirm="确认驳回举报 #{{ detail.id }}？">驳回举报</button>
       </form>
       {% endif %}
     </div>
