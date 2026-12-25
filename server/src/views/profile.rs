@@ -1,5 +1,6 @@
 use super::{UserRow, visibility};
 use crate::config::Config;
+use crate::xrpc::actor;
 use rusqlite::{Connection, params};
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -44,6 +45,17 @@ pub fn build_profile_basic(
     user: &UserRow,
     viewer_did: Option<&str>,
 ) -> ProfileView {
+    let record = actor::profile_record(conn, &user.did);
+    build_profile_base(conn, cfg, user, viewer_did, record.as_ref())
+}
+
+fn build_profile_base(
+    conn: &Connection,
+    cfg: &Config,
+    user: &UserRow,
+    viewer_did: Option<&str>,
+    record: Option<&(String, Value)>,
+) -> ProfileView {
     let (following_uri, followed_by_uri): (Option<String>, Option<String>) = viewer_did
         .and_then(|v| {
             conn.query_row(
@@ -73,14 +85,35 @@ pub fn build_profile_basic(
         viewer["followedBy"] = json!(fb);
     }
 
-    let labels = crate::labels::get_active_labels(conn, &user.did);
-    let associated = match crate::xrpc::chat::profile_declaration(conn, &user.did) {
-        Ok(declaration) => Some(json!({ "chat": declaration })),
+    let mut labels = crate::labels::get_view_labels(conn, cfg, &user.did);
+    if let Some((cid, profile_rec)) = record {
+        let cts = profile_rec
+            .get("createdAt")
+            .and_then(Value::as_str)
+            .unwrap_or(&user.created_at);
+        let uri = format!("at://{}/app.bsky.actor.profile/self", user.did);
+        labels.extend(crate::labels::extract_self_labels(
+            profile_rec,
+            &user.did,
+            &uri,
+            Some(cid),
+            cts,
+        ));
+    }
+
+    let mut associated_map = serde_json::Map::new();
+    match crate::xrpc::chat::profile_declaration(conn, &user.did) {
+        Ok(declaration) => {
+            associated_map.insert("chat".into(), json!(declaration));
+        }
         Err(error) => {
             tracing::error!(%error, did = user.did, "failed to load chat declaration");
-            None
         }
-    };
+    }
+    if crate::labels::is_active_labeler(conn, cfg, &user.did).unwrap_or(false) {
+        associated_map.insert("labeler".into(), json!(true));
+    }
+    let associated = (!associated_map.is_empty()).then_some(Value::Object(associated_map));
     let mut obj = ProfileView {
         did: user.did.clone(),
         handle: user.handle.clone(),
@@ -176,7 +209,8 @@ pub fn build_profile_detailed(
     user: &UserRow,
     viewer_did: Option<&str>,
 ) -> ProfileView {
-    let mut obj = build_profile_basic(conn, cfg, user, viewer_did);
+    let record = actor::profile_record(conn, &user.did);
+    let mut obj = build_profile_base(conn, cfg, user, viewer_did, record.as_ref());
     let (followers_count, follows_count, posts_count): (i64, i64, i64) = conn
         .query_row(
             "SELECT
@@ -197,7 +231,12 @@ pub fn build_profile_detailed(
         .banner_url
         .as_deref()
         .and_then(|raw| cfg.local_asset_url(raw));
-    if let Err(error) = crate::xrpc::actor::add_profile_details(conn, cfg, &user.did, &mut obj) {
+    if let Err(error) = actor::add_profile_details(
+        conn,
+        cfg,
+        record.as_ref().map(|(_, value)| value),
+        &mut obj,
+    ) {
         tracing::error!(%error, "failed to load profile record details");
     }
     obj

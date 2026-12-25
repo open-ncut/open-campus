@@ -177,12 +177,29 @@ pub(super) fn create_like(
     created_at: &str,
 ) -> XrpcResult<()> {
     let subject_uri = resolve_subject_uri(conn, record)?;
-    if record_uri::collection(&subject_uri)? == "app.bsky.feed.generator" {
+    let subject_collection = record_uri::collection(&subject_uri)?;
+    if subject_collection == "app.bsky.feed.generator" {
         let known = crate::views::build_feed_generators_for_db(conn, cfg)
             .iter()
             .any(|feed| feed.uri == subject_uri);
         if !known {
             return Err(XrpcError::not_found("Feed generator not found"));
+        }
+        conn.execute(
+            "INSERT OR REPLACE INTO feed_likes(uri, rkey, user_did, feed_uri, created_at, cid, record_json)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+            params![uri, rkey, viewer_did, subject_uri, created_at, cid, record.to_string()],
+        )?;
+        return Ok(());
+    }
+    if subject_collection == crate::labels::LABELER_SERVICE_COLLECTION {
+        let (target_did, target_rkey) = subject_uri
+            .strip_prefix("at://")
+            .and_then(|rest| rest.split_once('/'))
+            .and_then(|(did, tail)| tail.split_once('/').map(|(_, rk)| (did, rk)))
+            .ok_or_else(|| XrpcError::bad_request("Invalid labeler service URI"))?;
+        if target_rkey != "self" || !crate::labels::is_active_labeler(conn, cfg, target_did)? {
+            return Err(XrpcError::not_found("Labeler service not found"));
         }
         conn.execute(
             "INSERT OR REPLACE INTO feed_likes(uri, rkey, user_did, feed_uri, created_at, cid, record_json)

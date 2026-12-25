@@ -178,6 +178,7 @@ impl Collection {
         match self {
             Self::List => {
                 name_and_description(&record, 64)?;
+                crate::labels::validate_self_labels(&record).map_err(XrpcError::bad_request)?;
                 serde_json::from_value::<ListPurpose>(record["purpose"].clone())
                     .map_err(|_| XrpcError::bad_request("Invalid list purpose"))?;
                 if let Some(avatar) = record.get("avatar") {

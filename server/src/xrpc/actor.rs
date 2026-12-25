@@ -288,13 +288,24 @@ pub fn parse_multi_param(raw: Option<&str>, key: &str) -> Vec<String> {
         .collect()
 }
 
+pub(crate) fn profile_record(conn: &Connection, did: &str) -> Option<(String, Value)> {
+    match auxiliary::find(conn, did, "app.bsky.actor.profile", "self") {
+        Ok(record) => record,
+        Err(error) => {
+            tracing::error!(%error, did, "failed to load profile record");
+            None
+        }
+    }
+}
+
 pub(crate) fn add_profile_details(
     conn: &Connection,
     cfg: &Config,
-    did: &str,
+    profile: Option<&Value>,
     view: &mut crate::views::ProfileView,
 ) -> rusqlite::Result<()> {
-    if let Some((_, profile)) = auxiliary::find(conn, did, "app.bsky.actor.profile", "self")? {
+    let did = &view.did;
+    if let Some(profile) = profile {
         for field in ["website", "pronouns", "pinnedPost"] {
             if let Some(value) = profile.get(field) {
                 view.extra.insert(field.to_owned(), value.clone());
@@ -302,7 +313,7 @@ pub(crate) fn add_profile_details(
         }
         let prefix = format!("at://{did}/app.bsky.actor.link/");
         let mut links = Vec::new();
-        for link in super::post_features::object_array(&profile, "links").take(10) {
+        for link in super::post_features::object_array(profile, "links").take(10) {
             let Some((uri, key)) = link["uri"]
                 .as_str()
                 .and_then(|uri| uri.strip_prefix(&prefix).map(|key| (uri, key)))

@@ -1,4 +1,4 @@
-use super::{AdminCmd, CliCmd, InvitesCmd, RevokeTargetArg, TrustedVerifierCmd};
+use super::{AdminCmd, CliCmd, InvitesCmd, LabelerCmd, RevokeTargetArg, TrustedVerifierCmd};
 use chrono::Utc;
 use open_campus_server::{
     account_state::ensure_active_local_user_handle,
@@ -6,6 +6,7 @@ use open_campus_server::{
     config::Config,
     db::Db,
     invite::{self, AdminIssueOptions, AdminListFilter, AdminRevokeTarget, InviteStatus},
+    labels,
 };
 use rusqlite::{TransactionBehavior, params};
 use serde_json::json;
@@ -14,7 +15,34 @@ pub(crate) fn execute_cli(db: &Db, cfg: &Config, cmd: CliCmd) -> Result<String, 
     match cmd {
         CliCmd::Admin(sub) => run_admin(db, sub),
         CliCmd::TrustedVerifier(sub) => run_trusted_verifier(db, sub),
+        CliCmd::Labeler(sub) => run_labeler(db, sub),
         CliCmd::Invites(sub) => run_invites(db, cfg, sub),
+    }
+}
+
+fn run_labeler(db: &Db, cmd: LabelerCmd) -> Result<String, String> {
+    match cmd {
+        LabelerCmd::List => {
+            let rows = labels::list_trusted_labelers(db)?;
+            let mut out = String::from("did\thandle\tactive\tnote\tcreated_at\tcreated_by\n");
+            for row in rows {
+                let note = sanitize_tsv(row.note.as_deref().unwrap_or(""));
+                let created_by = sanitize_tsv(row.created_by.as_deref().unwrap_or(""));
+                out.push_str(&format!(
+                    "{}\t{}\t{}\t{}\t{}\t{}\n",
+                    row.did, row.handle, row.has_service_record, note, row.created_at, created_by
+                ));
+            }
+            Ok(out)
+        }
+        LabelerCmd::Add { did, note, actor } => {
+            let handle = labels::add_trusted_labeler(db, &did, note.as_deref(), &actor)?;
+            Ok(format!("Added trusted labeler: {did} ({handle})\n"))
+        }
+        LabelerCmd::Remove { did, actor } => {
+            labels::remove_trusted_labeler(db, &did, &actor)?;
+            Ok(format!("Removed trusted labeler: {did}\n"))
+        }
     }
 }
 

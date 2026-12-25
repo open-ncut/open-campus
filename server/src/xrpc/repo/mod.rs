@@ -138,7 +138,10 @@ fn read_record(
     if q.collection == blocks::COLLECTION {
         return blocks::get(conn, &q.repo, &q.rkey);
     }
-    if q.collection == verification::COLLECTION || auxiliary::supports(&q.collection) {
+    if q.collection == verification::COLLECTION
+        || q.collection == crate::labels::LABELER_SERVICE_COLLECTION
+        || auxiliary::supports(&q.collection)
+    {
         return auxiliary::get(conn, &q.repo, &q.collection, &q.rkey);
     }
     match q.collection.as_str() {
@@ -257,7 +260,10 @@ fn list_records_in(
     if q.collection == blocks::COLLECTION {
         return blocks::list(conn, q);
     }
-    if q.collection == verification::COLLECTION || auxiliary::supports(&q.collection) {
+    if q.collection == verification::COLLECTION
+        || q.collection == crate::labels::LABELER_SERVICE_COLLECTION
+        || auxiliary::supports(&q.collection)
+    {
         return auxiliary::list(conn, q);
     }
     records::list(conn, public_url, q)

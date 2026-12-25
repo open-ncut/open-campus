@@ -127,7 +127,7 @@ pub(super) fn remove(
     Ok(())
 }
 
-pub(super) fn find(
+pub(crate) fn find(
     conn: &Connection,
     did: &str,
     collection: &str,

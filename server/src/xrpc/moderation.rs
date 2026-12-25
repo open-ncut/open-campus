@@ -379,6 +379,7 @@ pub(crate) async fn load_report_detail(
     if report_id <= 0 {
         return Ok(None);
     }
+    let labeler_did = state.config.labeler_did();
     state
         .db
         .read(move |conn| {
@@ -425,7 +426,7 @@ pub(crate) async fn load_report_detail(
             let active_labels = target_key
                 .as_deref()
                 .map(|uri| {
-                    crate::labels::get_active_labels(conn, uri)
+                    crate::labels::get_labeler_active_labels(conn, uri, &labeler_did)
                         .into_iter()
                         .filter_map(|v| v.get("val").and_then(Value::as_str).map(str::to_owned))
                         .collect()
@@ -508,4 +509,53 @@ pub(super) async fn audit(
 ) -> XrpcResult<Json<AuditPage>> {
     let limit = Page::checked_limit(q.limit)?;
     Ok(Json(load_audit(&state, limit).await?))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{config::Config, db::Db, labels};
+
+    #[tokio::test]
+    async fn load_report_detail_isolates_platform_labeler_from_community_labelers() {
+        let cfg = Config::from_env();
+        let db = Db::open_in_memory().unwrap();
+        let state = AppState::new(cfg.clone(), db.clone());
+
+        let report_id: i64 = db.with_conn(|conn| {
+            conn.execute(
+                "INSERT INTO users (did, handle, created_at)
+                 VALUES ('did:plc:bob', 'bob.local', '2026-12-25T00:00:00Z')",
+                [],
+            )
+            .unwrap();
+            labels::set_label_with_exp(
+                conn,
+                "did:plc:community-labeler",
+                "did:plc:bob",
+                None,
+                "campus-verified-seller",
+                false,
+                None,
+                "2026-12-25T00:00:00Z",
+            )
+            .unwrap();
+            labels::emit_label(conn, &cfg, "did:plc:bob", None, labels::LABEL_SPAM).unwrap();
+            conn.query_row(
+                "INSERT INTO moderation_reports
+                    (reporter_did, subject_type, subject_did, reason_type, created_at)
+                 VALUES ('did:plc:bob', 'repoRef', 'did:plc:bob', 'com.atproto.moderation.defs#reasonSpam', '2026-12-25T00:00:00Z')
+                 RETURNING id",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap()
+        });
+
+        let detail = load_report_detail(&state, report_id)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(detail.active_labels, vec!["spam"]);
+    }
 }

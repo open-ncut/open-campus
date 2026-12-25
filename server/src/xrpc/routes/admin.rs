@@ -1,11 +1,11 @@
 use crate::state::AppState;
 use crate::xrpc::{
-    bookmark, graph, invite, migration, misc, moderation, notification, poll, repo, server, share,
-    translate,
+    bookmark, graph, invite, labeler, migration, misc, moderation, notification, poll, repo,
+    server, share, translate,
 };
 use axum::{
     Router,
-    routing::{get, post},
+    routing::{delete, get, post},
 };
 
 pub(super) fn routes(state: &AppState) -> Router<AppState> {
@@ -15,6 +15,11 @@ pub(super) fn routes(state: &AppState) -> Router<AppState> {
         .route("/admin/moderation/appeals", get(moderation::list_appeals))
         .route("/admin/moderation/actions", post(moderation::take_action))
         .route("/admin/moderation/audit", get(moderation::audit))
+        .route(
+            "/admin/labelers",
+            get(labeler::admin_list_labelers).post(labeler::admin_add_labeler),
+        )
+        .route("/admin/labelers/{did}", delete(labeler::admin_remove_labeler))
         .route("/admin/share/stats", get(share::share_stats))
         .route(
             "/admin/notifications/system",
@@ -44,6 +49,10 @@ pub(super) fn write_routes(state: &AppState) -> Router<AppState> {
         .route(
             "/xrpc/com.atproto.moderation.createReport",
             post(moderation::create_report),
+        )
+        .route(
+            "/xrpc/org.openncut.labeler.emitLabels",
+            post(labeler::emit_labels),
         )
         .merge(poll::write_routes())
         .merge(share::write_routes())

@@ -122,7 +122,14 @@ pub(crate) fn post_view(
     let mut viewer = counts.viewer;
     viewer["replyDisabled"] = json!(post_features::reply_disabled(conn, post, viewer_did)?);
     viewer["embeddingDisabled"] = json!(post_features::embedding_disabled(conn, post)?);
-    let mut post_labels = crate::labels::get_active_labels(conn, &post.uri);
+    let mut post_labels = crate::labels::get_view_labels(conn, cfg, &post.uri);
+    post_labels.extend(crate::labels::extract_self_labels(
+        &record,
+        &post.author_did,
+        &post.uri,
+        Some(&post.cid),
+        &post.created_at,
+    ));
     if post.source != "local"
         && !post_labels.iter().any(|label| {
             label.get("val").and_then(Value::as_str) == Some(crate::labels::LABEL_SYNCED)

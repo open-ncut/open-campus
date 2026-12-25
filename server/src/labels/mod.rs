@@ -1,11 +1,34 @@
-use crate::config::Config;
+mod context;
+mod self_labels;
+mod service;
+
 pub use campus_core::labels::{
     LABEL_ANON_MIRROR, LABEL_MIGRATED_DLXY, LABEL_MIGRATED_XYM, LABEL_MIRROR_DLXY,
     LABEL_MIRROR_XYM, LABEL_SYNCED, LABEL_SYNCED_DLXY, LABEL_SYNCED_XYM,
     migrated_label_for_platform, mirror_label_for_platform,
 };
-use chrono::Utc;
-use rusqlite::{Connection, params};
+pub use context::{AcceptedLabelers, MAX_ACCEPTED_LABELERS, parse_accept_labelers_headers};
+pub(crate) use context::{
+    accept_labelers_middleware, current_accepted_labelers, effective_labeler_dids,
+    scope_blocking_accepted_labelers,
+};
+pub use self_labels::{
+    MAX_LABEL_VAL_LEN, MAX_SELF_LABELS, RESERVED_SYSTEM_LABELS, SELF_LABELS_TYPE,
+    extract_self_labels, is_allowed_self_label_val, is_valid_label_val, validate_self_labels,
+};
+pub use service::{
+    LABELER_SERVICE_COLLECTION, MAX_LABELER_POLICIES, TrustedLabelerEntry, add_trusted_labeler,
+    add_trusted_labeler_conn, is_active_labeler, is_trusted_labeler, list_trusted_labelers,
+    list_trusted_labelers_conn, remove_trusted_labeler, remove_trusted_labeler_conn,
+};
+pub(crate) use service::{
+    declared_label_values, ensure_trusted_labeler, labeler_service_view,
+    validate_labeler_service_record,
+};
+
+use crate::config::Config;
+use chrono::{DateTime, Utc};
+use rusqlite::{Connection, OptionalExtension, params, types::Value as SqlValue};
 use serde_json::{Value, json};
 use std::collections::HashMap;
 
@@ -30,34 +53,69 @@ pub fn negate_label(conn: &Connection, cfg: &Config, uri: &str, val: &str) -> ru
     campus_core::labels::negate_label(conn, &cfg.labeler_did(), uri, val, &now).map(|_| ())
 }
 
-/// Return currently active ATProto `com.atproto.label.defs#label` entries for a URI/DID.
-pub fn get_active_labels(conn: &Connection, uri: &str) -> Vec<Value> {
-    let mut stmt = match conn.prepare(
-        "SELECT src_did, uri, cid, val, neg, created_at
-         FROM labels
-         WHERE uri = ?1
-         ORDER BY seq ASC",
-    ) {
-        Ok(s) => s,
-        Err(_) => return vec![],
+/// Append a label event (supporting optional `exp`) when the latest state for
+/// `(src_did, uri, val)` differs in `neg`, `cid`, or `exp`.
+#[allow(clippy::too_many_arguments)]
+pub fn set_label_with_exp(
+    conn: &Connection,
+    src_did: &str,
+    uri: &str,
+    cid: Option<&str>,
+    val: &str,
+    negate: bool,
+    exp: Option<&str>,
+    now: &str,
+) -> rusqlite::Result<bool> {
+    let neg_int = i64::from(negate);
+    let latest: Option<(i64, Option<String>, Option<String>)> = conn
+        .query_row(
+            "SELECT neg, cid, exp FROM labels
+             WHERE src_did = ?1 AND uri = ?2 AND val = ?3
+             ORDER BY seq DESC LIMIT 1",
+            params![src_did, uri, val],
+            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+        )
+        .optional()?;
+
+    let already_same = match latest {
+        Some((prev_neg, prev_cid, prev_exp)) => {
+            if negate {
+                prev_neg == 1
+            } else {
+                prev_neg == 0 && prev_cid.as_deref() == cid && prev_exp.as_deref() == exp
+            }
+        }
+        None => negate,
     };
+    if already_same {
+        return Ok(false);
+    }
 
-    type LabelRecord = (String, String, Option<String>, String, i64, String);
-    let rows: Vec<LabelRecord> = stmt
-        .query_map(params![uri], |r| {
-            Ok((
-                r.get(0)?,
-                r.get(1)?,
-                r.get(2)?,
-                r.get(3)?,
-                r.get(4)?,
-                r.get(5)?,
-            ))
-        })
-        .ok()
-        .map(|it| it.filter_map(Result::ok).collect())
-        .unwrap_or_default();
+    conn.execute(
+        "INSERT INTO labels (src_did, uri, cid, val, neg, created_at, exp)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+        params![src_did, uri, cid, val, neg_int, now, exp],
+    )?;
+    Ok(true)
+}
 
+type LabelRecord = (
+    String,
+    String,
+    Option<String>,
+    String,
+    i64,
+    String,
+    Option<String>,
+);
+
+fn is_expired(exp: Option<&str>, now: DateTime<Utc>) -> bool {
+    exp.and_then(|raw| DateTime::parse_from_rfc3339(raw).ok())
+        .is_some_and(|dt| dt.with_timezone(&Utc) <= now)
+}
+
+fn reduce_active_labels(rows: Vec<LabelRecord>) -> Vec<Value> {
+    let now = Utc::now();
     let mut latest: HashMap<(String, String), LabelRecord> = HashMap::new();
     let mut order: Vec<(String, String)> = Vec::new();
     for rec in rows {
@@ -71,8 +129,8 @@ pub fn get_active_labels(conn: &Connection, uri: &str) -> Vec<Value> {
     order
         .into_iter()
         .filter_map(|k| latest.remove(&k))
-        .filter(|rec| rec.4 == 0)
-        .map(|(src, uri, cid, val, _neg, cts)| {
+        .filter(|rec| rec.4 == 0 && !is_expired(rec.6.as_deref(), now))
+        .map(|(src, uri, cid, val, _neg, cts, exp)| {
             let mut obj = json!({
                 "ver": 1,
                 "src": src,
@@ -83,9 +141,103 @@ pub fn get_active_labels(conn: &Connection, uri: &str) -> Vec<Value> {
             if let Some(c) = cid {
                 obj["cid"] = json!(c);
             }
+            if let Some(e) = exp {
+                obj["exp"] = json!(e);
+            }
             obj
         })
         .collect()
+}
+
+/// Return currently active ATProto `com.atproto.label.defs#label` entries for a URI/DID
+/// filtered to the given labeler `sources`.
+pub fn get_active_labels_for_sources(
+    conn: &Connection,
+    uri: &str,
+    sources: &[String],
+) -> Vec<Value> {
+    if sources.is_empty() {
+        return Vec::new();
+    }
+    let placeholders = (0..sources.len())
+        .map(|i| format!("?{}", i + 2))
+        .collect::<Vec<_>>()
+        .join(", ");
+    let sql = format!(
+        "SELECT src_did, uri, cid, val, neg, created_at, exp
+         FROM labels
+         WHERE uri = ?1 AND src_did IN ({placeholders})
+         ORDER BY seq ASC"
+    );
+    let mut stmt = match conn.prepare(&sql) {
+        Ok(s) => s,
+        Err(_) => return Vec::new(),
+    };
+    let mut bound: Vec<SqlValue> = Vec::with_capacity(1 + sources.len());
+    bound.push(SqlValue::Text(uri.to_owned()));
+    for src in sources {
+        bound.push(SqlValue::Text(src.clone()));
+    }
+    let rows: Vec<LabelRecord> = stmt
+        .query_map(rusqlite::params_from_iter(bound), |r| {
+            Ok((
+                r.get(0)?,
+                r.get(1)?,
+                r.get(2)?,
+                r.get(3)?,
+                r.get(4)?,
+                r.get(5)?,
+                r.get(6)?,
+            ))
+        })
+        .ok()
+        .map(|it| it.filter_map(Result::ok).collect())
+        .unwrap_or_default();
+
+    reduce_active_labels(rows)
+}
+
+/// Return active labels emitted by a single specific labeler DID (used by admin moderation).
+pub fn get_labeler_active_labels(conn: &Connection, uri: &str, labeler_did: &str) -> Vec<Value> {
+    get_active_labels_for_sources(conn, uri, &[labeler_did.to_owned()])
+}
+
+/// Return active labels for AppView hydration using the default campus labeler plus
+/// any labelers requested via `atproto-accept-labelers`.
+pub fn get_view_labels(conn: &Connection, cfg: &Config, uri: &str) -> Vec<Value> {
+    let sources = effective_labeler_dids(cfg);
+    get_active_labels_for_sources(conn, uri, &sources)
+}
+
+/// Return currently active ATProto `com.atproto.label.defs#label` entries across all sources.
+pub fn get_active_labels(conn: &Connection, uri: &str) -> Vec<Value> {
+    let mut stmt = match conn.prepare(
+        "SELECT src_did, uri, cid, val, neg, created_at, exp
+         FROM labels
+         WHERE uri = ?1
+         ORDER BY seq ASC",
+    ) {
+        Ok(s) => s,
+        Err(_) => return vec![],
+    };
+
+    let rows: Vec<LabelRecord> = stmt
+        .query_map(params![uri], |r| {
+            Ok((
+                r.get(0)?,
+                r.get(1)?,
+                r.get(2)?,
+                r.get(3)?,
+                r.get(4)?,
+                r.get(5)?,
+                r.get(6)?,
+            ))
+        })
+        .ok()
+        .map(|it| it.filter_map(Result::ok).collect())
+        .unwrap_or_default();
+
+    reduce_active_labels(rows)
 }
 
 const LABELS: &[(&str, &str, &str)] = &[

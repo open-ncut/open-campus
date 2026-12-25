@@ -72,17 +72,20 @@ impl Db {
         R: Send + 'static,
     {
         let db = self.clone();
+        let accepted = crate::labels::current_accepted_labelers();
         tokio::task::spawn_blocking(move || {
-            let snapshot = |conn: &Connection| {
-                let tx = conn.unchecked_transaction()?;
-                let result = f(&tx)?;
-                tx.commit()?;
-                Ok(result)
-            };
-            match &db.readers {
-                Some(pool) => pool.with_connection(snapshot),
-                None => db.with_conn(snapshot),
-            }
+            crate::labels::scope_blocking_accepted_labelers(accepted, move || {
+                let snapshot = |conn: &Connection| {
+                    let tx = conn.unchecked_transaction()?;
+                    let result = f(&tx)?;
+                    tx.commit()?;
+                    Ok(result)
+                };
+                match &db.readers {
+                    Some(pool) => pool.with_connection(snapshot),
+                    None => db.with_conn(snapshot),
+                }
+            })
         })
         .await
         .map_err(join_error)?
@@ -94,9 +97,12 @@ impl Db {
         R: Send + 'static,
     {
         let db = self.clone();
-        tokio::task::spawn_blocking(move || db.with_conn_mut(f))
-            .await
-            .map_err(join_error)?
+        let accepted = crate::labels::current_accepted_labelers();
+        tokio::task::spawn_blocking(move || {
+            crate::labels::scope_blocking_accepted_labelers(accepted, move || db.with_conn_mut(f))
+        })
+        .await
+        .map_err(join_error)?
     }
 }
 

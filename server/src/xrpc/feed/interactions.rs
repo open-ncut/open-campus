@@ -74,10 +74,19 @@ async fn post_reactors(
             {
                 return Ok((resolved_uri, Vec::new()));
             }
+            let (source_table, uri_col) = if table == "likes"
+                && matches!(
+                    crate::xrpc::record_uri::collection(&resolved_uri).ok(),
+                    Some("app.bsky.feed.generator" | crate::labels::LABELER_SERVICE_COLLECTION)
+                ) {
+                ("feed_likes", "feed_uri")
+            } else {
+                (table, "post_uri")
+            };
             let Ok(mut stmt) = conn.prepare(&format!(
                 "SELECT u.did, u.handle, u.email, u.display_name, u.description, u.avatar_url, u.banner_url, u.created_at, t.created_at
-                 FROM {table} t JOIN users u ON u.did = t.user_did
-                 WHERE t.post_uri = ?1
+                 FROM {source_table} t JOIN users u ON u.did = t.user_did
+                 WHERE t.{uri_col} = ?1
                  ORDER BY t.created_at DESC
                  LIMIT ?2"
             )) else {

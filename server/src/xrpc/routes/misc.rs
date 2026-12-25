@@ -1,5 +1,5 @@
 use crate::state::AppState;
-use crate::xrpc::misc;
+use crate::xrpc::{labeler, misc};
 use axum::{
     Router,
     routing::{get, post},
@@ -20,7 +20,11 @@ pub(super) fn routes() -> Router<AppState> {
         )
         .route(
             "/xrpc/app.bsky.labeler.getServices",
-            get(misc::get_labeler_services),
+            get(labeler::get_services),
+        )
+        .route(
+            "/xrpc/com.atproto.label.queryLabels",
+            get(labeler::query_labels),
         )
         .route(
             "/xrpc/app.bsky.unspecced.getConfig",

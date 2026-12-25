@@ -45,6 +45,14 @@ impl ListView<'_> {
     }
 
     pub(super) fn basic(&self) -> rusqlite::Result<Value> {
+        let mut labels = crate::labels::get_view_labels(self.conn, self.config, &self.list.uri);
+        labels.extend(crate::labels::extract_self_labels(
+            &self.list.value,
+            &self.list.owner_did,
+            &self.list.uri,
+            Some(&self.list.cid),
+            &self.list.indexed_at,
+        ));
         let mut view = json!({
             "uri": self.list.uri,
             "cid": self.list.cid,
@@ -52,6 +60,7 @@ impl ListView<'_> {
             "purpose": self.list.value["purpose"],
             "indexedAt": self.list.indexed_at,
             "listItemCount": self.member_count()?,
+            "labels": labels,
         });
         if let Some(cid) = self
             .list

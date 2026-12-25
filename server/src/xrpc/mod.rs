@@ -1,5 +1,5 @@
 pub mod actor;
-mod auxiliary;
+pub(crate) mod auxiliary;
 mod blob_thumb;
 mod bookmark;
 pub(crate) mod chat;
@@ -8,6 +8,7 @@ mod draft;
 pub mod feed;
 pub mod graph;
 pub(crate) mod invite;
+pub(crate) mod labeler;
 pub mod migration;
 pub mod misc;
 pub(crate) mod moderation;
@@ -17,7 +18,7 @@ mod pagination;
 pub(crate) mod poll;
 pub(crate) mod post_cleanup;
 pub(crate) mod post_features;
-mod record_uri;
+pub(crate) mod record_uri;
 pub mod repo;
 mod routes;
 mod search;
@@ -46,6 +47,9 @@ pub fn build_router(state: AppState) -> Router {
         .merge(chat::routes(&state))
         .merge(draft::routes(&state))
         .merge(server::account_routes(&state))
+        .layer(axum::middleware::from_fn(
+            crate::labels::accept_labelers_middleware,
+        ))
         .layer(axum::middleware::from_fn_with_state(
             state.clone(),
             crate::auth::validate_account_session,

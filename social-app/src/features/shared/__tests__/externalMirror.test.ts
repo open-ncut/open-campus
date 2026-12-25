@@ -1,6 +1,7 @@
 import {describe, expect, it} from '@jest/globals'
 import {setupI18n} from '@lingui/core'
 
+import {OPEN_CAMPUS_LABELER_DID} from '#/lib/constants'
 import {
   extractShadowHintFromProfile,
   getLegacyPlatformLabel,
@@ -11,9 +12,12 @@ import {
 } from '#/features/shared/externalMirror'
 import {type com} from '#/lexicons'
 
-function makeLabel(val: string): com.atproto.label.defs.Label {
+function makeLabel(
+  val: string,
+  src: string = OPEN_CAMPUS_LABELER_DID,
+): com.atproto.label.defs.Label {
   return {
-    src: 'did:plc:labeler',
+    src,
     uri: 'did:plc:shadow',
     val,
     cts: '2026-12-03T00:00:00.000Z',
@@ -74,6 +78,45 @@ describe('externalMirror', () => {
       expect(getMirrorPlatform({handle: 'bob.campus.local'})).toBeNull()
       expect(isExternalMirrorAccount(null)).toBe(false)
     })
+
+    it('ignores mirror and migrated labels from untrusted sources', () => {
+      const selfDid = 'did:plc:alice'
+      const communityLabeler = 'did:plc:community-labeler'
+
+      expect(
+        getMirrorPlatform({
+          handle: 'alice.campus.local',
+          labels: [
+            makeLabel('mirror-dlxy', selfDid),
+            makeLabel('mirror-xym', communityLabeler),
+            makeLabel('anon-mirror', selfDid),
+          ],
+        }),
+      ).toBeNull()
+      expect(
+        isExternalMirrorAccount({
+          handle: 'alice.campus.local',
+          labels: [makeLabel('mirror-xym', selfDid)],
+        }),
+      ).toBe(false)
+
+      // Spoofed migrated labels must not suppress a shadow handle or campus-labeled mirror account.
+      expect(
+        getMirrorPlatform({
+          handle: 'u12345.dlxy.campus.local',
+          labels: [makeLabel('migrated-dlxy', selfDid)],
+        }),
+      ).toBe('dlxy')
+      expect(
+        getMirrorPlatform({
+          handle: 'alice.campus.local',
+          labels: [
+            makeLabel('mirror-xym'),
+            makeLabel('migrated-xym', communityLabeler),
+          ],
+        }),
+      ).toBe('xym')
+    })
   })
 
   describe('extractShadowHintFromProfile', () => {
@@ -117,6 +160,17 @@ describe('externalMirror', () => {
       expect(hasSyncedLabel({labels: [makeLabel(SYNCED_LABEL)]})).toBe(true)
       expect(hasSyncedLabel({labels: []})).toBe(false)
       expect(hasSyncedLabel({})).toBe(false)
+    })
+
+    it('ignores synced labels from untrusted sources', () => {
+      expect(
+        hasSyncedLabel({labels: [makeLabel(SYNCED_LABEL, 'did:plc:alice')]}),
+      ).toBe(false)
+      expect(
+        hasSyncedLabel({
+          labels: [makeLabel(SYNCED_LABEL, 'did:plc:community-labeler')],
+        }),
+      ).toBe(false)
     })
   })
 

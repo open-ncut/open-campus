@@ -283,12 +283,6 @@ pub async fn empty_ok() -> Json<Value> {
     Json(json!({}))
 }
 
-pub async fn get_labeler_services(State(state): State<AppState>) -> Json<Value> {
-    Json(json!({
-        "views": [crate::labels::build_labeler_service_view(&state.config)]
-    }))
-}
-
 pub async fn unspecced_config() -> Json<Value> {
     Json(json!({ "checkEmailConfirmed": false }))
 }

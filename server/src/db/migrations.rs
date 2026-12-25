@@ -73,6 +73,10 @@ const MIGRATIONS: &[Migration] = &[
         version: 16,
         apply: |conn| conn.execute_batch(include_str!("admins.sql")),
     },
+    Migration {
+        version: 17,
+        apply: install_labelers,
+    },
 ];
 
 pub(super) fn run(conn: &mut Connection) -> Result<()> {
@@ -126,6 +130,22 @@ fn upgrade_invite_codes_v2(conn: &Connection) -> Result<()> {
         ],
     )?;
     conn.execute_batch(include_str!("invite_codes_v2.sql"))
+}
+
+fn install_labelers(conn: &Connection) -> Result<()> {
+    conn.execute_batch(include_str!("labelers.sql"))?;
+    let has_labels: bool = conn.query_row(
+        "SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = 'labels')",
+        [],
+        |row| row.get(0),
+    )?;
+    if has_labels {
+        conn.execute_batch(
+            "CREATE INDEX IF NOT EXISTS idx_labels_uri_src_seq ON labels(uri, src_did, seq DESC);
+             CREATE INDEX IF NOT EXISTS idx_labels_src_seq ON labels(src_did, seq ASC);",
+        )?;
+    }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -187,7 +207,7 @@ mod tests {
         apply_migrations(&mut conn, MIGRATIONS)?;
 
         let version: i32 = conn.pragma_query_value(None, "user_version", |row| row.get(0))?;
-        assert_eq!(version, 16);
+        assert_eq!(version, 17);
 
         let table_count: i64 = conn.query_row(
             "SELECT COUNT(*) FROM sqlite_schema
@@ -251,7 +271,7 @@ mod tests {
         apply_migrations(&mut conn, MIGRATIONS)?;
 
         let version: i32 = conn.pragma_query_value(None, "user_version", |row| row.get(0))?;
-        assert_eq!(version, 16);
+        assert_eq!(version, 17);
 
         let has_invited_by: bool = conn.query_row(
             "SELECT EXISTS(SELECT 1 FROM pragma_table_info('users') WHERE name = 'invited_by_did')",
@@ -295,7 +315,7 @@ mod tests {
         apply_migrations(&mut conn, MIGRATIONS)?;
 
         let version: i32 = conn.pragma_query_value(None, "user_version", |row| row.get(0))?;
-        assert_eq!(version, 16);
+        assert_eq!(version, 17);
 
         for col in ["revoked_by", "revoke_reason", "note"] {
             let exists: bool = conn.query_row(
@@ -334,7 +354,7 @@ mod tests {
         apply_migrations(&mut conn, MIGRATIONS)?;
 
         let after: i32 = conn.pragma_query_value(None, "user_version", |row| row.get(0))?;
-        assert_eq!(after, 16);
+        assert_eq!(after, 17);
 
         let has_table: bool = conn.query_row(
             "SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = 'admins')",
@@ -342,6 +362,39 @@ mod tests {
             |row| row.get(0),
         )?;
         assert!(has_table);
+
+        Ok(())
+    }
+
+    #[test]
+    fn labelers_migration_creates_tables_and_indexes_idempotently() -> Result<()> {
+        let mut conn = Connection::open_in_memory()?;
+        apply_migrations(&mut conn, &MIGRATIONS[..16])?;
+        let before: i32 = conn.pragma_query_value(None, "user_version", |row| row.get(0))?;
+        assert_eq!(before, 16);
+
+        apply_migrations(&mut conn, MIGRATIONS)?;
+        apply_migrations(&mut conn, MIGRATIONS)?;
+
+        let after: i32 = conn.pragma_query_value(None, "user_version", |row| row.get(0))?;
+        assert_eq!(after, 17);
+
+        for table in ["trusted_labelers", "labeler_audit_log"] {
+            let exists: bool = conn.query_row(
+                "SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = ?1)",
+                [table],
+                |row| row.get(0),
+            )?;
+            assert!(exists, "missing table {table}");
+        }
+        for index in ["idx_labels_uri_src_seq", "idx_labels_src_seq"] {
+            let exists: bool = conn.query_row(
+                "SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE type = 'index' AND name = ?1)",
+                [index],
+                |row| row.get(0),
+            )?;
+            assert!(exists, "missing index {index}");
+        }
 
         Ok(())
     }

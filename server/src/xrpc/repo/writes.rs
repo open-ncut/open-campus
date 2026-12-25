@@ -118,6 +118,11 @@ pub(in crate::xrpc::repo) fn perform_create_record(
         )?;
         return Ok((uri, cid));
     }
+    if collection == crate::labels::LABELER_SERVICE_COLLECTION {
+        crate::labels::ensure_trusted_labeler(conn, viewer_did)?;
+        crate::labels::validate_labeler_service_record(&rkey, record)?;
+        return auxiliary::save(conn, viewer_did, collection, &rkey, record, false);
+    }
     if auxiliary::supports(collection) {
         return auxiliary::save(conn, viewer_did, collection, &rkey, record, false);
     }
@@ -254,7 +259,7 @@ pub(super) fn perform_delete_record(
         auxiliary::remove(conn, viewer_did, collection, rkey)?;
         return Ok(());
     }
-    if auxiliary::supports(collection) {
+    if collection == crate::labels::LABELER_SERVICE_COLLECTION || auxiliary::supports(collection) {
         auxiliary::remove(conn, viewer_did, collection, rkey)?;
         return Ok(());
     }
@@ -373,6 +378,11 @@ pub(in crate::xrpc::repo) fn perform_put_record(
     let uri = format!("at://{viewer_did}/{collection}/{rkey}");
     let cid = cid_from_bytes(&serde_json::to_vec(record).unwrap_or_default());
 
+    if collection == crate::labels::LABELER_SERVICE_COLLECTION {
+        crate::labels::ensure_trusted_labeler(conn, viewer_did)?;
+        crate::labels::validate_labeler_service_record(rkey, record)?;
+        return auxiliary::save(conn, viewer_did, collection, rkey, record, true);
+    }
     if auxiliary::supports(collection) {
         return auxiliary::save(conn, viewer_did, collection, rkey, record, true);
     }
@@ -413,6 +423,7 @@ fn save_profile_record(
     if rkey != "self" {
         return Err(XrpcError::bad_request("Profile record key must be self"));
     }
+    crate::labels::validate_self_labels(record).map_err(XrpcError::bad_request)?;
     let (uri, cid) = auxiliary::save(conn, viewer_did, collection, rkey, record, true)?;
     let display_name = record
         .get("displayName")
@@ -461,6 +472,13 @@ fn save_post(
     mode: WriteMode,
 ) -> XrpcResult<()> {
     crate::xrpc::moderation::ensure_post_not_removed(conn, write.uri)?;
+    if let Err(msg) = crate::labels::validate_self_labels(write.record) {
+        if mode == WriteMode::Import {
+            tracing::warn!(uri = %write.uri, error = msg, "ignoring invalid imported post self-labels");
+        } else {
+            return Err(XrpcError::bad_request(msg));
+        }
+    }
     let text = write.record["text"].as_str().unwrap_or_default();
     let facets = write.record.get("facets").map(Value::to_string);
     let (kind, images) = extract_embed_media(conn, write.record);

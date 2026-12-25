@@ -10,6 +10,7 @@ const DEFAULT_ACTOR: &str = "script";
 pub(crate) enum CliCmd {
     Admin(AdminCmd),
     TrustedVerifier(TrustedVerifierCmd),
+    Labeler(LabelerCmd),
     Invites(InvitesCmd),
 }
 
@@ -29,6 +30,20 @@ pub(crate) enum AdminCmd {
 
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum TrustedVerifierCmd {
+    List,
+    Add {
+        did: String,
+        note: Option<String>,
+        actor: String,
+    },
+    Remove {
+        did: String,
+        actor: String,
+    },
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum LabelerCmd {
     List,
     Add {
         did: String,
@@ -79,6 +94,7 @@ pub(crate) fn parse_cli(args: &[String]) -> Result<CliCmd, String> {
     match first {
         "admin" => parse_admin(rest).map(CliCmd::Admin),
         "trusted-verifier" => parse_trusted_verifier(rest).map(CliCmd::TrustedVerifier),
+        "labeler" => parse_labeler(rest).map(CliCmd::Labeler),
         "invites" => parse_invites(rest).map(CliCmd::Invites),
         other => Err(format!("unknown subcommand: {other}")),
     }
@@ -131,6 +147,31 @@ fn parse_trusted_verifier(args: &[String]) -> Result<TrustedVerifierCmd, String>
             Ok(TrustedVerifierCmd::Remove { did, actor })
         }
         other => Err(format!("unknown trusted-verifier subcommand: {other}")),
+    }
+}
+
+fn parse_labeler(args: &[String]) -> Result<LabelerCmd, String> {
+    let Some(action) = args.first().map(String::as_str) else {
+        return Err("missing labeler subcommand".into());
+    };
+    let rest = &args[1..];
+
+    match action {
+        "list" => {
+            if let Some(extra) = rest.first() {
+                return Err(format!("unexpected argument for list: {extra}"));
+            }
+            Ok(LabelerCmd::List)
+        }
+        "add" => {
+            let (did, note, actor) = parse_did_args(rest, true, "add")?;
+            Ok(LabelerCmd::Add { did, note, actor })
+        }
+        "remove" => {
+            let (did, _, actor) = parse_did_args(rest, false, "remove")?;
+            Ok(LabelerCmd::Remove { did, actor })
+        }
+        other => Err(format!("unknown labeler subcommand: {other}")),
     }
 }
 

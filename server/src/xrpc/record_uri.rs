@@ -1,7 +1,7 @@
 use super::{XrpcError, XrpcResult, repo::validate_rkey};
 use crate::auth::validate_handle_syntax;
 
-pub(super) fn valid_did(actor: &str) -> bool {
+pub(crate) fn valid_did(actor: &str) -> bool {
     let Some((method, id)) = actor.strip_prefix("did:").and_then(|s| s.split_once(':')) else {
         return false;
     };
