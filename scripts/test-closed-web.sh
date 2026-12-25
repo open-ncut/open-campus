@@ -18,6 +18,7 @@ if [[ -f "$root/social-app/${1:-}" ]]; then
 fi
 
 suites=(
+  src/alf/fonts.test.ts
   src/lib/media/__tests__/blobAuth.test.ts
   src/lib/media/__tests__/localAsset.test.ts
   src/lib/media/__tests__/manip.auth.test.ts

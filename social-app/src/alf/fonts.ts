@@ -1,5 +1,6 @@
 import {type FontVariant, type TextStyle} from 'react-native'
 
+import {CUSTOM_FONT_FAMILY} from '#/alf/customFont'
 import {IS_ANDROID, IS_WEB} from '#/env'
 import {type Device, device} from '#/storage'
 
@@ -28,8 +29,9 @@ export function setFontScale(fontScale: Device['fontScale']) {
   device.set(['fontScale'], fontScale)
 }
 
-export function getFontFamily() {
-  return device.get(['fontFamily']) || 'theme'
+export function getFontFamily(): Device['fontFamily'] {
+  const fontFamily = device.get(['fontFamily']) || 'theme'
+  return !IS_WEB && fontFamily === 'customFont' ? 'theme' : fontFamily
 }
 
 export function setFontFamily(fontFamily: Device['fontFamily']) {
@@ -41,7 +43,7 @@ export function setFontFamily(fontFamily: Device['fontFamily']) {
  */
 export function applyFonts(
   style: MutableTextStyle,
-  fontFamily: 'system' | 'theme',
+  fontFamily: 'system' | 'theme' | 'customFont',
 ) {
   if (fontFamily === 'theme') {
     if (IS_ANDROID) {
@@ -97,6 +99,10 @@ export function applyFonts(
     // fallback families only supported on web
     if (IS_WEB) {
       style.fontFamily = style.fontFamily || WEB_FONT_FAMILIES
+
+      if (fontFamily === 'customFont') {
+        style.fontFamily = `${CUSTOM_FONT_FAMILY}, ${style.fontFamily}`
+      }
     }
 
     /**

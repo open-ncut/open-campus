@@ -1,4 +1,4 @@
-import {useCallback} from 'react'
+import {useCallback, useRef, useState} from 'react'
 import {Pressable, View} from 'react-native'
 import Animated, {
   FadeInUp,
@@ -25,6 +25,7 @@ import {
   type Alf,
   atoms as a,
   getAccentSwatch,
+  MAX_CUSTOM_FONT_BYTES,
   native,
   useAlf,
   useTheme,
@@ -39,16 +40,21 @@ import {TextSize_Stroke2_Corner0_Rounded as TextSize} from '#/components/icons/T
 import {TitleCase_Stroke2_Corner0_Rounded as Aa} from '#/components/icons/TitleCase'
 import * as Layout from '#/components/Layout'
 import {Text} from '#/components/Typography'
+import {IS_WEB} from '#/env'
 import * as SettingsList from './components/SettingsList'
 
 type Props = NativeStackScreenProps<CommonNavigatorParams, 'AppearanceSettings'>
 export function AppearanceSettingsScreen({}: Props) {
   const {_} = useLingui()
   const {fonts} = useAlf()
+  const t = useTheme()
+  const fontInputRef = useRef<HTMLInputElement>(null)
 
   const {colorMode, darkTheme, accent} = useThemePrefs()
   const {setColorMode, setDarkTheme} = useSetThemePrefs()
   const setAccent = useSetAccentSynced()
+  const [customFontWriting, setCustomFontWriting] = useState(false)
+  const [customFontWriteFailed, setCustomFontWriteFailed] = useState(false)
 
   const onChangeAppearance = useCallback(
     (value: 'light' | 'system' | 'dark') => {
@@ -65,7 +71,7 @@ export function AppearanceSettingsScreen({}: Props) {
   )
 
   const onChangeFontFamily = useCallback(
-    (value: 'system' | 'theme') => {
+    (value: 'system' | 'theme' | 'customFont') => {
       fonts.setFontFamily(value)
     },
     [fonts],
@@ -77,6 +83,44 @@ export function AppearanceSettingsScreen({}: Props) {
     },
     [fonts],
   )
+
+  const onPickCustomFont = useCallback(
+    async (evt: React.ChangeEvent<HTMLInputElement>) => {
+      const file = evt.target.files?.[0]
+      evt.target.value = ''
+      if (!file) return
+      if (file.size === 0 || file.size > MAX_CUSTOM_FONT_BYTES) {
+        setCustomFontWriteFailed(true)
+        return
+      }
+      setCustomFontWriting(true)
+      try {
+        const data = await file.arrayBuffer()
+        await fonts.setCustomFont({name: file.name, size: file.size, data})
+        setCustomFontWriteFailed(false)
+      } catch (e) {
+        console.warn(e)
+        setCustomFontWriteFailed(true)
+      } finally {
+        setCustomFontWriting(false)
+      }
+    },
+    [fonts],
+  )
+
+  const onClearCustomFont = useCallback(async () => {
+    if (customFontWriting) return
+    setCustomFontWriting(true)
+    try {
+      await fonts.clearCustomFont()
+      setCustomFontWriteFailed(false)
+    } catch (e) {
+      console.warn(e)
+      setCustomFontWriteFailed(true)
+    } finally {
+      setCustomFontWriting(false)
+    }
+  }, [customFontWriting, fonts])
 
   return (
     <LayoutAnimationConfig skipExiting skipEntering>
@@ -149,19 +193,85 @@ export function AppearanceSettingsScreen({}: Props) {
                   msg`For the best experience, we recommend using the theme font.`,
                 )}
                 icon={Aa}
-                items={[
-                  {
-                    label: _(msg`System`),
-                    name: 'system',
-                  },
-                  {
-                    label: _(msg`Theme`),
-                    name: 'theme',
-                  },
-                ]}
+                items={
+                  IS_WEB
+                    ? [
+                        {
+                          label: _(msg`System`),
+                          name: 'system',
+                        },
+                        {
+                          label: _(msg`Theme`),
+                          name: 'theme',
+                        },
+                        {
+                          label: _(msg`Custom Font`),
+                          name: 'customFont',
+                        },
+                      ]
+                    : [
+                        {
+                          label: _(msg`System`),
+                          name: 'system',
+                        },
+                        {
+                          label: _(msg`Theme`),
+                          name: 'theme',
+                        },
+                      ]
+                }
                 value={fonts.family}
                 onChange={onChangeFontFamily}
               />
+
+              {IS_WEB && fonts.family === 'customFont' && (
+                <>
+                  <input
+                    ref={fontInputRef}
+                    type="file"
+                    accept=".ttf,.otf,.woff,.woff2,font/ttf,font/otf,font/woff,font/woff2"
+                    style={a.hidden}
+                    onChange={e => void onPickCustomFont(e)}
+                    disabled={customFontWriting}
+                    aria-disabled={customFontWriting}
+                  />
+                  <SettingsList.PressableItem
+                    disabled={customFontWriting}
+                    label={
+                      customFontWriting
+                        ? _(msg`Saving...`)
+                        : customFontWriteFailed
+                          ? _(msg`Failed to save font`)
+                          : _(msg`Select custom font file`)
+                    }
+                    onPress={() => fontInputRef.current?.click()}>
+                    <SettingsList.ItemText>
+                      {customFontWriting
+                        ? _(msg`Saving...`)
+                        : customFontWriteFailed
+                          ? _(msg`Failed to save font`)
+                          : _(msg`Select custom font file`)}
+                    </SettingsList.ItemText>
+                  </SettingsList.PressableItem>
+                  {fonts.customFont && (
+                    <SettingsList.Item>
+                      <Text
+                        style={[
+                          a.text_sm,
+                          t.atoms.text_contrast_medium,
+                          a.flex_1,
+                        ]}
+                        numberOfLines={1}>
+                        {fonts.customFont.name}
+                      </Text>
+                      <SettingsList.BadgeButton
+                        label={_(msg`Remove`)}
+                        onPress={() => void onClearCustomFont()}
+                      />
+                    </SettingsList.Item>
+                  )}
+                </>
+              )}
 
               <AppearanceToggleButtonGroup
                 title={_(msg`Font size`)}

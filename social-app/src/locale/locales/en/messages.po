@@ -1311,7 +1311,7 @@ msgstr ""
 msgid "Abusive or discriminatory behavior"
 msgstr ""
 
-#: src/screens/Settings/AppearanceSettings.tsx:278
+#: src/screens/Settings/AppearanceSettings.tsx:388
 msgid "Accent color"
 msgstr "Accent color"
 
@@ -2314,13 +2314,13 @@ msgid "Appeal under review"
 msgstr "Appeal under review"
 
 #: src/Navigation.tsx:466
-#: src/screens/Settings/AppearanceSettings.tsx:88
+#: src/screens/Settings/AppearanceSettings.tsx:132
 #: src/screens/Settings/Settings.tsx:275
 #: src/screens/Settings/Settings.tsx:278
 msgid "Appearance"
 msgstr ""
 
-#: src/screens/Settings/AppearanceSettings.tsx:298
+#: src/screens/Settings/AppearanceSettings.tsx:408
 msgid "Applies this accent color"
 msgstr "Applies this accent color"
 
@@ -2570,7 +2570,7 @@ msgstr ""
 msgid "Back to sign in"
 msgstr "Back to sign in"
 
-#: src/components/Post/Translated/TranslationRating.tsx:74
+#: src/components/Post/Translated/TranslationRating.tsx:80
 msgid "Bad translation"
 msgstr "Bad translation"
 
@@ -2777,7 +2777,7 @@ msgstr ""
 msgid "bloomscrolling booksky"
 msgstr "bloomscrolling booksky"
 
-#: src/screens/Settings/AppearanceSettings.tsx:267
+#: src/screens/Settings/AppearanceSettings.tsx:377
 msgid "Blue"
 msgstr "Blue"
 
@@ -3709,7 +3709,7 @@ msgid "Color"
 msgstr "Color"
 
 #: src/components/dialogs/Embed.tsx:150
-#: src/screens/Settings/AppearanceSettings.tsx:96
+#: src/screens/Settings/AppearanceSettings.tsx:140
 msgid "Color mode"
 msgstr ""
 
@@ -4532,6 +4532,10 @@ msgstr "Current version of post"
 msgid "Custom"
 msgstr ""
 
+#: src/screens/Settings/AppearanceSettings.tsx:208
+msgid "Custom Font"
+msgstr "Custom Font"
+
 #: src/components/dialogs/Embed.tsx:140
 msgid "Customization options"
 msgstr ""
@@ -4550,8 +4554,8 @@ msgstr ""
 
 #: src/components/dialogs/Embed.tsx:164
 #: src/components/dialogs/Embed.tsx:166
-#: src/screens/Settings/AppearanceSettings.tsx:108
-#: src/screens/Settings/AppearanceSettings.tsx:129
+#: src/screens/Settings/AppearanceSettings.tsx:152
+#: src/screens/Settings/AppearanceSettings.tsx:173
 msgid "Dark"
 msgstr ""
 
@@ -4560,7 +4564,7 @@ msgctxt "Name of app icon variant"
 msgid "Dark"
 msgstr ""
 
-#: src/screens/Settings/AppearanceSettings.tsx:121
+#: src/screens/Settings/AppearanceSettings.tsx:165
 msgid "Dark theme"
 msgstr ""
 
@@ -4598,7 +4602,7 @@ msgstr "Decline this language suggestion"
 msgid "Deepfake adult content"
 msgstr ""
 
-#: src/screens/Settings/AppearanceSettings.tsx:175
+#: src/screens/Settings/AppearanceSettings.tsx:285
 msgid "Default"
 msgstr ""
 
@@ -4775,7 +4779,7 @@ msgstr ""
 msgid "Dialog: Set search filters"
 msgstr "Dialog: Set search filters"
 
-#: src/screens/Settings/AppearanceSettings.tsx:125
+#: src/screens/Settings/AppearanceSettings.tsx:169
 msgid "Dim"
 msgstr ""
 
@@ -5945,6 +5949,11 @@ msgstr ""
 msgid "Failed to save draft"
 msgstr ""
 
+#: src/screens/Settings/AppearanceSettings.tsx:244
+#: src/screens/Settings/AppearanceSettings.tsx:252
+msgid "Failed to save font"
+msgstr "Failed to save font"
+
 #: src/components/Lightbox/Lightbox.web.tsx:325
 msgid "Failed to save image"
 msgstr "Failed to save image"
@@ -6464,11 +6473,11 @@ msgstr "Follows"
 msgid "Follows you"
 msgstr ""
 
-#: src/screens/Settings/AppearanceSettings.tsx:147
+#: src/screens/Settings/AppearanceSettings.tsx:191
 msgid "Font"
 msgstr ""
 
-#: src/screens/Settings/AppearanceSettings.tsx:167
+#: src/screens/Settings/AppearanceSettings.tsx:277
 msgid "Font size"
 msgstr ""
 
@@ -6488,7 +6497,7 @@ msgstr ""
 msgid "For security reasons, you won't be able to view this again. If you lose this app password, you'll need to generate a new one."
 msgstr ""
 
-#: src/screens/Settings/AppearanceSettings.tsx:149
+#: src/screens/Settings/AppearanceSettings.tsx:193
 msgid "For the best experience, we recommend using the theme font."
 msgstr ""
 
@@ -6854,7 +6863,7 @@ msgstr "Go to user’s profile"
 msgid "Going live is currently disabled for your account"
 msgstr ""
 
-#: src/components/Post/Translated/TranslationRating.tsx:60
+#: src/components/Post/Translated/TranslationRating.tsx:66
 msgid "Good translation"
 msgstr "Good translation"
 
@@ -7168,7 +7177,7 @@ msgstr ""
 #: src/components/dms/MessageContextMenu.tsx:198
 #: src/components/dms/TranslatedMessage.tsx:91
 #: src/components/dms/TranslatedMessage.tsx:177
-#: src/components/Post/Translated/TranslationHeader.tsx:231
+#: src/components/Post/Translated/TranslationHeader.tsx:229
 #: src/components/PostControls/PostMenu/PostMenuItems.tsx:734
 #: src/components/PostControls/PostMenu/PostMenuItems.tsx:736
 msgid "Hide translation"
@@ -7533,7 +7542,7 @@ msgstr ""
 msgid "Increment counter"
 msgstr "Increment counter"
 
-#: src/screens/Settings/AppearanceSettings.tsx:272
+#: src/screens/Settings/AppearanceSettings.tsx:382
 msgid "Indigo"
 msgstr "Indigo"
 
@@ -7868,7 +7877,7 @@ msgstr ""
 msgid "Languages"
 msgstr ""
 
-#: src/screens/Settings/AppearanceSettings.tsx:179
+#: src/screens/Settings/AppearanceSettings.tsx:289
 msgid "Larger"
 msgstr ""
 
@@ -8019,7 +8028,7 @@ msgstr ""
 
 #: src/components/dialogs/Embed.tsx:159
 #: src/components/dialogs/Embed.tsx:161
-#: src/screens/Settings/AppearanceSettings.tsx:104
+#: src/screens/Settings/AppearanceSettings.tsx:148
 msgid "Light"
 msgstr ""
 
@@ -10344,7 +10353,7 @@ msgstr ""
 msgid "Or, sign in to one of your other accounts."
 msgstr ""
 
-#: src/screens/Settings/AppearanceSettings.tsx:271
+#: src/screens/Settings/AppearanceSettings.tsx:381
 msgid "Orange"
 msgstr "Orange"
 
@@ -10607,7 +10616,7 @@ msgstr ""
 msgid "Pin to your profile"
 msgstr ""
 
-#: src/screens/Settings/AppearanceSettings.tsx:270
+#: src/screens/Settings/AppearanceSettings.tsx:380
 msgid "Pink"
 msgstr "Pink"
 
@@ -11213,7 +11222,7 @@ msgstr ""
 msgid "Publish reply"
 msgstr ""
 
-#: src/screens/Settings/AppearanceSettings.tsx:269
+#: src/screens/Settings/AppearanceSettings.tsx:379
 msgid "Purple"
 msgstr "Purple"
 
@@ -11286,7 +11295,7 @@ msgstr ""
 msgid "Rate limit exceeded – you've tried to change your handle too many times in a short period. Please wait a minute before trying again."
 msgstr ""
 
-#: src/components/Post/Translated/TranslationRating.tsx:56
+#: src/components/Post/Translated/TranslationRating.tsx:62
 msgid "Rate this translation:"
 msgstr "Rate this translation:"
 
@@ -11476,6 +11485,7 @@ msgstr "Reload notice"
 #: src/screens/Messages/ConversationSettings/Member.tsx:162
 #: src/screens/Messages/ConversationSettings/prompts.tsx:170
 #: src/screens/Moderation/index.tsx:536
+#: src/screens/Settings/AppearanceSettings.tsx:268
 #: src/screens/Settings/Settings.tsx:733
 #: src/view/com/posts/PostFeedErrorMessage.tsx:219
 msgid "Remove"
@@ -12258,8 +12268,8 @@ msgstr ""
 #: src/components/moderation/ReportDialog/index.tsx:383
 #: src/components/Post/Embed/VideoEmbed/VideoEmbedInner/VideoFallback.tsx:56
 #: src/components/Post/Embed/VideoEmbed/VideoEmbedInner/VideoFallback.tsx:59
-#: src/components/Post/Translated/TranslationHeader.tsx:221
-#: src/components/Post/Translated/TranslationHeader.tsx:227
+#: src/components/Post/Translated/TranslationHeader.tsx:219
+#: src/components/Post/Translated/TranslationHeader.tsx:225
 #: src/components/StarterPack/ProfileStarterPacks.tsx:371
 #: src/features/contentFilters/ContentFiltersSettingsScreen.tsx:187
 #: src/features/contentFilters/ContentFiltersSettingsScreen.tsx:192
@@ -12500,6 +12510,11 @@ msgstr ""
 #: src/view/com/composer/drafts/DraftsButton.tsx:77
 msgid "Saving draft…"
 msgstr "Saving draft…"
+
+#: src/screens/Settings/AppearanceSettings.tsx:242
+#: src/screens/Settings/AppearanceSettings.tsx:250
+msgid "Saving..."
+msgstr "Saving..."
 
 #: src/components/dialogs/NewskieDialog/index.tsx:119
 #: src/screens/Notifications/components/NotificationItem/Item/profile.tsx:295
@@ -12816,6 +12831,11 @@ msgstr "Select chat \"{name}\""
 #: src/screens/Settings/LanguageSettings.tsx:240
 msgid "Select content languages"
 msgstr ""
+
+#: src/screens/Settings/AppearanceSettings.tsx:245
+#: src/screens/Settings/AppearanceSettings.tsx:253
+msgid "Select custom font file"
+msgstr "Select custom font file"
 
 #: src/features/liveNow/components/GoLiveDialog.tsx:190
 msgid "Select duration"
@@ -13347,8 +13367,8 @@ msgstr ""
 msgid "Show or hide the intro card"
 msgstr "Show or hide the intro card"
 
-#: src/components/Post/Translated/TranslationHeader.tsx:172
-#: src/components/Post/Translated/TranslationHeader.tsx:178
+#: src/components/Post/Translated/TranslationHeader.tsx:171
+#: src/components/Post/Translated/TranslationHeader.tsx:177
 msgid "Show original"
 msgstr "Show original"
 
@@ -13390,8 +13410,8 @@ msgstr "Show reposts in feeds"
 msgid "Show samples of your saved feeds in your Following feed"
 msgstr ""
 
-#: src/components/Post/Translated/TranslationHeader.tsx:109
-#: src/components/Post/Translated/TranslationHeader.tsx:114
+#: src/components/Post/Translated/TranslationHeader.tsx:108
+#: src/components/Post/Translated/TranslationHeader.tsx:113
 msgid "Show translation"
 msgstr "Show translation"
 
@@ -13588,7 +13608,7 @@ msgstr "Small"
 msgid "Small card"
 msgstr "Small card"
 
-#: src/screens/Settings/AppearanceSettings.tsx:171
+#: src/screens/Settings/AppearanceSettings.tsx:281
 msgid "Smaller"
 msgstr ""
 
@@ -14104,8 +14124,9 @@ msgstr "Syncing"
 
 #: src/components/dialogs/Embed.tsx:154
 #: src/components/dialogs/Embed.tsx:156
-#: src/screens/Settings/AppearanceSettings.tsx:100
-#: src/screens/Settings/AppearanceSettings.tsx:154
+#: src/screens/Settings/AppearanceSettings.tsx:144
+#: src/screens/Settings/AppearanceSettings.tsx:200
+#: src/screens/Settings/AppearanceSettings.tsx:214
 msgid "System"
 msgstr ""
 
@@ -14242,7 +14263,7 @@ msgstr ""
 msgid "Teach our algorithm what you like"
 msgstr ""
 
-#: src/screens/Settings/AppearanceSettings.tsx:268
+#: src/screens/Settings/AppearanceSettings.tsx:378
 msgid "Teal"
 msgstr "Teal"
 
@@ -14533,7 +14554,8 @@ msgstr ""
 msgid "The video could not be uploaded to your hosting provider. Please try again."
 msgstr "The video could not be uploaded to your hosting provider. Please try again."
 
-#: src/screens/Settings/AppearanceSettings.tsx:158
+#: src/screens/Settings/AppearanceSettings.tsx:204
+#: src/screens/Settings/AppearanceSettings.tsx:218
 msgid "Theme"
 msgstr ""
 
@@ -15285,21 +15307,21 @@ msgstr ""
 msgid "Translate"
 msgstr ""
 
-#: src/components/Post/Translated/TranslationHeader.tsx:318
+#: src/components/Post/Translated/TranslationHeader.tsx:314
 msgid "Translate to"
 msgstr "Translate to"
 
 #: src/components/dms/TranslatedMessage.tsx:173
-#: src/components/Post/Translated/TranslationHeader.tsx:168
+#: src/components/Post/Translated/TranslationHeader.tsx:167
 msgid "Translated"
 msgstr "Translated"
 
-#: src/components/Post/Translated/TranslationHeader.tsx:166
+#: src/components/Post/Translated/TranslationHeader.tsx:165
 msgid "Translated from {language}"
 msgstr "Translated from {language}"
 
 #: src/components/dms/TranslatedMessage.tsx:54
-#: src/components/Post/Translated/TranslationHeader.tsx:133
+#: src/components/Post/Translated/TranslationHeader.tsx:131
 msgid "Translating"
 msgstr "Translating"
 
@@ -15314,8 +15336,8 @@ msgstr "Translating…"
 msgid "Translation service is currently unavailable."
 msgstr "Translation service is currently unavailable."
 
-#: src/components/Post/Translated/TranslationHeader.tsx:297
-#: src/components/Post/Translated/TranslationHeader.tsx:300
+#: src/components/Post/Translated/TranslationHeader.tsx:293
+#: src/components/Post/Translated/TranslationHeader.tsx:296
 msgid "Translation settings"
 msgstr "Translation settings"
 
@@ -15924,7 +15946,7 @@ msgstr "Used"
 msgid "Used for account recovery"
 msgstr "Used for account recovery"
 
-#: src/screens/Settings/AppearanceSettings.tsx:286
+#: src/screens/Settings/AppearanceSettings.tsx:396
 msgid "Used for buttons, links and highlights."
 msgstr "Used for buttons, links and highlights."
 
