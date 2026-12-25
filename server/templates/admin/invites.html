@@ -11,31 +11,40 @@
   <h2>签发邀请码（管理员不限量）</h2>
   <form
     method="post"
-    action="/admin/ui/invites/issue"
-    hx-post="/admin/ui/invites/issue"
+    action="/admin/ui/invites/issue{{ filter_query }}"
+    hx-post="/admin/ui/invites/issue{{ filter_query }}"
     hx-target="#invites-panel"
-    hx-swap="innerHTML"
+    hx-swap="innerHTML show:top"
+    hx-disabled-elt="find button"
     class="inline-form"
   >
     <label for="invite-count">数量</label>
-    <input id="invite-count" type="number" name="count" min="1" max="100" value="1">
+    <input id="invite-count" type="number" name="count" min="1" max="100" value="1" required>
     <label for="invite-ttl">有效天数</label>
-    <input id="invite-ttl" type="number" name="ttl_days" min="1" max="365" value="30">
-    <input type="text" name="did" placeholder="归属用户 DID（可选）">
-    <input type="text" name="note" placeholder="备注（可选）">
+    <input id="invite-ttl" type="number" name="ttl_days" min="1" max="365" value="30" required>
+    <input type="text" name="did" aria-label="签发归属用户 DID" placeholder="归属用户 DID（可选）">
+    <input type="text" name="note" aria-label="签发备注" placeholder="备注（可选）">
     <button type="submit" class="btn-primary">签发</button>
   </form>
 </section>
 
+<form method="get" action="/admin/ui/invites" class="inline-form invite-filter">
+  <input type="hidden" name="status" value="{{ status }}">
+  <label for="filter-did">按归属 DID 筛选</label>
+  <input type="text" name="did" id="filter-did" value="{{ did }}" placeholder="did:plc:…">
+  <button type="submit">筛选</button>
+  <a href="/admin/ui/invites">清除筛选</a>
+  <span class="muted">最多显示最近 100 条匹配记录</span>
+</form>
+
 <nav class="tabs" aria-label="邀请码状态筛选">
-  <a class="tab {% if status == "all" %}active{% endif %}" href="/admin/ui/invites?status=all">全部</a>
-  <a class="tab {% if status == "active" %}active{% endif %}" href="/admin/ui/invites?status=active">有效</a>
-  <a class="tab {% if status == "used" %}active{% endif %}" href="/admin/ui/invites?status=used">已使用</a>
-  <a class="tab {% if status == "revoked" %}active{% endif %}" href="/admin/ui/invites?status=revoked">已撤销</a>
-  <a class="tab {% if status == "expired" %}active{% endif %}" href="/admin/ui/invites?status=expired">已过期</a>
+  {% for (key, name) in [("all", "全部"), ("active", "有效"), ("used", "已使用"), ("revoked", "已撤销"), ("expired", "已过期")] %}
+  <a class="tab {% if status == *key %}active{% endif %}"
+     href="/admin/ui/invites?status={{ key }}{% if !did.is_empty() %}&amp;did={{ did|urlencode_strict }}{% endif %}">{{ name }}</a>
+  {% endfor %}
 </nav>
 
 <div id="invites-panel">
-  {% include "admin/partials/invites_panel.html" %}
+  {% block panel %}{% include "admin/partials/invites_panel.html" %}{% endblock %}
 </div>
 {% endblock %}

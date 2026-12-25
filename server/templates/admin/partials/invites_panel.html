@@ -1,5 +1,5 @@
-{% if let Some(msg) = flash_ok %}
-<div class="alert alert-ok" role="status">{{ msg }}</div>
+{% if !issued_codes.is_empty() %}
+<div class="alert alert-ok" role="status">已签发 {{ issued_codes.len() }} 个邀请码。</div>
 {% endif %}
 {% if let Some(msg) = flash_error %}
 <div class="alert alert-error" role="alert">{{ msg }}</div>
@@ -9,7 +9,7 @@
 <section class="card">
   <h2>本次新签发的邀请码（仅显示一次，请妥善保存）</h2>
   <div class="table-wrap">
-    <table>
+    <table class="queue">
       <thead>
         <tr>
           <th>ID</th>
@@ -20,9 +20,9 @@
       <tbody>
         {% for item in issued_codes %}
         <tr>
-          <td class="mono">{{ item.id }}</td>
-          <td class="mono"><strong>{{ item.code }}</strong></td>
-          <td class="mono">{{ item.expires_at }}</td>
+          <td data-label="ID" class="mono">{{ item.id }}</td>
+          <td data-label="邀请码" class="mono"><strong>{{ item.code }}</strong></td>
+          <td data-label="过期时间" class="mono">{{ item.expires_at }}</td>
         </tr>
         {% endfor %}
       </tbody>
@@ -32,11 +32,12 @@
 {% endif %}
 
 <section class="card">
-  {% if invites.is_empty() %}
+  {% if let Ok(rows) = invites %}
+  {% if rows.is_empty() %}
   <p class="muted">当前筛选下没有邀请码。</p>
   {% else %}
   <div class="table-wrap">
-    <table>
+    <table class="queue">
       <thead>
         <tr>
           <th>前缀</th>
@@ -51,19 +52,24 @@
         </tr>
       </thead>
       <tbody>
-        {% for row in invites %}
+        {% for row in rows %}
         <tr>
-          <td class="mono">{{ row.prefix }}</td>
-          <td>
+          <td data-label="前缀" class="mono">{{ row.prefix }}</td>
+          <td data-label="状态">
             <span class="badge {% if row.status == "active" %}badge-ok{% else if row.status == "revoked" %}badge-danger{% endif %}">
-              {{ row.status }}
+              {% match row.status %}
+              {% when "active" %}有效
+              {% when "revoked" %}已撤销
+              {% when "used" %}已使用
+              {% when _ %}已过期
+              {% endmatch %}
             </span>
           </td>
-          <td>{{ row.origin }}</td>
-          <td class="mono">{{ row.inviter_did.as_deref().unwrap_or("—") }}</td>
-          <td class="mono">{{ row.period }}</td>
-          <td class="mono">{{ row.expires_at }}</td>
-          <td class="mono">
+          <td data-label="来源">{% if row.origin == "admin" %}管理员{% else %}用户{% endif %}</td>
+          <td data-label="归属 DID" class="mono">{{ row.inviter_did.as_deref().unwrap_or("—") }}</td>
+          <td data-label="周期" class="mono">{{ row.period }}</td>
+          <td data-label="过期时间" class="mono">{{ row.expires_at }}</td>
+          <td data-label="使用或撤销" class="mono">
             {% if let Some(by) = row.used_by_did %}
             已用：{{ by }}
             {% else if let Some(by) = row.revoked_by %}
@@ -72,14 +78,17 @@
             —
             {% endif %}
           </td>
-          <td>{{ row.note.as_deref().unwrap_or("—") }}</td>
-          <td>
+          <td data-label="备注">{{ row.note.as_deref().unwrap_or("—") }}</td>
+          <td data-label="操作">
             {% if row.status == "active" %}
-            <form method="post" action="/admin/ui/invites/revoke" class="inline-form">
-              <input type="hidden" name="id" value="{{ row.id }}">
-              <input type="text" name="reason" placeholder="撤销原因（可选）">
-              <button type="submit" class="btn-danger">撤销</button>
-            </form>
+            <details>
+              <summary>撤销</summary>
+              <form method="post" action="/admin/ui/invites/revoke{{ filter_query }}" class="inline-form">
+                <input type="hidden" name="id" value="{{ row.id }}">
+                <input type="text" name="reason" aria-label="撤销原因" placeholder="撤销原因（可选）">
+                <button type="submit" class="btn-danger">确认撤销 {{ row.prefix }}</button>
+              </form>
+            </details>
             {% else %}
             <span class="muted">—</span>
             {% endif %}
@@ -89,5 +98,8 @@
       </tbody>
     </table>
   </div>
+  {% endif %}
+  {% else %}
+  <p role="alert" class="alert alert-error">邀请码列表加载失败。如有新签发的邀请码，请先保存再刷新。</p>
   {% endif %}
 </section>

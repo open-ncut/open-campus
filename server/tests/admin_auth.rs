@@ -270,7 +270,7 @@ async fn admin_can_login_access_ui_and_logout_with_strict_cookie_attributes() {
     .await;
     assert_eq!(dash.status, StatusCode::OK);
     assert!(dash.body.contains(ADMIN_HANDLE));
-    assert!(dash.body.contains("概览：同步状态"));
+    assert!(dash.body.contains("值班概览"));
 
     // Logout clears cookie and revokes JWT so replaying old cookie fails.
     let logout = send(
@@ -710,6 +710,7 @@ async fn forwarded_headers_on_admin_ui_return_404_while_bearer_admin_unchanged()
             "/admin/ui/login",
             "/admin/ui/",
             "/admin/ui/static/admin.css",
+            "/admin/ui/static/admin.js",
             "/admin/ui/static/htmx-2.0.4.min.js",
         ] {
             let resp = send(

@@ -11,11 +11,13 @@
 
 <section class="card">
   <form
+    id="notice-form"
     method="post"
+    hx-disabled-elt="find button"
     action="/admin/ui/notices"
     hx-post="/admin/ui/notices"
     hx-target="#notice-result"
-    hx-swap="outerHTML"
+    hx-swap="outerHTML show:top"
   >
     <div class="field">
       <label for="notice-title">标题（最多 120 字）</label>
@@ -37,8 +39,12 @@
       <textarea id="notice-body" name="body" maxlength="2000" required>{{ form_body }}</textarea>
     </div>
     <div class="field">
-      <label for="notice-recipients">指定接收人 DID（可选，每行一个或用逗号分隔；留空则发给全部活跃用户）</label>
-      <textarea id="notice-recipients" name="recipients" placeholder="留空表示全站活跃用户">{{ form_recipients }}</textarea>
+      <label for="notice-recipients">指定接收人 DID（每行一个或用英文逗号分隔）</label>
+      <textarea id="notice-recipients" name="recipients" placeholder="did:plc:…">{{ form_recipients }}</textarea>
+    </div>
+    <div class="alert alert-warn">
+      <label><input type="checkbox" name="confirm_all" value="true" autocomplete="off"> 全站发送，我确认向全部活跃用户发送此通知</label>
+      <div class="muted">全站发送需留空接收人。发送后无法撤回。</div>
     </div>
     <button type="submit" class="btn-primary">发送通知</button>
   </form>

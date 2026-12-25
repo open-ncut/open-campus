@@ -170,6 +170,20 @@ async fn setup() -> Fixture {
     }
 }
 
+async fn post_form(fx: &Fixture, path: &str, data: &str, htmx: bool) -> Resp {
+    let mut request = Request::post(path)
+        .header(header::ORIGIN, PUBLIC_URL)
+        .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
+        .header(
+            header::COOKIE,
+            format!("{ADMIN_COOKIE_NAME}={}", fx.admin_cookie),
+        );
+    if htmx {
+        request = request.header("hx-request", "true");
+    }
+    send(&fx.app, request.body(Body::from(data.to_owned())).unwrap()).await
+}
+
 fn insert_report(db: &Db, uri: &str, cid: &str, reason: &str) -> i64 {
     db.with_conn(|conn| {
         conn.query_row(
@@ -270,6 +284,23 @@ async fn overview_sync_status_and_htmx_partial_escape_html_and_use_no_cdn() {
         "expected escaped script tag in body"
     );
 
+    assert!(page.body.contains("/admin/ui/static/admin.js"));
+    assert!(page.body.contains("/admin/ui/reports?status=open"));
+    assert!(page.body.contains("/admin/ui/appeals?status=pending"));
+    assert!(
+        page.body
+            .contains("待处理举报 <strong class=\"stat-value\">0</strong>")
+    );
+    insert_report(&fx.db, POST_URI, POST_CID, "待复核");
+    let closed = insert_report(&fx.db, POST_URI, POST_CID, "已驳回");
+    fx.db.with_conn(|conn| {
+        conn.execute(
+            "UPDATE moderation_reports SET status='dismissed' WHERE id=?1",
+            [closed],
+        )
+        .unwrap();
+    });
+
     // HTMX partial refresh returns fragment without full <html> shell.
     let partial = send(
         &fx.app,
@@ -288,6 +319,11 @@ async fn overview_sync_status_and_htmx_partial_escape_html_and_use_no_cdn() {
     assert_eq!(partial.status, StatusCode::OK);
     assert!(!partial.body.contains("<!doctype html>"));
     assert!(partial.body.contains("ncut-dlxy"));
+    assert!(
+        partial
+            .body
+            .contains("待处理举报 <strong class=\"stat-value\">1</strong>")
+    );
 }
 
 #[tokio::test]
@@ -920,4 +956,104 @@ async fn invite_issue_and_revoke_roll_back_atomically_when_audit_insert_fails() 
         revoke_audits, 0,
         "invite_audit_log revoke entry must roll back when moderation_audit_log insert fails"
     );
+}
+
+#[tokio::test]
+async fn notice_broadcast_requires_explicit_confirmation_and_empty_recipients() {
+    let fx = setup().await;
+    let path = "/admin/ui/notices";
+    for recipients in [
+        "",
+        "recipients=%20%0A",
+        "recipients=%2C%0D%0A%2C",
+        "recipients=did:plc:userbob&confirm_all=true",
+        "recipients=%2C&confirm_all=true",
+    ] {
+        let data = format!("title=Test&level=info&body=Hello&{recipients}");
+        for htmx in [false, true] {
+            let resp = post_form(&fx, path, &data, htmx).await;
+            assert_eq!(resp.status, StatusCode::BAD_REQUEST);
+            assert_eq!(resp.body.contains("<!doctype html>"), !htmx);
+            assert!(resp.body.contains("role=\"alert\""));
+            assert!(resp.body.contains("全站发送"));
+        }
+    }
+    fx.db.with_conn(|conn| {
+        for sql in [
+            "SELECT COUNT(*) FROM notifications",
+            "SELECT COUNT(*) FROM moderation_audit_log WHERE action='sendSystemNotice'",
+        ] {
+            assert_eq!(conn.query_row(sql, [], |r| r.get::<_, i64>(0)).unwrap(), 0);
+        }
+    });
+    let sent = post_form(
+        &fx,
+        path,
+        "title=Test&level=info&body=Hello&recipients=&confirm_all=true",
+        true,
+    )
+    .await;
+    assert_eq!(sent.status, StatusCode::OK);
+    assert!(sent.body.contains("已发送给 2 位活跃用户"));
+    fx.db.with_conn(|conn| {
+        let scope: String = conn
+            .query_row(
+                "SELECT json_extract(details_json, '$.scope') FROM moderation_audit_log
+             WHERE action='sendSystemNotice' AND actor=?1",
+                [ADMIN_DID],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(scope, "all");
+    });
+}
+
+#[tokio::test]
+async fn invite_mutations_keep_the_list_filter_separate_from_the_issued_owner() {
+    let fx = setup().await;
+    let filter = "?status=active&did=did%3Aplc%3Auserbob";
+    let issue = format!("/admin/ui/invites/issue{filter}");
+    let first = post_form(&fx, &issue, "did=did:plc:userbob&note=target-batch", true).await;
+    assert_eq!(first.status, StatusCode::OK);
+    assert!(first.body.contains("target-batch"));
+    let second = post_form(&fx, &issue, "did=did:plc:adminalice&note=other-batch", true).await;
+    assert_eq!(second.status, StatusCode::OK);
+    assert!(second.body.contains("已签发 1 个邀请码"));
+    assert!(second.body.contains("target-batch"));
+    assert!(!second.body.contains("other-batch"));
+    let invalid = post_form(&fx, &issue, "did=unknown", true).await;
+    assert_eq!(invalid.status, StatusCode::BAD_REQUEST);
+    assert!(invalid.body.contains("target-batch"));
+    assert!(!invalid.body.contains("other-batch"));
+    let id: String = fx.db.with_conn(|conn| {
+        conn.query_row(
+            "SELECT id FROM invite_codes WHERE inviter_did=?1",
+            [USER_DID],
+            |r| r.get(0),
+        )
+        .unwrap()
+    });
+    let revoked = post_form(
+        &fx,
+        &format!("/admin/ui/invites/revoke{filter}"),
+        &format!("id={id}"),
+        false,
+    )
+    .await;
+    assert_eq!(revoked.status, StatusCode::SEE_OTHER);
+    assert_eq!(
+        revoked.location(),
+        Some(format!("/admin/ui/invites{filter}").as_str())
+    );
+    let full = post_form(
+        &fx,
+        "/admin/ui/invites/issue?status=revoked",
+        "count=1&note=active-batch",
+        false,
+    )
+    .await;
+    assert_eq!(full.status, StatusCode::OK);
+    assert!(full.body.contains("target-batch"));
+    assert!(!full.body.contains("active-batch"));
+    assert!(full.body.contains("仅显示一次"));
 }

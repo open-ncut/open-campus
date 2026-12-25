@@ -1,12 +1,14 @@
 <tr id="appeal-row-{{ appeal.action_id }}">
-  <td>#{{ appeal.action_id }}</td>
-  <td class="mono">{{ appeal.owner_did }}</td>
-  <td class="mono">{{ appeal.subject }}</td>
-  <td>{{ appeal.reason }}</td>
-  <td class="mono">{{ appeal.created_at }}</td>
-  <td>
+  <td data-label="操作 ID">#{{ appeal.action_id }}</td>
+  <td data-label="申诉人" class="mono">{{ appeal.owner_did }}</td>
+  <td data-label="申诉对象" class="mono">{{ appeal.subject }}</td>
+  <td data-label="理由">{{ appeal.reason }}</td>
+  <td data-label="提交时间" class="mono">{{ appeal.created_at }}</td>
+  <td data-label="状态">
     {% if let Some(outcome) = appeal.outcome %}
-    <span class="badge {% if outcome == "approved" %}badge-ok{% else %}badge-danger{% endif %}">{{ outcome }}</span>
+    <span class="badge {% if outcome == "approved" %}badge-ok{% else %}badge-danger{% endif %}" title="{{ outcome }}">
+      {% if outcome == "approved" %}已通过{% else %}已驳回{% endif %}
+    </span>
     {% if let Some(at) = appeal.resolved_at %}
     <div class="muted mono">{{ at }}</div>
     {% endif %}
@@ -14,7 +16,7 @@
     <span class="badge badge-open">待处理</span>
     {% endif %}
   </td>
-  <td>
+  <td data-label="操作">
     {% if appeal.outcome.is_none() %}
     <form
       class="inline-form"
@@ -23,16 +25,19 @@
       hx-post="/admin/ui/appeals/{{ appeal.action_id }}/resolve"
       hx-target="#appeal-row-{{ appeal.action_id }}"
       hx-swap="outerHTML"
+      hx-disabled-elt="#appeal-row-{{ appeal.action_id }} button"
     >
-      <input type="text" name="note" placeholder="备注（可选）">
-      <button type="submit" name="approved" value="true" class="btn-primary">通过</button>
-      <button type="submit" name="approved" value="false" class="btn-danger">驳回</button>
+      <input type="text" name="note" aria-label="申诉处理备注" placeholder="备注（可选）">
+      <button type="submit" name="approved" value="true" data-confirm="确认通过申诉 #{{ appeal.action_id }}？这可能会移除标签或恢复帖子。" class="btn-primary">通过</button>
+      <button type="submit" name="approved" value="false" data-confirm="确认驳回申诉 #{{ appeal.action_id }}？" class="btn-danger">驳回</button>
     </form>
     {% else %}
     <span class="muted">已处理</span>
     {% endif %}
-    {% if let Some(err) = row_error %}
-    <div class="alert alert-error">{{ err }}</div>
+    {% if row_error is defined %}
+      {% if let Some(err) = row_error %}
+      <div class="alert alert-error" role="alert">{{ err }}</div>
+      {% endif %}
     {% endif %}
   </td>
 </tr>

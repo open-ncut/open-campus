@@ -1,0 +1,3 @@
+<span class="badge {% if status == "open" %}badge-open{% else if status == "resolved" %}badge-resolved{% endif %}" title="{{ status }}">
+  {% if status == "open" %}待处理{% else if status == "resolved" %}已处理{% else if status == "dismissed" %}已驳回{% else %}{{ status }}{% endif %}
+</span>

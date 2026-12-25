@@ -19,7 +19,7 @@
   <p class="muted">当前筛选下没有举报记录。</p>
   {% else %}
   <div class="table-wrap">
-    <table>
+    <table class="queue">
       <thead>
         <tr>
           <th>ID</th>
@@ -35,23 +35,22 @@
       <tbody>
         {% for row in reports %}
         <tr>
-          <td>#{{ row.id }}</td>
-          <td>
-            <span class="badge {% if row.status == "open" %}badge-open{% else if row.status == "resolved" %}badge-resolved{% endif %}">
-              {{ row.status }}
-            </span>
+          <td data-label="ID">#{{ row.id }}</td>
+          <td data-label="状态">
+            {% let status = row.status %}
+            {% include "admin/partials/report_status.html" %}
           </td>
-          <td>{{ row.subject_kind }}</td>
-          <td class="mono">{{ row.subject_target }}</td>
-          <td>
+          <td data-label="对象类型">{{ row.subject_kind }}</td>
+          <td data-label="目标" class="mono">{{ row.subject_target }}</td>
+          <td data-label="原因">
             <div>{{ row.reason_type }}</div>
             {% if let Some(reason) = row.reason %}
             <div class="muted">{{ reason }}</div>
             {% endif %}
           </td>
-          <td class="mono">{{ row.reported_by }}</td>
-          <td class="mono">{{ row.created_at }}</td>
-          <td><a class="btn" href="/admin/ui/reports/{{ row.id }}">详情 / 处理</a></td>
+          <td data-label="举报人" class="mono">{{ row.reported_by }}</td>
+          <td data-label="时间" class="mono">{{ row.created_at }}</td>
+          <td data-label="操作"><a class="btn" href="/admin/ui/reports/{{ row.id }}">详情 / 处理</a></td>
         </tr>
         {% endfor %}
       </tbody>

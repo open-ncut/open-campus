@@ -7,6 +7,7 @@ use crate::{
     },
     state::AppState,
     xrpc::{
+        XrpcError, XrpcResult,
         misc::{AllSyncStatus, load_all_sync_status},
         moderation::{
             Action, AdminReport, AppealEntry, AppealStatus, AuditEntry, ReportDetail, ReportLink,
@@ -25,6 +26,7 @@ use axum::{
     response::{Html, IntoResponse, Redirect, Response},
     routing::{get, post},
 };
+use campus_core::db::{SyncHealthSummary, load_sync_health_summary};
 use chrono::Utc;
 use rusqlite::{TransactionBehavior, params};
 use serde::Deserialize;
@@ -39,6 +41,7 @@ pub(crate) fn static_routes() -> Router<AppState> {
     Router::new()
         .route("/admin/ui/static/htmx-2.0.4.min.js", get(serve_htmx))
         .route("/admin/ui/static/admin.css", get(serve_css))
+        .route("/admin/ui/static/admin.js", get(serve_admin_js))
 }
 
 pub(crate) fn protected_routes() -> Router<AppState> {
@@ -97,6 +100,16 @@ async fn serve_htmx() -> Response {
         .into_response()
 }
 
+async fn serve_admin_js() -> impl IntoResponse {
+    (
+        [(
+            header::CONTENT_TYPE,
+            "application/javascript; charset=utf-8",
+        )],
+        include_str!("assets/admin.js"),
+    )
+}
+
 async fn serve_css() -> Response {
     (
         [
@@ -127,26 +140,57 @@ pub(crate) struct LoginTemplate<'a> {
 struct OverviewTemplate<'a> {
     nav: &'static str,
     admin_handle: &'a str,
-    sync: AllSyncStatus,
+    overview: Overview,
 }
 
 #[derive(Template)]
 #[template(path = "admin/partials/sync_table.html")]
 struct SyncTablePartialTemplate {
+    overview: Overview,
+}
+
+struct Overview {
+    open_reports: i64,
+    pending_appeals: i64,
+    health: SyncHealthSummary,
+    stale_minutes: i64,
     sync: AllSyncStatus,
+}
+
+async fn load_overview(state: &AppState) -> XrpcResult<Overview> {
+    let stale_minutes = state.config.sync_stale_minutes;
+    let sync = load_all_sync_status(state).await?;
+    state
+        .db
+        .read(move |conn| {
+            let (open_reports, pending_appeals) = conn.query_row(
+                "SELECT (SELECT COUNT(*) FROM moderation_reports WHERE status = 'open'),
+                    (SELECT COUNT(*) FROM moderation_inbox_appeals WHERE resolved_at IS NULL)",
+                [],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )?;
+            Ok(Overview {
+                open_reports,
+                pending_appeals,
+                health: load_sync_health_summary(conn, stale_minutes)?,
+                stale_minutes,
+                sync,
+            })
+        })
+        .await
 }
 
 async fn overview_page(
     State(state): State<AppState>,
     Extension(session): Extension<AdminSession>,
 ) -> Response {
-    match load_all_sync_status(&state).await {
-        Ok(sync) => render_template(
+    match load_overview(&state).await {
+        Ok(overview) => render_template(
             StatusCode::OK,
             OverviewTemplate {
                 nav: "overview",
                 admin_handle: &session.handle,
-                sync,
+                overview,
             },
         ),
         Err(err) => err.into_response(),
@@ -154,8 +198,8 @@ async fn overview_page(
 }
 
 async fn sync_status_partial(State(state): State<AppState>) -> Response {
-    match load_all_sync_status(&state).await {
-        Ok(sync) => render_template(StatusCode::OK, SyncTablePartialTemplate { sync }),
+    match load_overview(&state).await {
+        Ok(overview) => render_template(StatusCode::OK, SyncTablePartialTemplate { overview }),
         Err(err) => err.into_response(),
     }
 }
@@ -650,7 +694,7 @@ async fn appeal_resolve_submit(
                 },
             )
             .optional()
-            .map_err(crate::xrpc::XrpcError::from)
+            .map_err(XrpcError::from)
         })
         .await;
 
@@ -805,6 +849,8 @@ struct NoticeForm {
     body: String,
     #[serde(default)]
     recipients: String,
+    #[serde(default)]
+    confirm_all: bool,
 }
 
 async fn notices_submit(
@@ -829,21 +875,28 @@ async fn notices_submit(
         .filter(|s| !s.is_empty())
         .map(str::to_owned)
         .collect();
-    let recipients = if recipients_list.is_empty() {
-        None
+    // The dispatch API treats None as a broadcast. Never infer that intent
+    // from an empty list, including input consisting only of delimiters.
+    let result = if form.confirm_all && !form.recipients.trim().is_empty() {
+        Err(XrpcError::bad_request(
+            "已填写接收人，不能同时选择全站发送。请核对发送范围。",
+        ))
+    } else if !form.confirm_all && recipients_list.is_empty() {
+        Err(XrpcError::bad_request(
+            "请填写接收人 DID。如需发送给全部活跃用户，请单独勾选全站发送。",
+        ))
     } else {
-        Some(recipients_list)
+        let req = SystemNoticeRequest {
+            title: form.title.clone(),
+            body: form.body.clone(),
+            level: form.level.clone(),
+            url,
+            recipients: (!form.confirm_all).then_some(recipients_list),
+        };
+        dispatch_system_notice(&state, req, &session.did).await
     };
 
-    let req = SystemNoticeRequest {
-        title: form.title.clone(),
-        body: form.body.clone(),
-        level: form.level.clone(),
-        url,
-        recipients,
-    };
-
-    match dispatch_system_notice(&state, req, &session.did).await {
+    match result {
         Ok(sent) => {
             let msg = format!("系统通知已发送给 {sent} 位活跃用户，并写入审计日志。");
             if htmx {
@@ -874,7 +927,7 @@ async fn notices_submit(
         Err(err) => {
             if htmx {
                 render_template(
-                    StatusCode::BAD_REQUEST,
+                    err.status,
                     NoticeResultPartial {
                         flash_ok: None,
                         flash_error: Some(err.message),
@@ -882,7 +935,7 @@ async fn notices_submit(
                 )
             } else {
                 render_template(
-                    StatusCode::BAD_REQUEST,
+                    err.status,
                     NoticesTemplate {
                         nav: "notices",
                         admin_handle: &session.handle,
@@ -949,24 +1002,41 @@ impl From<AdminInviteRow> for InviteRowView {
 }
 
 #[derive(Template)]
-#[template(path = "admin/invites.html")]
+#[template(path = "admin/invites.html", blocks = ["panel"])]
 struct InvitesTemplate<'a> {
     nav: &'static str,
     admin_handle: &'a str,
     status: &'static str,
-    invites: Vec<InviteRowView>,
+    did: &'a str,
+    filter_query: String,
+    invites: Result<Vec<InviteRowView>, String>,
     issued_codes: Vec<AdminIssuedInvite>,
-    flash_ok: Option<String>,
     flash_error: Option<String>,
 }
 
-#[derive(Template)]
-#[template(path = "admin/partials/invites_panel.html")]
-struct InvitesPanelTemplate {
-    invites: Vec<InviteRowView>,
-    issued_codes: Vec<AdminIssuedInvite>,
-    flash_ok: Option<String>,
-    flash_error: Option<String>,
+impl InvitesPageQuery {
+    fn status(&self) -> AdminListStatus {
+        self.status
+            .as_deref()
+            .and_then(|s| AdminListStatus::parse(s).ok())
+            .unwrap_or(AdminListStatus::All)
+    }
+
+    fn did(&self) -> &str {
+        self.did.as_deref().unwrap_or_default().trim()
+    }
+
+    fn suffix(&self) -> String {
+        match (self.status(), self.did()) {
+            (AdminListStatus::All, "") => String::new(),
+            (status, "") => format!("?status={}", invite_status_str(status)),
+            (status, did) => format!(
+                "?status={}&did={}",
+                invite_status_str(status),
+                urlencoding::encode(did)
+            ),
+        }
+    }
 }
 
 fn invite_status_str(status: AdminListStatus) -> &'static str {
@@ -1005,25 +1075,42 @@ async fn invites_page(
     Extension(session): Extension<AdminSession>,
     Query(query): Query<InvitesPageQuery>,
 ) -> Response {
-    let status = query
-        .status
-        .as_deref()
-        .and_then(|s| AdminListStatus::parse(s).ok())
-        .unwrap_or(AdminListStatus::All);
-    match load_invite_rows(&state, status, query.did).await {
-        Ok(invites) => render_template(
-            StatusCode::OK,
-            InvitesTemplate {
-                nav: "invites",
-                admin_handle: &session.handle,
-                status: invite_status_str(status),
-                invites,
-                issued_codes: vec![],
-                flash_ok: None,
-                flash_error: None,
-            },
-        ),
-        Err(msg) => (StatusCode::INTERNAL_SERVER_ERROR, msg).into_response(),
+    render_invites(&state, &session, query, false, Ok(vec![])).await
+}
+
+async fn render_invites(
+    state: &AppState,
+    session: &AdminSession,
+    query: InvitesPageQuery,
+    htmx: bool,
+    result: XrpcResult<Vec<AdminIssuedInvite>>,
+) -> Response {
+    let (mut status, issued_codes, flash_error) = match result {
+        Ok(codes) => (StatusCode::OK, codes, None),
+        Err(err) => (err.status, vec![], Some(err.message)),
+    };
+    let invites = load_invite_rows(state, query.status(), query.did.clone()).await;
+    // A failed list refresh must not hide one-time codes already committed.
+    if let Err(err) = &invites {
+        tracing::error!(%err, "Failed to load admin invite list");
+        if issued_codes.is_empty() && flash_error.is_none() {
+            status = StatusCode::INTERNAL_SERVER_ERROR;
+        }
+    }
+    let template = InvitesTemplate {
+        nav: "invites",
+        admin_handle: &session.handle,
+        status: invite_status_str(query.status()),
+        did: query.did(),
+        filter_query: query.suffix(),
+        invites,
+        issued_codes,
+        flash_error,
+    };
+    if htmx {
+        render_template(status, template.as_panel())
+    } else {
+        render_template(status, template)
     }
 }
 
@@ -1041,6 +1128,7 @@ async fn invites_issue_submit(
     State(state): State<AppState>,
     Extension(session): Extension<AdminSession>,
     headers: HeaderMap,
+    Query(query): Query<InvitesPageQuery>,
     Form(form): Form<InviteIssueForm>,
 ) -> Response {
     let htmx = is_htmx(&headers);
@@ -1076,7 +1164,7 @@ async fn invites_issue_submit(
                     actor: actor_did.clone(),
                 },
             )
-            .map_err(crate::xrpc::XrpcError::bad_request)?;
+            .map_err(XrpcError::bad_request)?;
 
             let target = issued
                 .inviter_did
@@ -1101,68 +1189,14 @@ async fn invites_issue_submit(
         })
         .await;
 
-    match issue_res {
-        Ok(issued) => {
-            let count_issued = issued.codes.len();
-            let invites = load_invite_rows(&state, AdminListStatus::All, None)
-                .await
-                .unwrap_or_default();
-            let flash_ok = Some(format!("已签发 {count_issued} 个邀请码。"));
-            if htmx {
-                render_template(
-                    StatusCode::OK,
-                    InvitesPanelTemplate {
-                        invites,
-                        issued_codes: issued.codes,
-                        flash_ok,
-                        flash_error: None,
-                    },
-                )
-            } else {
-                render_template(
-                    StatusCode::OK,
-                    InvitesTemplate {
-                        nav: "invites",
-                        admin_handle: &session.handle,
-                        status: "all",
-                        invites,
-                        issued_codes: issued.codes,
-                        flash_ok,
-                        flash_error: None,
-                    },
-                )
-            }
-        }
-        Err(err) => {
-            let invites = load_invite_rows(&state, AdminListStatus::All, None)
-                .await
-                .unwrap_or_default();
-            if htmx {
-                render_template(
-                    err.status,
-                    InvitesPanelTemplate {
-                        invites,
-                        issued_codes: vec![],
-                        flash_ok: None,
-                        flash_error: Some(err.message),
-                    },
-                )
-            } else {
-                render_template(
-                    err.status,
-                    InvitesTemplate {
-                        nav: "invites",
-                        admin_handle: &session.handle,
-                        status: "all",
-                        invites,
-                        issued_codes: vec![],
-                        flash_ok: None,
-                        flash_error: Some(err.message),
-                    },
-                )
-            }
-        }
-    }
+    render_invites(
+        &state,
+        &session,
+        query,
+        htmx,
+        issue_res.map(|issued| issued.codes),
+    )
+    .await
 }
 
 #[derive(Deserialize)]
@@ -1175,6 +1209,7 @@ struct InviteRevokeForm {
 async fn invites_revoke_submit(
     State(state): State<AppState>,
     Extension(session): Extension<AdminSession>,
+    Query(query): Query<InvitesPageQuery>,
     Form(form): Form<InviteRevokeForm>,
 ) -> Response {
     let actor_did = session.did.clone();
@@ -1194,7 +1229,7 @@ async fn invites_revoke_submit(
             let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
             let revoked =
                 admin_revoke_tx(&tx, AdminRevokeTarget::ById(invite_id), reason, &actor_did)
-                    .map_err(crate::xrpc::XrpcError::bad_request)?;
+                    .map_err(XrpcError::bad_request)?;
 
             let details = json!({
                 "revoked": revoked,
@@ -1214,24 +1249,8 @@ async fn invites_revoke_submit(
         .await;
 
     match revoke_res {
-        Ok(_) => Redirect::to("/admin/ui/invites").into_response(),
-        Err(err) => {
-            let invites = load_invite_rows(&state, AdminListStatus::All, None)
-                .await
-                .unwrap_or_default();
-            render_template(
-                err.status,
-                InvitesTemplate {
-                    nav: "invites",
-                    admin_handle: &session.handle,
-                    status: "all",
-                    invites,
-                    issued_codes: vec![],
-                    flash_ok: None,
-                    flash_error: Some(err.message),
-                },
-            )
-        }
+        Ok(_) => Redirect::to(&format!("/admin/ui/invites{}", query.suffix())).into_response(),
+        Err(err) => render_invites(&state, &session, query, false, Err(err)).await,
     }
 }
 
@@ -1249,7 +1268,7 @@ async fn admins_page(
 ) -> Response {
     match state
         .db
-        .read(|conn| list_admins_conn(conn).map_err(crate::xrpc::XrpcError::from))
+        .read(|conn| list_admins_conn(conn).map_err(XrpcError::from))
         .await
     {
         Ok(admins) => render_template(
