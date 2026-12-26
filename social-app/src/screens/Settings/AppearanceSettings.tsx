@@ -22,11 +22,11 @@ import {
 import {
   ACCENT_PRESETS,
   type AccentId,
-  type Alf,
   atoms as a,
   getAccentSwatch,
   MAX_CUSTOM_FONT_BYTES,
   native,
+  tokens,
   useAlf,
   useTheme,
 } from '#/alf'
@@ -55,34 +55,6 @@ export function AppearanceSettingsScreen({}: Props) {
   const setAccent = useSetAccentSynced()
   const [customFontWriting, setCustomFontWriting] = useState(false)
   const [customFontWriteFailed, setCustomFontWriteFailed] = useState(false)
-
-  const onChangeAppearance = useCallback(
-    (value: 'light' | 'system' | 'dark') => {
-      setColorMode(value)
-    },
-    [setColorMode],
-  )
-
-  const onChangeDarkTheme = useCallback(
-    (value: 'dim' | 'dark') => {
-      setDarkTheme(value)
-    },
-    [setDarkTheme],
-  )
-
-  const onChangeFontFamily = useCallback(
-    (value: 'system' | 'theme' | 'customFont') => {
-      fonts.setFontFamily(value)
-    },
-    [fonts],
-  )
-
-  const onChangeFontScale = useCallback(
-    (value: Alf['fonts']['scale']) => {
-      fonts.setFontScale(value)
-    },
-    [fonts],
-  )
 
   const onPickCustomFont = useCallback(
     async (evt: React.ChangeEvent<HTMLInputElement>) => {
@@ -154,7 +126,7 @@ export function AppearanceSettingsScreen({}: Props) {
                 },
               ]}
               value={colorMode}
-              onChange={onChangeAppearance}
+              onChange={setColorMode}
             />
 
             {colorMode !== 'light' && (
@@ -170,12 +142,12 @@ export function AppearanceSettingsScreen({}: Props) {
                       name: 'dim',
                     },
                     {
-                      label: _(msg`Dark`),
+                      label: _(msg`Black`),
                       name: 'dark',
                     },
                   ]}
                   value={darkTheme ?? 'dim'}
-                  onChange={onChangeDarkTheme}
+                  onChange={setDarkTheme}
                 />
               </Animated.View>
             )}
@@ -221,7 +193,7 @@ export function AppearanceSettingsScreen({}: Props) {
                       ]
                 }
                 value={fonts.family}
-                onChange={onChangeFontFamily}
+                onChange={fonts.setFontFamily}
               />
 
               {IS_WEB && fonts.family === 'customFont' && (
@@ -291,7 +263,7 @@ export function AppearanceSettingsScreen({}: Props) {
                   },
                 ]}
                 value={fonts.scale}
-                onChange={onChangeFontScale}
+                onChange={fonts.setFontScale}
               />
 
               {/*{IS_NATIVE && IS_INTERNAL && (
@@ -364,6 +336,8 @@ export function AppearanceToggleButtonGroup<T extends string>({
   )
 }
 
+const SWATCH_SIZE = 44
+
 function AccentColorGroup({
   accent,
   onChange,
@@ -395,7 +369,22 @@ function AccentColorGroup({
         ]}>
         {_(msg`Used for buttons, links and highlights.`)}
       </Text>
-      <View style={[a.flex_row, a.gap_md, a.align_center, a.py_xs]}>
+      <View
+        role="radiogroup"
+        accessibilityLabel={_(msg`Accent color`)}
+        accessibilityHint={_(msg`Used for buttons, links and highlights.`)}
+        style={[
+          a.flex_row,
+          a.flex_wrap,
+          a.justify_between,
+          a.w_full,
+          a.py_xs,
+          {
+            maxWidth:
+              ACCENT_PRESETS.length * SWATCH_SIZE +
+              (ACCENT_PRESETS.length - 1) * tokens.space.md,
+          },
+        ]}>
         {ACCENT_PRESETS.map(preset => {
           const selected = preset.id === accent
           const color = getAccentSwatch(preset.id, t.name)
@@ -403,14 +392,14 @@ function AccentColorGroup({
             <Pressable
               key={preset.id}
               accessibilityRole="radio"
-              accessibilityState={{selected}}
+              aria-checked={selected}
               accessibilityLabel={labels[preset.id]}
               accessibilityHint={_(msg`Applies this accent color`)}
               onPress={() => onChange(preset.id)}
               style={({pressed}) => [
                 {
-                  minWidth: 44,
-                  minHeight: 44,
+                  width: SWATCH_SIZE,
+                  height: SWATCH_SIZE,
                   alignItems: 'center',
                   justifyContent: 'center',
                   opacity: pressed ? 0.7 : 1,
@@ -418,7 +407,7 @@ function AccentColorGroup({
                 selected && {
                   borderWidth: 2,
                   borderColor: t.palette.contrast_900,
-                  borderRadius: 22,
+                  borderRadius: SWATCH_SIZE / 2,
                 },
               ]}>
               <View

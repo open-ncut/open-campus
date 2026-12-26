@@ -1318,7 +1318,7 @@ msgstr "粗暴对待或歧视行为"
 
 #: src/screens/Settings/AppearanceSettings.tsx:388
 msgid "Accent color"
-msgstr ""
+msgstr "强调色"
 
 #. Accept a chat request
 #: src/screens/Messages/components/RequestButtons.tsx:287
@@ -2327,7 +2327,7 @@ msgstr "外观"
 
 #: src/screens/Settings/AppearanceSettings.tsx:408
 msgid "Applies this accent color"
-msgstr ""
+msgstr "应用此强调色"
 
 #: src/components/OTAChannelNotice.tsx:224
 msgid "Apply"
@@ -2664,6 +2664,10 @@ msgstr "出生日期"
 msgid "Birthday"
 msgstr "出生日期"
 
+#: src/screens/Settings/AppearanceSettings.tsx:145
+msgid "Black"
+msgstr "纯黑"
+
 #: src/components/moderation/BlockDialog.tsx:146
 #: src/components/moderation/BlockDialog.tsx:222
 #: src/components/moderation/BlockDialog.tsx:228
@@ -2784,7 +2788,7 @@ msgstr "标签搜索"
 
 #: src/screens/Settings/AppearanceSettings.tsx:377
 msgid "Blue"
-msgstr ""
+msgstr "蓝色"
 
 #: src/components/dialogs/ServerInput.tsx:144
 #: src/components/dialogs/ServerInput.tsx:146
@@ -4560,7 +4564,6 @@ msgstr "危险物质或药物滥用"
 #: src/components/dialogs/Embed.tsx:164
 #: src/components/dialogs/Embed.tsx:166
 #: src/screens/Settings/AppearanceSettings.tsx:152
-#: src/screens/Settings/AppearanceSettings.tsx:173
 msgid "Dark"
 msgstr "深色"
 
@@ -4571,7 +4574,7 @@ msgstr "深色"
 
 #: src/screens/Settings/AppearanceSettings.tsx:165
 msgid "Dark theme"
-msgstr "深色模式"
+msgstr "深色背景"
 
 #: src/screens/Signup/StepInfo/index.tsx:345
 msgid "Date of birth"
@@ -4786,7 +4789,7 @@ msgstr "对话框：设置搜索筛选条件"
 
 #: src/screens/Settings/AppearanceSettings.tsx:169
 msgid "Dim"
-msgstr "昏暗"
+msgstr "深蓝灰"
 
 #: src/screens/ModerationInbox/components/util/reportSubjectLabel.ts:34
 msgid "Direct message"
@@ -7549,7 +7552,7 @@ msgstr ""
 
 #: src/screens/Settings/AppearanceSettings.tsx:382
 msgid "Indigo"
-msgstr ""
+msgstr "靛蓝色"
 
 #: src/screens/Login/SetNewPasswordForm.tsx:134
 msgid "Input new password"
@@ -10362,7 +10365,7 @@ msgstr "或者使用你的其他账户登录。"
 
 #: src/screens/Settings/AppearanceSettings.tsx:381
 msgid "Orange"
-msgstr ""
+msgstr "橙色"
 
 #: src/components/OTAChannelNotice.tsx:84
 msgid "OTA channel"
@@ -10625,7 +10628,7 @@ msgstr "固定到你的个人资料"
 
 #: src/screens/Settings/AppearanceSettings.tsx:380
 msgid "Pink"
-msgstr ""
+msgstr "粉色"
 
 #: src/view/com/posts/PostFeedReason.tsx:122
 msgid "Pinned"
@@ -11231,7 +11234,7 @@ msgstr "发布回复"
 
 #: src/screens/Settings/AppearanceSettings.tsx:379
 msgid "Purple"
-msgstr ""
+msgstr "紫色"
 
 #: src/screens/Settings/NotificationSettings/components/SettingPreview.tsx:31
 msgid "Push"
@@ -14278,7 +14281,7 @@ msgstr "让我们的算法了解你的喜好"
 
 #: src/screens/Settings/AppearanceSettings.tsx:378
 msgid "Teal"
-msgstr ""
+msgstr "青绿色"
 
 #: src/lib/interests.ts:73
 msgid "Tech"
@@ -15967,7 +15970,7 @@ msgstr "用于找回账号"
 
 #: src/screens/Settings/AppearanceSettings.tsx:396
 msgid "Used for buttons, links and highlights."
-msgstr ""
+msgstr "用于按钮、链接和高亮内容。"
 
 #: src/view/screens/Profile.tsx:447
 msgid "user"
