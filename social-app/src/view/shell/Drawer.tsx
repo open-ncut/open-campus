@@ -74,6 +74,7 @@ import {
   Message_Stroke2_Corner0_Rounded_Filled as MessageFilledIcon,
 } from '#/components/icons/Message'
 import {SettingsGear2_Stroke2_Corner0_Rounded as SettingsIcon} from '#/components/icons/Settings'
+import {Ticket_Stroke2_Corner0_Rounded as TicketIcon} from '#/components/icons/Ticket'
 import {
   UserCircle_Filled_Corner0_Rounded as UserCircleFilledIcon,
   UserCircle_Stroke2_Corner0_Rounded as UserCircleIcon,
@@ -115,6 +116,7 @@ let DrawerProfileCard = ({
   const t = useTheme()
   const {data: profile} = useProfileQuery({did: account.did})
   const {isActive: live} = useActorStatus(profile)
+  const InviteIcon = OPEN_CAMPUS_CLOSED ? TicketIcon : ArrowShareRightIcon
 
   return (
     <TouchableOpacity
@@ -171,11 +173,7 @@ let DrawerProfileCard = ({
                   opacity: pressed ? 0.7 : 1,
                 },
               ]}>
-              <ArrowShareRightIcon
-                width={16}
-                height={16}
-                fill={t.palette.primary_500}
-              />
+              <InviteIcon width={16} height={16} fill={t.palette.primary_500} />
             </Pressable>
           )}
         </View>
