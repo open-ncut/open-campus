@@ -47,12 +47,16 @@ export function getLocales() {
       ) {
         // Simplified Chinese to zh-Hans-CN
         locale.languageTag = 'zh-Hans-CN'
-      }
-      if (
+      } else if (
+        locale.languageTag === 'zh-HK' ||
+        locale.languageTag.startsWith('zh-Hant-HK')
+      ) {
+        locale.languageTag = 'zh-Hant-HK'
+      } else if (
         locale.languageTag.startsWith('zh-Hant') ||
         locale.languageTag === 'zh-TW'
       ) {
-        // Traditional Chinese to zh-Hant-TW
+        // Default other Traditional Chinese tags to zh-Hant-TW
         locale.languageTag = 'zh-Hant-TW'
       }
     }

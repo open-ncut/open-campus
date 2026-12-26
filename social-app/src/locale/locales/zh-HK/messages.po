@@ -390,7 +390,7 @@ msgstr "{0} 畀咗個 {1} 反應"
 #. placeholder {0}: tab.label
 #: src/screens/Notifications/components/TabPills.tsx:428
 msgid "{0} tab, selected"
-msgstr ""
+msgstr "已選取「{0}」分頁"
 
 #. Accessibility hint for the bottom bar chat icon when the number of unread messages exceeds the cap, with the + symbol already included – for example, 99+ unread items
 #. placeholder {0}: numUnreadMessages.numUnread
@@ -635,7 +635,7 @@ msgstr "{following} 個跟緊"
 #. How long ago something happened, e.g. "7m ago". The time is already abbreviated and translated.
 #: src/lib/hooks/useTimeAgo.ts:207
 msgid "{formatted} ago"
-msgstr ""
+msgstr "{formatted}"
 
 #. '{postCount} {posts}', e.g., '1.2K posts'
 #. '{postCount} {posts}', e.g., '1.2K posts'
@@ -712,7 +712,7 @@ msgstr ""
 
 #: src/screens/Profile/Header/PronounsDialog.tsx:184
 msgid "{length} out of {MAX_PRONOUNS} characters"
-msgstr ""
+msgstr "已輸入 {length} 個字元，最多 {MAX_PRONOUNS} 個"
 
 #: src/view/com/composer/videos/SubtitleDialog.tsx:141
 msgid "{MAX_ALT_TEXT, plural, other {Alt text must be less than # characters.}}"
@@ -720,11 +720,11 @@ msgstr "{MAX_ALT_TEXT, plural, other {替代文字唔得超過 # 個字元。}}"
 
 #: src/screens/Profile/Header/EditProfileDialog.tsx:488
 msgid "{MAX_DESCRIPTION, plural, other {Bio is too long. The maximum number of characters is #.}}"
-msgstr ""
+msgstr "{MAX_DESCRIPTION, plural, other {個人簡介不能超過 # 個字元。}}"
 
 #: src/screens/Profile/Header/EditProfileDialog.tsx:437
 msgid "{MAX_DISPLAY_NAME, plural, other {Name is too long. The maximum number of characters is #.}}"
-msgstr ""
+msgstr "{MAX_DISPLAY_NAME, plural, other {名稱不能超過 # 個字元。}}"
 
 #: src/components/PostControls/PostMenu/PostMenuItems.tsx:402
 msgid "{MAX_HIDDEN_REPLIES, plural, other {You can hide a maximum of # replies.}}"
@@ -732,7 +732,7 @@ msgstr "{MAX_HIDDEN_REPLIES, plural, other {你最多可以隱藏 # 條回覆。
 
 #: src/screens/Profile/Header/PronounsDialog.tsx:204
 msgid "{MAX_PRONOUNS, plural, other {Pronouns can be up to # characters.}}"
-msgstr ""
+msgstr "{MAX_PRONOUNS, plural, other {人稱代詞唔可以超過 # 個字元。}}"
 
 #. The number of group chat members out of the total number of permitted users.
 #: src/screens/Messages/ConversationSettings/MembersAndRequests.tsx:39
@@ -745,7 +745,7 @@ msgstr "{minutes, plural, other {# 分鐘}}"
 
 #: src/screens/Notifications/components/NotificationItem/kinds/profile.tsx:127
 msgid "{name} and {others, plural, one {# other} other {# others}} followed you"
-msgstr ""
+msgstr "{name} 同另外 {others, plural, other {# 人}} 跟咗你"
 
 #: src/screens/Notifications/components/NotificationItem/kinds/aggregate.tsx:486
 msgid "{name} and {others, plural, one {# other} other {# others}} liked your custom feed"
@@ -753,7 +753,7 @@ msgstr ""
 
 #: src/screens/Notifications/components/NotificationItem/kinds/aggregate.tsx:88
 msgid "{name} and {others, plural, one {# other} other {# others}} liked your post"
-msgstr ""
+msgstr "{name} 同另外 {others, plural, other {# 人}} 讚好咗你嘅帖文"
 
 #: src/screens/Notifications/components/NotificationItem/kinds/aggregate.tsx:189
 msgid "{name} and {others, plural, one {# other} other {# others}} liked your repost"
@@ -761,7 +761,7 @@ msgstr ""
 
 #: src/screens/Notifications/components/NotificationItem/kinds/aggregate.tsx:138
 msgid "{name} and {others, plural, one {# other} other {# others}} reposted your post"
-msgstr ""
+msgstr "{name} 同另外 {others, plural, other {# 人}} 轉發咗你嘅帖文"
 
 #: src/screens/Notifications/components/NotificationItem/kinds/aggregate.tsx:240
 msgid "{name} and {others, plural, one {# other} other {# others}} reposted your repost"
@@ -769,7 +769,7 @@ msgstr ""
 
 #: src/screens/Notifications/components/NotificationItem/kinds/profile.tsx:126
 msgid "{name} and {secondName} followed you"
-msgstr ""
+msgstr "{name} 同 {secondName} 跟咗你"
 
 #: src/screens/Notifications/components/NotificationItem/kinds/aggregate.tsx:484
 msgid "{name} and {secondName} liked your custom feed"
@@ -777,7 +777,7 @@ msgstr ""
 
 #: src/screens/Notifications/components/NotificationItem/kinds/aggregate.tsx:86
 msgid "{name} and {secondName} liked your post"
-msgstr ""
+msgstr "{name} 同 {secondName} 讚好咗你嘅帖文"
 
 #: src/screens/Notifications/components/NotificationItem/kinds/aggregate.tsx:187
 msgid "{name} and {secondName} liked your repost"
@@ -785,7 +785,7 @@ msgstr ""
 
 #: src/screens/Notifications/components/NotificationItem/kinds/aggregate.tsx:136
 msgid "{name} and {secondName} reposted your post"
-msgstr ""
+msgstr "{name} 同 {secondName} 轉發咗你嘅帖文"
 
 #: src/screens/Notifications/components/NotificationItem/kinds/aggregate.tsx:238
 msgid "{name} and {secondName} reposted your repost"
@@ -793,7 +793,7 @@ msgstr ""
 
 #: src/screens/Notifications/components/NotificationItem/kinds/profile.tsx:196
 msgid "{name} followed you back"
-msgstr ""
+msgstr "{name} 跟返你"
 
 #: src/screens/Notifications/components/NotificationItem/kinds/profile.tsx:195
 msgid "{name} followed you back via starter pack {starterPackName}"
@@ -813,7 +813,7 @@ msgstr ""
 
 #: src/screens/Notifications/components/NotificationItem/kinds/aggregate.tsx:92
 msgid "{name} liked your post"
-msgstr ""
+msgstr "{name} 讚好咗你嘅帖文"
 
 #: src/screens/Notifications/components/NotificationItem/kinds/aggregate.tsx:193
 msgid "{name} liked your repost"
@@ -838,7 +838,7 @@ msgstr ""
 
 #: src/screens/Notifications/components/NotificationItem/kinds/aggregate.tsx:142
 msgid "{name} reposted your post"
-msgstr ""
+msgstr "{name} 轉發咗你嘅帖文"
 
 #: src/screens/Notifications/components/NotificationItem/kinds/aggregate.tsx:244
 msgid "{name} reposted your repost"
@@ -978,7 +978,7 @@ msgstr "+{computedTotal}"
 
 #: src/screens/Notifications/components/NotificationItem/kinds/profile.tsx:152
 msgid "<0/> and <1/> followed you"
-msgstr ""
+msgstr "<0/> 同 <1/> 跟咗你"
 
 #: src/screens/Notifications/components/NotificationItem/kinds/aggregate.tsx:499
 msgid "<0/> and <1/> liked your custom feed"
@@ -986,7 +986,7 @@ msgstr ""
 
 #: src/screens/Notifications/components/NotificationItem/kinds/aggregate.tsx:96
 msgid "<0/> and <1/> liked your post"
-msgstr ""
+msgstr "<0/> 同 <1/> 讚好咗你嘅帖文"
 
 #: src/screens/Notifications/components/NotificationItem/kinds/aggregate.tsx:197
 msgid "<0/> and <1/> liked your repost"
@@ -994,7 +994,7 @@ msgstr ""
 
 #: src/screens/Notifications/components/NotificationItem/kinds/aggregate.tsx:146
 msgid "<0/> and <1/> reposted your post"
-msgstr ""
+msgstr "<0/> 同 <1/> 轉發咗你嘅帖文"
 
 #: src/screens/Notifications/components/NotificationItem/kinds/aggregate.tsx:248
 msgid "<0/> and <1/> reposted your repost"
@@ -1002,7 +1002,7 @@ msgstr ""
 
 #: src/screens/Notifications/components/NotificationItem/kinds/profile.tsx:157
 msgid "<0/> and <1>{others, plural, one {# other} other {# others}}</1> followed you"
-msgstr ""
+msgstr "<0/> 同另外 <1>{others, plural, other {# 人}}</1> 跟咗你"
 
 #: src/screens/Notifications/components/NotificationItem/kinds/aggregate.tsx:504
 msgid "<0/> and <1>{others, plural, one {# other} other {# others}}</1> liked your custom feed"
@@ -1010,7 +1010,7 @@ msgstr ""
 
 #: src/screens/Notifications/components/NotificationItem/kinds/aggregate.tsx:101
 msgid "<0/> and <1>{others, plural, one {# other} other {# others}}</1> liked your post"
-msgstr ""
+msgstr "<0/> 同另外 <1>{others, plural, other {# 人}}</1> 讚好咗你嘅帖文"
 
 #: src/screens/Notifications/components/NotificationItem/kinds/aggregate.tsx:202
 msgid "<0/> and <1>{others, plural, one {# other} other {# others}}</1> liked your repost"
@@ -1018,7 +1018,7 @@ msgstr ""
 
 #: src/screens/Notifications/components/NotificationItem/kinds/aggregate.tsx:151
 msgid "<0/> and <1>{others, plural, one {# other} other {# others}}</1> reposted your post"
-msgstr ""
+msgstr "<0/> 同另外 <1>{others, plural, other {# 人}}</1> 轉發咗你嘅帖文"
 
 #: src/screens/Notifications/components/NotificationItem/kinds/aggregate.tsx:253
 msgid "<0/> and <1>{others, plural, one {# other} other {# others}}</1> reposted your repost"
@@ -1026,11 +1026,11 @@ msgstr ""
 
 #: src/screens/Notifications/components/NotificationItem/kinds/profile.tsx:79
 msgid "<0/> followed you"
-msgstr ""
+msgstr "<0/> 跟咗你"
 
 #: src/screens/Notifications/components/NotificationItem/kinds/profile.tsx:204
 msgid "<0/> followed you back! 🎉"
-msgstr ""
+msgstr "<0/> 跟返你！🎉"
 
 #: src/screens/Notifications/components/NotificationItem/kinds/aggregate.tsx:358
 msgid "<0/> liked {count} of your {count, plural, one {post} other {posts}}"
@@ -1046,7 +1046,7 @@ msgstr ""
 
 #: src/screens/Notifications/components/NotificationItem/kinds/aggregate.tsx:109
 msgid "<0/> liked your post"
-msgstr ""
+msgstr "<0/> 讚好咗你嘅帖文"
 
 #: src/screens/Notifications/components/NotificationItem/kinds/aggregate.tsx:210
 msgid "<0/> liked your repost"
@@ -1066,7 +1066,7 @@ msgstr ""
 
 #: src/screens/Notifications/components/NotificationItem/kinds/aggregate.tsx:159
 msgid "<0/> reposted your post"
-msgstr ""
+msgstr "<0/> 轉發咗你嘅帖文"
 
 #: src/screens/Notifications/components/NotificationItem/kinds/aggregate.tsx:261
 msgid "<0/> reposted your repost"
@@ -1318,7 +1318,7 @@ msgstr "虐待或歧視行爲"
 
 #: src/screens/Settings/AppearanceSettings.tsx:388
 msgid "Accent color"
-msgstr ""
+msgstr "強調色"
 
 #. Accept a chat request
 #: src/screens/Messages/components/RequestButtons.tsx:287
@@ -1560,7 +1560,7 @@ msgstr "新增內容警告"
 #: src/features/profileLinks/components/LinkFormDialog.tsx:291
 #: src/features/profileLinks/components/ProfileLinksEditor.tsx:138
 msgid "Add a link"
-msgstr ""
+msgstr "加入連結"
 
 #: src/features/liveNow/components/GoLiveDialog.tsx:118
 msgid "Add a temporary live status to your profile. When someone clicks on your avatar, they’ll see information about your live event."
@@ -1651,7 +1651,7 @@ msgstr "為選項 {optionNumber} 新增圖片"
 #: src/features/profileLinks/components/LinkFormDialog.tsx:423
 #: src/features/profileLinks/components/ProfileLinksEditor.tsx:155
 msgid "Add link"
-msgstr ""
+msgstr "加入連結"
 
 #. Accessibility label for button in composer to add images, a video, or a GIF to a post
 #: src/view/com/composer/SelectMediaButton.tsx:521
@@ -1715,7 +1715,7 @@ msgstr ""
 #: src/screens/Profile/Header/PronounsDialog.tsx:102
 #: src/screens/Profile/Header/PronounsDialog.tsx:125
 msgid "Add pronouns"
-msgstr ""
+msgstr "加入人稱代詞"
 
 #: src/components/dms/EmojiPopup.android.tsx:56
 msgid "Add Reaction"
@@ -1864,7 +1864,7 @@ msgstr "所有"
 #: src/screens/Notifications/index.tsx:106
 msgctxt "notifications tab"
 msgid "All"
-msgstr ""
+msgstr "全部"
 
 #. Tab label showing the total count of reactions on a chat message.
 #. placeholder {0}: tab.count
@@ -2327,7 +2327,7 @@ msgstr "外觀"
 
 #: src/screens/Settings/AppearanceSettings.tsx:408
 msgid "Applies this accent color"
-msgstr ""
+msgstr "套用呢個強調色"
 
 #: src/components/OTAChannelNotice.tsx:224
 msgid "Apply"
@@ -2654,7 +2654,7 @@ msgstr "已啓用測試功能"
 #: src/screens/Profile/Header/EditProfileDialog.tsx:468
 #: src/screens/Profile/Header/EditProfileDialog.tsx:475
 msgid "Bio"
-msgstr ""
+msgstr "個人簡介"
 
 #: src/components/dialogs/BirthDateSettings.tsx:164
 msgid "Birthdate"
@@ -2663,6 +2663,10 @@ msgstr "出世日期"
 #: src/screens/Settings/AccountSettings.tsx:145
 msgid "Birthday"
 msgstr "生日"
+
+#: src/screens/Settings/AppearanceSettings.tsx:145
+msgid "Black"
+msgstr "純黑"
 
 #: src/components/moderation/BlockDialog.tsx:146
 #: src/components/moderation/BlockDialog.tsx:222
@@ -2784,7 +2788,7 @@ msgstr "bloomscrolling booksky"
 
 #: src/screens/Settings/AppearanceSettings.tsx:377
 msgid "Blue"
-msgstr ""
+msgstr "藍色"
 
 #: src/components/dialogs/ServerInput.tsx:144
 #: src/components/dialogs/ServerInput.tsx:146
@@ -3707,7 +3711,7 @@ msgstr "摺疊用戶清單"
 
 #: src/screens/Notifications/components/NotificationItem/Item/group.tsx:303
 msgid "Collapses list of users"
-msgstr ""
+msgstr "收起用戶清單"
 
 #: src/features/inviteFriends/components/ThemePicker.tsx:68
 msgid "Color"
@@ -4259,7 +4263,7 @@ msgstr "無法開啟此分享連結，請重試"
 #: src/features/followingV2/home/PostFeed.tsx:504
 #: src/view/com/posts/PostFeed.tsx:839
 msgid "Could not refresh Discover"
-msgstr ""
+msgstr "無法重新整理「探索」，請再試一次"
 
 #: src/view/com/composer/drafts/DraftsListDialog.tsx:290
 msgid "Could not refresh drafts. Some may be out of date."
@@ -4319,7 +4323,7 @@ msgstr "撈唔到 GIF"
 
 #: src/screens/Notifications/components/NotificationItem/Item/group.tsx:358
 msgid "Couldn’t load more accounts, please try again"
-msgstr ""
+msgstr "無法載入更多帳戶，請重試"
 
 #: src/features/followingV2/home/GapRow.tsx:58
 #: src/features/followingV2/home/GapRow.tsx:83
@@ -4560,7 +4564,6 @@ msgstr "危險物質或藥物濫用"
 #: src/components/dialogs/Embed.tsx:164
 #: src/components/dialogs/Embed.tsx:166
 #: src/screens/Settings/AppearanceSettings.tsx:152
-#: src/screens/Settings/AppearanceSettings.tsx:173
 msgid "Dark"
 msgstr "深色"
 
@@ -4571,7 +4574,7 @@ msgstr "深色"
 
 #: src/screens/Settings/AppearanceSettings.tsx:165
 msgid "Dark theme"
-msgstr "深色主題"
+msgstr "深色背景"
 
 #: src/screens/Signup/StepInfo/index.tsx:345
 msgid "Date of birth"
@@ -4786,7 +4789,7 @@ msgstr "對話框：設定搵嘢篩選條件"
 
 #: src/screens/Settings/AppearanceSettings.tsx:169
 msgid "Dim"
-msgstr "昏暗"
+msgstr "深藍灰"
 
 #: src/screens/ModerationInbox/components/util/reportSubjectLabel.ts:34
 msgid "Direct message"
@@ -4894,7 +4897,7 @@ msgstr "中斷連結 Germ DM"
 #: src/lib/strings/feed-names.ts:16
 msgctxt "feed-name"
 msgid "Discover"
-msgstr ""
+msgstr "探索"
 
 #: src/screens/Search/Explore.tsx:457
 msgid "Discover feeds"
@@ -5116,7 +5119,7 @@ msgstr "例如：優秀嘅發帖者"
 
 #: src/features/profileLinks/components/LinkFormDialog.tsx:372
 msgid "e.g. Portfolio"
-msgstr ""
+msgstr "例如：攝影作品集"
 
 #: src/components/dialogs/lists/CreateOrEditListDialog.tsx:381
 msgid "e.g. Spammers"
@@ -5129,7 +5132,7 @@ msgstr "例如：永遠唔好錯過嘅發帖者。"
 #. Example pronouns in the pronouns field
 #: src/screens/Profile/Header/PronounsDialog.tsx:171
 msgid "e.g. they/them"
-msgstr ""
+msgstr "例如 they/them"
 
 #: src/components/dialogs/lists/CreateOrEditListDialog.tsx:385
 msgid "e.g. Users that repeatedly reply with ads."
@@ -5142,7 +5145,7 @@ msgstr "每個邀請碼僅可使用一次，30 天後自動到期。撤銷未使
 #: src/screens/Notifications/components/PageList.tsx:538
 msgctxt "Notifications section header"
 msgid "Earlier"
-msgstr ""
+msgstr "更早"
 
 #: src/components/moderation/ReportDialog/utils/useReportOptions.ts:236
 msgid "Eating disorders"
@@ -5210,7 +5213,7 @@ msgstr "編輯邀請連結"
 #: src/features/profileLinks/components/LinkFormDialog.tsx:271
 #: src/features/profileLinks/components/LinkFormDialog.tsx:291
 msgid "Edit link"
-msgstr ""
+msgstr "編輯連結"
 
 #: src/screens/Messages/components/InviteLinkDialog.tsx:366
 msgid "Edit link settings"
@@ -5268,11 +5271,11 @@ msgstr "編輯個人檔案"
 #: src/screens/Profile/Header/PronounsDialog.tsx:102
 #: src/screens/Profile/Header/PronounsDialog.tsx:123
 msgid "Edit pronouns"
-msgstr ""
+msgstr "編輯人稱代詞"
 
 #: src/screens/Profile/Header/EditProfileDialog.tsx:509
 msgid "Edit pronouns: {pronouns}"
-msgstr ""
+msgstr "編輯人稱代詞（{pronouns}）"
 
 #: src/screens/StarterPack/StarterPackScreen.tsx:621
 msgid "Edit Starter Pack"
@@ -5414,7 +5417,7 @@ msgstr "啓用時興話題"
 #: src/screens/Settings/ContentAndMediaSettings.tsx:146
 #: src/screens/Settings/ContentAndMediaSettings.tsx:160
 msgid "Enable trending videos in your Discover feed"
-msgstr "喺你「Discover」動態源度啓用時興影片"
+msgstr "喺你「探索」動態源度啓用時興影片"
 
 #: src/screens/Moderation/index.tsx:453
 msgid "Enabled"
@@ -5625,7 +5628,7 @@ msgstr "展開帖文文字"
 
 #: src/screens/Notifications/components/NotificationItem/Item/group.tsx:304
 msgid "Expands list of users"
-msgstr ""
+msgstr "展開用戶清單"
 
 #: src/screens/VideoFeed/index.tsx:1232
 msgid "Expands or collapses post text"
@@ -6263,7 +6266,7 @@ msgstr "喺 Bluesky 度搵帖文、用戶同埋動態源"
 
 #: src/screens/Notifications/components/PageList.tsx:588
 msgid "Find some friends to start getting notifications!"
-msgstr ""
+msgstr "有人跟隨你或同你互動時，通知就會喺呢度顯示。"
 
 #: src/components/dialogs/nuxs/FindContactsAnnouncement.tsx:98
 msgid "Find your friends"
@@ -6403,7 +6406,7 @@ msgstr "你識嘅 <0>{0}</0>, <1>{1}</1> 同{2, plural, one {另外 # 人亦都�
 #: src/screens/Notifications/components/NotificationItem/kinds/follower.tsx:51
 msgctxt "Notifications section header"
 msgid "Followed you"
-msgstr ""
+msgstr "開始跟隨你"
 
 #: src/components/intents/GroupChatJoinDialog.tsx:368
 msgid "Followers can join"
@@ -6455,7 +6458,7 @@ msgstr "跟緊 {handle}"
 
 #: src/screens/Notifications/components/NotificationItem/Item/profile.tsx:216
 msgid "Following {name}"
-msgstr ""
+msgstr "已經跟咗 {name}"
 
 #: src/screens/Settings/ContentAndMediaSettings.tsx:77
 #: src/screens/Settings/ContentAndMediaSettings.tsx:80
@@ -6471,7 +6474,7 @@ msgstr "「Following」動態源偏好設定"
 #: src/screens/Notifications/index.tsx:133
 msgctxt "notifications tab"
 msgid "Follows"
-msgstr ""
+msgstr "新跟隨者"
 
 #: src/components/Pills.tsx:215
 #: src/screens/Profile/Header/Handle.tsx:39
@@ -6825,7 +6828,7 @@ msgstr "去到 {0} 嘅個人檔案"
 #: src/screens/Notifications/components/NotificationItem/Item/profile.tsx:642
 #: src/screens/Notifications/components/NotificationItem/Item/text.tsx:111
 msgid "Go to {name}’s profile"
-msgstr ""
+msgstr "查看 {name} 嘅個人檔案"
 
 #: src/screens/Moderation/index.tsx:276
 msgid "Go to account settings"
@@ -7102,7 +7105,7 @@ msgstr "隱藏清單"
 #. Shown in place of the text of a post that is hidden by the viewer’s moderation settings
 #: src/screens/Notifications/components/NotificationItem/Item/post.tsx:209
 msgid "Hidden post"
-msgstr ""
+msgstr "隱藏咗嘅帖文"
 
 #: src/components/PostControls/PostMenu/PostMenuItems.tsx:616
 msgid "Hidden unfollowed synced posts"
@@ -7453,20 +7456,20 @@ msgstr "匯入聯絡人或邀請你嘅朋友"
 #. In a notification about a mention or quote, the post is a reply to another person’s post. {subject} is that person’s name, followed by a preview of their post
 #: src/screens/Notifications/components/NotificationItem/Item/post.tsx:265
 msgid "in reply to <0>{subject}</0>: {previewNode}"
-msgstr ""
+msgstr "回覆咗 <0>{subject}</0> 嘅帖文「{previewNode}」"
 
 #: src/screens/Notifications/components/NotificationItem/Item/post.tsx:169
 msgid "in reply to a blocked post"
-msgstr ""
+msgstr "回覆咗一則封鎖咗嘅帖文"
 
 #: src/screens/Notifications/components/NotificationItem/Item/post.tsx:174
 msgid "in reply to a deleted post"
-msgstr ""
+msgstr "回覆咗一則刪除咗嘅帖文"
 
 #. In a notification about a mention or quote, the post is a reply to the viewer’s own post. Followed by a preview of that post
 #: src/screens/Notifications/components/NotificationItem/Item/post.tsx:261
 msgid "in reply to you: {previewNode}"
-msgstr ""
+msgstr "回覆咗你嘅帖文「{previewNode}」"
 
 #: src/screens/Settings/NotificationSettings/components/SettingPreview.tsx:30
 msgid "In-app"
@@ -7549,7 +7552,7 @@ msgstr ""
 
 #: src/screens/Settings/AppearanceSettings.tsx:382
 msgid "Indigo"
-msgstr ""
+msgstr "靛藍色"
 
 #: src/screens/Login/SetNewPasswordForm.tsx:134
 msgid "Input new password"
@@ -8059,7 +8062,7 @@ msgstr "讚好 10 條帖文"
 #: src/state/shell/Like10Follow7Toasts.tsx:30
 #: src/state/shell/Like10Follow7Toasts.tsx:35
 msgid "Like 10 posts to train the Discover feed"
-msgstr "讚夠 10 條帖文去訓練「Discover」動態源"
+msgstr "讚夠 10 條帖文去訓練「探索」動態源"
 
 #: src/screens/CustomFeed/components/CustomFeedHeader.tsx:598
 msgid "Like this feed"
@@ -8141,7 +8144,7 @@ msgstr "直列模式"
 #: src/features/profileLinks/components/LinkFormDialog.tsx:310
 #: src/features/profileLinks/components/LinkFormDialog.tsx:316
 msgid "Link"
-msgstr ""
+msgstr "連結"
 
 #: src/features/legacyMigration/LegacyMigrationSettingsScreen.tsx:147
 msgid "Link a new account"
@@ -8187,11 +8190,11 @@ msgstr "關聯帳號"
 
 #: src/features/profileLinks/components/ProfileLinksEditor.tsx:97
 msgid "Links"
-msgstr ""
+msgstr "連結"
 
 #: src/features/profileLinks/components/LinkFormDialog.tsx:294
 msgid "Links show as buttons under your bio. Links to support sites like Ko-fi or Patreon show as a green button. <0>View all support sites</0>"
-msgstr ""
+msgstr "連結會顯示為個人簡介下方的按鈕。Ko-fi、Patreon 等贊助平台的連結會顯示為綠色按鈕。<0>查看所有贊助平台</0>"
 
 #: src/features/profileLinks/components/SupportedSitesDialog.tsx:45
 msgid "Links to these sites show as a green support button."
@@ -8421,7 +8424,7 @@ msgstr "撈緊……"
 
 #: src/screens/Notifications/components/NotificationItem/Item/profile.tsx:556
 msgid "Loads more people into this list"
-msgstr ""
+msgstr "載入更多用戶"
 
 #: src/features/followingV2/home/GapRow.tsx:61
 msgid "Loads the posts missing between here and the posts below"
@@ -9125,11 +9128,11 @@ msgstr "新增"
 
 #: src/screens/Notifications/components/NotificationItem/kinds/aggregate.tsx:565
 msgid "New {count, plural, one {post} other {posts}} from {name}"
-msgstr ""
+msgstr "{name} 發佈咗 {count, plural, other {# 條新帖文}}"
 
 #: src/screens/Notifications/components/NotificationItem/kinds/aggregate.tsx:593
 msgid "New {count, plural, one {post} other {posts}} from <0/>"
-msgstr ""
+msgstr "<0/> 發佈咗 {count, plural, other {# 條新帖文}}"
 
 #: src/components/dms/dialogs/NewChatDialog.tsx:167
 #: src/components/dms/dialogs/NewChatDialog.tsx:182
@@ -9248,27 +9251,27 @@ msgstr ""
 
 #: src/screens/Notifications/components/NotificationItem/kinds/aggregate.tsx:559
 msgid "New posts from {name} and {others, plural, one {# other} other {# others}}"
-msgstr ""
+msgstr "{name} 同另外 {others, plural, other {# 人}} 發佈咗新帖文"
 
 #: src/screens/Notifications/components/NotificationItem/kinds/aggregate.tsx:557
 msgid "New posts from {name} and {secondName}"
-msgstr ""
+msgstr "{name} 同 {secondName} 發佈咗新帖文"
 
 #: src/screens/Notifications/components/NotificationItem/kinds/aggregate.tsx:577
 msgid "New posts from <0/> and <1/>"
-msgstr ""
+msgstr "<0/> 同 <1/> 發佈咗新帖文"
 
 #: src/screens/Notifications/components/NotificationItem/kinds/aggregate.tsx:582
 msgid "New posts from <0/> and <1>{others, plural, one {# other} other {# others}}</1>"
-msgstr ""
+msgstr "<0/> 同另外 <1>{others, plural, other {# 人}}</1> 發佈咗新帖文"
 
 #: src/screens/Notifications/components/NotificationItem/kinds/aggregate.tsx:564
 msgid "New reply from {name}"
-msgstr ""
+msgstr "{name} 有新回覆"
 
 #: src/screens/Notifications/components/NotificationItem/kinds/aggregate.tsx:589
 msgid "New reply from <0/>"
-msgstr ""
+msgstr "<0/> 有新回覆"
 
 #: src/components/dialogs/StarterPackDialog.tsx:199
 msgid "New Starter Pack"
@@ -9380,7 +9383,7 @@ msgstr "搵唔到任何動態源，試吓搵過第啲。"
 
 #: src/screens/Notifications/components/PageList.tsx:628
 msgid "No followers to show yet"
-msgstr ""
+msgstr "暫時未有人跟你"
 
 #: src/view/com/profile/ProfileFollowers.tsx:216
 msgid "No followers yet"
@@ -9433,7 +9436,7 @@ msgstr "已唔再跟随 {0}"
 
 #: src/screens/Notifications/components/NotificationItem/Item/profile.tsx:213
 msgid "No longer following {name}"
-msgstr ""
+msgstr "已經取消跟隨 {name}"
 
 #: src/screens/Search/components/AdvancedSearchDialog/MediaDropdown.tsx:22
 #: src/screens/Search/components/AdvancedSearchDialog/MediaDropdown.tsx:27
@@ -9465,12 +9468,12 @@ msgstr ""
 
 #: src/screens/Notifications/components/PageList.tsx:625
 msgid "No notifications from people you follow yet"
-msgstr ""
+msgstr "暫時未有你跟嘅人發嚟嘅通知"
 
 #: src/screens/Notifications/components/PageList.tsx:577
 #: src/screens/Notifications/components/PageList.tsx:622
 msgid "No notifications yet"
-msgstr ""
+msgstr "暫時未有通知"
 
 #: src/screens/Messages/Settings.tsx:104
 msgctxt "allow group chat invites from"
@@ -9516,11 +9519,11 @@ msgstr "呢度未有任何帖文"
 
 #: src/screens/Notifications/components/ActivityEmptyMessage.tsx:48
 msgid "No posts here yet. Click the {bell} bell icon on someone’s profile to keep up with their activity."
-msgstr ""
+msgstr "暫時未有發帖通知。撳對方個人檔案嘅鐘仔 {bell}，就可以收到新動態通知。"
 
 #: src/screens/Notifications/components/ActivityEmptyMessage.tsx:53
 msgid "No posts here yet. Tap the {bell} bell icon on someone’s profile to keep up with their activity."
-msgstr ""
+msgstr "暫時未有發帖通知。撳對方個人檔案嘅鐘仔 {bell}，就可以收到新動態通知。"
 
 #. Shown only in the rare case where we cannot fully populate the replies feed for a user. "Activity" means posts, replies, reposts, etc. This variant appears when no posts or replies could be shown.
 #: src/components/feeds/RepliesFeedLimited.tsx:21
@@ -9543,7 +9546,7 @@ msgstr "未有近排使用嘅 GIF，試住帖文加入 GIF 再返嚟睇吓啦。
 
 #: src/screens/Notifications/components/PageList.tsx:631
 msgid "No replies to show yet"
-msgstr ""
+msgstr "暫時未有回覆、引用或提及"
 
 #: src/view/screens/Profile.tsx:523
 msgid "No replies yet"
@@ -9900,7 +9903,7 @@ msgstr "只顯示回覆"
 
 #: src/features/profileLinks/components/LinkFormDialog.tsx:253
 msgid "Only secure links can be added. Use a link that starts with https://."
-msgstr ""
+msgstr "請使用以 https:// 開頭的安全連結。"
 
 #: src/view/com/composer/videos/SubtitleFilePicker.tsx:39
 msgid "Only WebVTT (.vtt) files are supported"
@@ -10362,7 +10365,7 @@ msgstr "或登入你其他嘅帳號。"
 
 #: src/screens/Settings/AppearanceSettings.tsx:381
 msgid "Orange"
-msgstr ""
+msgstr "橙色"
 
 #: src/components/OTAChannelNotice.tsx:84
 msgid "OTA channel"
@@ -10555,7 +10558,7 @@ msgstr "我跟嘅人"
 #: src/screens/Notifications/index.tsx:115
 msgctxt "notifications tab"
 msgid "People I follow"
-msgstr ""
+msgstr "我跟嘅人"
 
 #: src/screens/Messages/components/InviteLinkDialog.tsx:162
 msgid "People I follow can join instantly"
@@ -10625,7 +10628,7 @@ msgstr "固定到你嘅個人檔案"
 
 #: src/screens/Settings/AppearanceSettings.tsx:380
 msgid "Pink"
-msgstr ""
+msgstr "粉紅色"
 
 #: src/view/com/posts/PostFeedReason.tsx:122
 msgid "Pinned"
@@ -10896,7 +10899,7 @@ msgstr "發布一條影片"
 #: src/screens/Notifications/index.tsx:142
 msgctxt "notifications tab"
 msgid "Post alerts"
-msgstr ""
+msgstr "發帖通知"
 
 #: src/view/com/composer/Composer.tsx:2014
 msgctxt "action"
@@ -11007,7 +11010,7 @@ msgstr "已唔再固定帖文"
 #. Shown in place of the text of a post that has no text, only images, video, a link or a quoted post
 #: src/screens/Notifications/components/NotificationItem/Item/post.tsx:215
 msgid "Post with media"
-msgstr ""
+msgstr "包含媒體嘅帖文"
 
 #. placeholder {0}: i18n.date(POSTED_AT, { month: 'short', day: 'numeric', year: 'numeric', })
 #. placeholder {0}: i18n.date(new Date(record.createdAt), {dateStyle: 'medium'})
@@ -11190,7 +11193,7 @@ msgstr "宣傳或售賣違禁物品或服務"
 #: src/screens/Profile/Header/PronounsDialog.tsx:140
 #: src/screens/Profile/Header/PronounsDialog.tsx:170
 msgid "Pronouns"
-msgstr ""
+msgstr "人稱代詞"
 
 #: src/view/com/composer/threadgate/ThreadgateBtn.tsx:161
 #: src/view/com/composer/threadgate/ThreadgateBtn.tsx:162
@@ -11231,7 +11234,7 @@ msgstr "發布回覆"
 
 #: src/screens/Settings/AppearanceSettings.tsx:379
 msgid "Purple"
-msgstr ""
+msgstr "紫色"
 
 #: src/screens/Settings/NotificationSettings/components/SettingPreview.tsx:31
 msgid "Push"
@@ -11431,7 +11434,7 @@ msgstr "重新連線"
 #. Pill on the notifications list, shown when there are new notifications to load.
 #: src/screens/Notifications/components/RefreshPill.tsx:101
 msgid "Refresh"
-msgstr ""
+msgstr "重新整理"
 
 #: src/features/followingV2/home/FeedPage.tsx:195
 #: src/features/followingV2/home/PostFeed.tsx:1215
@@ -11439,7 +11442,7 @@ msgstr ""
 #: src/view/com/feeds/FeedPage.tsx:201
 #: src/view/com/posts/PostFeed.tsx:925
 msgid "Refresh Discover"
-msgstr ""
+msgstr "重新整理「探索」"
 
 #: src/features/legacyMigration/components/ChallengeVerifyStep.tsx:120
 msgid "Regenerate"
@@ -11623,7 +11626,7 @@ msgstr ""
 #: src/features/profileLinks/components/LinkFormDialog.tsx:431
 #: src/features/profileLinks/components/LinkFormDialog.tsx:436
 msgid "Remove link"
-msgstr ""
+msgstr "移除連結"
 
 #: src/features/liveNow/components/EditLiveDialog.tsx:223
 #: src/features/liveNow/components/EditLiveDialog.tsx:230
@@ -11659,7 +11662,7 @@ msgstr "刪除個人檔案"
 #: src/screens/Profile/Header/PronounsDialog.tsx:229
 #: src/screens/Profile/Header/PronounsDialog.tsx:234
 msgid "Remove pronouns"
-msgstr ""
+msgstr "移除人稱代詞"
 
 #: src/components/PostControls/RepostButton.tsx:154
 #: src/components/PostControls/RepostButton.tsx:164
@@ -11783,12 +11786,12 @@ msgstr ""
 #: src/view/com/posts/FeedShutdownMsg.tsx:134
 #: src/view/com/posts/FeedShutdownMsg.tsx:138
 msgid "Replace with Discover"
-msgstr "用「Discover」取代"
+msgstr "用「探索」取代"
 
 #. In a notification, someone replied to another person’s post. {subject} is that person’s name, followed by a preview of their post
 #: src/screens/Notifications/components/NotificationItem/Item/post.tsx:254
 msgid "replied to <0>{subject}</0>: {previewNode}"
-msgstr ""
+msgstr "回覆咗 <0>{subject}</0> 嘅帖文「{previewNode}」"
 
 #: src/components/Post/PostRepliedTo.tsx:39
 msgctxt "description"
@@ -11797,7 +11800,7 @@ msgstr "覆畀 <0><1/></0>"
 
 #: src/screens/Notifications/components/NotificationItem/Item/post.tsx:167
 msgid "replied to a blocked post"
-msgstr ""
+msgstr "回覆咗一則封鎖咗嘅帖文"
 
 #: src/components/Post/PostRepliedTo.tsx:28
 msgctxt "description"
@@ -11806,7 +11809,7 @@ msgstr "回覆被封鎖嘅帖文"
 
 #: src/screens/Notifications/components/NotificationItem/Item/post.tsx:172
 msgid "replied to a deleted post"
-msgstr ""
+msgstr "回覆咗一則刪除咗嘅帖文"
 
 #: src/components/Post/PostRepliedTo.tsx:30
 msgctxt "description"
@@ -11821,7 +11824,7 @@ msgstr "覆你"
 #. In a notification, someone replied to the viewer’s own post. Followed by a preview of that post
 #: src/screens/Notifications/components/NotificationItem/Item/post.tsx:250
 msgid "replied to you: {previewNode}"
-msgstr ""
+msgstr "回覆咗你嘅帖文「{previewNode}」"
 
 #: src/components/dms/MessageItem.tsx:961
 msgid "Replied-to message from {senderName}, tap to scroll to it"
@@ -11849,7 +11852,7 @@ msgstr "回覆"
 #: src/screens/Notifications/index.tsx:124
 msgctxt "notifications tab"
 msgid "Replies"
-msgstr ""
+msgstr "回覆與提及"
 
 #: src/components/WhoCanReply.tsx:87
 msgid "Replies disabled"
@@ -12074,7 +12077,7 @@ msgstr "轉發（{0, plural, one {# 次轉發} other {# 次轉發}}）"
 #. placeholder {1}: props.repostCount === 1 ? 'repost' : 'reposts'
 #: src/components/PostControls/RepostButton.web.tsx:41
 msgid "Repost ({0} {1})"
-msgstr ""
+msgstr "轉發（{0} 次轉發）"
 
 #: src/components/PostControls/RepostButton.tsx:147
 #: src/components/PostControls/RepostButtonMenu.tsx:65
@@ -12784,7 +12787,7 @@ msgstr "揀選 {0}"
 #. placeholder {0}: tab.label
 #: src/screens/Notifications/components/TabPills.tsx:428
 msgid "Select {0} tab"
-msgstr ""
+msgstr "選擇「{0}」分頁"
 
 #: src/view/com/composer/select-language/PostLanguageSelect.tsx:110
 msgid "Select {langName}"
@@ -13281,7 +13284,7 @@ msgstr ""
 
 #: src/features/profileLinks/components/LinkFormDialog.tsx:251
 msgid "Short links can’t be added. Use the full link instead."
-msgstr ""
+msgstr "不支援短網址，請輸入完整連結。"
 
 #: src/components/moderation/ContentHider.tsx:208
 #: src/components/moderation/LabelPreference.tsx:143
@@ -13444,7 +13447,7 @@ msgstr "顯示直播狀態"
 #. placeholder {0}: tab.label
 #: src/screens/Notifications/components/TabPills.tsx:431
 msgid "Shows {0} notifications"
-msgstr ""
+msgstr "顯示「{0}」通知"
 
 #: src/screens/PostThread/components/PostViewCount.tsx:49
 msgid "Shows how view counts work"
@@ -14278,7 +14281,7 @@ msgstr "敎識我哋嘅演算法知你鍾意啲乜"
 
 #: src/screens/Settings/AppearanceSettings.tsx:378
 msgid "Teal"
-msgstr ""
+msgstr "青綠色"
 
 #: src/lib/interests.ts:73
 msgid "Tech"
@@ -14364,7 +14367,7 @@ msgstr "當中包含以下內容："
 
 #: src/features/profileLinks/components/LinkFormDialog.tsx:247
 msgid "That doesn’t look like a link. Try something like yoursite.com."
-msgstr ""
+msgstr "請檢查連結格式，例如 yoursite.com。"
 
 #: src/screens/StarterPack/StarterPackScreen.tsx:116
 #: src/screens/StarterPack/StarterPackScreen.tsx:117
@@ -14446,11 +14449,11 @@ msgstr "版權政策擺咗去 <0/>"
 
 #: src/view/com/posts/FeedShutdownMsg.tsx:107
 msgid "The Discover feed"
-msgstr "「Discover」動態源"
+msgstr "「探索」動態源"
 
 #: src/state/shell/Like10Follow7Toasts.tsx:40
 msgid "The Discover feed now knows what you like"
-msgstr "「Discover」動態源而家明你鍾意啲咩喇"
+msgstr "「探索」動態源而家明你鍾意啲咩喇"
 
 #: src/screens/StarterPack/StarterPackLandingScreen.tsx:330
 msgid "The experience is better in the app. Download Bluesky now and we'll pick back up where you left off."
@@ -14458,7 +14461,7 @@ msgstr "用應用程式嘅話體驗會更加好。即刻下載 Bluesky ，我哋
 
 #: src/view/com/posts/FeedShutdownMsg.tsx:70
 msgid "The feed has been replaced with Discover."
-msgstr "呢個動態源俾「Discover」取代。"
+msgstr "呢個動態源俾「探索」取代。"
 
 #: src/components/moderation/LabelsOnMeDialogImpl.tsx:65
 msgid "The following labels were applied to this post."
@@ -14898,7 +14901,7 @@ msgstr "呢個動態源度得個吉。"
 
 #: src/view/com/posts/FeedShutdownMsg.tsx:104
 msgid "This feed is no longer online. We are showing <0>Discover</0> instead."
-msgstr "呢個動態源唔再用到，我哋改成顯示 <0>Discover</0>。"
+msgstr "呢個動態源唔再用到，我哋改成顯示 <0>探索</0>。"
 
 #: src/screens/Messages/components/ChatLocked.tsx:85
 msgid "This group is locked by a moderation action on the owner"
@@ -15137,7 +15140,7 @@ msgstr "呢個用戶喺你靜音咗嘅 <0>{0}</0> 清單度。"
 
 #: src/components/dialogs/NewskieDialog/index.tsx:50
 msgid "This user is new here. Press for more info about when they joined."
-msgstr "呢個用戶啱嚟冇耐，撳低去睇佢具體幾時入嚟嘅時間。"
+msgstr "呢位用戶最近先加入。撳呢度睇加入時間。"
 
 #: src/view/com/profile/ProfileFollows.tsx:197
 msgid "This user isn't following anyone."
@@ -15240,7 +15243,7 @@ msgstr "標題（最多 100 個字元）"
 
 #: src/features/profileLinks/components/LinkFormDialog.tsx:365
 msgid "Title (optional)"
-msgstr ""
+msgstr "標題（選填）"
 
 #: src/screens/Settings/components/DisableEmail2FADialog.tsx:113
 msgid "To disable the email 2FA method, please verify your access to the email address."
@@ -15613,7 +15616,7 @@ msgstr "唔再轉發（{0, plural, one {# 次轉發} other {# 次轉發}}）"
 #. placeholder {1}: props.repostCount === 1 ? 'repost' : 'reposts'
 #: src/components/PostControls/RepostButton.web.tsx:36
 msgid "Undo repost ({0} {1})"
-msgstr ""
+msgstr "唔再轉發（{0} 次轉發）"
 
 #. placeholder {0}: profile.handle
 #: src/screens/Profile/Header/ProfileHeaderStandard.tsx:419
@@ -15967,7 +15970,7 @@ msgstr "用於找回帳號"
 
 #: src/screens/Settings/AppearanceSettings.tsx:396
 msgid "Used for buttons, links and highlights."
-msgstr ""
+msgstr "用於按鈕、連結同重點提示。"
 
 #: src/view/screens/Profile.tsx:447
 msgid "user"
@@ -16291,19 +16294,19 @@ msgstr "睇吓 {publicationTitle}"
 
 #: src/screens/Notifications/components/NotificationItem/Item/aggregate.tsx:135
 msgid "View all"
-msgstr ""
+msgstr "查看全部"
 
 #: src/screens/Notifications/components/NotificationItem/kinds/profile.tsx:135
 msgid "View all followers"
-msgstr ""
+msgstr "查看所有跟隨者"
 
 #: src/screens/Notifications/components/NotificationItem/kinds/aggregate.tsx:607
 msgid "View all new posts"
-msgstr ""
+msgstr "查看所有新帖文"
 
 #: src/screens/Notifications/components/NotificationItem/kinds/aggregate.tsx:608
 msgid "View all new posts from {name}"
-msgstr ""
+msgstr "查看 {name} 嘅所有新帖文"
 
 #: src/screens/Notifications/components/NotificationItem/kinds/aggregate.tsx:356
 msgid "View all posts {name} liked"
@@ -16323,7 +16326,7 @@ msgstr ""
 
 #: src/features/profileLinks/components/LinkFormDialog.tsx:298
 msgid "View all support sites"
-msgstr ""
+msgstr "查看所有贊助平台"
 
 #: src/components/ProfileHoverCard/ProfileHoverCardInner.web.tsx:497
 msgid "View blocked user's profile"
@@ -17409,7 +17412,7 @@ msgstr "你而家用緊應用程式專用密碼去登入，請用返你嘅主要
 
 #: src/features/profileLinks/components/LinkFormDialog.tsx:255
 msgid "You’ve already added this link."
-msgstr ""
+msgstr "你已新增過這個連結。"
 
 #: src/components/moderation/AppealForm.tsx:88
 msgid "You've already appealed this label and it's being reviewed by our moderation team."
@@ -17621,7 +17624,7 @@ msgstr "你嘅電郵似乎無效。"
 
 #: src/components/dialogs/EmailDialog/screens/VerificationReminder.tsx:62
 msgid "Your email has not yet been verified. Please verify your email in order to enjoy all the features of Bluesky."
-msgstr "你嘅電郵仲未驗證。請驗證你嘅電郵以便享用所有 Bluesky 嘅功能。"
+msgstr "你嘅電郵仲未驗證，暫時用唔到部分功能。"
 
 #: src/state/shell/Like10Follow7Toasts.tsx:29
 msgid "Your first like!"
@@ -17633,7 +17636,7 @@ msgstr "你嘅擁躉"
 
 #: src/view/com/posts/FollowingEmptyState.tsx:42
 msgid "Your following feed is empty! Follow more users to see what's happening."
-msgstr "你嘅「Following」動態源度得個吉！跟多啲用戶睇吓發生緊啲咩事。"
+msgstr "呢度暫時未有動態。跟咗同學之後，就可以喺呢度睇到佢哋嘅帖文。"
 
 #. placeholder {0}: createFullHandle(subdomain, host)
 #: src/screens/Settings/components/ChangeHandleDialog.tsx:248
@@ -17726,7 +17729,7 @@ msgstr "你嘅個人檔案、帖文、動態源同埋清單唔會再畀其他 Bl
 
 #: src/screens/Profile/Header/PronounsDialog.tsx:129
 msgid "Your pronouns show next to your handle on your profile."
-msgstr ""
+msgstr "人稱代詞會顯示喺個人檔案嘅帳戶名旁邊。"
 
 #: src/view/com/composer/Composer.tsx:1334
 msgid "Your reply was sent"

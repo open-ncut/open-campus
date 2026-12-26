@@ -200,7 +200,8 @@ export function Item({
         {...props}
         onPress={onPress}
         role={ctx.type === 'tabs' ? 'tab' : 'radio'}
-        accessibilityState={{selected: active}}
+        aria-checked={ctx.type === 'radio' ? active : undefined}
+        aria-selected={ctx.type === 'tabs' ? active : undefined}
         style={[
           a.flex_1,
           a.bg_transparent,
