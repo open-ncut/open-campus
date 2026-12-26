@@ -22,11 +22,11 @@ import {
 import {
   ACCENT_PRESETS,
   type AccentId,
-  type Alf,
   atoms as a,
   getAccentSwatch,
   MAX_CUSTOM_FONT_BYTES,
   native,
+  tokens,
   useAlf,
   useTheme,
 } from '#/alf'
@@ -55,34 +55,6 @@ export function AppearanceSettingsScreen({}: Props) {
   const setAccent = useSetAccentSynced()
   const [customFontWriting, setCustomFontWriting] = useState(false)
   const [customFontWriteFailed, setCustomFontWriteFailed] = useState(false)
-
-  const onChangeAppearance = useCallback(
-    (value: 'light' | 'system' | 'dark') => {
-      setColorMode(value)
-    },
-    [setColorMode],
-  )
-
-  const onChangeDarkTheme = useCallback(
-    (value: 'dim' | 'dark') => {
-      setDarkTheme(value)
-    },
-    [setDarkTheme],
-  )
-
-  const onChangeFontFamily = useCallback(
-    (value: 'system' | 'theme' | 'customFont') => {
-      fonts.setFontFamily(value)
-    },
-    [fonts],
-  )
-
-  const onChangeFontScale = useCallback(
-    (value: Alf['fonts']['scale']) => {
-      fonts.setFontScale(value)
-    },
-    [fonts],
-  )
 
   const onPickCustomFont = useCallback(
     async (evt: React.ChangeEvent<HTMLInputElement>) => {
@@ -122,6 +94,12 @@ export function AppearanceSettingsScreen({}: Props) {
     }
   }, [customFontWriting, fonts])
 
+  const customFontActionLabel = customFontWriting
+    ? _(msg`Saving...`)
+    : customFontWriteFailed
+      ? _(msg`Failed to save font`)
+      : _(msg`Select custom font file`)
+
   return (
     <LayoutAnimationConfig skipExiting skipEntering>
       <Layout.Screen testID="preferencesThreadsScreen">
@@ -154,7 +132,7 @@ export function AppearanceSettingsScreen({}: Props) {
                 },
               ]}
               value={colorMode}
-              onChange={onChangeAppearance}
+              onChange={setColorMode}
             />
 
             {colorMode !== 'light' && (
@@ -170,12 +148,12 @@ export function AppearanceSettingsScreen({}: Props) {
                       name: 'dim',
                     },
                     {
-                      label: _(msg`Dark`),
+                      label: _(msg`Black`),
                       name: 'dark',
                     },
                   ]}
                   value={darkTheme ?? 'dim'}
-                  onChange={onChangeDarkTheme}
+                  onChange={setDarkTheme}
                 />
               </Animated.View>
             )}
@@ -193,35 +171,15 @@ export function AppearanceSettingsScreen({}: Props) {
                   msg`For the best experience, we recommend using the theme font.`,
                 )}
                 icon={Aa}
-                items={
-                  IS_WEB
-                    ? [
-                        {
-                          label: _(msg`System`),
-                          name: 'system',
-                        },
-                        {
-                          label: _(msg`Theme`),
-                          name: 'theme',
-                        },
-                        {
-                          label: _(msg`Custom Font`),
-                          name: 'customFont',
-                        },
-                      ]
-                    : [
-                        {
-                          label: _(msg`System`),
-                          name: 'system',
-                        },
-                        {
-                          label: _(msg`Theme`),
-                          name: 'theme',
-                        },
-                      ]
-                }
+                items={[
+                  {label: _(msg`System`), name: 'system'},
+                  {label: _(msg`Theme`), name: 'theme'},
+                  ...(IS_WEB
+                    ? [{label: _(msg`Custom Font`), name: 'customFont' as const}]
+                    : []),
+                ]}
                 value={fonts.family}
-                onChange={onChangeFontFamily}
+                onChange={fonts.setFontFamily}
               />
 
               {IS_WEB && fonts.family === 'customFont' && (
@@ -237,20 +195,10 @@ export function AppearanceSettingsScreen({}: Props) {
                   />
                   <SettingsList.PressableItem
                     disabled={customFontWriting}
-                    label={
-                      customFontWriting
-                        ? _(msg`Saving...`)
-                        : customFontWriteFailed
-                          ? _(msg`Failed to save font`)
-                          : _(msg`Select custom font file`)
-                    }
+                    label={customFontActionLabel}
                     onPress={() => fontInputRef.current?.click()}>
                     <SettingsList.ItemText>
-                      {customFontWriting
-                        ? _(msg`Saving...`)
-                        : customFontWriteFailed
-                          ? _(msg`Failed to save font`)
-                          : _(msg`Select custom font file`)}
+                      {customFontActionLabel}
                     </SettingsList.ItemText>
                   </SettingsList.PressableItem>
                   {fonts.customFont && (
@@ -291,7 +239,7 @@ export function AppearanceSettingsScreen({}: Props) {
                   },
                 ]}
                 value={fonts.scale}
-                onChange={onChangeFontScale}
+                onChange={fonts.setFontScale}
               />
 
               {/*{IS_NATIVE && IS_INTERNAL && (
@@ -328,41 +276,41 @@ export function AppearanceToggleButtonGroup<T extends string>({
 }) {
   const t = useTheme()
   return (
-    <>
-      <SettingsList.Group contentContainerStyle={[a.gap_sm]} iconInset={false}>
-        <SettingsList.ItemIcon icon={Icon} />
-        <SettingsList.ItemText>{title}</SettingsList.ItemText>
-        {description && (
-          <Text
-            style={[
-              a.text_sm,
-              a.leading_snug,
-              t.atoms.text_contrast_medium,
-              a.w_full,
-            ]}>
-            {description}
-          </Text>
-        )}
-        <SegmentedControl.Root
-          type="radio"
-          label={title}
-          value={value}
-          onChange={onChange}>
-          {items.map(item => (
-            <SegmentedControl.Item
-              key={item.name}
-              label={item.label}
-              value={item.name}>
-              <SegmentedControl.ItemText>
-                {item.label}
-              </SegmentedControl.ItemText>
-            </SegmentedControl.Item>
-          ))}
-        </SegmentedControl.Root>
-      </SettingsList.Group>
-    </>
+    <SettingsList.Group contentContainerStyle={[a.gap_sm]} iconInset={false}>
+      <SettingsList.ItemIcon icon={Icon} />
+      <SettingsList.ItemText>{title}</SettingsList.ItemText>
+      {description && (
+        <Text
+          style={[
+            a.text_sm,
+            a.leading_snug,
+            t.atoms.text_contrast_medium,
+            a.w_full,
+          ]}>
+          {description}
+        </Text>
+      )}
+      <SegmentedControl.Root
+        type="radio"
+        label={title}
+        value={value}
+        onChange={onChange}>
+        {items.map(item => (
+          <SegmentedControl.Item
+            key={item.name}
+            label={item.label}
+            value={item.name}>
+            <SegmentedControl.ItemText>
+              {item.label}
+            </SegmentedControl.ItemText>
+          </SegmentedControl.Item>
+        ))}
+      </SegmentedControl.Root>
+    </SettingsList.Group>
   )
 }
+
+const SWATCH_SIZE = 44
 
 function AccentColorGroup({
   accent,
@@ -395,7 +343,23 @@ function AccentColorGroup({
         ]}>
         {_(msg`Used for buttons, links and highlights.`)}
       </Text>
-      <View style={[a.flex_row, a.gap_md, a.align_center, a.py_xs]}>
+      <View
+        role="radiogroup"
+        accessibilityLabel={_(msg`Accent color`)}
+        accessibilityHint={_(msg`Used for buttons, links and highlights.`)}
+        style={[
+          a.flex_row,
+          a.flex_wrap,
+          a.justify_between,
+          a.w_full,
+          a.py_xs,
+          {
+            rowGap: tokens.space.xs,
+            maxWidth:
+              ACCENT_PRESETS.length * SWATCH_SIZE +
+              (ACCENT_PRESETS.length - 1) * tokens.space.md,
+          },
+        ]}>
         {ACCENT_PRESETS.map(preset => {
           const selected = preset.id === accent
           const color = getAccentSwatch(preset.id, t.name)
@@ -403,33 +367,35 @@ function AccentColorGroup({
             <Pressable
               key={preset.id}
               accessibilityRole="radio"
-              accessibilityState={{selected}}
+              aria-checked={selected}
               accessibilityLabel={labels[preset.id]}
               accessibilityHint={_(msg`Applies this accent color`)}
               onPress={() => onChange(preset.id)}
               style={({pressed}) => [
+                a.align_center,
+                a.justify_center,
                 {
-                  minWidth: 44,
-                  minHeight: 44,
-                  alignItems: 'center',
-                  justifyContent: 'center',
+                  width: SWATCH_SIZE,
+                  height: SWATCH_SIZE,
                   opacity: pressed ? 0.7 : 1,
                 },
                 selected && {
                   borderWidth: 2,
                   borderColor: t.palette.contrast_900,
-                  borderRadius: 22,
+                  borderRadius: SWATCH_SIZE / 2,
                 },
               ]}>
               <View
-                style={{
-                  width: 28,
-                  height: 28,
-                  borderRadius: 14,
-                  backgroundColor: color,
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                }}>
+                style={[
+                  a.align_center,
+                  a.justify_center,
+                  {
+                    width: 28,
+                    height: 28,
+                    borderRadius: 14,
+                    backgroundColor: color,
+                  },
+                ]}>
                 {selected && (
                   <CheckIcon
                     width={16}

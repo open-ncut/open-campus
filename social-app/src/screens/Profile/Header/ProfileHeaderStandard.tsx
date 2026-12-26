@@ -28,6 +28,7 @@ import {useDialogControl} from '#/components/Dialog'
 import {MessageProfileButton} from '#/components/dms/MessageProfileButton'
 import {ArrowShareRight_Stroke2_Corner2_Rounded as ArrowShareRight} from '#/components/icons/ArrowShareRight'
 import {PlusLarge_Stroke2_Corner0_Rounded as Plus} from '#/components/icons/Plus'
+import {Ticket_Stroke2_Corner0_Rounded as TicketIcon} from '#/components/icons/Ticket'
 import {
   KnownFollowers,
   shouldShowKnownFollowers,
@@ -371,7 +372,9 @@ export function HeaderStandardButtons({
                   ? _(msg`Invite codes`)
                   : _(msg`Invite friends`)
               }>
-              <ButtonIcon icon={ArrowShareRight} />
+              <ButtonIcon
+                icon={OPEN_CAMPUS_CLOSED ? TicketIcon : ArrowShareRight}
+              />
             </Button>
           )}
           <EditProfileDialog profile={profile} control={editProfileControl} />

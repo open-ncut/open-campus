@@ -2659,6 +2659,10 @@ msgstr ""
 msgid "Birthday"
 msgstr ""
 
+#: src/screens/Settings/AppearanceSettings.tsx:145
+msgid "Black"
+msgstr ""
+
 #: src/components/moderation/BlockDialog.tsx:146
 #: src/components/moderation/BlockDialog.tsx:222
 #: src/components/moderation/BlockDialog.tsx:228
@@ -4555,7 +4559,6 @@ msgstr ""
 #: src/components/dialogs/Embed.tsx:164
 #: src/components/dialogs/Embed.tsx:166
 #: src/screens/Settings/AppearanceSettings.tsx:152
-#: src/screens/Settings/AppearanceSettings.tsx:173
 msgid "Dark"
 msgstr ""
 

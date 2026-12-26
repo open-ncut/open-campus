@@ -315,7 +315,6 @@ export function SettingsScreen({}: Props) {
             <SettingsList.ItemText>
               <Trans>Help</Trans>
             </SettingsList.ItemText>
-            <SettingsList.Chevron />
           </SettingsList.LinkItem>
           <SettingsList.LinkItem to="/settings/about" label={l`About`}>
             <SettingsList.ItemIcon icon={BubbleInfoIcon} />
