@@ -6463,12 +6463,12 @@ msgstr "已跟隨 {name}"
 #: src/screens/Settings/ContentAndMediaSettings.tsx:77
 #: src/screens/Settings/ContentAndMediaSettings.tsx:80
 msgid "Following feed preferences"
-msgstr "「Following」（跟隨中）動態源選項"
+msgstr "「跟隨中」動態源偏好設定"
 
 #: src/Navigation.tsx:420
 #: src/screens/Settings/FollowingFeedPreferences.tsx:57
 msgid "Following Feed Preferences"
-msgstr "「Following」（跟隨中）動態源選項"
+msgstr "「跟隨中」動態源偏好設定"
 
 #. Tab label in Notifications that shows people who followed you. Space is tight, so keep it as short as possible.
 #: src/screens/Notifications/index.tsx:133
@@ -8482,7 +8482,7 @@ msgstr "看起來您已經把所有動態源都取消釘選了。不過別擔心
 
 #: src/screens/Feeds/NoFollowingFeed.tsx:36
 msgid "Looks like you're missing a following feed. <0>Click here to add one.</0>"
-msgstr "看起來您少了一個「Following」動態源，<0>點一下這裡來加入。</0>"
+msgstr "看起來您少了一個「跟隨中」動態源，<0>點一下這裡來加入。</0>"
 
 #. Accessibility label for the icon-only pill that filters the GIF picker to GIFs about love/affection.
 #: src/features/gifPicker/components/GifCategoryPills.tsx:55
@@ -9780,7 +9780,7 @@ msgstr "開"
 
 #: src/screens/Settings/components/AlgoVisibilityOptOut.tsx:43
 msgid "On Bluesky, this means your posts will only appear in the Discover feed to people who follow you. Other apps can choose to use this preference in their own algorithmic recommendations."
-msgstr "在 Bluesky 上，這代表您的貼文只會在探索資訊流中顯示給跟隨您的用戶。其他應用程式可以選擇在其演算法推薦中採用此偏好設定。"
+msgstr "開啟後，您的貼文只會在「探索」動態源中顯示給跟隨您的使用者。其他應用程式可以選擇在其演算法推薦中採用此偏好設定。"
 
 #: src/components/StarterPack/QrCode.tsx:81
 msgid "on<0><1/><2><3/></2></0>"
@@ -13424,7 +13424,7 @@ msgstr "在動態中顯示轉發貼文"
 #: src/screens/Settings/FollowingFeedPreferences.tsx:133
 #: src/screens/Settings/FollowingFeedPreferences.tsx:143
 msgid "Show samples of your saved feeds in your Following feed"
-msgstr "在「Following」動態源中，顯示來自您儲存動態源中的精選貼文"
+msgstr "在「跟隨中」動態源中，顯示來自您儲存動態源中的精選貼文"
 
 #: src/components/Post/Translated/TranslationHeader.tsx:109
 #: src/components/Post/Translated/TranslationHeader.tsx:114
@@ -14449,7 +14449,7 @@ msgstr "著作權政策已移動到 <0/>"
 
 #: src/view/com/posts/FeedShutdownMsg.tsx:107
 msgid "The Discover feed"
-msgstr "探索 動態源"
+msgstr "「探索」動態源"
 
 #: src/state/shell/Like10Follow7Toasts.tsx:40
 msgid "The Discover feed now knows what you like"
@@ -14712,7 +14712,7 @@ msgstr "這些主題標籤"
 
 #: src/screens/Settings/FollowingFeedPreferences.tsx:66
 msgid "These settings only apply to the Following feed."
-msgstr "這些設定只會影響「Following」（跟隨中）動態源。"
+msgstr "這些設定只會影響「跟隨中」動態源。"
 
 #. Advanced search filter
 #: src/screens/Search/components/AdvancedSearchDialog/hooks.tsx:58

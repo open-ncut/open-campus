@@ -9780,7 +9780,7 @@ msgstr "开"
 
 #: src/screens/Settings/components/AlgoVisibilityOptOut.tsx:43
 msgid "On Bluesky, this means your posts will only appear in the Discover feed to people who follow you. Other apps can choose to use this preference in their own algorithmic recommendations."
-msgstr "在 Bluesky 上，这代表你的帖文只会在「发现」动态源中显示给跟随你的用户，第三方应用可以选择在其算法推荐设置中采用此配置。"
+msgstr "开启后，你的帖文只会在「发现」动态源中显示给关注你的用户，其他应用可以选择在其算法推荐设置中采用此配置。"
 
 #: src/components/StarterPack/QrCode.tsx:81
 msgid "on<0><1/><2><3/></2></0>"

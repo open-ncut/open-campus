@@ -94,6 +94,12 @@ export function AppearanceSettingsScreen({}: Props) {
     }
   }, [customFontWriting, fonts])
 
+  const customFontActionLabel = customFontWriting
+    ? _(msg`Saving...`)
+    : customFontWriteFailed
+      ? _(msg`Failed to save font`)
+      : _(msg`Select custom font file`)
+
   return (
     <LayoutAnimationConfig skipExiting skipEntering>
       <Layout.Screen testID="preferencesThreadsScreen">
@@ -165,33 +171,13 @@ export function AppearanceSettingsScreen({}: Props) {
                   msg`For the best experience, we recommend using the theme font.`,
                 )}
                 icon={Aa}
-                items={
-                  IS_WEB
-                    ? [
-                        {
-                          label: _(msg`System`),
-                          name: 'system',
-                        },
-                        {
-                          label: _(msg`Theme`),
-                          name: 'theme',
-                        },
-                        {
-                          label: _(msg`Custom Font`),
-                          name: 'customFont',
-                        },
-                      ]
-                    : [
-                        {
-                          label: _(msg`System`),
-                          name: 'system',
-                        },
-                        {
-                          label: _(msg`Theme`),
-                          name: 'theme',
-                        },
-                      ]
-                }
+                items={[
+                  {label: _(msg`System`), name: 'system'},
+                  {label: _(msg`Theme`), name: 'theme'},
+                  ...(IS_WEB
+                    ? [{label: _(msg`Custom Font`), name: 'customFont' as const}]
+                    : []),
+                ]}
                 value={fonts.family}
                 onChange={fonts.setFontFamily}
               />
@@ -209,20 +195,10 @@ export function AppearanceSettingsScreen({}: Props) {
                   />
                   <SettingsList.PressableItem
                     disabled={customFontWriting}
-                    label={
-                      customFontWriting
-                        ? _(msg`Saving...`)
-                        : customFontWriteFailed
-                          ? _(msg`Failed to save font`)
-                          : _(msg`Select custom font file`)
-                    }
+                    label={customFontActionLabel}
                     onPress={() => fontInputRef.current?.click()}>
                     <SettingsList.ItemText>
-                      {customFontWriting
-                        ? _(msg`Saving...`)
-                        : customFontWriteFailed
-                          ? _(msg`Failed to save font`)
-                          : _(msg`Select custom font file`)}
+                      {customFontActionLabel}
                     </SettingsList.ItemText>
                   </SettingsList.PressableItem>
                   {fonts.customFont && (
@@ -300,39 +276,37 @@ export function AppearanceToggleButtonGroup<T extends string>({
 }) {
   const t = useTheme()
   return (
-    <>
-      <SettingsList.Group contentContainerStyle={[a.gap_sm]} iconInset={false}>
-        <SettingsList.ItemIcon icon={Icon} />
-        <SettingsList.ItemText>{title}</SettingsList.ItemText>
-        {description && (
-          <Text
-            style={[
-              a.text_sm,
-              a.leading_snug,
-              t.atoms.text_contrast_medium,
-              a.w_full,
-            ]}>
-            {description}
-          </Text>
-        )}
-        <SegmentedControl.Root
-          type="radio"
-          label={title}
-          value={value}
-          onChange={onChange}>
-          {items.map(item => (
-            <SegmentedControl.Item
-              key={item.name}
-              label={item.label}
-              value={item.name}>
-              <SegmentedControl.ItemText>
-                {item.label}
-              </SegmentedControl.ItemText>
-            </SegmentedControl.Item>
-          ))}
-        </SegmentedControl.Root>
-      </SettingsList.Group>
-    </>
+    <SettingsList.Group contentContainerStyle={[a.gap_sm]} iconInset={false}>
+      <SettingsList.ItemIcon icon={Icon} />
+      <SettingsList.ItemText>{title}</SettingsList.ItemText>
+      {description && (
+        <Text
+          style={[
+            a.text_sm,
+            a.leading_snug,
+            t.atoms.text_contrast_medium,
+            a.w_full,
+          ]}>
+          {description}
+        </Text>
+      )}
+      <SegmentedControl.Root
+        type="radio"
+        label={title}
+        value={value}
+        onChange={onChange}>
+        {items.map(item => (
+          <SegmentedControl.Item
+            key={item.name}
+            label={item.label}
+            value={item.name}>
+            <SegmentedControl.ItemText>
+              {item.label}
+            </SegmentedControl.ItemText>
+          </SegmentedControl.Item>
+        ))}
+      </SegmentedControl.Root>
+    </SettingsList.Group>
   )
 }
 
@@ -380,6 +354,7 @@ function AccentColorGroup({
           a.w_full,
           a.py_xs,
           {
+            rowGap: tokens.space.xs,
             maxWidth:
               ACCENT_PRESETS.length * SWATCH_SIZE +
               (ACCENT_PRESETS.length - 1) * tokens.space.md,
@@ -397,11 +372,11 @@ function AccentColorGroup({
               accessibilityHint={_(msg`Applies this accent color`)}
               onPress={() => onChange(preset.id)}
               style={({pressed}) => [
+                a.align_center,
+                a.justify_center,
                 {
                   width: SWATCH_SIZE,
                   height: SWATCH_SIZE,
-                  alignItems: 'center',
-                  justifyContent: 'center',
                   opacity: pressed ? 0.7 : 1,
                 },
                 selected && {
@@ -411,14 +386,16 @@ function AccentColorGroup({
                 },
               ]}>
               <View
-                style={{
-                  width: 28,
-                  height: 28,
-                  borderRadius: 14,
-                  backgroundColor: color,
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                }}>
+                style={[
+                  a.align_center,
+                  a.justify_center,
+                  {
+                    width: 28,
+                    height: 28,
+                    borderRadius: 14,
+                    backgroundColor: color,
+                  },
+                ]}>
                 {selected && (
                   <CheckIcon
                     width={16}

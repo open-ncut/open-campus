@@ -720,11 +720,11 @@ msgstr "{MAX_ALT_TEXT, plural, other {替代文字唔得超過 # 個字元。}}"
 
 #: src/screens/Profile/Header/EditProfileDialog.tsx:488
 msgid "{MAX_DESCRIPTION, plural, other {Bio is too long. The maximum number of characters is #.}}"
-msgstr "{MAX_DESCRIPTION, plural, other {個人簡介不能超過 # 個字元。}}"
+msgstr "{MAX_DESCRIPTION, plural, other {個人簡介唔可以超過 # 個字元。}}"
 
 #: src/screens/Profile/Header/EditProfileDialog.tsx:437
 msgid "{MAX_DISPLAY_NAME, plural, other {Name is too long. The maximum number of characters is #.}}"
-msgstr "{MAX_DISPLAY_NAME, plural, other {名稱不能超過 # 個字元。}}"
+msgstr "{MAX_DISPLAY_NAME, plural, other {名稱唔可以超過 # 個字元。}}"
 
 #: src/components/PostControls/PostMenu/PostMenuItems.tsx:402
 msgid "{MAX_HIDDEN_REPLIES, plural, other {You can hide a maximum of # replies.}}"
@@ -6463,12 +6463,12 @@ msgstr "已經跟咗 {name}"
 #: src/screens/Settings/ContentAndMediaSettings.tsx:77
 #: src/screens/Settings/ContentAndMediaSettings.tsx:80
 msgid "Following feed preferences"
-msgstr "「Following」動態源偏好設定"
+msgstr "「跟緊」動態源偏好設定"
 
 #: src/Navigation.tsx:420
 #: src/screens/Settings/FollowingFeedPreferences.tsx:57
 msgid "Following Feed Preferences"
-msgstr "「Following」動態源偏好設定"
+msgstr "「跟緊」動態源偏好設定"
 
 #. Tab label in Notifications that shows people who followed you. Space is tight, so keep it as short as possible.
 #: src/screens/Notifications/index.tsx:133
@@ -8194,7 +8194,7 @@ msgstr "連結"
 
 #: src/features/profileLinks/components/LinkFormDialog.tsx:294
 msgid "Links show as buttons under your bio. Links to support sites like Ko-fi or Patreon show as a green button. <0>View all support sites</0>"
-msgstr "連結會顯示為個人簡介下方的按鈕。Ko-fi、Patreon 等贊助平台的連結會顯示為綠色按鈕。<0>查看所有贊助平台</0>"
+msgstr "連結會顯示做個人簡介下面嘅按鈕。Ko-fi、Patreon 等贊助平台嘅連結會顯示做綠色按鈕。<0>查看所有贊助平台</0>"
 
 #: src/features/profileLinks/components/SupportedSitesDialog.tsx:45
 msgid "Links to these sites show as a green support button."
@@ -8482,7 +8482,7 @@ msgstr "睇落你已經唔再固定你所有嘅動態源噃。不過唔使驚，
 
 #: src/screens/Feeds/NoFollowingFeed.tsx:36
 msgid "Looks like you're missing a following feed. <0>Click here to add one.</0>"
-msgstr "睇落你好似唔見咗「Following」動態源喎。<0>撳呢度加返佢啦。</0>"
+msgstr "睇落你好似唔見咗「跟緊」動態源喎。<0>撳呢度加返佢啦。</0>"
 
 #. Accessibility label for the icon-only pill that filters the GIF picker to GIFs about love/affection.
 #: src/features/gifPicker/components/GifCategoryPills.tsx:55
@@ -9780,7 +9780,7 @@ msgstr "開啓"
 
 #: src/screens/Settings/components/AlgoVisibilityOptOut.tsx:43
 msgid "On Bluesky, this means your posts will only appear in the Discover feed to people who follow you. Other apps can choose to use this preference in their own algorithmic recommendations."
-msgstr "喺 Bluesky，呢個意思係你嘅帖文只會喺「發掘」動態源出現畀跟隨你嘅人睇。其他應用程式可以揀係咪喺佢哋自己嘅演算法推薦入面用呢個偏好設定。"
+msgstr "開咗之後，你嘅帖文只會喺「探索」動態源出現畀跟隨你嘅人睇。其他應用程式可以揀係咪喺佢哋自己嘅演算法推薦入面用呢個偏好設定。"
 
 #: src/components/StarterPack/QrCode.tsx:81
 msgid "on<0><1/><2><3/></2></0>"
@@ -9903,7 +9903,7 @@ msgstr "只顯示回覆"
 
 #: src/features/profileLinks/components/LinkFormDialog.tsx:253
 msgid "Only secure links can be added. Use a link that starts with https://."
-msgstr "請使用以 https:// 開頭的安全連結。"
+msgstr "只可以加入安全連結，請用 https:// 開頭嘅連結。"
 
 #: src/view/com/composer/videos/SubtitleFilePicker.tsx:39
 msgid "Only WebVTT (.vtt) files are supported"
@@ -13284,7 +13284,7 @@ msgstr ""
 
 #: src/features/profileLinks/components/LinkFormDialog.tsx:251
 msgid "Short links can’t be added. Use the full link instead."
-msgstr "不支援短網址，請輸入完整連結。"
+msgstr "唔支援短網址，請輸入完整連結。"
 
 #: src/components/moderation/ContentHider.tsx:208
 #: src/components/moderation/LabelPreference.tsx:143
@@ -13424,7 +13424,7 @@ msgstr "喺動態中顯示轉發帖文"
 #: src/screens/Settings/FollowingFeedPreferences.tsx:133
 #: src/screens/Settings/FollowingFeedPreferences.tsx:143
 msgid "Show samples of your saved feeds in your Following feed"
-msgstr "喺「Following」動態源度顯示你儲存咗嘅動態源中嘅精選帖文"
+msgstr "喺「跟緊」動態源度顯示你儲存咗嘅動態源中嘅精選帖文"
 
 #: src/components/Post/Translated/TranslationHeader.tsx:109
 #: src/components/Post/Translated/TranslationHeader.tsx:114
@@ -14712,7 +14712,7 @@ msgstr "呢啲標籤"
 
 #: src/screens/Settings/FollowingFeedPreferences.tsx:66
 msgid "These settings only apply to the Following feed."
-msgstr "呢啲設定淨係俾「Following」動態源用。"
+msgstr "呢啲設定淨係俾「跟緊」動態源用。"
 
 #. Advanced search filter
 #: src/screens/Search/components/AdvancedSearchDialog/hooks.tsx:58
@@ -17412,7 +17412,7 @@ msgstr "你而家用緊應用程式專用密碼去登入，請用返你嘅主要
 
 #: src/features/profileLinks/components/LinkFormDialog.tsx:255
 msgid "You’ve already added this link."
-msgstr "你已新增過這個連結。"
+msgstr "你已經加入過呢個連結。"
 
 #: src/components/moderation/AppealForm.tsx:88
 msgid "You've already appealed this label and it's being reviewed by our moderation team."

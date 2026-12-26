@@ -41,21 +41,13 @@ export function getLocales() {
     }
 
     if (typeof locale.languageTag === 'string') {
-      if (
-        locale.languageTag.startsWith('zh-Hans') ||
-        locale.languageTag === 'zh-CN'
-      ) {
+      const tag = locale.languageTag
+      if (tag.startsWith('zh-Hans') || tag === 'zh-CN') {
         // Simplified Chinese to zh-Hans-CN
         locale.languageTag = 'zh-Hans-CN'
-      } else if (
-        locale.languageTag === 'zh-HK' ||
-        locale.languageTag.startsWith('zh-Hant-HK')
-      ) {
+      } else if (tag === 'zh-HK' || tag.startsWith('zh-Hant-HK')) {
         locale.languageTag = 'zh-Hant-HK'
-      } else if (
-        locale.languageTag.startsWith('zh-Hant') ||
-        locale.languageTag === 'zh-TW'
-      ) {
+      } else if (tag.startsWith('zh-Hant') || tag === 'zh-TW') {
         // Default other Traditional Chinese tags to zh-Hant-TW
         locale.languageTag = 'zh-Hant-TW'
       }
