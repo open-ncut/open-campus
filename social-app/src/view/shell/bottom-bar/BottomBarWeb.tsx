@@ -1,8 +1,8 @@
 import {useCallback} from 'react'
 import {View} from 'react-native'
 import Animated from 'react-native-reanimated'
-import {msg, plural} from '@lingui/core/macro'
-import {useLingui} from '@lingui/react'
+import {plural} from '@lingui/core/macro'
+import {useLingui} from '@lingui/react/macro'
 import {useNavigationState} from '@react-navigation/native'
 
 import {useHideBottomBarBorder} from '#/lib/hooks/useHideBottomBarBorder'
@@ -57,6 +57,7 @@ const LazySwitchAccountDialog = createLazyDialog(
 type NavItemValue = 'home' | 'search' | 'chat' | 'notifications' | 'profile'
 
 export function BottomBarWeb() {
+  const {t: l} = useLingui()
   const {hasSession, currentAccount} = useSession()
   const t = useTheme()
   const footerMinimalShellTransform = useMinimalShellFooterTransform()
@@ -98,6 +99,7 @@ export function BottomBarWeb() {
           <>
             <NavItem
               routeName="Home"
+              label={l`Home`}
               href="/"
               navItem="home"
               hasNew={hasHomeBadge && isFollowingV2HomeDotEnabled(ax)}>
@@ -112,7 +114,11 @@ export function BottomBarWeb() {
                 )
               }}
             </NavItem>
-            <NavItem routeName="Search" href="/search" navItem="search">
+            <NavItem
+              routeName="Search"
+              label={l`Search`}
+              href="/search"
+              navItem="search">
               {({isActive}) => {
                 const Icon = isActive ? MagnifyingGlassFilled : MagnifyingGlass
                 return (
@@ -129,6 +135,7 @@ export function BottomBarWeb() {
               <>
                 <NavItem
                   routeName="Messages"
+                  label={l`Chat`}
                   href="/messages"
                   navItem="chat"
                   notificationCount={
@@ -156,6 +163,7 @@ export function BottomBarWeb() {
                 </NavItem>
                 <NavItem
                   routeName="Notifications"
+                  label={l`Notifications`}
                   href="/notifications"
                   navItem="notifications"
                   notificationCount={notificationCountStr}>
@@ -172,6 +180,7 @@ export function BottomBarWeb() {
                 </NavItem>
                 <NavItem
                   routeName="Profile"
+                  label={l`Profile`}
                   href={
                     currentAccount
                       ? makeProfileLink({
@@ -253,6 +262,7 @@ const NavItem: React.FC<{
   children: (props: {isActive: boolean}) => React.ReactNode
   href: string
   routeName: string
+  label: string
   navItem: NavItemValue
   hasNew?: boolean
   notificationCount?: string
@@ -261,13 +271,14 @@ const NavItem: React.FC<{
   children,
   href,
   routeName,
+  label,
   navItem,
   hasNew,
   notificationCount,
   onLongPress,
 }) => {
   const t = useTheme()
-  const {_} = useLingui()
+  const {t: l} = useLingui()
   const ax = useAnalytics()
   const {currentAccount} = useSession()
   const currentRoute = useNavigationState(state => {
@@ -297,13 +308,25 @@ const NavItem: React.FC<{
             : (currentRoute.params as CommonNavigatorParams['Profile']).name)
       : isTab(currentRoute.name, routeName)
 
+  const unread = notificationCount
+    ? notificationCount.includes('+')
+      ? l`${String(notificationCount)} unread items`
+      : l({
+          message: plural(notificationCount, {
+            one: '# unread item',
+            other: '# unread items',
+          }),
+        })
+    : undefined
+
   return (
     <Link
       href={href}
       style={[styles.ctrl, a.pb_lg]}
       navigationAction={isOnDifferentProfile ? 'push' : 'navigate'}
       aria-role="link"
-      aria-label={routeName}
+      aria-label={unread ? `${label}, ${unread}` : label}
+      aria-current={isActive ? 'page' : undefined}
       accessible={true}
       onBeforePress={onBeforePress}
       onLongPress={onLongPress}>
@@ -315,12 +338,7 @@ const NavItem: React.FC<{
             styles.notificationCountWeb,
             {backgroundColor: t.palette.primary_500},
           ]}
-          aria-label={_(
-            msg`${plural(notificationCount, {
-              one: '# unread item',
-              other: '# unread items',
-            })}`,
-          )}>
+          aria-hidden={true}>
           <Text style={styles.notificationCountLabel}>{notificationCount}</Text>
         </View>
       ) : hasNew ? (
