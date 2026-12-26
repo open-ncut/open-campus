@@ -8,6 +8,7 @@ import {
   useState,
 } from 'react'
 
+import {useConvoActive} from '#/state/messages/convo'
 import {type chat} from '#/lexicons'
 
 /**
@@ -67,8 +68,18 @@ export function MessageRepliesProvider({
    */
   scrollToMessage: (messageId: string) => boolean
 }) {
-  const [replyTo, setReplyTo] =
-    useState<chat.bsky.convo.defs.MessageView | null>(null)
+  const {items} = useConvoActive()
+  const [replyToId, setReplyToId] = useState<string | null>(null)
+  /*
+   * Only quote a currently visible message. Keeping the ID lets a failed
+   * optimistic delete restore the reply without retaining the original text.
+   */
+  const target = replyToId
+    ? items.find(
+        item => item.type === 'message' && item.message.id === replyToId,
+      )
+    : undefined
+  const replyTo = target?.type === 'message' ? target.message : null
   const [highlightedMessage, setHighlightedMessage] =
     useState<HighlightedMessage | null>(null)
   const highlightKey = useRef(0)
@@ -77,11 +88,11 @@ export function MessageRepliesProvider({
   )
 
   const setReply = useCallback((message: chat.bsky.convo.defs.MessageView) => {
-    setReplyTo(message)
+    setReplyToId(message.id)
   }, [])
 
   const clearReply = useCallback(() => {
-    setReplyTo(null)
+    setReplyToId(null)
   }, [])
 
   const scrollToMessage = useCallback(
