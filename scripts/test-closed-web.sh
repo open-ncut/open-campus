@@ -20,6 +20,7 @@ fi
 suites=(
   src/alf/fonts.test.ts
   src/locale/__tests__/campusTime.test.ts
+  src/locale/__tests__/deviceLocales.test.ts
   src/lib/media/__tests__/blobAuth.test.ts
   src/lib/media/__tests__/localAsset.test.ts
   src/lib/media/__tests__/manip.auth.test.ts
