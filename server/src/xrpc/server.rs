@@ -13,7 +13,8 @@ pub(crate) use sessions::{LoginAccount, lookup_login_account};
 
 use crate::auth::{
     AuthViewer, blob_set_cookie_header, hash_password, issue_tokens, normalize_handle,
-    require_main_password_session_did, require_primary_session_did, validate_handle,
+    record_token_login, require_main_password_session_did, require_primary_session_did,
+    validate_handle,
 };
 use crate::invite::AdmissionGate;
 use crate::plc::{
@@ -243,6 +244,8 @@ pub async fn create_account(
                     params![card_id, plc.did, now],
                 )?;
             }
+
+            record_token_login(&tx, &plc.did, now_dt.timestamp())?;
 
             tx.commit()
                 .map_err(|e| XrpcError::internal(format!("commit account failed: {e}")))?;

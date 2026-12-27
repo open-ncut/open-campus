@@ -77,6 +77,14 @@ const MIGRATIONS: &[Migration] = &[
         version: 17,
         apply: install_labelers,
     },
+    Migration {
+        version: 18,
+        apply: |conn| conn.execute_batch(include_str!("user_token_refreshes.sql")),
+    },
+    Migration {
+        version: 19,
+        apply: |conn| conn.execute_batch(include_str!("user_token_refreshes_login.sql")),
+    },
 ];
 
 pub(super) fn run(conn: &mut Connection) -> Result<()> {
@@ -207,7 +215,7 @@ mod tests {
         apply_migrations(&mut conn, MIGRATIONS)?;
 
         let version: i32 = conn.pragma_query_value(None, "user_version", |row| row.get(0))?;
-        assert_eq!(version, 17);
+        assert_eq!(version, 19);
 
         let table_count: i64 = conn.query_row(
             "SELECT COUNT(*) FROM sqlite_schema
@@ -271,7 +279,7 @@ mod tests {
         apply_migrations(&mut conn, MIGRATIONS)?;
 
         let version: i32 = conn.pragma_query_value(None, "user_version", |row| row.get(0))?;
-        assert_eq!(version, 17);
+        assert_eq!(version, 19);
 
         let has_invited_by: bool = conn.query_row(
             "SELECT EXISTS(SELECT 1 FROM pragma_table_info('users') WHERE name = 'invited_by_did')",
@@ -315,7 +323,7 @@ mod tests {
         apply_migrations(&mut conn, MIGRATIONS)?;
 
         let version: i32 = conn.pragma_query_value(None, "user_version", |row| row.get(0))?;
-        assert_eq!(version, 17);
+        assert_eq!(version, 19);
 
         for col in ["revoked_by", "revoke_reason", "note"] {
             let exists: bool = conn.query_row(
@@ -354,7 +362,7 @@ mod tests {
         apply_migrations(&mut conn, MIGRATIONS)?;
 
         let after: i32 = conn.pragma_query_value(None, "user_version", |row| row.get(0))?;
-        assert_eq!(after, 17);
+        assert_eq!(after, 19);
 
         let has_table: bool = conn.query_row(
             "SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = 'admins')",
@@ -377,7 +385,7 @@ mod tests {
         apply_migrations(&mut conn, MIGRATIONS)?;
 
         let after: i32 = conn.pragma_query_value(None, "user_version", |row| row.get(0))?;
-        assert_eq!(after, 17);
+        assert_eq!(after, 19);
 
         for table in ["trusted_labelers", "labeler_audit_log"] {
             let exists: bool = conn.query_row(
@@ -395,6 +403,99 @@ mod tests {
             )?;
             assert!(exists, "missing index {index}");
         }
+
+        Ok(())
+    }
+
+    #[test]
+    fn token_refresh_migration_creates_table_idempotently() -> Result<()> {
+        let mut conn = Connection::open_in_memory()?;
+        apply_migrations(&mut conn, &MIGRATIONS[..17])?;
+        let before: i32 = conn.pragma_query_value(None, "user_version", |row| row.get(0))?;
+        assert_eq!(before, 17);
+
+        apply_migrations(&mut conn, MIGRATIONS)?;
+        apply_migrations(&mut conn, MIGRATIONS)?;
+
+        let after: i32 = conn.pragma_query_value(None, "user_version", |row| row.get(0))?;
+        assert_eq!(after, 19);
+
+        let has_table: bool = conn.query_row(
+            "SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = 'user_token_refreshes')",
+            [],
+            |row| row.get(0),
+        )?;
+        assert!(has_table);
+
+        let has_index: bool = conn.query_row(
+            "SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE type = 'index' AND name = 'idx_user_token_refreshes_refreshed_at')",
+            [],
+            |row| row.get(0),
+        )?;
+        assert!(has_index);
+
+        let has_login_index: bool = conn.query_row(
+            "SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE type = 'index' AND name = 'idx_user_token_refreshes_last_login_at')",
+            [],
+            |row| row.get(0),
+        )?;
+        assert!(has_login_index);
+
+        let has_last_login: bool = conn.query_row(
+            "SELECT EXISTS(SELECT 1 FROM pragma_table_info('user_token_refreshes') WHERE name = 'last_login_at')",
+            [],
+            |row| row.get(0),
+        )?;
+        assert!(has_last_login);
+
+        let refreshed_at_not_null: i64 = conn.query_row(
+            "SELECT \"notnull\" FROM pragma_table_info('user_token_refreshes') WHERE name = 'refreshed_at'",
+            [],
+            |row| row.get(0),
+        )?;
+        assert_eq!(refreshed_at_not_null, 0);
+
+        Ok(())
+    }
+
+    #[test]
+    fn token_login_migration_upgrades_existing_refresh_rows() -> Result<()> {
+        let mut conn = Connection::open_in_memory()?;
+        apply_migrations(&mut conn, &MIGRATIONS[..17])?;
+        conn.execute_batch(
+            "CREATE TABLE user_token_refreshes (
+                user_did TEXT PRIMARY KEY REFERENCES users(did) ON DELETE CASCADE,
+                refreshed_at INTEGER NOT NULL
+            );
+            CREATE INDEX idx_user_token_refreshes_refreshed_at
+                ON user_token_refreshes(refreshed_at DESC);
+            INSERT INTO users(did, handle, created_at)
+                VALUES ('did:test:token', 'token.test', '2026-01-01T00:00:00Z');
+            INSERT INTO user_token_refreshes(user_did, refreshed_at)
+                VALUES ('did:test:token', 12345);
+            PRAGMA user_version = 18;",
+        )?;
+
+        apply_migrations(&mut conn, MIGRATIONS)?;
+        apply_migrations(&mut conn, MIGRATIONS)?;
+
+        let version: i32 = conn.pragma_query_value(None, "user_version", |row| row.get(0))?;
+        assert_eq!(version, 19);
+
+        let (refreshed_at, last_login_at): (Option<i64>, Option<i64>) = conn.query_row(
+            "SELECT refreshed_at, last_login_at FROM user_token_refreshes WHERE user_did = 'did:test:token'",
+            [],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )?;
+        assert_eq!(refreshed_at, Some(12345));
+        assert_eq!(last_login_at, None);
+
+        let has_login_index: bool = conn.query_row(
+            "SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE type = 'index' AND name = 'idx_user_token_refreshes_last_login_at')",
+            [],
+            |row| row.get(0),
+        )?;
+        assert!(has_login_index);
 
         Ok(())
     }

@@ -713,3 +713,128 @@ async fn password_reset_keeps_app_passwords_valid() {
     .await;
     assert_eq!(status, StatusCode::OK, "{session}");
 }
+
+#[tokio::test]
+async fn refresh_session_records_last_refresh_time_for_user() {
+    let db = Db::open_in_memory().unwrap();
+    let app = build_router(AppState::new(Config::from_env(), db.clone()));
+    let signup_before = chrono::Utc::now().timestamp();
+    let account = create_account(&app, "refreshclock", "refreshclock@example.test").await;
+    let signup_after = chrono::Utc::now().timestamp();
+    let did = account["did"].as_str().unwrap().to_owned();
+    let refresh = account["refreshJwt"].as_str().unwrap().to_owned();
+
+    let (refreshed_at, last_login_at): (Option<i64>, Option<i64>) = db
+        .with_conn(|conn| {
+            conn.query_row(
+                "SELECT refreshed_at, last_login_at
+                 FROM user_token_refreshes WHERE user_did = ?1",
+                [&did],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+        })
+        .unwrap();
+    assert_eq!(refreshed_at, None);
+    let signup_login = last_login_at.expect("createAccount must record last_login_at");
+    assert!(
+        (signup_before..=signup_after).contains(&signup_login),
+        "stored login time {signup_login} should be within [{signup_before}, {signup_after}]"
+    );
+
+    let before = chrono::Utc::now().timestamp();
+    let (status, refreshed) = server(&app, "refreshSession", Some(&refresh), Value::Null).await;
+    let after = chrono::Utc::now().timestamp();
+    assert_eq!(status, StatusCode::OK, "{refreshed}");
+
+    let (stored, stored_login): (i64, Option<i64>) = db
+        .with_conn(|conn| {
+            conn.query_row(
+                "SELECT refreshed_at, last_login_at
+                 FROM user_token_refreshes WHERE user_did = ?1",
+                [&did],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+        })
+        .unwrap();
+    assert!(
+        (before..=after).contains(&stored),
+        "stored refresh time {stored} should be within [{before}, {after}]"
+    );
+    assert_eq!(stored_login, Some(signup_login));
+
+    // A later refresh updates the existing mapping instead of adding another row.
+    db.with_conn(|conn| {
+        conn.execute(
+            "UPDATE user_token_refreshes SET refreshed_at = 0 WHERE user_did = ?1",
+            [&did],
+        )
+        .unwrap();
+    });
+    let next_refresh = refreshed["refreshJwt"].as_str().unwrap();
+    let (status, refreshed_again) =
+        server(&app, "refreshSession", Some(next_refresh), Value::Null).await;
+    assert_eq!(status, StatusCode::OK, "{refreshed_again}");
+
+    let (stored, stored_login, rows): (i64, Option<i64>, i64) = db
+        .with_conn(|conn| {
+            conn.query_row(
+                "SELECT refreshed_at,
+                        last_login_at,
+                        (SELECT COUNT(*) FROM user_token_refreshes WHERE user_did = ?1)
+                 FROM user_token_refreshes WHERE user_did = ?1",
+                [&did],
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+            )
+        })
+        .unwrap();
+    assert!(stored > 0, "second refresh must update the timestamp");
+    assert_eq!(stored_login, Some(signup_login));
+    assert_eq!(rows, 1, "refresh activity must keep one row per user");
+}
+
+#[tokio::test]
+async fn create_session_records_last_login_time_for_user() {
+    let db = Db::open_in_memory().unwrap();
+    let app = build_router(AppState::new(Config::from_env(), db.clone()));
+    let account = create_account(&app, "sessionclock", "sessionclock@example.test").await;
+    let did = account["did"].as_str().unwrap().to_owned();
+
+    db.with_conn(|conn| {
+        conn.execute(
+            "UPDATE user_token_refreshes SET last_login_at = 0 WHERE user_did = ?1",
+            [&did],
+        )
+        .unwrap();
+    });
+
+    let before = chrono::Utc::now().timestamp();
+    let (status, session) = server(
+        &app,
+        "createSession",
+        None,
+        json!({
+            "identifier": "sessionclock",
+            "password": "first password"
+        }),
+    )
+    .await;
+    let after = chrono::Utc::now().timestamp();
+    assert_eq!(status, StatusCode::OK, "{session}");
+
+    let (stored_login, refreshed_at): (Option<i64>, Option<i64>) = db
+        .with_conn(|conn| {
+            conn.query_row(
+                "SELECT last_login_at, refreshed_at
+                 FROM user_token_refreshes WHERE user_did = ?1",
+                [&did],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+        })
+        .unwrap();
+    let stored_login = stored_login.expect("createSession must record last_login_at");
+    assert!(
+        (before..=after).contains(&stored_login),
+        "stored login time {stored_login} should be within [{before}, {after}]"
+    );
+    assert_eq!(refreshed_at, None);
+}

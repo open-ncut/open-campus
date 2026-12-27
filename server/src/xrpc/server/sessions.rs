@@ -4,8 +4,8 @@ use crate::{
     auth::{
         AuthViewer, SCOPE_REFRESH, blob_clear_cookie_header, blob_cookie_name,
         blob_set_cookie_header, decode_any_token, extract_bearer, extract_cookie_values,
-        issue_versioned_tokens, load_session_state, normalize_handle, revoke_session,
-        try_revoke_jti, verify_password, verify_token,
+        issue_versioned_tokens, load_session_state, normalize_handle, record_token_login,
+        record_token_refresh, revoke_session, try_revoke_jti, verify_password, verify_token,
     },
     plc::resolve_plc_did_doc,
     state::AppState,
@@ -17,6 +17,7 @@ use axum::{
     http::{HeaderMap, header},
     response::{IntoResponse, Response},
 };
+use chrono::Utc;
 use rusqlite::{Connection, OptionalExtension, Row, params};
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -254,6 +255,15 @@ pub async fn create_session(
             account.tokens(&state, true, privileged, Some(&id))?
         }
     };
+    let login_did = account.did.clone();
+    let logged_in_at = Utc::now().timestamp();
+    state
+        .db
+        .write(move |conn| {
+            record_token_login(conn, &login_did, logged_in_at)?;
+            Ok(())
+        })
+        .await?;
     let cookie = blob_set_cookie_header(&state.config, &tokens.0).map_err(XrpcError::internal)?;
     Ok((
         [(header::SET_COOKIE, cookie)],
@@ -318,6 +328,15 @@ pub async fn refresh_session(
         claims.privileged,
         claims.app_password_id.as_deref(),
     )?;
+    let refresh_did = claims.sub.clone();
+    let refreshed_at = Utc::now().timestamp();
+    state
+        .db
+        .write(move |conn| {
+            record_token_refresh(conn, &refresh_did, refreshed_at)?;
+            Ok(())
+        })
+        .await?;
     let cookie = blob_set_cookie_header(&state.config, &tokens.0).map_err(XrpcError::internal)?;
     Ok((
         [(header::SET_COOKIE, cookie)],
