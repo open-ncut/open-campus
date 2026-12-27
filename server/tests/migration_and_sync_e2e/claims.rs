@@ -313,6 +313,21 @@ async fn dual_platform_smooth_migration_all_paths_e2e() {
     assert_eq!(upgraded["inherited"]["postsCount"], 2);
     assert_eq!(upgraded["inherited"]["followersCount"], 1);
     let lulu_tok = upgraded["accessJwt"].as_str().unwrap().to_string();
+    let (last_login_at, refreshed_at): (Option<i64>, Option<i64>) = db
+        .with_conn(|conn| {
+            conn.query_row(
+                "SELECT last_login_at, refreshed_at
+                 FROM user_token_refreshes WHERE user_did = ?1",
+                [&dlxy_shadow_did],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+        })
+        .unwrap();
+    assert!(
+        last_login_at.is_some_and(|ts| ts > 0),
+        "migration token issuance must record last_login_at"
+    );
+    assert_eq!(refreshed_at, None);
 
     // Verify labels transitioned from mirror-dlxy to migrated-dlxy
     let lulu_profile = json_body(

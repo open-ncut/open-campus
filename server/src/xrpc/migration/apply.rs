@@ -1,6 +1,6 @@
 use super::load_unclaimed_shadow_did;
 use crate::account_state::is_active_local_user;
-use crate::auth::issue_tokens;
+use crate::auth::{issue_tokens, record_token_login};
 use crate::db::rehome_user_data_tx;
 use crate::invite::CheckedAdmission;
 use crate::labels::{
@@ -157,6 +157,7 @@ fn apply_claim_upgrade(
 
     let stats = collect_account_stats(&tx, shadow_did);
     let did_doc = resolve_plc_did_doc(&tx, cfg, shadow_did);
+    record_token_login(&tx, shadow_did, now_dt.timestamp())?;
     tx.commit()
         .map_err(|e| XrpcError::internal(format!("commit upgrade failed: {e}")))?;
 

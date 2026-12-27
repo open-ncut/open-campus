@@ -1,5 +1,6 @@
 mod cookies;
 mod handle;
+mod refresh;
 mod revocation;
 
 pub use cookies::{
@@ -7,6 +8,7 @@ pub use cookies::{
     blob_set_cookie_header, extract_cookie_values,
 };
 pub use handle::{is_reserved_handle, normalize_handle, validate_handle, validate_handle_syntax};
+pub(crate) use refresh::{record_token_login, record_token_refresh};
 pub use revocation::{load_revoked_tokens, revoke_session, try_revoke_jti};
 
 use crate::{
