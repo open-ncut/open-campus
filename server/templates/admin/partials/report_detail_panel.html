@@ -6,8 +6,8 @@
   <div class="alert alert-error" role="alert">{{ msg }}</div>
   {% endif %}
 
-  <section class="card">
-    <h2>举报 #{{ detail.id }}</h2>
+  <section class="card report-info">
+    <h2>举报信息</h2>
     <dl class="kv-list">
       <dt>状态</dt>
       <dd>
@@ -68,7 +68,8 @@
     {% endif %}
   </section>
 
-  <section class="card">
+  {% if detail.status == "open" || detail.can_label %}
+  <section class="card actions">
     <h2>处理操作</h2>
     <div class="action-grid">
       {% if detail.can_label %}
@@ -140,6 +141,7 @@
         hx-disabled-elt="find button"
       >
         <h3>下架帖子并解决</h3>
+        <p class="muted">帖子将被下架，同时结束本次举报处理。</p>
         <input type="hidden" name="action" value="takedownPost">
         <div class="field">
           <label for="takedown-note">下架说明</label>
@@ -160,6 +162,7 @@
         hx-disabled-elt="find button"
       >
         <h3>驳回举报</h3>
+        <p class="muted">确认举报不成立后结束处理，可附上理由。</p>
         <input type="hidden" name="action" value="dismissReport">
         <div class="field">
           <label for="dismiss-note">驳回理由</label>
@@ -171,37 +174,10 @@
     </div>
   </section>
 
-  <section class="card">
+  {% endif %}
+  <section class="card history">
     <h2>关联审计记录</h2>
-    {% if detail.audit_entries.is_empty() %}
-    <p class="muted">暂无关联审计记录。</p>
-    {% else %}
-    <div class="table-wrap">
-      <table>
-        <thead>
-          <tr>
-            <th>ID</th>
-            <th>时间</th>
-            <th>操作人</th>
-            <th>动作</th>
-            <th>目标</th>
-            <th>详情</th>
-          </tr>
-        </thead>
-        <tbody>
-          {% for entry in detail.audit_entries %}
-          <tr>
-            <td>#{{ entry.id }}</td>
-            <td class="mono">{{ entry.created_at }}</td>
-            <td class="mono">{{ entry.actor }}</td>
-            <td>{{ entry.action }}</td>
-            <td class="mono">{{ entry.target }}</td>
-            <td class="mono">{{ entry.details_text }}</td>
-          </tr>
-          {% endfor %}
-        </tbody>
-      </table>
-    </div>
-    {% endif %}
+    {% let audit_entries = detail.audit_entries %}
+    {% include "admin/partials/audit_table.html" %}
   </section>
 </div>

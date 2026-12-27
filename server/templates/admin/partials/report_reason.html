@@ -1,0 +1,13 @@
+{%- match row.reason_type.as_str() -%}
+  {%- when "com.atproto.moderation.defs#reasonSpam" | "tools.ozone.report.defs#reasonMisleadingSpam" -%}垃圾信息
+  {%- when "com.atproto.moderation.defs#reasonMisleading" -%}误导信息
+  {%- when "com.atproto.moderation.defs#reasonViolation" -%}违反规则
+  {%- when "com.atproto.moderation.defs#reasonRude" -%}不当言论
+  {%- when "com.atproto.moderation.defs#reasonSexual" -%}色情内容
+  {%- when "com.atproto.moderation.defs#reasonAppeal" | "tools.ozone.report.defs#reasonAppeal" -%}申诉
+  {%- when "com.atproto.moderation.defs#reasonOther" | "tools.ozone.report.defs#reasonOther" -%}其他
+  {%- when "tools.ozone.report.defs#reasonHarassmentTargeted" -%}针对性骚扰
+  {%- when "tools.ozone.report.defs#reasonMisleadingScam" -%}诈骗
+  {%- when "tools.ozone.report.defs#reasonMisleadingImpersonation" -%}冒充他人
+  {%- when _ -%}{{ row.reason_type }}
+{%- endmatch -%}

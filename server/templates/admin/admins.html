@@ -4,7 +4,11 @@
 
 {% block content %}
 <div class="page-header">
-  <h1>管理员名单（只读）</h1>
+  <div>
+    <h1>管理员名单</h1>
+    <p>核对管理员身份、添加时间和操作来源。</p>
+  </div>
+  <span class="tag">只读</span>
 </div>
 
 <div class="alert">
@@ -12,11 +16,12 @@
 </div>
 
 <section class="card">
+  <div class="section-heading"><h2>当前管理员</h2><span class="muted">共 {{ admins.len() }} 人</span></div>
   {% if admins.is_empty() %}
-  <p class="muted">当前没有配置管理员。</p>
+  <p class="empty"><svg aria-hidden="true"><use href="#inbox"/></svg>当前没有配置管理员。</p>
   {% else %}
   <div class="table-wrap">
-    <table>
+    <table class="queue">
       <thead>
         <tr>
           <th>Handle</th>
@@ -29,11 +34,11 @@
       <tbody>
         {% for entry in admins %}
         <tr>
-          <td>{{ entry.handle }}</td>
-          <td class="mono">{{ entry.did }}</td>
-          <td>{{ entry.note.as_deref().unwrap_or("—") }}</td>
-          <td class="mono">{{ entry.created_at }}</td>
-          <td class="mono">{{ entry.created_by.as_deref().unwrap_or("—") }}</td>
+          <td data-label="Handle">{{ entry.handle }}</td>
+          <td data-label="DID" class="mono">{{ entry.did }}</td>
+          <td data-label="备注">{{ entry.note.as_deref().unwrap_or("—") }}</td>
+          <td data-label="添加时间" class="mono"><time datetime="{{ entry.created_at }}">{{ entry.created_at }}</time></td>
+          <td data-label="操作来源" class="mono">{{ entry.created_by.as_deref().unwrap_or("—") }}</td>
         </tr>
         {% endfor %}
       </tbody>

@@ -6,7 +6,7 @@
 {% endif %}
 
 {% if !issued_codes.is_empty() %}
-<section class="card">
+<section class="card issued">
   <h2>本次新签发的邀请码（仅显示一次，请妥善保存）</h2>
   <div class="table-wrap">
     <table class="queue">
@@ -22,7 +22,7 @@
         <tr>
           <td data-label="ID" class="mono">{{ item.id }}</td>
           <td data-label="邀请码" class="mono"><strong>{{ item.code }}</strong></td>
-          <td data-label="过期时间" class="mono">{{ item.expires_at }}</td>
+          <td data-label="过期时间" class="mono"><time datetime="{{ item.expires_at }}">{{ item.expires_at }}</time></td>
         </tr>
         {% endfor %}
       </tbody>
@@ -34,10 +34,10 @@
 <section class="card">
   {% if let Ok(rows) = invites %}
   {% if rows.is_empty() %}
-  <p class="muted">当前筛选下没有邀请码。</p>
+  <p class="empty"><svg aria-hidden="true"><use href="#inbox"/></svg>当前筛选下没有邀请码。</p>
   {% else %}
   <div class="table-wrap">
-    <table class="queue">
+    <table class="queue invites">
       <thead>
         <tr>
           <th>前缀</th>
@@ -68,7 +68,7 @@
           <td data-label="来源">{% if row.origin == "admin" %}管理员{% else %}用户{% endif %}</td>
           <td data-label="归属 DID" class="mono">{{ row.inviter_did.as_deref().unwrap_or("—") }}</td>
           <td data-label="周期" class="mono">{{ row.period }}</td>
-          <td data-label="过期时间" class="mono">{{ row.expires_at }}</td>
+          <td data-label="过期时间" class="mono"><time datetime="{{ row.expires_at }}">{{ row.expires_at }}</time></td>
           <td data-label="使用或撤销" class="mono">
             {% if let Some(by) = row.used_by_did %}
             已用：{{ by }}

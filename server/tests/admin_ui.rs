@@ -278,6 +278,10 @@ async fn overview_sync_status_and_htmx_partial_escape_html_and_use_no_cdn() {
     assert!(page.body.contains("北方工业大学"));
     assert!(page.body.contains("ncut-dlxy"));
     assert!(page.body.contains("dlxy-99"));
+    // The two channels can have different states even with only one enabled source.
+    assert!(page.body.contains("同步报错"));
+    assert!(page.body.contains("暂无同步时间"));
+    assert!(page.body.contains("1 个启用源"));
     assert!(!page.body.contains("<script>xss</script>"));
     assert!(
         page.body.contains("&lt;script&gt;xss") || page.body.contains("&#60;script&#62;xss"),
@@ -319,6 +323,8 @@ async fn overview_sync_status_and_htmx_partial_escape_html_and_use_no_cdn() {
     assert_eq!(partial.status, StatusCode::OK);
     assert!(!partial.body.contains("<!doctype html>"));
     assert!(partial.body.contains("ncut-dlxy"));
+    assert!(!partial.body.contains("管理导航"));
+    assert!(partial.body.contains("同步报错"));
     assert!(
         partial
             .body
@@ -332,6 +338,14 @@ async fn reports_queue_detail_and_htmx_actions_enforce_csrf_and_record_actor_did
     let r1 = insert_report(&fx.db, POST_URI, POST_CID, "刷屏广告 <b>bold</b>");
     let r2 = insert_report(&fx.db, POST2_URI, POST2_CID, "违规帖子");
     let r3 = insert_report(&fx.db, POST_URI, POST_CID, "脚本驳回测试");
+
+    fx.db.with_conn(|conn| {
+        conn.execute(
+            "UPDATE moderation_reports SET reason_type=?1 WHERE id=?2",
+            params!["custom#reason<unknown>", r3],
+        )
+        .unwrap();
+    });
 
     // Unauthenticated access to reports redirects to login.
     let unauth = send(
@@ -367,6 +381,12 @@ async fn reports_queue_detail_and_htmx_actions_enforce_csrf_and_record_actor_did
         "expected escaped report reason"
     );
     assert!(!list.body.contains("<b>bold</b>"));
+    // A translated reason retains its code. Unknown codes must remain visible and escaped.
+    assert!(list.body.contains("垃圾信息"));
+    assert!(list.body.contains("com.atproto.moderation.defs#reasonSpam"));
+    assert!(list.body.contains("custom#reason"));
+    assert!(!list.body.contains("<unknown>"));
+    assert!(list.body.contains("本页 3 条记录"));
 
     // Report detail shows post preview (escaped) and actions.
     let detail = send(

@@ -1,0 +1,46 @@
+{% if audit_entries.is_empty() %}
+<p class="empty"><svg aria-hidden="true"><use href="#inbox"/></svg>暂无审计记录。</p>
+{% else %}
+<div class="table-wrap">
+  <table class="queue audit">
+    <thead>
+      <tr>
+        <th>ID</th>
+        <th>时间</th>
+        <th>操作人</th>
+        <th>动作</th>
+        <th>目标</th>
+        <th>关联举报</th>
+        <th>详情</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for entry in audit_entries %}
+      <tr>
+        <td data-label="ID"><strong>#{{ entry.id }}</strong></td>
+        <td data-label="时间"><time datetime="{{ entry.created_at }}">{{ entry.created_at }}</time></td>
+        <td data-label="操作人" class="mono">{{ entry.actor }}</td>
+        <td data-label="动作"><span class="tag">{{ entry.action }}</span></td>
+        <td data-label="目标" class="mono">{{ entry.target }}</td>
+        <td data-label="关联举报">
+          {% if let Some(rid) = entry.report_id %}
+          <a href="/admin/ui/reports/{{ rid }}">#{{ rid }}</a>
+          {% else %}
+          <span class="muted">—</span>
+          {% endif %}
+        </td>
+        <td data-label="详情">
+          {% if entry.details_text == "—" %}—
+          {% else %}
+          <details>
+            <summary>详情</summary>
+            <pre>{{ entry.details_text }}</pre>
+          </details>
+          {% endif %}
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endif %}

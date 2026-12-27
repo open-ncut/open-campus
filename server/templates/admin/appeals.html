@@ -4,21 +4,23 @@
 
 {% block content %}
 <div class="page-header">
-  <h1>申诉队列</h1>
+  <div>
+    <h1>申诉队列</h1>
+    <p>核对申诉对象和理由。通过申诉可能会移除标签或恢复帖子。</p>
+  </div>
 </div>
 
-<nav class="tabs" aria-label="申诉状态筛选">
-  <a class="tab {% if status == "pending" %}active{% endif %}" href="/admin/ui/appeals?status=pending">待处理</a>
-  <a class="tab {% if status == "resolved" %}active{% endif %}" href="/admin/ui/appeals?status=resolved">已处理</a>
-  <a class="tab {% if status == "all" %}active{% endif %}" href="/admin/ui/appeals?status=all">全部</a>
-</nav>
-
 <section class="card">
+  <nav class="tabs" aria-label="申诉状态筛选">
+    {% for (key, name) in [("pending", "待处理"), ("resolved", "已处理"), ("all", "全部")] %}
+    <a {% if status == *key %}aria-current="page"{% endif %} href="/admin/ui/appeals?status={{ key }}">{{ name }}</a>
+    {% endfor %}
+  </nav>
   {% if appeals.is_empty() %}
-  <p class="muted">当前筛选下没有申诉记录。</p>
+  <p class="empty"><svg aria-hidden="true"><use href="#inbox"/></svg>当前筛选下没有申诉记录。</p>
   {% else %}
   <div class="table-wrap">
-    <table class="queue">
+    <table class="queue appeals">
       <thead>
         <tr>
           <th>操作 ID</th>
@@ -37,11 +39,12 @@
       </tbody>
     </table>
   </div>
-  {% if let Some(next) = next_cursor %}
-  <div class="pagination">
+  <footer class="pagination">
+    <span>本页 {{ appeals.len() }} 条记录</span>
+    {% if let Some(next) = next_cursor %}
     <a class="btn" href="/admin/ui/appeals?status={{ status }}&amp;cursor={{ next }}">下一页</a>
-  </div>
-  {% endif %}
+    {% endif %}
+  </footer>
   {% endif %}
 </section>
 {% endblock %}
