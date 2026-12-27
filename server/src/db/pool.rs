@@ -41,6 +41,7 @@ impl Db {
     fn initialize(mut conn: Connection) -> rusqlite::Result<Self> {
         conn.busy_timeout(Duration::from_secs(5))?;
         migrations::run(&mut conn)?;
+        crate::xrpc::discover::register_quality_filter(&conn)?;
         Ok(Self {
             conn: Arc::new(Mutex::new(conn)),
             readers: None,
@@ -124,6 +125,7 @@ impl ReadPool {
             let conn = Connection::open_with_flags(path, flags)?;
             conn.busy_timeout(Duration::from_secs(5))?;
             conn.pragma_update(None, "query_only", true)?;
+            crate::xrpc::discover::register_quality_filter(&conn)?;
             connections.push(conn);
         }
         Ok(Self {

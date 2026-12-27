@@ -264,6 +264,16 @@ impl Config {
             });
         let system_notice_author_did = env_str("OPEN_CAMPUS_SYSTEM_NOTICE_AUTHOR_DID")
             .unwrap_or_else(|| DEFAULT_SYSTEM_NOTICE_AUTHOR_DID.into());
+        let discover_mode = match std::env::var("OPEN_CAMPUS_DISCOVER_MODE").as_deref() {
+            Ok("chronological") => DiscoverMode::Chronological,
+            Ok("shadow") => {
+                tracing::warn!(
+                    "OPEN_CAMPUS_DISCOVER_MODE=shadow has been removed; falling back to ranked"
+                );
+                DiscoverMode::Ranked
+            }
+            _ => DiscoverMode::Ranked,
+        };
         let invite_required = std::env::var("OPEN_CAMPUS_INVITE_REQUIRED")
             .ok()
             .map(|v| parse_enabled_flag(&v))
@@ -329,20 +339,11 @@ impl Config {
             translate,
             dlxy_school_id,
             xym_school_id,
-            discover_mode: match std::env::var("OPEN_CAMPUS_DISCOVER_MODE").as_deref() {
-                Ok("chronological") => DiscoverMode::Chronological,
-                Ok("shadow") => {
-                    tracing::warn!(
-                        "OPEN_CAMPUS_DISCOVER_MODE=shadow has been removed; falling back to ranked"
-                    );
-                    DiscoverMode::Ranked
-                }
-                _ => DiscoverMode::Ranked,
-            },
+            discover_mode,
             discover_include_synced: std::env::var("OPEN_CAMPUS_DISCOVER_INCLUDE_SYNCED")
                 .ok()
                 .map(|v| parse_enabled_flag(&v))
-                .unwrap_or(false),
+                .unwrap_or(discover_mode == DiscoverMode::Ranked),
             require_login,
             invite_required,
             feed_rules: Arc::default(),

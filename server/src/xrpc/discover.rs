@@ -1,4 +1,8 @@
 mod candidates;
+mod quality;
+
+pub(super) use candidates::SYNCED_SQL;
+pub(crate) use quality::register_quality_filter;
 
 use super::{XrpcError, XrpcResult};
 use crate::{config::Config, views::PostRow};
@@ -18,8 +22,8 @@ const MAX_OLDER_ORIGINALS: usize = 1;
 const AUTHOR_GAP: usize = 3;
 const HALF_LIFE_HOURS: f64 = 16.0;
 const ORIGINAL_BONUS: f64 = 0.60;
-const EXTERNAL_ENGAGEMENT_WEIGHT: f64 = 0.30;
-const LOW_VALUE_MULTIPLIER: f64 = 0.40;
+// Even at the external cap, 0.15 * ln(31) < ORIGINAL_BONUS.
+const EXTERNAL_ENGAGEMENT_WEIGHT: f64 = 0.15;
 const AUTHOR_REPEAT_DECAY: f64 = 0.55;
 const MAX_SNAPSHOTS: usize = 512;
 const SNAPSHOT_TTL: Duration = Duration::from_secs(30 * 60);
@@ -252,7 +256,6 @@ struct Candidate {
     original: bool,
     engagement: i64,
     external_engagement: i64,
-    low_value: bool,
 }
 
 impl Candidate {
@@ -262,13 +265,7 @@ impl Candidate {
         let local_engagement = (self.engagement as f64).ln_1p();
         let external_engagement =
             EXTERNAL_ENGAGEMENT_WEIGHT * (self.external_engagement as f64).ln_1p();
-        let quality_multiplier = if self.low_value && self.engagement == 0 {
-            LOW_VALUE_MULTIPLIER
-        } else {
-            1.0
-        };
         (1.0 + original_bonus + local_engagement + external_engagement)
-            * quality_multiplier
             * (-age_hours / HALF_LIFE_HOURS).exp2()
     }
 }
@@ -373,8 +370,11 @@ fn rank(candidates: &mut [Candidate], now: DateTime<Utc>) -> Vec<String> {
     featured.sort_by(|a, b| by_effective_rank(a, b));
     let mut ordered = space_by_author(featured, &[], AUTHOR_GAP);
 
+    // When the only fresh originals are exploration picks, don't hold them
+    // behind lower-scoring mirrors just to fill the usual exploration slots.
+    let has_featured_original = ordered.iter().any(|entry| entry.post.original);
     for (entry, position) in exploration.into_iter().zip([2, 7]) {
-        let position = if position <= ordered.len() {
+        let position = if has_featured_original && position <= ordered.len() {
             position
         } else {
             ordered

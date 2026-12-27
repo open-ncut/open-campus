@@ -106,10 +106,13 @@ fn invite_required_parsing_is_case_insensitive_and_defaults_false() {
 }
 
 #[test]
-fn discover_excludes_synced_posts_unless_explicitly_enabled() {
+fn discover_defaults_to_curated_mirrors_only_in_ranked_mode() {
     let cfg = Config::from_env();
     if std::env::var_os("OPEN_CAMPUS_DISCOVER_INCLUDE_SYNCED").is_none() {
-        assert!(!cfg.discover_include_synced);
+        assert_eq!(
+            cfg.discover_include_synced,
+            cfg.discover_mode == DiscoverMode::Ranked
+        );
     }
 }
 

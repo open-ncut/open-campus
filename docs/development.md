@@ -39,7 +39,8 @@
 | `OPEN_CAMPUS_ADMIN_ORIGIN` | 未设置 | `http://localhost:8443` | 允许 SSH 隧道访问 `/admin/ui/` 的本机回环 Origin |
 | `OPEN_CAMPUS_REQUIRE_LOGIN` | `off` | `on` | 全站登录墙（匿名请求除登录/身份白名单外一律 `401`） |
 | `OPEN_CAMPUS_INVITE_REQUIRED` | `off` | `on` | 注册与迁移创建本地账号要求有效邀请码 |
-| `OPEN_CAMPUS_DISCOVER_INCLUDE_SYNCED` | `off` | `off`（恢复时设 `on`） | Discover 是否包含 dlxy/xym 同步内容；默认仅站内原创 |
+| `OPEN_CAMPUS_DISCOVER_MODE` | `ranked` | `ranked` | 发现页默认按推荐排序，`chronological` 按时间排序 |
+| `OPEN_CAMPUS_DISCOVER_INCLUDE_SYNCED` | 推荐模式 `on`，时间模式 `off` | 按模式默认 | `on` 允许登录用户在发现页看到筛选后的本校 dlxy/xym 镜像。显式设为 `off` 可恢复仅站内内容 |
 | `OPEN_CAMPUS_TRUSTED_PROXIES` | `127.0.0.1/32,::1/128` | 容器含 `10.89.0.0/24` | 受信任反代网段（从右向左剥离 `X-Forwarded-For`） |
 | `OPEN_CAMPUS_MAIL_FROM` | 未设置 | `no-reply@campus.example.edu` | 邮件发件人（配合 `OPEN_CAMPUS_RESEND_API_KEY` 或 `OPEN_CAMPUS_SENDMAIL`） |
 | `OPEN_CAMPUS_RESEND_URL` | `https://api.resend.com/emails` | 容器 `http://open-campus-edge:8081/resend/emails` | Resend 发信地址（无外网 API 容器走 edge 内部中继） |
@@ -47,3 +48,9 @@
 | `OPEN_CAMPUS_TRANSLATE_TOKEN` | 未设置 | Gemini API Key（或 Relay Bearer Token） | 翻译服务凭据（Gemini 通过 `x-goog-api-key` 请求头传递） |
 | `OPEN_CAMPUS_FFMPEG` / `_FFPROBE` | `/usr/bin/ffmpeg` / `ffprobe` | 同左 | 视频转码程序路径；缺失时自动禁用视频上传 |
 | `OPEN_CAMPUS_PUSH_WORKER_TOKEN` | 未设置 | 32 字节随机密钥 | `push-relay` 拉取 `/internal/push/*` 的凭据 |
+
+## 4. 发现页的镜像筛选
+
+推荐模式只考虑最近 48 小时的本校镜像主帖。去掉独立话题标签和裸链接后，正文至少要有 4 个文字或数字。代课、跑腿、闲置交易等主题结合接单、求购、价格、联系方式等信号判断，允许讨论这些话题。规则只读取本地文本，可能误判，不分析图片。时间模式显式开启镜像时也做同样的来源和文本筛选。
+
+推荐模式保留前 10 条中的 5 个原创优先位（候选充足时）。外站互动最多计 30 分，折算后的加分低于同一时间发布的站内原创的加分。发现页的筛选不会改动同步数据、全部动态、哆啦校圈或校园喵。可用 `cargo test -p open-campus-server --test discovery_and_ops discover` 验证。
