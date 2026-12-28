@@ -81,12 +81,13 @@ async fn run_server() -> Result<(), Box<dyn std::error::Error>> {
         .map_err(|e| format!("open database {}: {e}", cfg.db_path.display()))?;
     let state = AppState::new(cfg.clone(), db);
 
-    let app = xrpc::build_router(state)
+    let app = xrpc::build_router(state.clone())
         .layer(security::build_cors_layer(&cfg))
         .layer(TraceLayer::new_for_http());
 
     let addr: SocketAddr = format!("{}:{}", cfg.host, cfg.port).parse()?;
     let listener = tokio::net::TcpListener::bind(addr).await?;
+    state.start_post_tagger();
     info!(
         "Open Campus XRPC server listening on http://{} (public_url={}, domain={})",
         listener.local_addr()?,

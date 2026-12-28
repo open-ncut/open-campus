@@ -1,4 +1,4 @@
-use super::Candidate;
+use super::{Candidate, TAGGED_SQL};
 use crate::{
     account_state::active_local_user_sql,
     config::Config,
@@ -14,9 +14,7 @@ const RECENT_ORIGINAL: TimeDelta = TimeDelta::days(7);
 const RECENT_SYNC: TimeDelta = TimeDelta::hours(48);
 const MAX_EXTERNAL_ENGAGEMENT: i64 = 30;
 
-// Also used by chronological Discover when explicitly opted in. Source feeds
-// never call the quality filter. Rechecking here covers edits during paging.
-pub(in crate::xrpc) const SYNCED_SQL: &str = "p.source IN ('dlxy', 'xym') AND (
+pub(super) const SYNCED_SQL: &str = "p.source IN ('dlxy', 'xym') AND (
         (p.source_key IS NOT NULL AND s.enabled = 1 AND s.driver = p.source
             AND s.school_id = CASE p.source WHEN 'dlxy' THEN :dlxy ELSE :xym END
             AND (p.school_id IS NULL OR p.school_id = s.school_id))
@@ -24,7 +22,7 @@ pub(in crate::xrpc) const SYNCED_SQL: &str = "p.source IN ('dlxy', 'xym') AND (
             AND p.school_id = CASE p.source WHEN 'dlxy' THEN :dlxy ELSE :xym END
             AND COALESCE((SELECT max(legacy.enabled) FROM sync_sources legacy
                 WHERE legacy.driver = p.source AND legacy.school_id = p.school_id), 1) = 1)
-    ) AND discover_synced_ok(p.text)";
+    )";
 
 fn eligible_sql() -> String {
     let active_author = active_local_user_sql("author");
@@ -33,7 +31,8 @@ fn eligible_sql() -> String {
         AND NOT EXISTS (SELECT 1 FROM moderation_inbox_removed_posts WHERE uri = p.uri)
         AND (
             (p.source = 'local' AND p.external_id IS NULL AND {active_author})
-            OR (:include_synced AND {SYNCED_SQL})
+            OR (:tag_version IS NOT NULL AND p.reply_root_uri IS NULL
+                AND {SYNCED_SQL} AND {TAGGED_SQL})
         )"
     )
 }
@@ -121,7 +120,7 @@ pub(super) fn load(
         ":viewer": viewer,
         ":dlxy": cfg.dlxy_school_id as i64,
         ":xym": cfg.xym_school_id as i64,
-        ":include_synced": cfg.discover_include_synced,
+        ":tag_version": cfg.discover_tag_version(),
         ":anchor": now.to_rfc3339(),
         ":coarse_since": (older_since - TimeDelta::days(1)).format("%Y-%m-%d").to_string(),
         ":older_since": older_since.to_rfc3339(),
@@ -199,7 +198,7 @@ pub(super) fn history(
         ":viewer": viewer,
         ":dlxy": cfg.dlxy_school_id as i64,
         ":xym": cfg.xym_school_id as i64,
-        ":include_synced": cfg.discover_include_synced,
+        ":tag_version": cfg.discover_tag_version(),
         ":created_at": before.created_at,
         ":uri": before.uri,
         ":limit": sql_limit(limit),
@@ -310,7 +309,7 @@ pub(super) fn visible_page(
                 ":viewer": viewer,
                 ":dlxy": cfg.dlxy_school_id as i64,
                 ":xym": cfg.xym_school_id as i64,
-                ":include_synced": cfg.discover_include_synced,
+                ":tag_version": cfg.discover_tag_version(),
                 ":uris": serde_json::to_string(uris).expect("string arrays are serializable"),
                 ":sync_since": (now - RECENT_SYNC).to_rfc3339(),
                 ":limit": sql_limit(limit),

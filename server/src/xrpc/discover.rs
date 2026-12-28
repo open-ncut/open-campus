@@ -1,8 +1,7 @@
 mod candidates;
-mod quality;
+mod post_tags;
 
-pub(super) use candidates::SYNCED_SQL;
-pub(crate) use quality::register_quality_filter;
+pub(super) use post_tags::{RECENT_MIRROR_SQL, TAGGED_SQL};
 
 use super::{XrpcError, XrpcResult};
 use crate::{config::Config, views::PostRow};
@@ -370,11 +369,11 @@ fn rank(candidates: &mut [Candidate], now: DateTime<Utc>) -> Vec<String> {
     featured.sort_by(|a, b| by_effective_rank(a, b));
     let mut ordered = space_by_author(featured, &[], AUTHOR_GAP);
 
-    // When the only fresh originals are exploration picks, don't hold them
-    // behind lower-scoring mirrors just to fill the usual exploration slots.
-    let has_featured_original = ordered.iter().any(|entry| entry.post.original);
+    // Keep the exploration slots if an original already leads. An older
+    // original further down must not hold fresh picks behind weaker mirrors.
+    let original_leads = ordered.first().is_some_and(|entry| entry.post.original);
     for (entry, position) in exploration.into_iter().zip([2, 7]) {
-        let position = if has_featured_original && position <= ordered.len() {
+        let position = if original_leads && position <= ordered.len() {
             position
         } else {
             ordered

@@ -85,6 +85,10 @@ const MIGRATIONS: &[Migration] = &[
         version: 19,
         apply: |conn| conn.execute_batch(include_str!("user_token_refreshes_login.sql")),
     },
+    Migration {
+        version: 20,
+        apply: |conn| conn.execute_batch(include_str!("post_tag_cache.sql")),
+    },
 ];
 
 pub(super) fn run(conn: &mut Connection) -> Result<()> {
@@ -215,7 +219,7 @@ mod tests {
         apply_migrations(&mut conn, MIGRATIONS)?;
 
         let version: i32 = conn.pragma_query_value(None, "user_version", |row| row.get(0))?;
-        assert_eq!(version, 19);
+        assert_eq!(version, 20);
 
         let table_count: i64 = conn.query_row(
             "SELECT COUNT(*) FROM sqlite_schema
@@ -279,7 +283,7 @@ mod tests {
         apply_migrations(&mut conn, MIGRATIONS)?;
 
         let version: i32 = conn.pragma_query_value(None, "user_version", |row| row.get(0))?;
-        assert_eq!(version, 19);
+        assert_eq!(version, 20);
 
         let has_invited_by: bool = conn.query_row(
             "SELECT EXISTS(SELECT 1 FROM pragma_table_info('users') WHERE name = 'invited_by_did')",
@@ -323,7 +327,7 @@ mod tests {
         apply_migrations(&mut conn, MIGRATIONS)?;
 
         let version: i32 = conn.pragma_query_value(None, "user_version", |row| row.get(0))?;
-        assert_eq!(version, 19);
+        assert_eq!(version, 20);
 
         for col in ["revoked_by", "revoke_reason", "note"] {
             let exists: bool = conn.query_row(
@@ -362,7 +366,7 @@ mod tests {
         apply_migrations(&mut conn, MIGRATIONS)?;
 
         let after: i32 = conn.pragma_query_value(None, "user_version", |row| row.get(0))?;
-        assert_eq!(after, 19);
+        assert_eq!(after, 20);
 
         let has_table: bool = conn.query_row(
             "SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = 'admins')",
@@ -385,7 +389,7 @@ mod tests {
         apply_migrations(&mut conn, MIGRATIONS)?;
 
         let after: i32 = conn.pragma_query_value(None, "user_version", |row| row.get(0))?;
-        assert_eq!(after, 19);
+        assert_eq!(after, 20);
 
         for table in ["trusted_labelers", "labeler_audit_log"] {
             let exists: bool = conn.query_row(
@@ -418,7 +422,7 @@ mod tests {
         apply_migrations(&mut conn, MIGRATIONS)?;
 
         let after: i32 = conn.pragma_query_value(None, "user_version", |row| row.get(0))?;
-        assert_eq!(after, 19);
+        assert_eq!(after, 20);
 
         let has_table: bool = conn.query_row(
             "SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = 'user_token_refreshes')",
@@ -480,7 +484,7 @@ mod tests {
         apply_migrations(&mut conn, MIGRATIONS)?;
 
         let version: i32 = conn.pragma_query_value(None, "user_version", |row| row.get(0))?;
-        assert_eq!(version, 19);
+        assert_eq!(version, 20);
 
         let (refreshed_at, last_login_at): (Option<i64>, Option<i64>) = conn.query_row(
             "SELECT refreshed_at, last_login_at FROM user_token_refreshes WHERE user_did = 'did:test:token'",

@@ -6,6 +6,7 @@ pub(crate) mod chat;
 pub(crate) mod discover;
 mod draft;
 pub mod feed;
+mod gemini;
 pub mod graph;
 pub(crate) mod invite;
 pub(crate) mod labeler;

@@ -197,11 +197,11 @@ async fn configured_translate_uses_stdin_bearer_token_and_caches_identical_reque
     assert!(!args.contains("tr_secret_token"), "{args}");
     let headers = curl.read("headers");
     assert!(
-        headers.contains("Authorization: Bearer tr_secret_token\r\n"),
+        headers.contains("Authorization: Bearer tr_secret_token\n"),
         "{headers}"
     );
     assert!(
-        headers.contains("Content-Type: application/json\r\n"),
+        headers.contains("Content-Type: application/json\n"),
         "{headers}"
     );
     let sent_body: Value = serde_json::from_str(&curl.read("body")).unwrap();
@@ -298,7 +298,7 @@ async fn gemini_translate_sends_api_key_via_stdin_skips_thought_parts_and_caches
     assert!(!args.contains("gm_secret_key"), "{args}");
     let headers = curl.read("headers");
     assert!(
-        headers.contains("x-goog-api-key: gm_secret_key\r\n"),
+        headers.contains("x-goog-api-key: gm_secret_key\n"),
         "{headers}"
     );
     assert!(!headers.contains("Authorization: Bearer"), "{headers}");

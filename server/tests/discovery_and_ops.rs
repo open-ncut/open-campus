@@ -40,7 +40,7 @@ impl Campus {
     }
 
     fn with_synced_discover() -> Self {
-        Self::with_config(|cfg| cfg.discover_include_synced = true)
+        Self::with_config(synced_default::configure)
     }
 
     fn with_config(configure: impl FnOnce(&mut Config)) -> Self {
@@ -108,6 +108,7 @@ impl Campus {
             )
             .unwrap();
         });
+        synced_default::tag(self, uri, false);
     }
 
     async fn response(&self, path: &str, headers: &[(&str, &str)]) -> Response {
@@ -477,7 +478,7 @@ async fn discover_chronological_mode_rejects_ranked_cursor() {
     let mut c = Campus::new();
     let mut cfg = Config::from_env();
     cfg.discover_mode = DiscoverMode::Ranked;
-    cfg.discover_include_synced = true;
+    synced_default::configure(&mut cfg);
     c.app = build_router(AppState::new(cfg.clone(), c.db.clone()));
     let original = c.post(FRIEND, "original", &hours_ago(5), "原创新帖", 0);
     let mirror = c.post(VIEWER, "sync", &hours_ago(2), "本校同步", 0);
@@ -538,6 +539,7 @@ async fn discover_ranks_external_engagement_and_excludes_synced_ads() {
         100_000,
     );
     c.set_source(&dk_spam, "dlxy", Some(dlxy), None);
+    synced_default::tag(&c, &dk_spam, true);
     c.db.with_conn(|conn| {
         conn.execute(
             "INSERT INTO likes(uri,rkey,user_did,post_uri,created_at)
