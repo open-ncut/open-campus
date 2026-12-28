@@ -9,6 +9,19 @@ use tokio::{io::AsyncWriteExt, process::Command, time::timeout};
 const UPSTREAM_TIMEOUT_SECS: u64 = 15;
 const UPSTREAM_MAX_ATTEMPTS: usize = 3;
 const UPSTREAM_RETRY_DELAY_MS: [u64; 2] = [250, 750];
+const MAX_ERROR_BODY_CHARS: usize = 300;
+
+fn body_snippet(bytes: &[u8]) -> String {
+    let text = String::from_utf8_lossy(bytes);
+    let trimmed = text.trim();
+    let mut chars = trimmed.chars();
+    let snippet: String = chars.by_ref().take(MAX_ERROR_BODY_CHARS).collect();
+    if chars.next().is_some() {
+        format!("{snippet}…")
+    } else {
+        snippet
+    }
+}
 
 #[derive(Debug, Deserialize)]
 struct GeminiGenerateResponse {
@@ -104,11 +117,13 @@ async fn post_once(curl: &Path, url: &str, headers: &str, body: &[u8]) -> Result
 
     if !output.status.success() {
         let stderr = String::from_utf8_lossy(&output.stderr);
-        return Err(format!(
-            "Upstream request failed ({}): {}",
+        let msg = format!(
+            "Upstream request failed ({}): {} {}",
             output.status,
-            stderr.trim()
-        ));
+            stderr.trim(),
+            body_snippet(&output.stdout)
+        );
+        return Err(msg.trim_end().to_string());
     }
 
     Ok(output.stdout)
@@ -152,6 +167,7 @@ pub(super) async fn post_json_via_curl(
             {
                 tracing::warn!(
                     attempt = attempt + 1,
+                    %error,
                     "Upstream request failed transiently; retrying"
                 );
                 let delay_ms = UPSTREAM_RETRY_DELAY_MS.get(attempt).copied().unwrap_or(0);
@@ -223,4 +239,30 @@ pub(super) async fn generate<T: DeserializeOwned>(
         })
         .unwrap_or_default();
     serde_json::from_str(&raw_json).map_err(|error| format!("decode Gemini JSON failed: {error}"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn body_snippet_handles_empty_multibyte_and_long_inputs() {
+        assert_eq!(body_snippet(b""), "");
+        assert_eq!(body_snippet(b"  \n\t  "), "");
+
+        let short = "权限不足：API key 无效";
+        assert_eq!(body_snippet(short.as_bytes()), short);
+
+        let exact = "中".repeat(MAX_ERROR_BODY_CHARS);
+        assert_eq!(body_snippet(exact.as_bytes()), exact);
+
+        let long = "汉".repeat(MAX_ERROR_BODY_CHARS + 5);
+        let truncated = body_snippet(long.as_bytes());
+        assert_eq!(truncated.chars().count(), MAX_ERROR_BODY_CHARS + 1);
+        assert!(truncated.ends_with('…'));
+        assert_eq!(
+            truncated.strip_suffix('…'),
+            Some("汉".repeat(MAX_ERROR_BODY_CHARS).as_str())
+        );
+    }
 }

@@ -22,27 +22,59 @@ pub(in crate::xrpc) const TAGGED_SQL: &str = "EXISTS (
         AND t.hide_discover = 0 AND t.tags_json IS NOT NULL
 )";
 
+#[derive(Debug, PartialEq, Eq)]
+enum TagStep {
+    Tagged,
+    Idle,
+    Failed,
+}
+
+const IDLE_POLL: Duration = Duration::from_secs(10);
+const MAX_BACKOFF: Duration = Duration::from_secs(300);
+
+/// 10s, 20s, 40s ... capped at 5 minutes, matching the per-post cooldown.
+fn backoff(failures: u32) -> Duration {
+    IDLE_POLL
+        .saturating_mul(1 << failures.saturating_sub(1).min(5))
+        .min(MAX_BACKOFF)
+}
+
 impl AppState {
     pub fn start_post_tagger(self) {
         if self.config.discover_tagger().is_none() {
             return;
         }
         tokio::spawn(async move {
+            let mut failures = 0u32;
             loop {
-                match self.tag_next_post().await {
-                    Ok(true) => continue,
-                    Ok(false) => {}
-                    Err(error) => tracing::warn!(?error, "Post tag database operation failed"),
-                }
-                tokio::time::sleep(Duration::from_secs(10)).await;
+                let delay = match self.tag_next_post().await {
+                    Ok(TagStep::Tagged) => {
+                        failures = 0;
+                        continue;
+                    }
+                    Ok(TagStep::Idle) => {
+                        failures = 0;
+                        IDLE_POLL
+                    }
+                    Ok(TagStep::Failed) => {
+                        failures = failures.saturating_add(1);
+                        backoff(failures)
+                    }
+                    Err(error) => {
+                        tracing::warn!(?error, "Post tag database operation failed");
+                        failures = failures.saturating_add(1);
+                        backoff(failures)
+                    }
+                };
+                tokio::time::sleep(delay).await;
             }
         });
     }
 
-    async fn tag_next_post(&self) -> AppResult<bool> {
+    async fn tag_next_post(&self) -> AppResult<TagStep> {
         let cfg = &self.config;
         let Some((provider, rules)) = cfg.discover_tagger() else {
-            return Ok(false);
+            return Ok(TagStep::Idle);
         };
         let source_filter = match cfg.discover_mode {
             DiscoverMode::Ranked => SYNCED_SQL,
@@ -88,12 +120,19 @@ impl AppState {
             })
             .await?;
         let Some((uri, text_hash, text)) = job else {
-            return Ok(false);
+            return Ok(TagStep::Idle);
         };
         // No SQLite connection is held across the network request.
-        let Ok((tags, hide)) = classify(provider, rules, &text).await else {
-            tracing::warn!("Mirror classification failed, will retry after cooldown");
-            return Ok(true);
+        let (tags, hide) = match classify(provider, rules, &text).await {
+            Ok(result) => result,
+            Err(error) => {
+                tracing::warn!(
+                    %error,
+                    post_uri = %uri,
+                    "Mirror classification failed; retrying after cooldown"
+                );
+                return Ok(TagStep::Failed);
+            }
         };
         let hash = rules.version.clone();
         self.db
@@ -104,7 +143,7 @@ impl AppState {
                    AND EXISTS (SELECT 1 FROM posts WHERE uri = ?1 AND post_text_hash(text) = ?2)",
                     params![uri, text_hash, hash, tags, hide],
                 )?;
-                Ok(true)
+                Ok(TagStep::Tagged)
             })
             .await
     }
