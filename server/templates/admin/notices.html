@@ -4,24 +4,28 @@
 
 {% block content %}
 <div class="page-header">
-  <h1>发送系统通知</h1>
+  <div>
+    <h1>发送系统通知</h1>
+    <p>编辑通知内容并核对接收范围。发送后无法撤回。</p>
+  </div>
 </div>
 
 {% include "admin/partials/notice_result.html" %}
 
-<section class="card">
-  <form
-    id="notice-form"
-    method="post"
-    hx-disabled-elt="find button"
-    action="/admin/ui/notices"
-    hx-post="/admin/ui/notices"
-    hx-target="#notice-result"
-    hx-swap="outerHTML show:top"
-  >
+<form
+  id="notice-form"
+  method="post"
+  hx-disabled-elt="find button"
+  action="/admin/ui/notices"
+  hx-post="/admin/ui/notices"
+  hx-target="#notice-result"
+  hx-swap="outerHTML show:top"
+>
+  <section class="card">
+    <h2>通知内容</h2>
     <div class="field">
       <label for="notice-title">标题（最多 120 字）</label>
-      <input id="notice-title" type="text" name="title" maxlength="120" value="{{ form_title }}" required>
+      <input id="notice-title" type="text" name="title" placeholder="输入通知标题" maxlength="120" value="{{ form_title }}" required>
     </div>
     <div class="field">
       <label for="notice-level">级别</label>
@@ -36,17 +40,21 @@
     </div>
     <div class="field">
       <label for="notice-body">正文（最多 2000 字）</label>
-      <textarea id="notice-body" name="body" maxlength="2000" required>{{ form_body }}</textarea>
+      <textarea id="notice-body" name="body" placeholder="输入通知正文" maxlength="2000" required>{{ form_body }}</textarea>
     </div>
+  </section>
+  <section class="card">
+    <h2>接收范围</h2>
     <div class="field">
-      <label for="notice-recipients">指定接收人 DID（每行一个或用英文逗号分隔）</label>
-      <textarea id="notice-recipients" name="recipients" placeholder="did:plc:…">{{ form_recipients }}</textarea>
+      <label for="notice-recipients">指定接收人 DID</label>
+      <p class="muted" id="recipient-hint">每行一个，或用英文逗号分隔。</p>
+      <textarea id="notice-recipients" name="recipients" aria-describedby="recipient-hint" placeholder="did:plc:…">{{ form_recipients }}</textarea>
     </div>
     <div class="alert alert-warn">
       <label><input type="checkbox" name="confirm_all" value="true" autocomplete="off"> 全站发送，我确认向全部活跃用户发送此通知</label>
-      <div class="muted">全站发送需留空接收人。发送后无法撤回。</div>
+      <div>全站发送需留空接收人。发送后无法撤回。</div>
     </div>
     <button type="submit" class="btn-primary">发送通知</button>
-  </form>
-</section>
+  </section>
+</form>
 {% endblock %}

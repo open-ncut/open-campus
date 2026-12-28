@@ -1,37 +1,62 @@
 <!doctype html>
 <html lang="zh-CN">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  {% include "admin/partials/head.html" %}
   <meta name="htmx-config" content='{"allowEval":false,"allowScriptTags":false,"includeIndicatorStyles":false,"selfRequestsOnly":true,"attributesToSettle":["class"]}'>
   <title>{% block title %}Open Campus 管理后台{% endblock %}</title>
-  <link rel="stylesheet" href="/admin/ui/static/admin.css">
   <script src="/admin/ui/static/htmx-2.0.4.min.js" defer></script>
   <script src="/admin/ui/static/admin.js" defer></script>
 </head>
 <body>
+  {% include "admin/partials/icons.html" %}
+  {% let links = [
+    ("overview", "概览", "", "工作台"),
+    ("reports", "举报队列", "reports", "内容治理"),
+    ("appeals", "申诉队列", "appeals", ""),
+    ("audit", "审计日志", "audit", ""),
+    ("share", "分享统计", "share", "平台运营"),
+    ("notices", "系统通知", "notices", ""),
+    ("invites", "邀请码", "invites", ""),
+    ("admins", "管理员", "admins", "权限管理")
+  ] %}
+  <a class="skip" href="#main">跳到主要内容</a>
   <header class="topbar">
-    <div class="topbar-inner">
-      <nav class="nav-links" aria-label="管理导航">
-        <a class="brand" href="/admin/ui/">Open Campus 管理后台</a>
-        <a href="/admin/ui/" class="{% if nav == "overview" %}active{% endif %}">概览</a>
-        <a href="/admin/ui/reports" class="{% if nav == "reports" %}active{% endif %}">举报队列</a>
-        <a href="/admin/ui/appeals" class="{% if nav == "appeals" %}active{% endif %}">申诉队列</a>
-        <a href="/admin/ui/audit" class="{% if nav == "audit" %}active{% endif %}">审计日志</a>
-        <a href="/admin/ui/share" class="{% if nav == "share" %}active{% endif %}">分享统计</a>
-        <a href="/admin/ui/notices" class="{% if nav == "notices" %}active{% endif %}">系统通知</a>
-        <a href="/admin/ui/invites" class="{% if nav == "invites" %}active{% endif %}">邀请码</a>
-        <a href="/admin/ui/admins" class="{% if nav == "admins" %}active{% endif %}">管理员</a>
-      </nav>
-      <div class="nav-user">
-        <span>{{ admin_handle }}</span>
-        <form method="post" action="/admin/ui/logout">
-          <button type="submit">退出</button>
-        </form>
-      </div>
+    <button type="button" class="icon-btn" id="menu-button" aria-expanded="false" aria-controls="sidebar" aria-label="管理导航" hidden>
+      <svg aria-hidden="true"><use href="#menu"/></svg>
+    </button>
+    <div class="breadcrumb">
+      <a href="/admin/ui/">管理后台</a>
+      {% for (key, name, _, _) in links %}
+      {% if nav == *key %}<strong>{{ name }}</strong>{% endif %}
+      {% endfor %}
+      {% block crumb %}{% endblock %}
     </div>
+    <div class="account">
+      <span class="avatar" aria-hidden="true">{{ admin_handle.chars().next().unwrap_or('A') }}</span>
+      <div><strong>管理员</strong><span title="{{ admin_handle }}">{{ admin_handle }}</span></div>
+    </div>
+    <form method="post" action="/admin/ui/logout">
+      <button type="submit" class="icon-btn" aria-label="退出登录" title="退出登录">
+        <svg aria-hidden="true"><use href="#logout"/></svg>
+      </button>
+    </form>
   </header>
-  <main class="container">
+  <aside id="sidebar">
+    <a class="brand" href="/admin/ui/">
+      <span class="brand-mark" aria-hidden="true"></span>
+      <div>Open Campus<small>管理控制台</small></div>
+    </a>
+    <nav class="nav-links" aria-label="管理导航">
+      {% for (key, name, path, group) in links %}
+      {% if !group.is_empty() %}<h2>{{ group }}</h2>{% endif %}
+      <a href="/admin/ui/{{ path }}" {% if nav == *key %}aria-current="page"{% endif %}>
+        <svg aria-hidden="true"><use href="#{{ key }}"/></svg>{{ name }}
+      </a>
+      {% endfor %}
+    </nav>
+    <div class="sidebar-footer"><strong>OPEN CAMPUS</strong>运营与安全管理</div>
+  </aside>
+  <main class="container" id="main" tabindex="-1">
     <div id="request-error" class="alert alert-error" role="alert" hidden>请求未能正常完成。请刷新页面或检查审计日志，确认操作结果后再重试。</div>
     {% block content %}{% endblock %}
   </main>

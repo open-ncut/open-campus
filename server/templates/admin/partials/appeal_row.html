@@ -3,14 +3,14 @@
   <td data-label="申诉人" class="mono">{{ appeal.owner_did }}</td>
   <td data-label="申诉对象" class="mono">{{ appeal.subject }}</td>
   <td data-label="理由">{{ appeal.reason }}</td>
-  <td data-label="提交时间" class="mono">{{ appeal.created_at }}</td>
+  <td data-label="提交时间" class="mono"><time datetime="{{ appeal.created_at }}">{{ appeal.created_at }}</time></td>
   <td data-label="状态">
     {% if let Some(outcome) = appeal.outcome %}
     <span class="badge {% if outcome == "approved" %}badge-ok{% else %}badge-danger{% endif %}" title="{{ outcome }}">
       {% if outcome == "approved" %}已通过{% else %}已驳回{% endif %}
     </span>
     {% if let Some(at) = appeal.resolved_at %}
-    <div class="muted mono">{{ at }}</div>
+    <div class="muted mono"><time datetime="{{ at }}">{{ at }}</time></div>
     {% endif %}
     {% else %}
     <span class="badge badge-open">待处理</span>

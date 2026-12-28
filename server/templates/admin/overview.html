@@ -4,19 +4,21 @@
 
 {% block content %}
 <div class="page-header">
-  <h1>值班概览</h1>
   <div>
-    <a class="btn" href="/admin/ui/"
-      hx-get="/admin/ui/sync/status"
-      hx-target="#sync-status-panel"
-      hx-swap="innerHTML"
-      hx-indicator="#sync-loading"
-    >刷新状态</a>
-    <span id="sync-loading" class="htmx-indicator muted">刷新中…</span>
+    <h1>值班概览</h1>
+    <p>查看待处理事项与外部同步状态。</p>
   </div>
+  <a class="btn btn-primary refresh" href="/admin/ui/"
+     hx-get="/admin/ui/sync/status"
+     hx-target="#sync-status-panel"
+     hx-swap="innerHTML"
+     hx-indicator="#sync-loading">
+    <svg aria-hidden="true"><use href="#refresh"/></svg>
+    <span>刷新状态</span><span id="sync-loading" class="htmx-indicator">刷新中…</span>
+  </a>
 </div>
 
-<div id="sync-status-panel">
+<div id="sync-status-panel" aria-live="polite">
   {% include "admin/partials/sync_table.html" %}
 </div>
 {% endblock %}

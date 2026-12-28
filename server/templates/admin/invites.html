@@ -4,11 +4,17 @@
 
 {% block content %}
 <div class="page-header">
-  <h1>邀请码管理</h1>
+  <div>
+    <h1>邀请码管理</h1>
+    <p>签发新邀请码，按归属用户或状态查找历史记录。</p>
+  </div>
 </div>
 
 <section class="card">
-  <h2>签发邀请码（管理员不限量）</h2>
+  <div class="section-heading">
+    <h2>签发邀请码</h2>
+    <span class="muted">管理员不限量，每次最多 100 个</span>
+  </div>
   <form
     method="post"
     action="/admin/ui/invites/issue{{ filter_query }}"
@@ -16,33 +22,44 @@
     hx-target="#invites-panel"
     hx-swap="innerHTML show:top"
     hx-disabled-elt="find button"
-    class="inline-form"
+    class="issue-form"
   >
-    <label for="invite-count">数量</label>
-    <input id="invite-count" type="number" name="count" min="1" max="100" value="1" required>
-    <label for="invite-ttl">有效天数</label>
-    <input id="invite-ttl" type="number" name="ttl_days" min="1" max="365" value="30" required>
-    <input type="text" name="did" aria-label="签发归属用户 DID" placeholder="归属用户 DID（可选）">
-    <input type="text" name="note" aria-label="签发备注" placeholder="备注（可选）">
+    <div class="field">
+      <label for="invite-count">数量</label>
+      <input id="invite-count" type="number" name="count" min="1" max="100" value="1" required>
+    </div>
+    <div class="field">
+      <label for="invite-ttl">有效天数</label>
+      <input id="invite-ttl" type="number" name="ttl_days" min="1" max="365" value="30" required>
+    </div>
+    <div class="field">
+      <label for="invite-did">归属用户 DID（可选）</label>
+      <input id="invite-did" type="text" name="did" placeholder="did:plc:…">
+    </div>
+    <div class="field">
+      <label for="invite-note">备注（可选）</label>
+      <input id="invite-note" type="text" name="note" placeholder="填写签发用途">
+    </div>
     <button type="submit" class="btn-primary">签发</button>
   </form>
 </section>
 
-<form method="get" action="/admin/ui/invites" class="inline-form invite-filter">
-  <input type="hidden" name="status" value="{{ status }}">
-  <label for="filter-did">按归属 DID 筛选</label>
-  <input type="text" name="did" id="filter-did" value="{{ did }}" placeholder="did:plc:…">
-  <button type="submit">筛选</button>
-  <a href="/admin/ui/invites">清除筛选</a>
-  <span class="muted">最多显示最近 100 条匹配记录</span>
-</form>
-
-<nav class="tabs" aria-label="邀请码状态筛选">
-  {% for (key, name) in [("all", "全部"), ("active", "有效"), ("used", "已使用"), ("revoked", "已撤销"), ("expired", "已过期")] %}
-  <a class="tab {% if status == *key %}active{% endif %}"
-     href="/admin/ui/invites?status={{ key }}{% if !did.is_empty() %}&amp;did={{ did|urlencode_strict }}{% endif %}">{{ name }}</a>
-  {% endfor %}
-</nav>
+<section class="card invite-tools">
+  <nav class="tabs" aria-label="邀请码状态筛选">
+    {% for (key, name) in [("all", "全部"), ("active", "有效"), ("used", "已使用"), ("revoked", "已撤销"), ("expired", "已过期")] %}
+    <a {% if status == *key %}aria-current="page"{% endif %}
+       href="/admin/ui/invites?status={{ key }}{% if !did.is_empty() %}&amp;did={{ did|urlencode_strict }}{% endif %}">{{ name }}</a>
+    {% endfor %}
+  </nav>
+  <form method="get" action="/admin/ui/invites" class="inline-form invite-filter">
+    <input type="hidden" name="status" value="{{ status }}">
+    <label for="filter-did">按归属 DID 筛选</label>
+    <input type="text" name="did" id="filter-did" value="{{ did }}" placeholder="did:plc:…">
+    <button type="submit">筛选</button>
+    <a href="/admin/ui/invites">清除筛选</a>
+    <span class="muted">最多显示最近 100 条匹配记录</span>
+  </form>
+</section>
 
 <div id="invites-panel">
   {% block panel %}{% include "admin/partials/invites_panel.html" %}{% endblock %}
