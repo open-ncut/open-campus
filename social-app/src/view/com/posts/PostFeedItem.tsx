@@ -1,5 +1,5 @@
 import {memo, useMemo, useState} from 'react'
-import {PixelRatio, StyleSheet, View} from 'react-native'
+import {StyleSheet, View} from 'react-native'
 import {AtUri} from '@atproto/syntax'
 import {type ModerationDecision} from '@bsky/sdk/moderation'
 import {RichText as RichTextAPI} from '@bsky/sdk/richtext'
@@ -26,8 +26,7 @@ import {
   ThreadItemPostNumber,
   useHasThreadItemPostNumber,
 } from '#/screens/PostThread/components/ThreadItemPostNumber'
-import {atoms as a, select, useAlf, useTheme} from '#/alf'
-import {normalizeTextStyles} from '#/alf/typography'
+import {atoms as a, select, useTheme} from '#/alf'
 import {
   GalleryBleed,
   maybeApplyGalleryOffsetStyles,
@@ -42,13 +41,11 @@ import {KnownLikers} from '#/components/Post/KnownLikers'
 import {PostRepliedTo} from '#/components/Post/PostRepliedTo'
 import {ShowMoreTextButton} from '#/components/Post/ShowMoreTextButton'
 import {TranslatedPost} from '#/components/Post/Translated'
-import {useFeedPostPreview} from '#/components/Post/useFeedPostPreview'
 import {PostControls} from '#/components/PostControls'
 import {DiscoverDebug} from '#/components/PostControls/DiscoverDebug'
 import {RichText} from '#/components/RichText'
 import {SubtleHover} from '#/components/SubtleHover'
 import {Features, useAnalytics} from '#/analytics'
-import {IS_ANDROID, IS_NATIVE} from '#/env'
 import {
   type FeedItem,
   FeedItemProvider,
@@ -475,15 +472,7 @@ let FeedItemInner = ({
 }
 FeedItemInner = memo(FeedItemInner)
 
-/** Line height of feed post text (Text defaults + a.text_md), incl. OS font scale on native. */
-function useFeedPostLineHeight() {
-  const {fonts, flags} = useAlf()
-  const {lineHeight = 0} = normalizeTextStyles(
-    [a.text_sm, a.leading_snug, a.text_md],
-    {fontScale: fonts.scaleMultiplier, fontFamily: fonts.family, flags},
-  )
-  return lineHeight * (IS_NATIVE ? PixelRatio.getFontScale() : 1)
-}
+const FEED_TEXT_COLLAPSE = {over: 10, to: 8}
 
 let PostContent = ({
   post,
@@ -506,12 +495,10 @@ let PostContent = ({
   additionalPostAlerts?: AppModerationCause[]
   feedDescriptor?: string
 }): React.ReactNode => {
+  const [collapsed, setCollapsed] = useState(false)
+  const [expanded, setExpanded] = useState(false)
+  const showMore = collapsed && !expanded
   const showPostNumber = useHasThreadItemPostNumber(postNumbering)
-  const lineHeight = useFeedPostLineHeight()
-  const {textProps, showMore, expand} = useFeedPostPreview({
-    lineHeight,
-    bottomInset: IS_ANDROID && showPostNumber ? POST_NUMBER_INLINE_OFFSET : 0,
-  })
 
   return (
     <ContentHider
@@ -532,7 +519,8 @@ let PostContent = ({
               enableTags
               testID="postText"
               value={richText}
-              {...textProps}
+              collapse={expanded ? undefined : FEED_TEXT_COLLAPSE}
+              onCollapseChange={setCollapsed}
               style={[a.flex_1, a.text_md]}
               authorHandle={postAuthor.handle}
               shouldProxyLinks={true}
@@ -545,7 +533,10 @@ let PostContent = ({
             />
             {showMore && (
               <View style={[a.flex_row, a.align_center, a.gap_xs]}>
-                <ShowMoreTextButton style={[a.text_md]} onPress={expand} />
+                <ShowMoreTextButton
+                  style={[a.text_md]}
+                  onPress={() => setExpanded(true)}
+                />
                 <ThreadItemPostNumber inline={false} value={postNumbering} />
               </View>
             )}
