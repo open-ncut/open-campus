@@ -1,5 +1,5 @@
 import {memo, useMemo, useState} from 'react'
-import {StyleSheet, View} from 'react-native'
+import {PixelRatio, StyleSheet, View} from 'react-native'
 import {AtUri} from '@atproto/syntax'
 import {type ModerationDecision} from '@bsky/sdk/moderation'
 import {RichText as RichTextAPI} from '@bsky/sdk/richtext'
@@ -26,7 +26,8 @@ import {
   ThreadItemPostNumber,
   useHasThreadItemPostNumber,
 } from '#/screens/PostThread/components/ThreadItemPostNumber'
-import {atoms as a, select, useTheme} from '#/alf'
+import {atoms as a, select, useAlf, useTheme} from '#/alf'
+import {normalizeTextStyles} from '#/alf/typography'
 import {
   GalleryBleed,
   maybeApplyGalleryOffsetStyles,
@@ -47,6 +48,7 @@ import {DiscoverDebug} from '#/components/PostControls/DiscoverDebug'
 import {RichText} from '#/components/RichText'
 import {SubtleHover} from '#/components/SubtleHover'
 import {Features, useAnalytics} from '#/analytics'
+import {IS_ANDROID, IS_NATIVE} from '#/env'
 import {
   type FeedItem,
   FeedItemProvider,
@@ -473,6 +475,16 @@ let FeedItemInner = ({
 }
 FeedItemInner = memo(FeedItemInner)
 
+/** Line height of feed post text (Text defaults + a.text_md), incl. OS font scale on native. */
+function useFeedPostLineHeight() {
+  const {fonts, flags} = useAlf()
+  const {lineHeight = 0} = normalizeTextStyles(
+    [a.text_sm, a.leading_snug, a.text_md],
+    {fontScale: fonts.scaleMultiplier, fontFamily: fonts.family, flags},
+  )
+  return lineHeight * (IS_NATIVE ? PixelRatio.getFontScale() : 1)
+}
+
 let PostContent = ({
   post,
   postNumbering,
@@ -494,8 +506,12 @@ let PostContent = ({
   additionalPostAlerts?: AppModerationCause[]
   feedDescriptor?: string
 }): React.ReactNode => {
-  const {textProps, showMore, expand} = useFeedPostPreview()
   const showPostNumber = useHasThreadItemPostNumber(postNumbering)
+  const lineHeight = useFeedPostLineHeight()
+  const {textProps, showMore, expand} = useFeedPostPreview({
+    lineHeight,
+    bottomInset: IS_ANDROID && showPostNumber ? POST_NUMBER_INLINE_OFFSET : 0,
+  })
 
   return (
     <ContentHider
