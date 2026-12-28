@@ -1,3 +1,4 @@
+import {PixelRatio} from 'react-native'
 import {UITextView} from '@bsky.app/react-native-uitextview'
 
 import {logger} from '#/logger'
@@ -8,9 +9,42 @@ import {
   renderChildrenWithEmoji,
   type TextProps,
 } from '#/alf/typography'
+import {IS_NATIVE} from '#/env'
 
 export type {TextProps}
 export {Text as Span} from 'react-native'
+
+function useTextStyles(
+  style: TextProps['style'],
+  {
+    numberOfLines,
+    allowFontScaling = true,
+  }: {numberOfLines?: number; allowFontScaling?: boolean},
+) {
+  const {fonts, flags} = useAlf()
+  const t = useTheme()
+  return normalizeTextStyles(
+    [
+      a.text_sm,
+      t.atoms.text,
+      a.leading_snug,
+      web(numberOfLines === 1 && numberOfLinesClippingFix),
+      style,
+    ],
+    {
+      fontScale: allowFontScaling ? fonts.scaleMultiplier : 1,
+      fontFamily: fonts.family,
+      flags,
+    },
+  )
+}
+
+/** Rendered line height for `style`, including the OS font scale on native. */
+export function useTextLineHeight(style: TextProps['style']) {
+  const s = useTextStyles(style, {})
+  const lineHeight = s.lineHeight ?? s.fontSize ?? 0
+  return IS_NATIVE ? lineHeight * PixelRatio.getFontScale() : lineHeight
+}
 
 /**
  * Our main text component. Use this most of the time.
@@ -26,22 +60,7 @@ export function Text({
   allowFontScaling = true,
   ...rest
 }: TextProps) {
-  const {fonts, flags} = useAlf()
-  const t = useTheme()
-  const s = normalizeTextStyles(
-    [
-      a.text_sm,
-      t.atoms.text,
-      a.leading_snug,
-      web(numberOfLines === 1 && numberOfLinesClippingFix),
-      style,
-    ],
-    {
-      fontScale: allowFontScaling ? fonts.scaleMultiplier : 1,
-      fontFamily: fonts.family,
-      flags,
-    },
-  )
+  const s = useTextStyles(style, {numberOfLines, allowFontScaling})
 
   if (__DEV__) {
     if (!emoji && childHasEmoji(children)) {

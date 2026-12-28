@@ -1,4 +1,4 @@
-import {memo, useCallback, useMemo, useState} from 'react'
+import {memo, useMemo, useState} from 'react'
 import {StyleSheet, View} from 'react-native'
 import {AtUri} from '@atproto/syntax'
 import {type ModerationDecision} from '@bsky/sdk/moderation'
@@ -7,11 +7,9 @@ import {useQueryClient} from '@tanstack/react-query'
 
 import {type ReasonFeedSource} from '#/lib/api/feed/types'
 import {type FeedPostNumbering} from '#/lib/api/feed-manip'
-import {MAX_POST_LINES} from '#/lib/constants'
 import {useOpenComposer} from '#/lib/hooks/useOpenComposer'
 import {usePalette} from '#/lib/hooks/usePalette'
 import {makeProfileLink} from '#/lib/routes/links'
-import {countLines} from '#/lib/strings/helpers'
 import {
   POST_TOMBSTONE,
   type Shadow,
@@ -474,6 +472,8 @@ let FeedItemInner = ({
 }
 FeedItemInner = memo(FeedItemInner)
 
+const FEED_TEXT_COLLAPSE = {over: 10, to: 8}
+
 let PostContent = ({
   post,
   postNumbering,
@@ -495,14 +495,10 @@ let PostContent = ({
   additionalPostAlerts?: AppModerationCause[]
   feedDescriptor?: string
 }): React.ReactNode => {
-  const [limitLines, setLimitLines] = useState(
-    () => countLines(richText.text) >= MAX_POST_LINES,
-  )
+  const [collapsed, setCollapsed] = useState(false)
+  const [expanded, setExpanded] = useState(false)
+  const showMore = collapsed && !expanded
   const showPostNumber = useHasThreadItemPostNumber(postNumbering)
-
-  const onPressShowMore = useCallback(() => {
-    setLimitLines(false)
-  }, [setLimitLines])
 
   return (
     <ContentHider
@@ -523,22 +519,23 @@ let PostContent = ({
               enableTags
               testID="postText"
               value={richText}
-              numberOfLines={limitLines ? MAX_POST_LINES : undefined}
+              collapse={expanded ? undefined : FEED_TEXT_COLLAPSE}
+              onCollapseChange={setCollapsed}
               style={[a.flex_1, a.text_md]}
               authorHandle={postAuthor.handle}
               shouldProxyLinks={true}
               suffixOffset={POST_NUMBER_INLINE_OFFSET}
               suffix={
-                !limitLines && showPostNumber ? (
+                !showMore && showPostNumber ? (
                   <ThreadItemPostNumber value={postNumbering} />
                 ) : undefined
               }
             />
-            {limitLines && (
+            {showMore && (
               <View style={[a.flex_row, a.align_center, a.gap_xs]}>
                 <ShowMoreTextButton
                   style={[a.text_md]}
-                  onPress={onPressShowMore}
+                  onPress={() => setExpanded(true)}
                 />
                 <ThreadItemPostNumber inline={false} value={postNumbering} />
               </View>

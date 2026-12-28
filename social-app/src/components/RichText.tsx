@@ -8,8 +8,13 @@ import {android, atoms as a, flatten, type TextStyleProp} from '#/alf'
 import {isOnlyEmoji} from '#/alf/typography'
 import {InlineLinkText, type LinkProps} from '#/components/Link'
 import {ProfileHoverCard} from '#/components/ProfileHoverCard'
-import {Text, type TextProps} from '#/components/Typography'
-import {IS_NATIVE} from '#/env'
+import {
+  Text,
+  type TextProps,
+  useTextLineHeight,
+} from '#/components/Typography'
+import {type TextCollapse, useTextCollapse} from '#/components/useTextCollapse'
+import {IS_ANDROID, IS_NATIVE} from '#/env'
 import {
   link as appBskyRichtextFacetLink,
   mention as appBskyRichtextFacetMention,
@@ -31,6 +36,9 @@ export type RichTextProps = TextStyleProp &
     value: RichTextAPI | string
     testID?: string
     numberOfLines?: number
+    /** Clamp to `collapse.to` lines once the text renders more than `collapse.over` lines. */
+    collapse?: TextCollapse
+    onCollapseChange?: (collapsed: boolean) => void
     disableLinks?: boolean
     enableTags?: boolean
     authorHandle?: string
@@ -67,6 +75,8 @@ export function RichText({
   value,
   style,
   numberOfLines,
+  collapse,
+  onCollapseChange,
   disableLinks,
   selectable,
   enableTags = false,
@@ -101,6 +111,14 @@ export function RichText({
       ? android({paddingBottom: suffixOffset, marginBottom: -suffixOffset})
       : null
   const interactiveStyles = [plainStyles, interactiveStyle]
+  const lineHeight = useTextLineHeight(plainStyles)
+  const collapseProps = useTextCollapse({
+    collapse,
+    lineHeight,
+    bottomInset: IS_ANDROID && suffix && suffixOffset ? suffixOffset : 0,
+    onLayout,
+    onChange: onCollapseChange,
+  })
 
   if (!facets?.length) {
     if (isOnlyEmoji(text)) {
@@ -128,8 +146,8 @@ export function RichText({
         selectable={selectable}
         testID={testID}
         style={[plainStyles, suffixStyles]}
-        numberOfLines={numberOfLines}
-        onLayout={onLayout}
+        numberOfLines={collapseProps.numberOfLines ?? numberOfLines}
+        onLayout={collapseProps.onLayout}
         onTextLayout={onTextLayout}
         dataSet={WORD_WRAP}>
         {text}
@@ -216,8 +234,8 @@ export function RichText({
       selectable={selectable}
       testID={testID}
       style={[plainStyles, suffixStyles]}
-      numberOfLines={numberOfLines}
-      onLayout={onLayout}
+      numberOfLines={collapseProps.numberOfLines ?? numberOfLines}
+      onLayout={collapseProps.onLayout}
       onTextLayout={onTextLayout}
       dataSet={WORD_WRAP}>
       {els}
