@@ -15,7 +15,7 @@ import {enforceLen} from '../../src/lib/strings/helpers'
 import {detectLinkables} from '../../src/lib/strings/rich-text-detection'
 import {shortenLinks} from '../../src/lib/strings/rich-text-manip'
 import {
-  getAppOrigin,
+  BSKY_APP_HOST,
   makeRecordUri,
   toNiceDomain,
   toShareUrl,
@@ -276,8 +276,8 @@ describe('toShareUrl', () => {
   const inputs = ['https://bsky.app', '/3jk7x4irgv52r', 'item/test/123']
   const outputs = [
     'https://bsky.app',
-    `${getAppOrigin()}/3jk7x4irgv52r`,
-    `${getAppOrigin()}/item/test/123`,
+    `${BSKY_APP_HOST}/3jk7x4irgv52r`,
+    `${BSKY_APP_HOST}/item/test/123`,
   ]
 
   it('uses the deployment origin for app paths', () => {

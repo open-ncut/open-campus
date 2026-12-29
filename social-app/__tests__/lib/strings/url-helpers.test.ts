@@ -1,7 +1,7 @@
 import {describe, expect, it} from '@jest/globals'
 
 import {
-  getAppOrigin,
+  BSKY_APP_HOST,
   getChatInviteCodeFromUrl,
   isPossiblyAUrl,
   isTrustedUrl,
@@ -176,6 +176,8 @@ describe('isTrustedUrl', () => {
     ['https://docs.google.com', false],
     ['https://google.com/#', false],
     ['https://blueskywebxzendesk.com', false],
+    ['https://bsky.app.evil.com', false],
+    ['//evil.com/profile/bob.test', false],
   ]
 
   it.each(cases)('given input uri %p, returns %p', (str, expected) => {
@@ -225,7 +227,7 @@ describe('getChatInviteCodeFromUrl', () => {
 
   it('round-trips a generated invite at the deployment origin', () => {
     const url = toChatInviteUrl('abcdefghij')
-    expect(url).toBe(`${getAppOrigin()}/chat/abcdefghij`)
+    expect(url).toBe(`${BSKY_APP_HOST}/chat/abcdefghij`)
     expect(getChatInviteCodeFromUrl(url)).toBe('abcdefghij')
   })
 
@@ -239,7 +241,7 @@ describe('postUrlToAtUri', () => {
   const postUri = 'at://alice.campus.local/app.bsky.feed.post/3kabc'
 
   it('accepts copied Open Campus links with query strings and fragments', () => {
-    expect(postUrlToAtUri(`${getAppOrigin()}${path}?ref=copy#post`)).toBe(
+    expect(postUrlToAtUri(`${BSKY_APP_HOST}${path}?ref=copy#post`)).toBe(
       postUri,
     )
   })
@@ -248,16 +250,16 @@ describe('postUrlToAtUri', () => {
     expect(postUrlToAtUri(`https://bsky.app${path}`)).toBe(postUri)
     expect(
       postUrlToAtUri(
-        `${getAppOrigin()}/profile/did:web:campus.local/post/3kabc`,
+        `${BSKY_APP_HOST}/profile/did:web:campus.local/post/3kabc`,
       ),
     ).toBe('at://did:web:campus.local/app.bsky.feed.post/3kabc')
   })
 
   it('rejects other origins and invalid record paths', () => {
-    const otherSite = new URL(path, getAppOrigin())
+    const otherSite = new URL(path, BSKY_APP_HOST)
     otherSite.hostname += '.example.com'
     expect(postUrlToAtUri(otherSite.href)).toBeUndefined()
-    expect(postUrlToAtUri(`${getAppOrigin()}${path}%3Fbad`)).toBeUndefined()
+    expect(postUrlToAtUri(`${BSKY_APP_HOST}${path}%3Fbad`)).toBeUndefined()
   })
 })
 

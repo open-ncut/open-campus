@@ -37,7 +37,7 @@ import {
   type NavigationProp,
   type SearchParams,
 } from '#/lib/routes/types'
-import {getAppOrigin} from '#/lib/strings/url-helpers'
+import {BSKY_APP_HOST} from '#/lib/strings/url-helpers'
 import {listenSoftReset} from '#/state/events'
 import {
   unstableCacheProfileView,
@@ -524,7 +524,7 @@ export function SearchScreenShell({
   )
 
   const onShareSearch = useCallback(() => {
-    const url = new URL('/search', getAppOrigin())
+    const url = new URL('/search', BSKY_APP_HOST)
     if (query) url.searchParams.set('q', query)
     for (const [key, value] of Object.entries(definedFilterParams(filters))) {
       url.searchParams.set(key, value)

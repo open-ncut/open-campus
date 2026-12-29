@@ -6,25 +6,44 @@ import {isInvalidHandle} from '#/lib/strings/handles'
 import {startUriToStarterPackUri} from '#/lib/strings/starter-pack'
 import {logger} from '#/logger'
 import {OPEN_CAMPUS_CLOSED} from '#/env'
+import {router} from '#/routes'
 
-export const BSKY_APP_HOST = 'https://bsky.app'
+function escapeRegExp(str: string): string {
+  return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+}
+
+export const BSKY_APP_HOST = OPEN_CAMPUS_CLOSED
+  ? getOpenCampusWebOrigin()
+  : 'https://bsky.app'
+const BSKY_APP_URL = (() => {
+  try {
+    return new URL(BSKY_APP_HOST)
+  } catch {
+    return undefined
+  }
+})()
+export const BSKY_APP_HOSTNAME = BSKY_APP_URL?.hostname ?? 'bsky.app'
 export const BSKY_HOSTING_ENDSWITH = '.host.bsky.network'
-const BSKY_TRUSTED_HOSTS = [
-  'bsky\\.app',
-  'bsky\\.social',
-  'blueskyweb\\.xyz',
-  'blueskyweb\\.zendesk\\.com',
-  ...(__DEV__ ? ['localhost:19006', 'localhost:8100'] : []),
-]
+const BSKY_TRUSTED_HOSTS = Array.from(
+  new Set([
+    'bsky\\.app',
+    'bsky\\.social',
+    'blueskyweb\\.xyz',
+    'blueskyweb\\.zendesk\\.com',
+    ...(BSKY_APP_URL ? [escapeRegExp(BSKY_APP_URL.host)] : []),
+    ...(__DEV__ ? ['localhost:19006', 'localhost:8100'] : []),
+  ]),
+)
 
 /*
  * This will allow any BSKY_TRUSTED_HOSTS value by itself or with a subdomain.
  * It will also allow relative paths like /profile as well as #.
  */
 const TRUSTED_REGEX = new RegExp(
-  `^(http(s)?://(([\\w-]+\\.)?${BSKY_TRUSTED_HOSTS.join(
-    '|([\\w-]+\\.)?',
-  )})|/|#)`,
+  `^(?:https?://(?:[\\w-]+\\.)?(?:${BSKY_TRUSTED_HOSTS.join(
+    '|',
+  )})(?=[/?#]|$)|/(?!/)|#)`,
+  'i',
 )
 
 export function canParseUrl(url: string | URL, base?: string | URL): boolean {
@@ -95,7 +114,7 @@ export function toShareUrl(url: string): string {
      * Assigning the whole value to `pathname` would percent-encode `?` and
      * `#`, turning `/post/abc?share=sc_1` into `/post/abc%3Fshare=sc_1`.
      */
-    url = new URL(url, getAppOrigin()).toString()
+    url = new URL(url, BSKY_APP_HOST).toString()
   }
   return url
 }
@@ -133,8 +152,22 @@ export function isBlueskyHostedUrl(url: string): boolean {
   }
 }
 
+function parseBskyAppUrl(url: string): URL | undefined {
+  try {
+    const parsed = new URL(url)
+    if (
+      (parsed.protocol === 'http:' || parsed.protocol === 'https:') &&
+      parsed.origin === BSKY_APP_HOST &&
+      (parsed.pathname === '/' || isRelativeUrl(parsed.pathname))
+    ) {
+      return parsed
+    }
+  } catch {}
+}
+
 export function isBskyAppUrl(url: string): boolean {
-  return url.startsWith('https://bsky.app/')
+  const parsed = parseBskyAppUrl(url)
+  return !!parsed && router.matchPath(parsed.pathname)[0] !== 'NotFound'
 }
 
 export function isRelativeUrl(url: string): boolean {
@@ -142,44 +175,13 @@ export function isRelativeUrl(url: string): boolean {
 }
 
 export function isBskyRSSUrl(url: string): boolean {
-  return (
-    (url.startsWith('https://bsky.app/') || isRelativeUrl(url)) &&
-    /\/rss\/?$/.test(url)
-  )
-}
-
-/** Older share cards encoded the query separator into the post's record key. */
-export function repairLegacySharePath(path: string): string {
-  return path.replace(/%3F(share=)/gi, '?$1')
-}
-
-/** Only convert shared content. The same origin also serves files and entry points. */
-function getCampusContentPath(url: string): string | undefined {
-  if (!OPEN_CAMPUS_CLOSED || !/^https?:\/\//i.test(url)) return
-
-  let parsed: URL
-  try {
-    parsed = new URL(url)
-  } catch {
-    return
-  }
-  if (parsed.origin !== getAppOrigin()) return
-  const {pathname, search, hash} = parsed
-  if (
-    /^\/profile\/[^/]+(?:\/(?:post|feed)\/[^/]+)?$/i.test(pathname) ||
-    /^\/s\/[^/]+$/.test(pathname)
-  ) {
-    const href = repairLegacySharePath(pathname) + search + hash
-    // useOpenLink resolves relative RSS links against the upstream host.
-    if (!isBskyRSSUrl(href)) return href
-  }
+  return (isBskyAppUrl(url) || isRelativeUrl(url)) && /\/rss\/?$/.test(url)
 }
 
 export function isExternalUrl(url: string): boolean {
-  return (
-    isBskyRSSUrl(url) ||
-    (url.startsWith('http') && !isBskyAppUrl(url) && !getCampusContentPath(url))
-  )
+  const external = !isBskyAppUrl(url) && url.startsWith('http')
+  const rss = isBskyRSSUrl(url)
+  return external || rss
 }
 
 export function isTrustedUrl(url: string): boolean {
@@ -191,17 +193,7 @@ export function isBskyPostUrl(url: string): boolean {
 }
 
 function appRecordPathname(url: string): string {
-  try {
-    const parsed = new URL(url)
-    if (
-      (parsed.protocol === 'http:' || parsed.protocol === 'https:') &&
-      (parsed.origin === BSKY_APP_HOST ||
-        (OPEN_CAMPUS_CLOSED && parsed.origin === getAppOrigin()))
-    ) {
-      return parsed.pathname
-    }
-  } catch {}
-  return ''
+  return parseBskyAppUrl(url)?.pathname ?? ''
 }
 
 export function postUrlToAtUri(url: string): string | undefined {
@@ -232,20 +224,15 @@ export function isBskyStarterPackUrl(url: string): boolean {
 // Invite codes are 7 alphanumeric characters long, supporting up to 10 here to future-proof.
 export const CHAT_INVITE_CODE_REGEX = /^\/chat\/([a-zA-Z0-9]{7,10})$/
 
-export function getAppOrigin(): string {
-  return OPEN_CAMPUS_CLOSED ? getOpenCampusWebOrigin() : BSKY_APP_HOST
-}
-
 export function toChatInviteUrl(code: string): string {
-  return new URL(`/chat/${code}`, getAppOrigin()).toString()
+  return new URL(`/chat/${code}`, BSKY_APP_HOST).toString()
 }
 
 export function getChatInviteCodeFromUrl(url: string): string | undefined {
   if (!isRelativeUrl(url) && !/^https?:\/\//.test(url)) return undefined
   try {
-    const origin = getAppOrigin()
-    const parsed = new URL(url, origin)
-    if (parsed.origin !== origin && parsed.origin !== BSKY_APP_HOST) {
+    const parsed = new URL(url, BSKY_APP_HOST)
+    if (parsed.origin !== BSKY_APP_HOST) {
       return undefined
     }
     return parsed.pathname.match(CHAT_INVITE_CODE_REGEX)?.[1]
@@ -266,23 +253,18 @@ export function isBskyDownloadUrl(url: string): boolean {
 }
 
 export function convertBskyAppUrlIfNeeded(url: string): string {
-  if (isBskyAppUrl(url)) {
-    try {
-      const urlp = new URL(url)
-
-      if (isBskyStartUrl(url)) {
-        return startUriToStarterPackUri(urlp.pathname)
-      }
-
-      return urlp.pathname + urlp.search
-    } catch (e) {
-      console.error('Unexpected error in convertBskyAppUrlIfNeeded()', e)
+  const parsed = parseBskyAppUrl(url)
+  if (parsed && router.matchPath(parsed.pathname)[0] !== 'NotFound') {
+    if (isBskyStartUrl(url)) {
+      return startUriToStarterPackUri(parsed.pathname)
     }
+
+    return parsed.pathname + parsed.search + parsed.hash
   } else if (isShortLink(url)) {
     // We only want to do this on native, web handles the 301 for us
     return shortLinkToHref(url)
   }
-  return getCampusContentPath(url) ?? url
+  return url
 }
 
 export function listUriToHref(url: string): string {

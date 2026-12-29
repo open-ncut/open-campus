@@ -4,6 +4,7 @@ import * as WebBrowser from 'expo-web-browser'
 import {AppLink} from '@bsky.app/expo-bluesky-swiss-army'
 
 import {
+  BSKY_APP_HOSTNAME,
   createBskyAppAbsoluteUrl,
   createProxiedUrl,
   isBskyAppUrl,
@@ -87,7 +88,7 @@ export function useOpenLink({
           if (
             (destination.protocol === 'https:' ||
               destination.protocol === 'http:') &&
-            destination.hostname !== 'bsky.app'
+            destination.hostname !== BSKY_APP_HOSTNAME
           ) {
             void AppLink.tryOpen(url).then(opened => {
               if (!opened) openInBrowser()

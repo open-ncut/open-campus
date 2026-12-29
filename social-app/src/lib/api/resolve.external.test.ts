@@ -2,7 +2,7 @@ import {afterEach, beforeEach, expect, jest, test} from '@jest/globals'
 
 import {type LinkResolvers, resolveLink} from '#/lib/api/resolve'
 import {makeStarterPackLink} from '#/lib/routes/links'
-import {getAppOrigin, toShareUrl} from '#/lib/strings/url-helpers'
+import {BSKY_APP_HOST, toShareUrl} from '#/lib/strings/url-helpers'
 import {
   main as appBskyFeedGetFeedGenerator,
 } from '#/lexicons/app/bsky/feed/getFeedGenerator'
@@ -103,7 +103,7 @@ test.each([
   },
 ])('resolves shared campus $kind links as records', async fixture => {
   const url = new URL(fixture.url)
-  expect(url.origin).toBe(getAppOrigin())
+  expect(url.origin).toBe(BSKY_APP_HOST)
   url.searchParams.set('ref_src', 'share')
   const uri = `at://${did}/${fixture.collection}/${rkey}`
   const view = {cid: 'test-cid', uri}

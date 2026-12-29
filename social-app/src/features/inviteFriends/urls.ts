@@ -1,4 +1,4 @@
-import {getAppOrigin} from '#/lib/strings/url-helpers'
+import {BSKY_APP_HOST} from '#/lib/strings/url-helpers'
 
 /**
  * URL helpers for the Invite Friends share sheet (APP-2142).
@@ -17,7 +17,7 @@ function stripLeadingAt(handle: string): string {
 export function getInviteShareUrl(handle: string): string {
   const bare = stripLeadingAt(handle)
   if (!bare) return ''
-  return `${getAppOrigin()}/profile/${bare}`
+  return `${BSKY_APP_HOST}/profile/${bare}`
 }
 
 /**

@@ -9,12 +9,7 @@ import {
   type RouteParams,
   type State,
 } from '#/lib/routes/types'
-import {
-  BSKY_APP_HOST,
-  CHAT_INVITE_CODE_REGEX,
-  getAppOrigin,
-  repairLegacySharePath,
-} from '#/lib/strings/url-helpers'
+import {BSKY_APP_HOST, CHAT_INVITE_CODE_REGEX} from '#/lib/strings/url-helpers'
 import {IS_NATIVE} from '#/env'
 import {stripWidgetTopicParams} from '#/features/trendingWidget/links'
 import {router} from '#/routes'
@@ -33,11 +28,7 @@ const NATIVE_LINK_ACTION_CONFIG = {
 }
 
 export const LINKING = {
-  prefixes: [
-    'bsky://',
-    'bluesky://',
-    ...new Set([BSKY_APP_HOST, getAppOrigin()]),
-  ],
+  prefixes: ['bsky://', 'bluesky://', BSKY_APP_HOST],
 
   getPathFromState(state: State) {
     // find the current node in the navigation tree
@@ -54,7 +45,7 @@ export const LINKING = {
   getStateFromPath(rawPath: string) {
     // `useIntentHandler` has already logged a click from the widget
     const path = stripWidgetTopicParams(rawPath)
-    const [name, params] = router.matchPath(repairLegacySharePath(path))
+    const [name, params] = router.matchPath(path)
 
     // Any time we receive a url that starts with `intent/` we want to ignore it here. It will be handled in the
     // intent handler hook. We should check for the trailing slash, because if there isn't one then it isn't a valid
