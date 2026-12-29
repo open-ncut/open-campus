@@ -40,7 +40,7 @@ impl Campus {
     }
 
     fn with_synced_discover() -> Self {
-        Self::with_config(|cfg| cfg.discover_include_synced = true)
+        Self::with_config(synced_default::configure)
     }
 
     fn with_config(configure: impl FnOnce(&mut Config)) -> Self {
@@ -108,6 +108,7 @@ impl Campus {
             )
             .unwrap();
         });
+        synced_default::tag(self, uri, false);
     }
 
     async fn response(&self, path: &str, headers: &[(&str, &str)]) -> Response {
@@ -477,7 +478,7 @@ async fn discover_chronological_mode_rejects_ranked_cursor() {
     let mut c = Campus::new();
     let mut cfg = Config::from_env();
     cfg.discover_mode = DiscoverMode::Ranked;
-    cfg.discover_include_synced = true;
+    synced_default::configure(&mut cfg);
     c.app = build_router(AppState::new(cfg.clone(), c.db.clone()));
     let original = c.post(FRIEND, "original", &hours_ago(5), "原创新帖", 0);
     let mirror = c.post(VIEWER, "sync", &hours_ago(2), "本校同步", 0);
@@ -507,7 +508,7 @@ async fn discover_chronological_mode_rejects_ranked_cursor() {
 mod synced_default;
 
 #[tokio::test]
-async fn discover_ranks_external_engagement_and_demotes_low_value_synced_posts() {
+async fn discover_ranks_external_engagement_and_excludes_synced_ads() {
     let c = Campus::with_synced_discover();
     let school = Config::from_env().xym_school_id as i64;
     let dlxy = Config::from_env().dlxy_school_id as i64;
@@ -535,18 +536,23 @@ async fn discover_ranks_external_engagement_and_demotes_low_value_synced_posts()
         "dk-spam",
         &hours_ago(0),
         "找明天56节dk女 有偿",
-        0,
+        100_000,
     );
     c.set_source(&dk_spam, "dlxy", Some(dlxy), None);
+    synced_default::tag(&c, &dk_spam, true);
+    c.db.with_conn(|conn| {
+        conn.execute(
+            "INSERT INTO likes(uri,rkey,user_did,post_uri,created_at)
+             VALUES ('like-ad','like-ad',?1,?2,?3)",
+            params![VIEWER, dk_spam, hours_ago(0)],
+        )
+        .unwrap();
+    });
 
     let ranked = c.get(DISCOVER, true).await;
     assert_eq!(
         feed_uris(&ranked),
-        [
-            hot_synced.as_str(),
-            normal_synced.as_str(),
-            dk_spam.as_str()
-        ]
+        [hot_synced.as_str(), normal_synced.as_str()]
     );
 }
 

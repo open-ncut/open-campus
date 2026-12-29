@@ -5,6 +5,23 @@ use std::path::Path;
 use std::sync::{Arc, Condvar, Mutex, PoisonError};
 use std::time::Duration;
 
+// Both the worker and every Discover read compare the current body, including
+// edits made by the separate sync process while a snapshot is in use.
+fn register_text_hash(conn: &Connection) -> rusqlite::Result<()> {
+    use rusqlite::functions::FunctionFlags;
+    use sha2::{Digest, Sha256};
+    conn.create_scalar_function(
+        "post_text_hash",
+        1,
+        FunctionFlags::SQLITE_UTF8 | FunctionFlags::SQLITE_DETERMINISTIC,
+        |ctx| {
+            Ok(hex::encode(Sha256::digest(
+                ctx.get_raw(0).as_str()?.as_bytes(),
+            )))
+        },
+    )
+}
+
 #[derive(Clone)]
 pub struct Db {
     conn: Arc<Mutex<Connection>>,
@@ -41,6 +58,7 @@ impl Db {
     fn initialize(mut conn: Connection) -> rusqlite::Result<Self> {
         conn.busy_timeout(Duration::from_secs(5))?;
         migrations::run(&mut conn)?;
+        register_text_hash(&conn)?;
         Ok(Self {
             conn: Arc::new(Mutex::new(conn)),
             readers: None,
@@ -124,6 +142,7 @@ impl ReadPool {
             let conn = Connection::open_with_flags(path, flags)?;
             conn.busy_timeout(Duration::from_secs(5))?;
             conn.pragma_update(None, "query_only", true)?;
+            register_text_hash(&conn)?;
             connections.push(conn);
         }
         Ok(Self {

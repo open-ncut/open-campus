@@ -1,10 +1,12 @@
 mod feeds;
+mod post_tags;
 #[cfg(test)]
 mod tests;
 
 pub use campus_core::feeds::{DEFAULT_DLXY_SCHOOL_ID, DEFAULT_XYM_SCHOOL_ID};
 pub use campus_core::plc::{DEFAULT_JWT_SECRET, derive_kek_from_secret};
 pub(crate) use feeds::{FeedSort, FeedSpec};
+pub(crate) use post_tags::PostTags;
 use std::{collections::BTreeMap, path::PathBuf, str::FromStr, sync::Arc};
 
 /// Default author DID for admin-sent system notices (official Open Campus account).
@@ -82,6 +84,17 @@ pub struct TranslateConfig {
     pub token: Option<String>,
     /// Program used to POST to the translation endpoint.
     pub curl: PathBuf,
+}
+
+impl TranslateConfig {
+    pub(crate) fn gemini_key(&self) -> Option<&str> {
+        self.token.as_deref().map(str::trim).filter(|key| {
+            self.provider == TranslateProvider::Gemini
+                && !self.url.trim().is_empty()
+                && !key.is_empty()
+                && !key.contains(['\r', '\n'])
+        })
+    }
 }
 
 impl std::fmt::Debug for TranslateConfig {
@@ -165,6 +178,7 @@ pub struct Config {
     pub xym_school_id: u64,
     pub discover_mode: DiscoverMode,
     pub discover_include_synced: bool,
+    post_tags: Option<Arc<PostTags>>,
     pub require_login: RequireLogin,
     pub invite_required: bool,
     pub(crate) feed_rules: Arc<BTreeMap<String, FeedSpec>>,
@@ -264,12 +278,22 @@ impl Config {
             });
         let system_notice_author_did = env_str("OPEN_CAMPUS_SYSTEM_NOTICE_AUTHOR_DID")
             .unwrap_or_else(|| DEFAULT_SYSTEM_NOTICE_AUTHOR_DID.into());
+        let discover_mode = match std::env::var("OPEN_CAMPUS_DISCOVER_MODE").as_deref() {
+            Ok("chronological") => DiscoverMode::Chronological,
+            Ok("shadow") => {
+                tracing::warn!(
+                    "OPEN_CAMPUS_DISCOVER_MODE=shadow has been removed; falling back to ranked"
+                );
+                DiscoverMode::Ranked
+            }
+            _ => DiscoverMode::Ranked,
+        };
         let invite_required = std::env::var("OPEN_CAMPUS_INVITE_REQUIRED")
             .ok()
             .map(|v| parse_enabled_flag(&v))
             .unwrap_or(is_production);
 
-        Self {
+        let mut cfg = Self {
             host,
             port,
             public_url: public_url.trim_end_matches('/').to_string(),
@@ -329,24 +353,25 @@ impl Config {
             translate,
             dlxy_school_id,
             xym_school_id,
-            discover_mode: match std::env::var("OPEN_CAMPUS_DISCOVER_MODE").as_deref() {
-                Ok("chronological") => DiscoverMode::Chronological,
-                Ok("shadow") => {
-                    tracing::warn!(
-                        "OPEN_CAMPUS_DISCOVER_MODE=shadow has been removed; falling back to ranked"
-                    );
-                    DiscoverMode::Ranked
-                }
-                _ => DiscoverMode::Ranked,
-            },
+            discover_mode,
             discover_include_synced: std::env::var("OPEN_CAMPUS_DISCOVER_INCLUDE_SYNCED")
                 .ok()
                 .map(|v| parse_enabled_flag(&v))
-                .unwrap_or(false),
+                .unwrap_or(discover_mode == DiscoverMode::Ranked),
+            post_tags: None,
             require_login,
             invite_required,
             feed_rules: Arc::default(),
+        };
+        if let Some(path) = env_str("OPEN_CAMPUS_POST_TAGS")
+            && let Err(error) = std::fs::read_to_string(path)
+                .map_err(|e| e.to_string())
+                .and_then(|contents| cfg.set_post_tags(&contents))
+        {
+            tracing::warn!(%error, "Post tags unavailable, disabling Discover mirrors");
         }
+        cfg.discover_include_synced = cfg.discover_tag_version().is_some();
+        cfg
     }
 
     pub(crate) fn local_development(&self) -> bool {

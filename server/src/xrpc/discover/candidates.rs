@@ -1,4 +1,4 @@
-use super::Candidate;
+use super::{Candidate, TAGGED_SQL};
 use crate::{
     account_state::active_local_user_sql,
     config::Config,
@@ -14,6 +14,16 @@ const RECENT_ORIGINAL: TimeDelta = TimeDelta::days(7);
 const RECENT_SYNC: TimeDelta = TimeDelta::hours(48);
 const MAX_EXTERNAL_ENGAGEMENT: i64 = 30;
 
+pub(super) const SYNCED_SQL: &str = "p.source IN ('dlxy', 'xym') AND (
+        (p.source_key IS NOT NULL AND s.enabled = 1 AND s.driver = p.source
+            AND s.school_id = CASE p.source WHEN 'dlxy' THEN :dlxy ELSE :xym END
+            AND (p.school_id IS NULL OR p.school_id = s.school_id))
+        OR (p.source_key IS NULL
+            AND p.school_id = CASE p.source WHEN 'dlxy' THEN :dlxy ELSE :xym END
+            AND COALESCE((SELECT max(legacy.enabled) FROM sync_sources legacy
+                WHERE legacy.driver = p.source AND legacy.school_id = p.school_id), 1) = 1)
+    )";
+
 fn eligible_sql() -> String {
     let active_author = active_local_user_sql("author");
     format!(
@@ -21,15 +31,8 @@ fn eligible_sql() -> String {
         AND NOT EXISTS (SELECT 1 FROM moderation_inbox_removed_posts WHERE uri = p.uri)
         AND (
             (p.source = 'local' AND p.external_id IS NULL AND {active_author})
-            OR (:include_synced AND p.source IN ('dlxy', 'xym') AND (
-                (p.source_key IS NOT NULL AND s.enabled = 1 AND s.driver = p.source
-                    AND s.school_id = CASE p.source WHEN 'dlxy' THEN :dlxy ELSE :xym END
-                    AND (p.school_id IS NULL OR p.school_id = s.school_id))
-                OR (p.source_key IS NULL
-                    AND p.school_id = CASE p.source WHEN 'dlxy' THEN :dlxy ELSE :xym END
-                    AND COALESCE((SELECT max(legacy.enabled) FROM sync_sources legacy
-                        WHERE legacy.driver = p.source AND legacy.school_id = p.school_id), 1) = 1)
-            ))
+            OR (:tag_version IS NOT NULL AND p.reply_root_uri IS NULL
+                AND {SYNCED_SQL} AND {TAGGED_SQL})
         )"
     )
 }
@@ -51,10 +54,11 @@ static CANDIDATES_SQL: LazyLock<String> = LazyLock::new(|| {
             SELECT p.uri, p.author_did, p.created_at, p.source, p.text, p.facets_json,
                 ({HAS_MEDIA}) AS has_media, p.external_like_count
             FROM posts p {SOURCE_JOINS}
-            WHERE p.created_at >= :coarse_since AND {eligible} AND {VISIBLE_AUTHOR}
+            WHERE p.created_at >= :coarse_since AND {VISIBLE_AUTHOR}
                 AND julianday(p.created_at) BETWEEN
                     julianday(CASE WHEN p.source = 'local' THEN :older_since ELSE :sync_since END)
                     AND julianday(:anchor)
+                AND {eligible}
          ),
          actions(post_uri, did, weight) AS (
             SELECT c.uri, l.user_did, 1 FROM candidates c JOIN likes l ON l.post_uri = c.uri
@@ -116,7 +120,7 @@ pub(super) fn load(
         ":viewer": viewer,
         ":dlxy": cfg.dlxy_school_id as i64,
         ":xym": cfg.xym_school_id as i64,
-        ":include_synced": cfg.discover_include_synced,
+        ":tag_version": cfg.discover_tag_version(),
         ":anchor": now.to_rfc3339(),
         ":coarse_since": (older_since - TimeDelta::days(1)).format("%Y-%m-%d").to_string(),
         ":older_since": older_since.to_rfc3339(),
@@ -150,48 +154,10 @@ pub(super) fn load(
                 original,
                 engagement: row.get(7)?,
                 external_engagement: row.get(8)?,
-                low_value: !local && is_low_value_synced(text),
             });
         }
     }
     Ok(candidates)
-}
-
-const LOW_VALUE_KEYWORDS: &[&str] = &[
-    "代课",
-    "代写",
-    "d写",
-    "d课",
-    "刷课",
-    "跑腿",
-    "代取",
-    "清灰",
-    "包作业",
-    "收门票",
-    "出门票",
-    "交换人生",
-];
-
-fn is_low_value_synced(text: &str) -> bool {
-    let lower = text.to_lowercase();
-    LOW_VALUE_KEYWORDS.iter().any(|kw| lower.contains(kw))
-        || contains_standalone_ascii_token(&lower, "dk")
-}
-
-fn contains_standalone_ascii_token(haystack: &str, token: &str) -> bool {
-    let bytes = haystack.as_bytes();
-    let mut start = 0;
-    while let Some(rel) = haystack[start..].find(token) {
-        let idx = start + rel;
-        let end = idx + token.len();
-        let left_ok = idx == 0 || !bytes[idx - 1].is_ascii_alphabetic();
-        let right_ok = end == bytes.len() || !bytes[end].is_ascii_alphabetic();
-        if left_ok && right_ok {
-            return true;
-        }
-        start = idx + 1;
-    }
-    false
 }
 
 pub(super) struct HistoryKey {
@@ -232,7 +198,7 @@ pub(super) fn history(
         ":viewer": viewer,
         ":dlxy": cfg.dlxy_school_id as i64,
         ":xym": cfg.xym_school_id as i64,
-        ":include_synced": cfg.discover_include_synced,
+        ":tag_version": cfg.discover_tag_version(),
         ":created_at": before.created_at,
         ":uri": before.uri,
         ":limit": sql_limit(limit),
@@ -298,15 +264,17 @@ fn has_body(text: &str, facets: Option<&str>) -> bool {
 }
 
 fn has_unlinked_words(text: &str) -> bool {
-    text.split_whitespace().any(|word| {
-        let word = word.trim_matches(|ch: char| {
-            ch.is_ascii_punctuation() || "「」『』（）《》，。！？：；".contains(ch)
-        });
-        !word.is_empty()
-            && !word.to_ascii_lowercase().starts_with("www.")
-            && !url::Url::parse(word)
-                .is_ok_and(|uri| matches!(uri.scheme(), "http" | "https" | "at") && uri.has_host())
-    })
+    text.split_whitespace().any(is_unlinked_word)
+}
+
+pub(super) fn is_unlinked_word(word: &str) -> bool {
+    let word = word.trim_matches(|ch: char| {
+        ch.is_ascii_punctuation() || "「」『』（）《》，。！？：；".contains(ch)
+    });
+    !word.is_empty()
+        && !word.to_ascii_lowercase().starts_with("www.")
+        && !url::Url::parse(word)
+            .is_ok_and(|uri| matches!(uri.scheme(), "http" | "https" | "at") && uri.has_host())
 }
 
 static VISIBLE_PAGE_SQL: LazyLock<String> = LazyLock::new(|| {
@@ -341,7 +309,7 @@ pub(super) fn visible_page(
                 ":viewer": viewer,
                 ":dlxy": cfg.dlxy_school_id as i64,
                 ":xym": cfg.xym_school_id as i64,
-                ":include_synced": cfg.discover_include_synced,
+                ":tag_version": cfg.discover_tag_version(),
                 ":uris": serde_json::to_string(uris).expect("string arrays are serializable"),
                 ":sync_since": (now - RECENT_SYNC).to_rfc3339(),
                 ":limit": sql_limit(limit),

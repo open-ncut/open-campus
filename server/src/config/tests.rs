@@ -106,10 +106,19 @@ fn invite_required_parsing_is_case_insensitive_and_defaults_false() {
 }
 
 #[test]
-fn discover_excludes_synced_posts_unless_explicitly_enabled() {
+fn discover_defaults_require_ranked_mode_and_configured_gemini_tags() {
     let cfg = Config::from_env();
     if std::env::var_os("OPEN_CAMPUS_DISCOVER_INCLUDE_SYNCED").is_none() {
-        assert!(!cfg.discover_include_synced);
+        assert_eq!(
+            cfg.discover_include_synced,
+            cfg.discover_mode == DiscoverMode::Ranked
+                && cfg.post_tags.is_some()
+                && cfg
+                    .translate
+                    .as_ref()
+                    .and_then(TranslateConfig::gemini_key)
+                    .is_some()
+        );
     }
 }
 
@@ -188,5 +197,19 @@ fn validate_security_requires_loopback_admin_origin() {
             cfg.validate_security().is_err(),
             "expected non-loopback or invalid origin {invalid} to fail validate_security"
         );
+    }
+}
+
+#[test]
+fn discover_rejects_empty_tags_and_unknown_hiding_rules() {
+    let mut cfg = Config::from_env();
+    for invalid in [
+        "[tags]",
+        "[tags.ad]\ndescription = ' '",
+        "[tags.ad]\ndescription = 'ad'\nhide_in = ['all']",
+        "[tags.ad]\ndescription = 'ad'\nhide_on = ['discover']",
+    ] {
+        assert!(cfg.set_post_tags(invalid).is_err());
+        assert!(cfg.post_tags.is_none());
     }
 }
