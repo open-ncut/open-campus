@@ -148,10 +148,38 @@ export function isBskyRSSUrl(url: string): boolean {
   )
 }
 
+/** Older share cards encoded the query separator into the post's record key. */
+export function repairLegacySharePath(path: string): string {
+  return path.replace(/%3F(share=)/gi, '?$1')
+}
+
+/** Only convert shared content. The same origin also serves files and entry points. */
+function getCampusContentPath(url: string): string | undefined {
+  if (!OPEN_CAMPUS_CLOSED || !/^https?:\/\//i.test(url)) return
+
+  let parsed: URL
+  try {
+    parsed = new URL(url)
+  } catch {
+    return
+  }
+  if (parsed.origin !== getAppOrigin()) return
+  const {pathname, search, hash} = parsed
+  if (
+    /^\/profile\/[^/]+(?:\/(?:post|feed)\/[^/]+)?$/i.test(pathname) ||
+    /^\/s\/[^/]+$/.test(pathname)
+  ) {
+    const href = repairLegacySharePath(pathname) + search + hash
+    // useOpenLink resolves relative RSS links against the upstream host.
+    if (!isBskyRSSUrl(href)) return href
+  }
+}
+
 export function isExternalUrl(url: string): boolean {
-  const external = !isBskyAppUrl(url) && url.startsWith('http')
-  const rss = isBskyRSSUrl(url)
-  return external || rss
+  return (
+    isBskyRSSUrl(url) ||
+    (url.startsWith('http') && !isBskyAppUrl(url) && !getCampusContentPath(url))
+  )
 }
 
 export function isTrustedUrl(url: string): boolean {
@@ -254,7 +282,7 @@ export function convertBskyAppUrlIfNeeded(url: string): string {
     // We only want to do this on native, web handles the 301 for us
     return shortLinkToHref(url)
   }
-  return url
+  return getCampusContentPath(url) ?? url
 }
 
 export function listUriToHref(url: string): string {

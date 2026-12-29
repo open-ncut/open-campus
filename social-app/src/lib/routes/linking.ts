@@ -13,6 +13,7 @@ import {
   BSKY_APP_HOST,
   CHAT_INVITE_CODE_REGEX,
   getAppOrigin,
+  repairLegacySharePath,
 } from '#/lib/strings/url-helpers'
 import {IS_NATIVE} from '#/env'
 import {stripWidgetTopicParams} from '#/features/trendingWidget/links'
@@ -53,13 +54,7 @@ export const LINKING = {
   getStateFromPath(rawPath: string) {
     // `useIntentHandler` has already logged a click from the widget
     const path = stripWidgetTopicParams(rawPath)
-    /*
-     * Share cards shipped before the query-string fix wrote `?share=...` into
-     * the rkey path segment. Repair those deep links so already-shared cards
-     * still open the post and attribute the scan.
-     */
-    const repairedPath = path.replace(/%3F(share=)/gi, '?$1')
-    const [name, params] = router.matchPath(repairedPath)
+    const [name, params] = router.matchPath(repairLegacySharePath(path))
 
     // Any time we receive a url that starts with `intent/` we want to ignore it here. It will be handled in the
     // intent handler hook. We should check for the trailing slash, because if there isn't one then it isn't a valid
