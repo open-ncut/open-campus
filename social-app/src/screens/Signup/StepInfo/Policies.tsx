@@ -4,7 +4,7 @@ import {msg} from '@lingui/core/macro'
 import {useLingui} from '@lingui/react'
 import {Trans} from '@lingui/react/macro'
 
-import {DEFAULT_SERVICE, getOpenCampusWebUrl, webLinks} from '#/lib/constants'
+import {DEFAULT_SERVICE, webLinks} from '#/lib/constants'
 import {atoms as a, useTheme} from '#/alf'
 import {Admonition} from '#/components/Admonition'
 import {InlineLinkText} from '#/components/Link'
@@ -33,14 +33,16 @@ export const Policies = ({
     return (
       <Text style={[a.leading_snug, t.atoms.text_contrast_medium]}>
         <InlineLinkText
+          external
           label={_(msg`Terms of Service`)}
-          to={getOpenCampusWebUrl(webLinks.tos)}>
+          to={webLinks.tos}>
           <Trans>Terms of Service</Trans>
         </InlineLinkText>
         {' ∙ '}
         <InlineLinkText
+          external
           label={_(msg`Privacy Policy`)}
-          to={getOpenCampusWebUrl(webLinks.privacy)}>
+          to={webLinks.privacy}>
           <Trans>Privacy Policy</Trans>
         </InlineLinkText>
       </Text>

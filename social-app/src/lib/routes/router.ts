@@ -22,7 +22,13 @@ export class Router<T extends Record<string, any>> {
     }
   }
 
-  matchPath(path: string): [string, RouteParams] {
+  matchPath(rawPath: string): [string, RouteParams] {
+    /*
+     * Share cards shipped before the query-string fix wrote `?share=...` into
+     * the rkey path segment. Repair those links here so both deep links and
+     * in-app link clicks open the post and attribute the scan.
+     */
+    const path = rawPath.replace(/%3F(share=)/gi, '?$1')
     let name = 'NotFound'
     let params: RouteParams = {}
     for (const [screenName, route] of this.routes) {

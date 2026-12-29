@@ -6,7 +6,7 @@ import Animated, {FadeIn, LayoutAnimationConfig} from 'react-native-reanimated'
 import {tokens} from '@bsky.app/alf'
 import {Trans, useLingui} from '@lingui/react/macro'
 
-import {FEEDBACK_FORM_URL, getOpenCampusWebUrl} from '#/lib/constants'
+import {FEEDBACK_FORM_URL} from '#/lib/constants'
 import {logger} from '#/logger'
 import {useServiceQuery} from '#/state/queries/service'
 import {useStarterPackQuery} from '#/state/queries/starter-packs'
@@ -31,10 +31,8 @@ import {InlineLinkText} from '#/components/Link'
 import {ScreenTransition} from '#/components/ScreenTransition'
 import {Text} from '#/components/Typography'
 import {useAnalytics} from '#/analytics'
-import {GCP_PROJECT_ID, IS_ANDROID, OPEN_CAMPUS_CLOSED} from '#/env'
-import {
-  main as appBskyGraphStarterpack,
-} from '#/lexicons/app/bsky/graph/starterpack'
+import {GCP_PROJECT_ID, IS_ANDROID} from '#/env'
+import {main as appBskyGraphStarterpack} from '#/lexicons/app/bsky/graph/starterpack'
 import * as bsky from '#/types/bsky'
 
 export function Signup({onPressBack}: {onPressBack: () => void}) {
@@ -239,12 +237,9 @@ export function Signup({onPressBack}: {onPressBack: () => void}) {
                           ]}>
                           <Trans>Having trouble?</Trans>{' '}
                           <InlineLinkText
+                            external
                             label={l`Contact support`}
-                            to={
-                              OPEN_CAMPUS_CLOSED
-                                ? getOpenCampusWebUrl(FEEDBACK_FORM_URL)
-                                : FEEDBACK_FORM_URL
-                            }
+                            to={FEEDBACK_FORM_URL}
                             style={[!gtMobile && a.text_md]}>
                             <Trans>Contact support</Trans>
                           </InlineLinkText>

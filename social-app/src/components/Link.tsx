@@ -25,7 +25,9 @@ import {
   getChatInviteCodeFromUrl,
   isBskyDownloadUrl,
   isExternalUrl,
+  isRelativeUrl,
   linkRequiresWarning,
+  toBskyAppUrl,
 } from '#/lib/strings/url-helpers'
 import {useInAppBrowser} from '#/state/preferences/in-app-browser'
 import {atoms as a, flatten, type TextStyleProp, useTheme, web} from '#/alf'
@@ -86,6 +88,12 @@ type BaseLinkProps = {
   shareOnLongPress?: boolean
 
   /**
+   * Open in a new tab on web or the browser on native, even when `to` points
+   * to an in-app route (e.g. policy links inside an in-progress form).
+   */
+  external?: boolean
+
+  /**
    * Whether the link should be opened through the redirect proxy.
    */
   shouldProxy?: boolean
@@ -122,6 +130,7 @@ export function useLink({
   onLongPress: outerOnLongPress,
   shareOnLongPress,
   overridePresentation,
+  external,
   shouldProxy,
   preferNativeApp,
 }: BaseLinkProps & {
@@ -131,14 +140,20 @@ export function useLink({
 }) {
   const navigation = useNavigationDeduped()
   const href = useMemo(() => {
-    return typeof to === 'string'
-      ? convertBskyAppUrlIfNeeded(sanitizeUrl(to))
-      : to.screen
-        ? router.matchName(to.screen)?.build(to.params)
-        : to.href
-          ? convertBskyAppUrlIfNeeded(sanitizeUrl(to.href))
-          : undefined
-  }, [to])
+    const raw =
+      typeof to === 'string'
+        ? sanitizeUrl(to)
+        : to.screen
+          ? router.matchName(to.screen)?.build(to.params)
+          : to.href
+            ? sanitizeUrl(to.href)
+            : undefined
+    if (!raw) return undefined
+    if (external) {
+      return raw === '/' || isRelativeUrl(raw) ? toBskyAppUrl(raw) : raw
+    }
+    return convertBskyAppUrlIfNeeded(raw)
+  }, [to, external])
 
   if (!href) {
     throw new Error(
@@ -146,7 +161,7 @@ export function useLink({
     )
   }
 
-  const isExternal = isExternalUrl(href)
+  const isExternal = Boolean(external) || isExternalUrl(href)
   const {linkWarningDialogControl} = useGlobalDialogsControlContext()
   const openLink = useOpenLink({preferNativeApp})
   const groupChatJoinIntent = useGroupChatJoinIntent()
@@ -333,6 +348,7 @@ export function Link({
   onPress: outerOnPress,
   onLongPress: outerOnLongPress,
   download,
+  external,
   shouldProxy,
   overridePresentation,
   preferNativeApp,
@@ -346,6 +362,7 @@ export function Link({
     action,
     onPress: outerOnPress,
     onLongPress: outerOnLongPress,
+    external,
     shouldProxy: shouldProxy,
     overridePresentation,
     preferNativeApp,
@@ -476,6 +493,7 @@ export function InlineLinkText({
   shareOnLongPress,
   disableUnderline,
   overridePresentation,
+  external,
   shouldProxy,
   preferNativeApp,
   ...rest
@@ -491,6 +509,7 @@ export function InlineLinkText({
     onLongPress: outerOnLongPress,
     shareOnLongPress,
     overridePresentation,
+    external,
     shouldProxy: shouldProxy,
     preferNativeApp,
   })
@@ -579,6 +598,7 @@ export function SimpleInlineLinkText({
   | 'to'
   | 'action'
   | 'disableMismatchWarning'
+  | 'external'
   | 'overridePresentation'
   | 'onLongPress'
   | 'shareOnLongPress'
@@ -667,10 +687,11 @@ export function WebOnlyInlineLinkText({
   children,
   to,
   onPress,
+  external,
   ...props
 }: Omit<InlineLinkProps, 'onLongPress'>) {
   return IS_WEB ? (
-    <InlineLinkText {...props} to={to} onPress={onPress}>
+    <InlineLinkText {...props} to={to} onPress={onPress} external={external}>
       {children}
     </InlineLinkText>
   ) : (
