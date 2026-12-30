@@ -31,6 +31,8 @@ suites=(
   src/components/images/__tests__/AutoSizedImage.test.tsx
   src/lib/strings/__tests__/embed-player.closed.test.ts
   src/lib/strings/__tests__/headings.test.ts
+  src/components/ShareDialog/useShareDetails.test.tsx
+  src/lib/sharing.test.ts
   src/lib/routes/linking.test.ts
   src/lib/routes/auth-gate.test.ts
   src/view/com/auth/__tests__/LoggedOut.test.tsx

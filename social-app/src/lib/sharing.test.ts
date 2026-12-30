@@ -33,6 +33,31 @@ function loadShareUrl({
 }
 
 describe('shareUrl', () => {
+  const url = 'https://campus.example/profile/alice.campus.local'
+  const notice = 'Recipients must sign in to Open Campus to view this profile.'
+
+  it('keeps the URL separate from the sign-in notice on iOS', async () => {
+    const share = jest.spyOn(Share, 'share').mockResolvedValueOnce({
+      action: Share.sharedAction,
+      activityType: undefined,
+    })
+    await loadShareUrl({platform: 'ios'})(url, notice)
+    expect(share).toHaveBeenCalledWith({url, message: notice})
+  })
+
+  it('includes the notice and the complete link in Android share text', async () => {
+    const shareText = jest
+      .fn<(text: string) => Promise<unknown>>()
+      .mockResolvedValue({action: 'sharedAction'})
+    const shareUrl = loadShareUrl({
+      platform: 'android',
+      nativeModule: {isAvailable: true, shareText},
+    })
+
+    await shareUrl(url, notice)
+    expect(shareText).toHaveBeenCalledWith(`${notice}\n${url}`)
+  })
+
   it('reports the chosen app on iOS', async () => {
     jest.spyOn(Share, 'share').mockResolvedValueOnce({
       action: Share.sharedAction,

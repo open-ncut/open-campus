@@ -93,7 +93,6 @@ export function ShareSheetOuter({
 
   const {uri, authorDid, type: subjectType} = subject
   const showChats = hasSession && aa.state.access === aa.Access.Full
-  const loggedInOnly = !!subject.loggedInOnlyNotice
 
   const onNativeShare = () => {
     ax.metric('share:press:nativeShare', {
@@ -103,7 +102,7 @@ export function ShareSheetOuter({
       entryPoint: 'ShareMenu',
       os: Platform.OS,
     })
-    void shareUrl(subject.url).then(result => {
+    void shareUrl(subject.url, subject.loggedInOnlyNotice).then(result => {
       if (!result) return
       ax.metric('share:nativeShare:result', {
         uri,
@@ -228,8 +227,7 @@ export function ShareSheetOuter({
             />
           )}
           <InstalledAppsShareRow
-            // Logged-out viewers can't open it, so only link options show
-            showApps={!loggedInOnly}
+            showApps={!subject.hasAudienceRestriction}
             actions={allActions}
             subject={subject}
             onShare={onShare}
@@ -246,7 +244,13 @@ export function ShareSheetOuter({
                 a.pb_xs,
               ]}>
               <WarningIcon size="sm" fill={t.atoms.text.color} />
-              <Text style={[a.text_sm, a.leading_snug, t.atoms.text]}>
+              <Text
+                style={[
+                  a.flex_shrink,
+                  a.text_sm,
+                  a.leading_snug,
+                  t.atoms.text,
+                ]}>
                 {subject.loggedInOnlyNotice}
               </Text>
             </View>

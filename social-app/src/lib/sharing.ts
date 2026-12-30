@@ -22,24 +22,30 @@ export type ShareResult = {
  * and displays a toast message if not (mostly on web)
  * @param {string} url - A string representing the URL that needs to be shared or copied to the
  * clipboard.
+ * @param message Optional context for the system share sheet. Clipboard copies remain URLs.
  * @returns What the user did with the share sheet, or `undefined` when the
  * platform can't tell us (web, or an Android build without the native module).
  */
-export async function shareUrl(url: string): Promise<ShareResult | undefined> {
+export async function shareUrl(
+  url: string,
+  message?: string,
+): Promise<ShareResult | undefined> {
   if (IS_ANDROID) {
+    const text = message ? `${message}\n${url}` : url
     if (BlueskyShare.isAvailable) {
-      const result = await BlueskyShare.shareText(url)
+      const result = await BlueskyShare.shareText(text)
       return toShareResult(result.action, result.target)
     }
-    await Share.share({message: url})
+    await Share.share({message: text})
   } else if (IS_IOS) {
-    const result = await Share.share({url})
+    const result = await Share.share({url, message})
     return toShareResult(result.action, result.activityType)
   } else {
     // React Native Share is not supported by web. Web Share API
     // has increasing but not full support, so default to clipboard
     setStringAsync(url)
-    Toast.show(t`Copied to clipboard`, {
+    const copied = t`Copied to clipboard`
+    Toast.show(message ? `${copied}\n${message}` : copied, {
       type: 'success',
     })
   }

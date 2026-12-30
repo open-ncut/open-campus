@@ -18,6 +18,7 @@ import * as Menu from '#/components/Menu'
 import {type ShareAction} from '#/components/ShareDialog/ShareRow'
 import {ShareSheetOuter} from '#/components/ShareDialog/ShareSheet'
 import {type ShareSubject} from '#/components/ShareDialog/types'
+import {useShareDetails} from '#/components/ShareDialog/useShareDetails'
 import {useDevMode} from '#/storage/hooks/dev-mode'
 import {usePostBookmark} from '../BookmarkButton'
 import {type ShareMenuItemsProps} from './ShareMenuItems.types'
@@ -49,24 +50,14 @@ export function ShareSheetItems({
     return makeProfileLink(postAuthor, 'post', urip.rkey)
   }, [postUri, postAuthor])
 
-  const hideInPWI = useMemo(() => {
-    return !!postAuthor.labels?.find(
-      label => label.val === '!no-unauthenticated',
-    )
-  }, [postAuthor])
+  const shareDetails = useShareDetails('post', postAuthor)
 
   const subject: ShareSubject = {
     type: 'post',
     uri: postUri,
     authorDid: postAuthor.did,
     url: toShareUrl(href),
-    title: l({
-      message: `Post by @${postAuthor.handle} on Bluesky`,
-      comment: 'Prefilled subject line when sharing a post to email or Reddit',
-    }),
-    loggedInOnlyNotice: hideInPWI
-      ? l`This post is only visible to logged-in users.`
-      : undefined,
+    ...shareDetails,
     chatEmbed: postUri,
   }
 

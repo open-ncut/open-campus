@@ -20,6 +20,7 @@ import {Image_Stroke2_Corner2_Rounded as ImageIcon} from '#/components/icons/Ima
 import {CloseQuote_Stroke2_Corner1_Rounded as QuoteIcon} from '#/components/icons/Quote'
 import {Repost_Stroke2_Corner2_Rounded as RepostIcon} from '#/components/icons/Repost'
 import * as Menu from '#/components/Menu'
+import {useShareDetails} from '#/components/ShareDialog/useShareDetails'
 import * as Toast from '#/components/Toast'
 import {useAnalytics} from '#/analytics'
 import {IS_WEB} from '#/env'
@@ -46,6 +47,7 @@ export function PostMenuControlItems({
 }) {
   const {t: l} = useLingui()
   const ax = useAnalytics()
+  const {loggedInOnlyNotice} = useShareDetails('post', post.author)
   const haptics = useHaptics()
   const requireAuth = useRequireAuth()
   const {openComposer} = useOpenComposer()
@@ -148,7 +150,10 @@ export function PostMenuControlItems({
       })
     }
     const {rkey} = new AtUri(post.uri)
-    void shareUrl(toShareUrl(makeProfileLink(post.author, 'post', rkey)))
+    void shareUrl(
+      toShareUrl(makeProfileLink(post.author, 'post', rkey)),
+      loggedInOnlyNotice,
+    )
     feedItem.send('app.bsky.feed.defs#interactionShare')
   }
 

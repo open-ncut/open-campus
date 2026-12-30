@@ -20,6 +20,7 @@ import {Clipboard_Stroke2_Corner2_Rounded as ClipboardIcon} from '#/components/i
 import {CodeBrackets_Stroke2_Corner0_Rounded as CodeBracketsIcon} from '#/components/icons/CodeBrackets'
 import {PaperPlane_Stroke2_Corner0_Rounded as Send} from '#/components/icons/PaperPlane'
 import * as Menu from '#/components/Menu'
+import {useShareDetails} from '#/components/ShareDialog/useShareDetails'
 import {useAgeAssurance} from '#/ageAssurance'
 import {useAnalytics} from '#/analytics'
 import {IS_WEB, OPEN_CAMPUS_CLOSED} from '#/env'
@@ -51,11 +52,10 @@ let ShareMenuItems = ({
     return makeProfileLink(postAuthor, 'post', urip.rkey)
   }, [postUri, postAuthor])
 
-  const hideInPWI = useMemo(() => {
-    return !!postAuthor.labels?.find(
-      label => label.val === '!no-unauthenticated',
-    )
-  }, [postAuthor])
+  const {hasAudienceRestriction, loggedInOnlyNotice, title} = useShareDetails(
+    'post',
+    postAuthor,
+  )
 
   const onCopyLink = () => {
     ax.metric('share:press:copyLink', {uri: postUri})
@@ -76,7 +76,8 @@ let ShareMenuItems = ({
     })
   }
 
-  const canEmbed = IS_WEB && gtMobile && !hideInPWI && !OPEN_CAMPUS_CLOSED
+  const canEmbed =
+    IS_WEB && gtMobile && !hasAudienceRestriction && !OPEN_CAMPUS_CLOSED
 
   /*
    * The browser's own share sheet. Desktop only, and only where the browser
@@ -105,7 +106,7 @@ let ShareMenuItems = ({
       })
     }
     // Must be called synchronously in the press handler, or browsers block it
-    navigator.share({url}).then(
+    navigator.share({url, title, text: loggedInOnlyNotice}).then(
       () => logResult('shared'),
       (e: unknown) => {
         if (e instanceof DOMException && e.name === 'AbortError') {
@@ -143,7 +144,7 @@ let ShareMenuItems = ({
   return (
     <>
       <Menu.Outer>
-        {!hideInPWI && copyLinkItem}
+        {!hasAudienceRestriction && copyLinkItem}
 
         {hasSession && aa.state.access === aa.Access.Full && (
           <Menu.Item
@@ -188,14 +189,16 @@ let ShareMenuItems = ({
           </Menu.Item>
         )}
 
-        {hideInPWI && (
+        {hasAudienceRestriction && (
           <>
             {hasSession && <Menu.Divider />}
             {copyLinkItem}
-            <Menu.LabelText style={{maxWidth: 220}}>
-              <Trans>Note: This post is only visible to logged-in users.</Trans>
-            </Menu.LabelText>
           </>
+        )}
+        {loggedInOnlyNotice && (
+          <Menu.LabelText style={{maxWidth: 220}}>
+            {loggedInOnlyNotice}
+          </Menu.LabelText>
         )}
 
         {devModeEnabled && (
