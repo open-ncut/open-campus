@@ -15063,7 +15063,7 @@ msgstr "这则帖文的发布者已停用引用帖文。"
 
 #: src/components/ShareDialog/useShareDetails.ts:35
 msgid "This profile is only visible to logged-in users."
-msgstr ""
+msgstr "此个人主页仅对已登录用户可见。"
 
 #: src/components/PostControls/PostMenu/PostMenuItems.tsx:1063
 msgid "This reply will be sorted into a hidden section at the bottom of your thread and will mute notifications for subsequent replies - both for yourself and others."

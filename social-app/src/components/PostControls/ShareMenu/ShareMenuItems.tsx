@@ -77,7 +77,7 @@ function LegacyShareMenuItems({
       os: Platform.OS,
     })
     const url = toShareUrl(href)
-    void shareUrl(url, loggedInOnlyNotice).then(result => {
+    void shareUrl(url).then(result => {
       if (!result) return
       ax.metric('share:nativeShare:result', {
         uri: postUri,

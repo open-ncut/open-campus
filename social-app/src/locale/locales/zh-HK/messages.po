@@ -11423,7 +11423,7 @@ msgstr "近排使用"
 
 #: src/components/ShareDialog/useShareDetails.ts:29
 msgid "Recipients must sign in to Open Campus to view this post."
-msgstr "對方要登入 Open Campus 先可以睇到呢則帖文。"
+msgstr "對方要登入 Open Campus 先可以睇到呢條帖文。"
 
 #: src/components/ShareDialog/useShareDetails.ts:30
 msgid "Recipients must sign in to Open Campus to view this profile."
@@ -15063,7 +15063,7 @@ msgstr "呢條帖文嘅發布者唔俾人引用。"
 
 #: src/components/ShareDialog/useShareDetails.ts:35
 msgid "This profile is only visible to logged-in users."
-msgstr ""
+msgstr "呢份個人檔案淨係得登入咗嘅用戶先睇到。"
 
 #: src/components/PostControls/PostMenu/PostMenuItems.tsx:1063
 msgid "This reply will be sorted into a hidden section at the bottom of your thread and will mute notifications for subsequent replies - both for yourself and others."

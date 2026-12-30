@@ -150,10 +150,9 @@ export function PostMenuControlItems({
       })
     }
     const {rkey} = new AtUri(post.uri)
-    void shareUrl(
-      toShareUrl(makeProfileLink(post.author, 'post', rkey)),
-      loggedInOnlyNotice,
-    )
+    void shareUrl(toShareUrl(makeProfileLink(post.author, 'post', rkey)), {
+      webToastNotice: loggedInOnlyNotice,
+    })
     feedItem.send('app.bsky.feed.defs#interactionShare')
   }
 

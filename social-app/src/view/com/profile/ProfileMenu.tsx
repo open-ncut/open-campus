@@ -147,12 +147,12 @@ let ProfileMenu = ({
     addToStarterPacksDialogControl.open()
   }, [addToStarterPacksDialogControl, ax])
 
-  const onPressShare = () => {
-    void shareUrl(
-      toShareUrl(makeProfileLink(profile)),
-      IS_WEB ? undefined : shareDetails.loggedInOnlyNotice,
-    )
-  }
+  const shareProfile = useCallback(
+    (webToastNotice?: string) => {
+      void shareUrl(toShareUrl(makeProfileLink(profile)), {webToastNotice})
+    },
+    [profile],
+  )
 
   const onPressAddRemoveLists = useCallback(() => {
     addToListsDialogControl.open()
@@ -330,13 +330,6 @@ let ProfileMenu = ({
         </Menu.Trigger>
 
         <Menu.Outer style={{minWidth: 170}}>
-          {!shareSheetEnabled &&
-            !shareDetails.hasAudienceRestriction &&
-            shareDetails.loggedInOnlyNotice && (
-              <Menu.LabelText style={IS_WEB && {maxWidth: 220}}>
-                {shareDetails.loggedInOnlyNotice}
-              </Menu.LabelText>
-            )}
           <Menu.Group>
             <Menu.Item
               testID="profileHeaderDropdownShareBtn"
@@ -348,7 +341,7 @@ let ProfileMenu = ({
                 } else if (shareDetails.hasAudienceRestriction) {
                   loggedOutWarningPromptControl.open()
                 } else {
-                  onPressShare()
+                  shareProfile(shareDetails.loggedInOnlyNotice)
                 }
               }}>
               <Menu.ItemText>
@@ -648,7 +641,7 @@ let ProfileMenu = ({
         control={loggedOutWarningPromptControl}
         title={l`Note about sharing`}
         description={shareDetails.loggedInOnlyNotice}
-        onConfirm={onPressShare}
+        onConfirm={() => shareProfile()}
         confirmButtonCta={l`Share anyway`}
       />
       <VerificationCreatePrompt

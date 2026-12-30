@@ -14,7 +14,6 @@ import {native, useBreakpoints} from '#/alf'
 import {ArrowShareRight_Stroke2_Corner2_Rounded as ArrowShareRightIcon} from '#/components/icons/ArrowShareRight'
 import * as Menu from '#/components/Menu'
 import {useMenuControl} from '#/components/Menu'
-import {useShareDetails} from '#/components/ShareDialog/useShareDetails'
 import {useAnalytics} from '#/analytics'
 import {IS_NATIVE} from '#/env'
 import {useFeedFeedbackContext} from '#/features/feedFeedback'
@@ -54,7 +53,6 @@ let ShareMenuButton = ({
   const {_} = useLingui()
   const {feedDescriptor} = useFeedFeedbackContext()
   const {gtMobile} = useBreakpoints()
-  const {loggedInOnlyNotice} = useShareDetails('post', post.author)
 
   /*
    * Where `share_destinations:enable` changes the menu: the new sheet on
@@ -117,7 +115,7 @@ let ShareMenuButton = ({
     const urip = new AtUri(post.uri)
     const href = makeProfileLink(post.author, 'post', urip.rkey)
     const url = toShareUrl(href)
-    void shareUrl(url, loggedInOnlyNotice).then(result => {
+    void shareUrl(url).then(result => {
       if (!result) return
       ax.metric('share:nativeShare:result', {
         uri: post.uri,

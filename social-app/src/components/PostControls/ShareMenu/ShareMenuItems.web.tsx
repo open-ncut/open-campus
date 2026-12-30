@@ -106,7 +106,7 @@ let ShareMenuItems = ({
       })
     }
     // Must be called synchronously in the press handler, or browsers block it
-    navigator.share({url, title, text: loggedInOnlyNotice}).then(
+    navigator.share({url, title}).then(
       () => logResult('shared'),
       (e: unknown) => {
         if (e instanceof DOMException && e.name === 'AbortError') {
@@ -196,9 +196,12 @@ let ShareMenuItems = ({
           </>
         )}
         {loggedInOnlyNotice && (
-          <Menu.LabelText style={{maxWidth: 220}}>
-            {loggedInOnlyNotice}
-          </Menu.LabelText>
+          <>
+            {!hasAudienceRestriction && <Menu.Divider />}
+            <Menu.LabelText style={{maxWidth: 220}}>
+              {loggedInOnlyNotice}
+            </Menu.LabelText>
+          </>
         )}
 
         {devModeEnabled && (

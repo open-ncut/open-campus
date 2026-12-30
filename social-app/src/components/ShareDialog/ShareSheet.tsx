@@ -102,7 +102,7 @@ export function ShareSheetOuter({
       entryPoint: 'ShareMenu',
       os: Platform.OS,
     })
-    void shareUrl(subject.url, subject.loggedInOnlyNotice).then(result => {
+    void shareUrl(subject.url).then(result => {
       if (!result) return
       ax.metric('share:nativeShare:result', {
         uri,
