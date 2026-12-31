@@ -1,4 +1,9 @@
-import {type $Typed, type Client, XrpcResponseError} from '@atproto/lex'
+import {
+  type $Typed,
+  type Client,
+  XrpcFetchError,
+  XrpcResponseError,
+} from '@atproto/lex'
 import {type DidString, toDatetimeString} from '@atproto/syntax'
 import {EventEmitter} from 'eventemitter3'
 import {nanoid} from 'nanoid/non-secure'
@@ -43,9 +48,7 @@ import {
   parseConvoView,
 } from '#/components/dms/util'
 import {type app, type chat} from '#/lexicons'
-import {
-  main as chatBskyConvoAddReaction,
-} from '#/lexicons/chat/bsky/convo/addReaction'
+import {main as chatBskyConvoAddReaction} from '#/lexicons/chat/bsky/convo/addReaction'
 import {
   deletedMessageView as chatBskyConvoDefsDeletedMessageView,
   logAddMember as chatBskyConvoDefsLogAddMember,
@@ -67,27 +70,13 @@ import {
   messageView as chatBskyConvoDefsMessageView,
   systemMessageView as chatBskyConvoDefsSystemMessageView,
 } from '#/lexicons/chat/bsky/convo/defs'
-import {
-  main as chatBskyConvoDeleteMessageForSelf,
-} from '#/lexicons/chat/bsky/convo/deleteMessageForSelf'
-import {
-  main as chatBskyConvoGetConvo,
-} from '#/lexicons/chat/bsky/convo/getConvo'
-import {
-  main as chatBskyConvoGetConvoMembers,
-} from '#/lexicons/chat/bsky/convo/getConvoMembers'
-import {
-  main as chatBskyConvoGetMessages,
-} from '#/lexicons/chat/bsky/convo/getMessages'
-import {
-  main as chatBskyConvoRemoveReaction,
-} from '#/lexicons/chat/bsky/convo/removeReaction'
-import {
-  main as chatBskyConvoSendMessage,
-} from '#/lexicons/chat/bsky/convo/sendMessage'
-import {
-  main as chatBskyConvoSendMessageBatch,
-} from '#/lexicons/chat/bsky/convo/sendMessageBatch'
+import {main as chatBskyConvoDeleteMessageForSelf} from '#/lexicons/chat/bsky/convo/deleteMessageForSelf'
+import {main as chatBskyConvoGetConvo} from '#/lexicons/chat/bsky/convo/getConvo'
+import {main as chatBskyConvoGetConvoMembers} from '#/lexicons/chat/bsky/convo/getConvoMembers'
+import {main as chatBskyConvoGetMessages} from '#/lexicons/chat/bsky/convo/getMessages'
+import {main as chatBskyConvoRemoveReaction} from '#/lexicons/chat/bsky/convo/removeReaction'
+import {main as chatBskyConvoSendMessage} from '#/lexicons/chat/bsky/convo/sendMessage'
+import {main as chatBskyConvoSendMessageBatch} from '#/lexicons/chat/bsky/convo/sendMessageBatch'
 import * as bsky from '#/types/bsky'
 
 const logger = Logger.create(Logger.Context.ConversationAgent)
@@ -168,6 +157,7 @@ export class Convo {
     string,
     {
       id: string
+      rejected?: boolean
       message: chat.bsky.convo.defs.MessageInput
       optimisticEmbedView?:
         | $Typed<app.bsky.embed.record.View>
@@ -632,6 +622,7 @@ export class Convo {
     this.pastMessages = new Map()
     this.newMessages = new Map()
     this.pendingMessages = new Map()
+    this.isProcessingPendingMessages = false
     this.deletedMessages = new Set()
     this.relatedProfiles = new Map()
     // Shadow updates fired while suspended are missed, so the overlay may be
@@ -1340,7 +1331,8 @@ export class Convo {
       {},
     )
 
-    const pendingMessage = Array.from(this.pendingMessages.values()).shift()
+    const queue = this.pendingMessages
+    const pendingMessage = Array.from(queue.values()).find(m => !m.rejected)
 
     /*
      * If there are no pending messages, we're done.
@@ -1360,37 +1352,51 @@ export class Convo {
         message,
       })
 
-      // remove from queue
-      this.pendingMessages.delete(id)
+      // Reset replaces the queue and releases its processing flag.
+      if (queue !== this.pendingMessages) return
 
-      /*
-       * Insert into `newMessages` as soon as we have a real ID. That way, when
-       * we get an event log back, we can replace in situ.
-       */
-      this.newMessages.set(res.id, {
-        ...res,
-        $type: 'chat.bsky.convo.defs#messageView',
-      })
+      // remove from queue
+      queue.delete(id)
+
+      this.insertAcknowledgedMessage(res)
       // render new message state, prior to firehose
       this.commit()
 
       // continue queue processing
-      await this.processPendingMessages()
+      if (queue === this.pendingMessages) await this.processPendingMessages()
     } catch (err) {
+      if (queue !== this.pendingMessages) return
       const e = err as Error
-      this.handleSendMessageFailure(e)
       this.isProcessingPendingMessages = false
+      this.handleSendMessageFailure(e, [pendingMessage])
     }
   }
 
+  private insertAcknowledgedMessage(message: chat.bsky.convo.defs.MessageView) {
+    const {id} = message
+    // History or the log may have already supplied this message.
+    if (
+      this.pastMessages.has(id) ||
+      this.newMessages.has(id) ||
+      this.deletedMessages.has(id)
+    )
+      return
+
+    this.newMessages.set(id, {
+      ...message,
+      $type: 'chat.bsky.convo.defs#messageView',
+    })
+  }
+
   /*
-   * The lex client throws `XrpcResponseError`, so the status/message branch
-   * narrows on that class. Only
-   * a genuine server response carries a status: transport and internal lex
-   * failures are `XrpcInternalError`s and fall through to the generic arm,
-   * where `isNetworkError` keeps them out of the logs.
+   * Only a genuine server response (`XrpcResponseError`) carries a status.
+   * A transport error has no status. The request may have been sent even
+   * when its response was lost, so we cannot infer a server ID from the text.
    */
-  private handleSendMessageFailure(e: Error | XrpcResponseError) {
+  private handleSendMessageFailure(
+    e: Error | XrpcResponseError,
+    attempted: {rejected?: boolean}[],
+  ) {
     if (e instanceof XrpcResponseError) {
       if (NETWORK_FAILURE_STATUSES.includes(e.status)) {
         this.pendingMessageFailure = 'recoverable'
@@ -1426,25 +1432,41 @@ export class Convo {
             break
         }
       }
+    } else if (e instanceof XrpcFetchError || isNetworkError(e)) {
+      this.pendingMessageFailure = 'recoverable'
     } else {
       this.pendingMessageFailure = 'unrecoverable'
 
-      if (!isNetworkError(e) && !isErrorMaybeAppPasswordPermissions(e)) {
+      if (!isErrorMaybeAppPasswordPermissions(e)) {
         logger.error(`handleSendMessageFailure received unknown error`, {
           safeMessage: e.message,
         })
       }
     }
 
+    // A later send clears the queue-wide error. Keep rejected rows visible
+    // without replaying them on the next send or reconnect.
+    if (this.pendingMessageFailure === 'unrecoverable') {
+      for (const item of attempted) item.rejected = true
+    }
     this.commit()
   }
 
   async batchRetryPendingMessages() {
-    if (this.pendingMessageFailure === null) return
+    if (
+      this.isProcessingPendingMessages ||
+      this.pendingMessageFailure !== 'recoverable'
+    )
+      return
 
-    const messageArray = Array.from(this.pendingMessages.values())
+    const queue = this.pendingMessages
+    // The lexicon and the campus server both cap batches at 100 items.
+    const messageArray = Array.from(queue.values())
+      .filter(m => !m.rejected)
+      .slice(0, 100)
     if (messageArray.length === 0) return
 
+    this.isProcessingPendingMessages = true
     this.pendingMessageFailure = null
     this.commit()
 
@@ -1464,28 +1486,31 @@ export class Convo {
         },
       )
 
-      /*
-       * Insert into `newMessages` as soon as we have a real ID. That way, when
-       * we get an event log back, we can replace in situ.
-       */
+      if (queue !== this.pendingMessages) return
+
       for (const item of items) {
-        this.newMessages.set(item.id, {
-          ...item,
-          $type: 'chat.bsky.convo.defs#messageView',
-        })
+        this.insertAcknowledgedMessage(item)
       }
 
       for (const pendingMessage of messageArray) {
-        this.pendingMessages.delete(pendingMessage.id)
+        queue.delete(pendingMessage.id)
       }
 
       this.commit()
 
-      logger.debug(`sent ${this.pendingMessages.size} pending messages`, {})
+      logger.debug(`sent ${messageArray.length} pending messages`, {})
     } catch (err) {
+      if (queue !== this.pendingMessages) return
       const e = err as Error
-      this.handleSendMessageFailure(e)
+      this.handleSendMessageFailure(e, messageArray)
+      return
+    } finally {
+      if (queue === this.pendingMessages)
+        this.isProcessingPendingMessages = false
     }
+
+    // Messages queued during the batch still need to be sent.
+    if (queue === this.pendingMessages) void this.processPendingMessages()
   }
 
   async deleteMessage(messageId: string) {
@@ -1624,9 +1649,9 @@ export class Convo {
             did: this.senderUserDid,
           },
         },
-        failed: this.pendingMessageFailure !== null,
+        failed: !!m.rejected || this.pendingMessageFailure !== null,
         retry:
-          this.pendingMessageFailure === 'recoverable'
+          !m.rejected && this.pendingMessageFailure === 'recoverable'
             ? () => {
                 this.maybeRecoverFromNetworkError()
               }
