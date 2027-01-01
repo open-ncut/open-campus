@@ -1,4 +1,4 @@
-import {memo, useCallback, useMemo} from 'react'
+import {memo, useCallback} from 'react'
 import {Trans, useLingui} from '@lingui/react/macro'
 import {useNavigation} from '@react-navigation/native'
 import {useQueryClient} from '@tanstack/react-query'
@@ -56,6 +56,7 @@ import {
   ShareSheet,
   useShareSheetEnabled,
 } from '#/components/ShareDialog/ShareSheet'
+import {useShareDetails} from '#/components/ShareDialog/useShareDetails'
 import * as Toast from '#/components/Toast'
 import {useFullVerificationState} from '#/components/verification'
 import {VerificationCreatePrompt} from '#/components/verification/VerificationCreatePrompt'
@@ -133,12 +134,7 @@ let ProfileMenu = ({
   const shareSheetEnabled = useShareSheetEnabled()
   const reportableLinks = useReportableProfileLinks(profile)
 
-  const showLoggedOutWarning = useMemo(() => {
-    return (
-      profile.did !== currentAccount?.did &&
-      !!profile.labels?.find(label => label.val === '!no-unauthenticated')
-    )
-  }, [currentAccount, profile])
+  const shareDetails = useShareDetails('profile', profile, isSelf)
 
   const invalidateProfileQuery = useCallback(() => {
     void queryClient.invalidateQueries({
@@ -151,9 +147,12 @@ let ProfileMenu = ({
     addToStarterPacksDialogControl.open()
   }, [addToStarterPacksDialogControl, ax])
 
-  const onPressShare = useCallback(() => {
-    void shareUrl(toShareUrl(makeProfileLink(profile)))
-  }, [profile])
+  const shareProfile = useCallback(
+    (webToastNotice?: string) => {
+      void shareUrl(toShareUrl(makeProfileLink(profile)), {webToastNotice})
+    },
+    [profile],
+  )
 
   const onPressAddRemoveLists = useCallback(() => {
     addToListsDialogControl.open()
@@ -339,10 +338,10 @@ let ProfileMenu = ({
                 if (shareSheetEnabled) {
                   // the sheet shows the logged-out warning itself
                   shareSheetControl.open()
-                } else if (showLoggedOutWarning) {
+                } else if (shareDetails.hasAudienceRestriction) {
                   loggedOutWarningPromptControl.open()
                 } else {
-                  onPressShare()
+                  shareProfile(shareDetails.loggedInOnlyNotice)
                 }
               }}>
               <Menu.ItemText>
@@ -634,22 +633,15 @@ let ProfileMenu = ({
             uri: `at://${profile.did}`,
             authorDid: profile.did,
             url: toShareUrl(makeProfileLink(profile)),
-            title: l({
-              message: `@${profile.handle} on Bluesky`,
-              comment:
-                'Prefilled subject line when sharing a profile to email or Reddit',
-            }),
-            loggedInOnlyNotice: showLoggedOutWarning
-              ? l`This profile is only visible to logged-in users.`
-              : undefined,
+            ...shareDetails,
           }}
         />
       )}
       <Prompt.Basic
         control={loggedOutWarningPromptControl}
         title={l`Note about sharing`}
-        description={l`This profile is only visible to logged-in users. It won't be visible to people who aren't signed in.`}
-        onConfirm={onPressShare}
+        description={shareDetails.loggedInOnlyNotice}
+        onConfirm={() => shareProfile()}
         confirmButtonCta={l`Share anyway`}
       />
       <VerificationCreatePrompt

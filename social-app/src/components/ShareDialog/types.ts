@@ -10,15 +10,14 @@ export type ShareSubject = {
    * profile itself. Logged with share events.
    */
   authorDid: string
-  /** The bsky.app link that's copied and sent. */
+  /** The link that's copied and sent. */
   url: string
   /** Prefilled subject line for apps that take one, like email and Reddit. */
   title: string
-  /**
-   * Set when people who aren't signed in can't open it. The apps row is
-   * hidden and this shows in its place.
-   */
+  /** Informational only. Ordinary campus links also require sign-in. */
   loggedInOnlyNotice?: string
+  /** Hide installed apps for explicit audience restrictions. */
+  hasAudienceRestriction?: boolean
   /**
    * A post URI to attach when it's sent to a chat. Without one, the link goes
    * in the message text, since chats can only attach posts so far.

@@ -953,11 +953,10 @@ msgstr "{userName} 已取得驗證"
 msgid "{userName}'s verifications"
 msgstr "{userName} 嘅驗證"
 
-#. Prefilled subject line when sharing a profile to email or Reddit
-#. placeholder {0}: profile.handle
-#: src/view/com/profile/ProfileMenu.tsx:637
-msgid "@{0} on Bluesky"
-msgstr ""
+#. placeholder {0}: author.handle
+#: src/components/ShareDialog/useShareDetails.ts:23
+msgid "@{0} on Open Campus"
+msgstr "@{0} 嘅 Open Campus 個人檔案"
 
 #: src/components/Post/Embed/AtCard/index.tsx:162
 msgid "@{displayedHandle}"
@@ -9681,10 +9680,6 @@ msgstr "關於分享嘅注意事項"
 msgid "Note: Bluesky is part of the Atmosphere, an open public network. These settings ask other apps and websites to limit your visibility, but they can choose not to. Your public content may still appear elsewhere."
 msgstr "註：Bluesky 係 Atmosphere（一個開放公共網絡）嘅一部分。呢啲設定會要求其他應用程式同網站限制你嘅可見度，但佢哋亦都可能唔會遵從呢個要求。你嘅公開內容仍然可能會出現喺其他地方。"
 
-#: src/components/PostControls/ShareMenu/ShareMenuItems.web.tsx:196
-msgid "Note: This post is only visible to logged-in users."
-msgstr "註：呢條帖文淨係得登入咗嘅用戶先睇到。"
-
 #: src/screens/Bookmarks.tsx:298
 msgid "Nothing saved yet"
 msgstr "而家仲未有收藏內容"
@@ -10928,11 +10923,10 @@ msgstr ""
 msgid "Post by @{0}"
 msgstr "@{0} 嘅帖文"
 
-#. Prefilled subject line when sharing a post to email or Reddit
-#. placeholder {0}: postAuthor.handle
-#: src/components/PostControls/ShareMenu/ShareSheetItems.tsx:63
-msgid "Post by @{0} on Bluesky"
-msgstr ""
+#. placeholder {0}: author.handle
+#: src/components/ShareDialog/useShareDetails.ts:22
+msgid "Post by @{0} on Open Campus"
+msgstr "@{0} 喺 Open Campus 發佈嘅帖文"
 
 #: src/components/PostControls/PostMenu/PostMenuItems.tsx:216
 msgctxt "toast"
@@ -11426,6 +11420,14 @@ msgstr "近排嘅搵嘢記錄"
 #: src/components/dialogs/LanguageSelectDialog.tsx:250
 msgid "Recently used"
 msgstr "近排使用"
+
+#: src/components/ShareDialog/useShareDetails.ts:29
+msgid "Recipients must sign in to Open Campus to view this post."
+msgstr "對方要登入 Open Campus 先可以睇到呢條帖文。"
+
+#: src/components/ShareDialog/useShareDetails.ts:30
+msgid "Recipients must sign in to Open Campus to view this profile."
+msgstr "對方要登入 Open Campus 先可以睇到呢份個人檔案。"
 
 #: src/screens/Messages/components/MessageListError.tsx:19
 msgid "Reconnect"
@@ -15042,8 +15044,7 @@ msgstr "呢條帖文話係話喺 <0>{0}</0> 發布嘅，但係最先出現喺 Bl
 msgid "This post has an unknown type of threadgate on it. Your app may be out of date."
 msgstr "呢條帖文存在未知嘅內容類型，你應用程式嘅版本可能過咗期。"
 
-#: src/components/PostControls/ShareMenu/ShareMenuItems.tsx:203
-#: src/components/PostControls/ShareMenu/ShareSheetItems.tsx:68
+#: src/components/ShareDialog/useShareDetails.ts:34
 msgid "This post is only visible to logged-in users."
 msgstr "呢條帖文淨係得登入咗嘅用戶先睇到。"
 
@@ -15060,13 +15061,9 @@ msgstr "呢條帖文將會喺討論串同動態源度隱藏，呢個操作冇得
 msgid "This post's author has disabled quote posts."
 msgstr "呢條帖文嘅發布者唔俾人引用。"
 
-#: src/view/com/profile/ProfileMenu.tsx:643
+#: src/components/ShareDialog/useShareDetails.ts:35
 msgid "This profile is only visible to logged-in users."
-msgstr ""
-
-#: src/view/com/profile/ProfileMenu.tsx:651
-msgid "This profile is only visible to logged-in users. It won't be visible to people who aren't signed in."
-msgstr "呢份個人檔案淨係畀登入咗嘅用戶睇，冇得俾未登入嘅人睇。"
+msgstr "呢份個人檔案淨係得登入咗嘅用戶先睇到。"
 
 #: src/components/PostControls/PostMenu/PostMenuItems.tsx:1063
 msgid "This reply will be sorted into a hidden section at the bottom of your thread and will mute notifications for subsequent replies - both for yourself and others."

@@ -948,11 +948,10 @@ msgstr ""
 msgid "{userName}'s verifications"
 msgstr ""
 
-#. Prefilled subject line when sharing a profile to email or Reddit
-#. placeholder {0}: profile.handle
-#: src/view/com/profile/ProfileMenu.tsx:637
-msgid "@{0} on Bluesky"
-msgstr "@{0} on Bluesky"
+#. placeholder {0}: author.handle
+#: src/components/ShareDialog/useShareDetails.ts:23
+msgid "@{0} on Open Campus"
+msgstr "@{0} on Open Campus"
 
 #: src/components/Post/Embed/AtCard/index.tsx:162
 msgid "@{displayedHandle}"
@@ -9676,10 +9675,6 @@ msgstr ""
 msgid "Note: Bluesky is part of the Atmosphere, an open public network. These settings ask other apps and websites to limit your visibility, but they can choose not to. Your public content may still appear elsewhere."
 msgstr "Note: Bluesky is part of the Atmosphere, an open public network. These settings ask other apps and websites to limit your visibility, but they can choose not to. Your public content may still appear elsewhere."
 
-#: src/components/PostControls/ShareMenu/ShareMenuItems.web.tsx:196
-msgid "Note: This post is only visible to logged-in users."
-msgstr ""
-
 #: src/screens/Bookmarks.tsx:298
 msgid "Nothing saved yet"
 msgstr ""
@@ -10923,11 +10918,10 @@ msgstr "Post by {authorName}"
 msgid "Post by @{0}"
 msgstr ""
 
-#. Prefilled subject line when sharing a post to email or Reddit
-#. placeholder {0}: postAuthor.handle
-#: src/components/PostControls/ShareMenu/ShareSheetItems.tsx:63
-msgid "Post by @{0} on Bluesky"
-msgstr "Post by @{0} on Bluesky"
+#. placeholder {0}: author.handle
+#: src/components/ShareDialog/useShareDetails.ts:22
+msgid "Post by @{0} on Open Campus"
+msgstr "Post by @{0} on Open Campus"
 
 #: src/components/PostControls/PostMenu/PostMenuItems.tsx:216
 msgctxt "toast"
@@ -11421,6 +11415,14 @@ msgstr "Recent searches"
 #: src/components/dialogs/LanguageSelectDialog.tsx:250
 msgid "Recently used"
 msgstr ""
+
+#: src/components/ShareDialog/useShareDetails.ts:29
+msgid "Recipients must sign in to Open Campus to view this post."
+msgstr "Recipients must sign in to Open Campus to view this post."
+
+#: src/components/ShareDialog/useShareDetails.ts:30
+msgid "Recipients must sign in to Open Campus to view this profile."
+msgstr "Recipients must sign in to Open Campus to view this profile."
 
 #: src/screens/Messages/components/MessageListError.tsx:19
 msgid "Reconnect"
@@ -15037,8 +15039,7 @@ msgstr ""
 msgid "This post has an unknown type of threadgate on it. Your app may be out of date."
 msgstr ""
 
-#: src/components/PostControls/ShareMenu/ShareMenuItems.tsx:203
-#: src/components/PostControls/ShareMenu/ShareSheetItems.tsx:68
+#: src/components/ShareDialog/useShareDetails.ts:34
 msgid "This post is only visible to logged-in users."
 msgstr ""
 
@@ -15055,13 +15056,9 @@ msgstr ""
 msgid "This post's author has disabled quote posts."
 msgstr ""
 
-#: src/view/com/profile/ProfileMenu.tsx:643
+#: src/components/ShareDialog/useShareDetails.ts:35
 msgid "This profile is only visible to logged-in users."
 msgstr "This profile is only visible to logged-in users."
-
-#: src/view/com/profile/ProfileMenu.tsx:651
-msgid "This profile is only visible to logged-in users. It won't be visible to people who aren't signed in."
-msgstr ""
 
 #: src/components/PostControls/PostMenu/PostMenuItems.tsx:1063
 msgid "This reply will be sorted into a hidden section at the bottom of your thread and will mute notifications for subsequent replies - both for yourself and others."

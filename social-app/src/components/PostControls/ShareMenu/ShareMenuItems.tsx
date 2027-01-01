@@ -23,6 +23,7 @@ import {Clipboard_Stroke2_Corner2_Rounded as ClipboardIcon} from '#/components/i
 import {PaperPlane_Stroke2_Corner0_Rounded as PaperPlaneIcon} from '#/components/icons/PaperPlane'
 import * as Menu from '#/components/Menu'
 import {RecentChats} from '#/components/ShareDialog/RecentChats'
+import {useShareDetails} from '#/components/ShareDialog/useShareDetails'
 import * as Toast from '#/components/Toast'
 import {useAgeAssurance} from '#/ageAssurance'
 import {useAnalytics} from '#/analytics'
@@ -66,11 +67,7 @@ function LegacyShareMenuItems({
     return makeProfileLink(postAuthor, 'post', urip.rkey)
   }, [postUri, postAuthor])
 
-  const hideInPWI = useMemo(() => {
-    return !!postAuthor.labels?.find(
-      label => label.val === '!no-unauthenticated',
-    )
-  }, [postAuthor])
+  const {loggedInOnlyNotice} = useShareDetails('post', postAuthor)
 
   const onSharePost = () => {
     ax.metric('share:press:nativeShare', {
@@ -194,13 +191,13 @@ function LegacyShareMenuItems({
           </Menu.Item>
         </Menu.Group>
 
-        {hideInPWI && (
+        {loggedInOnlyNotice && (
           <Menu.Group>
             <Menu.ContainerItem>
               <Admonition
                 type="warning"
                 style={[a.flex_1, a.border_0, a.p_0, a.bg_transparent]}>
-                <Trans>This post is only visible to logged-in users.</Trans>
+                {loggedInOnlyNotice}
               </Admonition>
             </Menu.ContainerItem>
           </Menu.Group>
