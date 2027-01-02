@@ -16,6 +16,7 @@ import {useFocusEffect} from '@react-navigation/native'
 
 type StateContext = {
   footerMode: SharedValue<number>
+  translucentFooter: SharedValue<boolean>
 }
 type SetContext = {
   add: () => void
@@ -29,6 +30,7 @@ setContext.displayName = 'MinimalModeSetContext'
 
 export function Provider({children}: React.PropsWithChildren<{}>) {
   const footerMode = useSharedValue(0)
+  const translucentFooter = useSharedValue(false)
 
   const setModeWorklet = useCallback(
     (v: boolean) => {
@@ -70,8 +72,9 @@ export function Provider({children}: React.PropsWithChildren<{}>) {
   const value = useMemo(
     () => ({
       footerMode,
+      translucentFooter,
     }),
-    [footerMode],
+    [footerMode, translucentFooter],
   )
   return (
     <stateContext.Provider value={value}>

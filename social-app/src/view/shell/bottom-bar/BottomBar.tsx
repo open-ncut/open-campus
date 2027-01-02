@@ -11,7 +11,6 @@ import {PressableScale} from '#/lib/custom-animations/PressableScale'
 import {BOTTOM_BAR_AVI} from '#/lib/demo'
 import {useHaptics} from '#/lib/haptics'
 import {useDedupe} from '#/lib/hooks/useDedupe'
-import {useHideBottomBarBorder} from '#/lib/hooks/useHideBottomBarBorder'
 import {useMinimalShellFooterTransform} from '#/lib/hooks/useMinimalShellTransform'
 import {useNavigationTabState} from '#/lib/hooks/useNavigationTabState'
 import {clamp} from '#/lib/numbers'
@@ -58,6 +57,7 @@ import {useAnalytics} from '#/analytics'
 import {isFollowingV2HomeDotEnabled} from '#/features/followingV2/eligibility'
 import {useActorStatus} from '#/features/liveNow/status'
 import {useDemoMode} from '#/storage/hooks/demo-mode'
+import {BottomBarBackground} from './BottomBarBackground'
 import {styles} from './BottomBarStyles'
 
 const LazySwitchAccountDialog = createLazyDialog(
@@ -88,7 +88,6 @@ export function BottomBar({navigation}: BottomTabBarProps) {
   const accountSwitchControl = useDialogControl()
   const messagesMenuControl = Menu.useMenuControl()
   const haptics = useHaptics()
-  const hideBorder = useHideBottomBarBorder()
   const iconWidth = 28
 
   const onPressTab = useCallback(
@@ -161,16 +160,13 @@ export function BottomBar({navigation}: BottomTabBarProps) {
       <Animated.View
         style={[
           styles.bottomBar,
-          t.atoms.bg,
-          hideBorder
-            ? {borderColor: t.atoms.bg.backgroundColor}
-            : t.atoms.border_contrast_low,
           {paddingBottom: clamp(safeAreaInsets.bottom, 15, 60)},
           footerMinimalShellTransform,
         ]}
         onLayout={e => {
           footerHeight.set(e.nativeEvent.layout.height)
         }}>
+        <BottomBarBackground />
         {hasSession ? (
           <>
             <Btn
@@ -396,6 +392,7 @@ function Btn({
       targetScale={0.8}
       accessibilityLargeContentTitle={accessibilityLabel}
       accessibilityShowsLargeContentViewer>
+      <View pointerEvents="none" style={[styles.iconBackdrop, t.atoms.bg]} />
       {icon}
       {notificationCount ? (
         <View

@@ -9,11 +9,21 @@ export const styles = StyleSheet.create({
     left: 0,
     right: 0,
     flexDirection: 'row',
-    borderTopWidth: StyleSheet.hairlineWidth,
+    paddingTop: StyleSheet.hairlineWidth,
     paddingLeft: tokens.space.sm,
     paddingRight: tokens.space.sm,
   },
   bottomBarWeb: a.fixed,
+  // Keep icons legible over text and photos even without backdrop blur.
+  iconBackdrop: {
+    position: 'absolute',
+    alignSelf: 'center',
+    top: 6,
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    opacity: 0.9,
+  },
   ctrl: {
     flex: 1,
     paddingTop: 13,
@@ -52,6 +62,8 @@ export const styles = StyleSheet.create({
     zIndex: 1,
   },
   ctrlIcon: {
+    // Keep web SVGs above the absolutely positioned backdrop.
+    position: 'relative',
     marginLeft: 'auto',
     marginRight: 'auto',
   },

@@ -159,7 +159,14 @@ export function FeedPage({
       testID={testID}
       // @ts-expect-error web only -sfn
       dataSet={{nosnippet: isDiscoverFeed ? '' : undefined}}>
-      <MainScrollProvider>
+      <MainScrollProvider
+        fadeFooter={
+          hasSession &&
+          !gtMobile &&
+          isScreenFocused &&
+          isPageFocused &&
+          !isVideoFeed
+        }>
         <FeedFeedbackProvider value={feedFeedback}>
           <PostFeed
             testID={testID ? `${testID}-feed` : undefined}
