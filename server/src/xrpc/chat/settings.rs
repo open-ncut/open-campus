@@ -14,12 +14,23 @@ use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-#[derive(Default, Deserialize, Serialize)]
+#[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct ChatDeclaration {
     pub(super) allow_incoming: Allow,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(super) allow_group_invites: Option<Allow>,
+}
+
+impl Default for ChatDeclaration {
+    fn default() -> Self {
+        // Only absent records use these defaults. Saved DM-only records still
+        // inherit their group invitation policy from allow_incoming.
+        Self {
+            allow_incoming: Allow::All,
+            allow_group_invites: Some(Allow::Following),
+        }
+    }
 }
 
 pub(crate) fn declaration(conn: &Connection, did: &str) -> rusqlite::Result<ChatDeclaration> {

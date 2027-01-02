@@ -27,54 +27,39 @@ export const MESSAGE_BUBBLE_MAX_WIDTH = platform({
   default: '85%' as const,
 })
 
-export function canBeMessaged(profile: bsky.profile.AnyProfileView) {
-  switch (profile.associated?.chat?.allowIncoming) {
-    case 'none':
-      return false
-    case 'all':
-      return true
-    // if unset, treat as following
-    case 'following':
-    case undefined:
-      return Boolean(profile.viewer?.followedBy)
-    // any other values are invalid according to the lexicon, so
-    // let's treat as false to be safe
-    default:
-      return false
+type ChatSettings = {allowIncoming?: string; allowGroupInvites?: string}
+
+export function resolveChatSettings(chat?: ChatSettings, update?: ChatSettings) {
+  // Only a saved DM preference can supply the legacy group invite fallback.
+  // Resolve it before applying changes to the other setting.
+  return {
+    allowIncoming: update?.allowIncoming ?? chat?.allowIncoming ?? 'all',
+    allowGroupInvites:
+      update?.allowGroupInvites ??
+      chat?.allowGroupInvites ??
+      chat?.allowIncoming ??
+      'following',
   }
 }
 
-export function canBeAddedToGroup(profile: bsky.profile.AnyProfileView) {
+function allowsSender(profile: bsky.profile.AnyProfileView, policy: string) {
   if (isBlockedOrBlocking(profile) || profile.viewer?.blockingByList) {
     return false
   }
-
-  switch (profile.associated?.chat?.allowGroupInvites) {
-    case 'none':
-      return false
-    case 'all':
-      return true
-    case 'following':
-      return Boolean(profile.viewer?.followedBy)
-    case undefined:
-      return canBeMessaged(profile)
-    default:
-      return false
-  }
+  return (
+    policy === 'all' ||
+    (policy === 'following' && Boolean(profile.viewer?.followedBy))
+  )
 }
 
-/**
- * Resolves the effective `allowGroupInvites` value for a chat declaration.
- * When unset, group invites follow the general DM preference
- * (`allowIncoming`), which itself defaults to `following`. This mirrors the
- * `undefined` fallthrough in canBeAddedToGroup, and is the single source of
- * truth for both displaying and persisting the setting.
- */
-export function resolveAllowGroupInvites(
-  chat: {allowIncoming?: string; allowGroupInvites?: string} | undefined,
-): 'all' | 'none' | 'following' {
-  return (chat?.allowGroupInvites ?? chat?.allowIncoming ?? 'following') as
-    'all' | 'none' | 'following'
+export function canBeMessaged(profile: bsky.profile.AnyProfileView) {
+  const {allowIncoming} = resolveChatSettings(profile.associated?.chat)
+  return allowsSender(profile, allowIncoming)
+}
+
+export function canBeAddedToGroup(profile: bsky.profile.AnyProfileView) {
+  const {allowGroupInvites} = resolveChatSettings(profile.associated?.chat)
+  return allowsSender(profile, allowGroupInvites)
 }
 
 export function localDateString(date: Date) {

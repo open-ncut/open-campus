@@ -20,7 +20,7 @@ import {AgeRestrictedScreen} from '#/components/ageAssurance/AgeRestrictedScreen
 import {useAgeAssuranceCopy} from '#/components/ageAssurance/useAgeAssuranceCopy'
 import * as Dialog from '#/components/Dialog'
 import {Divider} from '#/components/Divider'
-import {resolveAllowGroupInvites} from '#/components/dms/util'
+import {resolveChatSettings} from '#/components/dms/util'
 import * as Toggle from '#/components/forms/Toggle'
 import {Bell_Stroke2_Corner0_Rounded as BellIcon} from '#/components/icons/Bell'
 import {Car_Stroke2_Corner2_Rounded as CarIcon} from '#/components/icons/Car'
@@ -58,9 +58,11 @@ export function MessagesSettingsScreenInner({}: Props) {
   const ax = useAnalytics()
   const aa = useAgeAssurance()
   const {currentAccount} = useSession()
-  const {data: profile} = useProfileQuery({
+  const {data: profile, isPlaceholderData} = useProfileQuery({
     did: currentAccount!.did,
   })
+  const chat = resolveChatSettings(profile?.associated?.chat)
+  const loadingProfile = !profile || isPlaceholderData
   const {data: chatNotificationSettings, isError: chatSettingsError} =
     useChatNotificationSettingsQuery()
   const {preferences, setPref} = useBackgroundNotificationPreferences()
@@ -170,10 +172,8 @@ export function MessagesSettingsScreenInner({}: Props) {
             <Toggle.Group
               label={l`Allow direct messages from`}
               type="radio"
-              values={[
-                (profile?.associated?.chat?.allowIncoming as AllowIncoming) ??
-                  'following',
-              ]}
+              disabled={loadingProfile}
+              values={[chat.allowIncoming]}
               onChange={onSelectMessagesFrom}>
               <View>
                 {allowMessagesFromOptions.map(option => (
@@ -220,13 +220,11 @@ export function MessagesSettingsScreenInner({}: Props) {
                   )}
                 </Text>
                 <Toggle.Group
-                  disabled={groupInvitesLocked}
+                  disabled={loadingProfile || groupInvitesLocked}
                   label={l`Allow group chat invites from`}
                   type="radio"
                   values={[
-                    groupInvitesLocked
-                      ? 'none'
-                      : resolveAllowGroupInvites(profile?.associated?.chat),
+                    groupInvitesLocked ? 'none' : chat.allowGroupInvites,
                   ]}
                   onChange={onSelectGroupInvitesFrom}>
                   <View>

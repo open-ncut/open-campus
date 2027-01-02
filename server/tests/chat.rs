@@ -91,12 +91,11 @@ async fn direct_messages_deliver_requests_and_keep_each_viewers_history_private(
         "getConvoForMembers?members={}&members={}",
         alice.did, bob.did
     );
-    let unavailable = alice
+    let availability = alice
         .chat(&format!("getConvoAvailability?members={}", bob.did), None)
         .await;
-    assert_eq!(unavailable, json!({ "canChat": false }));
+    assert_eq!(availability, json!({ "canChat": true }));
 
-    bob.allow_incoming("all").await;
     let profile = bob
         .request(
             &format!("/xrpc/app.bsky.actor.getProfile?actor={}", bob.did),
@@ -104,7 +103,10 @@ async fn direct_messages_deliver_requests_and_keep_each_viewers_history_private(
             StatusCode::OK,
         )
         .await;
-    assert_eq!(profile["associated"]["chat"]["allowIncoming"], "all");
+    assert_eq!(
+        profile["associated"]["chat"],
+        json!({"allowIncoming": "all", "allowGroupInvites": "following"})
+    );
 
     let opened = alice.chat(&for_bob, None).await;
     let id = opened["convo"]["id"].as_str().unwrap();
@@ -223,6 +225,68 @@ async fn direct_messages_deliver_requests_and_keep_each_viewers_history_private(
         alice.chat(&history, None).await["messages"][1]["text"],
         "你好"
     );
+}
+
+#[tokio::test]
+async fn followed_senders_go_straight_to_the_inbox_by_default() {
+    let (alice, bob, _) = setup();
+    bob.request(
+        "/xrpc/com.atproto.repo.createRecord",
+        Some(json!({
+            "repo": bob.did,
+            "collection": "app.bsky.graph.follow",
+            "record": {"$type": "app.bsky.graph.follow", "subject": alice.did, "createdAt": "2026-01-01T00:00:00Z"}
+        })),
+        StatusCode::OK,
+    )
+    .await;
+    let opened = alice
+        .chat(&format!("getConvoForMembers?members={}", bob.did), None)
+        .await;
+    let id = &opened["convo"]["id"];
+    alice
+        .chat(
+            "sendMessage",
+            Some(json!({"convoId": id, "message": {"text": "Hello"}})),
+        )
+        .await;
+    let inbox = bob.chat("listConvos?status=accepted", None).await;
+    assert_eq!(&inbox["convos"][0]["id"], id);
+    assert_eq!(
+        bob.chat("listConvoRequests", None).await["requests"],
+        json!([])
+    );
+}
+
+#[tokio::test]
+async fn default_dms_do_not_open_groups_or_override_saved_permissions() {
+    let (alice, bob, _) = setup();
+    let denied = alice
+        .request(
+            "/xrpc/chat.bsky.group.createGroup",
+            Some(json!({"name": "Study group", "members": [bob.did]})),
+            StatusCode::BAD_REQUEST,
+        )
+        .await;
+    assert_eq!(denied["error"], "NotFollowedBySender");
+
+    for (setting, error) in [
+        ("following", "NotFollowedBySender"),
+        ("none", "MessagesDisabled"),
+    ] {
+        bob.allow_incoming(setting).await;
+        let denied = alice
+            .request(
+                &format!(
+                    "/xrpc/chat.bsky.convo.getConvoForMembers?members={}",
+                    bob.did
+                ),
+                None,
+                StatusCode::BAD_REQUEST,
+            )
+            .await;
+        assert_eq!(denied["error"], error);
+    }
 }
 
 #[tokio::test]
