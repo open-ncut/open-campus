@@ -1,4 +1,10 @@
-import {createContext, useCallback, useContext, useEffect} from 'react'
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+} from 'react'
 import {type NativeScrollEvent} from 'react-native'
 import {
   clamp,
@@ -13,10 +19,12 @@ import {useSafeAreaInsets} from 'react-native-safe-area-context'
 import {EventEmitter} from 'eventemitter3'
 
 import {ScrollProvider} from '#/lib/ScrollContext'
+import {useMinimalShellMode} from '#/state/shell/minimal-mode'
 import {useShellLayout} from '#/state/shell/shell-layout'
 import {IS_LIQUID_GLASS, IS_NATIVE, IS_WEB} from '#/env'
 
 const WEB_HIDE_SHELL_THRESHOLD = 200
+const FOOTER_DIRECTION_THRESHOLD = 6
 
 const HomeHeaderModeContext = createContext<SharedValue<number> | null>(null)
 HomeHeaderModeContext.displayName = 'HomeHeaderModeContext'
@@ -96,7 +104,15 @@ export function useHomeHeaderTransform() {
   })
 }
 
-export function MainScrollProvider({children}: {children: React.ReactNode}) {
+export function MainScrollProvider({
+  children,
+  fadeFooter = false,
+}: {
+  children: React.ReactNode
+  fadeFooter?: boolean
+}) {
+  const {translucentFooter} = useMinimalShellMode()
+  const footerAnchor = useSharedValue(0)
   const {headerHeight} = useShellLayout()
   const headerMode = useHomeHeaderMode()
   const {top: topInset} = useSafeAreaInsets()
@@ -104,6 +120,14 @@ export function MainScrollProvider({children}: {children: React.ReactNode}) {
   const startDragOffset = useSharedValue<number | null>(null)
   const startMode = useSharedValue<number | null>(null)
   const didJustRestoreScroll = useSharedValue<boolean>(false)
+
+  // Only the active Home feed owns the shared background. Adjacent pages
+  // can stay mounted and notifications have their own scrolling header.
+  useLayoutEffect(() => {
+    if (fadeFooter) {
+      return () => translucentFooter.set(false)
+    }
+  }, [fadeFooter, translucentFooter])
 
   const setMode = useCallback(
     (v: boolean) => {
@@ -162,9 +186,10 @@ export function MainScrollProvider({children}: {children: React.ReactNode}) {
       if (IS_NATIVE) {
         startDragOffset.set(offsetY)
         startMode.set(headerMode.get())
+        footerAnchor.set(offsetY)
       }
     },
-    [headerMode, startDragOffset, startMode],
+    [footerAnchor, headerMode, startDragOffset, startMode],
   )
 
   const onEndDrag = useCallback(
@@ -195,6 +220,28 @@ export function MainScrollProvider({children}: {children: React.ReactNode}) {
     (e: NativeScrollEvent) => {
       'worklet'
       const offsetY = Math.max(0, e.contentOffset.y)
+      if (fadeFooter) {
+        const nearTop =
+          offsetY <= (IS_WEB ? WEB_HIDE_SHELL_THRESHOLD : headerHeight.get())
+        const restoring = IS_WEB && didJustRestoreScroll.get()
+        if (nearTop || restoring) {
+          footerAnchor.set(offsetY)
+          if (translucentFooter.get()) {
+            translucentFooter.set(false)
+          }
+        } else if (IS_WEB || startDragOffset.get() !== null) {
+          // Track reversals within a single drag. Ignore small jitters and
+          // change the animation target only when the direction changes.
+          const dy = offsetY - footerAnchor.get()
+          if (Math.abs(dy) >= FOOTER_DIRECTION_THRESHOLD) {
+            footerAnchor.set(offsetY)
+            const scrollingDown = dy > 0
+            if (translucentFooter.get() !== scrollingDown) {
+              translucentFooter.set(scrollingDown)
+            }
+          }
+        }
+      }
       if (IS_NATIVE) {
         const startDragOffsetValue = startDragOffset.get()
         const startModeValue = startMode.get()
@@ -224,7 +271,12 @@ export function MainScrollProvider({children}: {children: React.ReactNode}) {
       } else {
         if (didJustRestoreScroll.get()) {
           didJustRestoreScroll.set(false)
-          // Don't hide/show navbar based on scroll restoratoin.
+          // A Home tab re-tap scrolls to zero and must reveal the feed tabs.
+          // Preserve the header for other restored positions.
+          startDragOffset.set(offsetY)
+          if (offsetY === 0) {
+            setMode(false)
+          }
           return
         }
         // On the web, we don't try to follow the drag because we don't know when it ends.
@@ -247,6 +299,9 @@ export function MainScrollProvider({children}: {children: React.ReactNode}) {
       startDragOffset,
       startMode,
       didJustRestoreScroll,
+      fadeFooter,
+      footerAnchor,
+      translucentFooter,
     ],
   )
 

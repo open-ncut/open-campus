@@ -5,7 +5,6 @@ import {plural} from '@lingui/core/macro'
 import {useLingui} from '@lingui/react/macro'
 import {useNavigationState} from '@react-navigation/native'
 
-import {useHideBottomBarBorder} from '#/lib/hooks/useHideBottomBarBorder'
 import {useMinimalShellFooterTransform} from '#/lib/hooks/useMinimalShellTransform'
 import {getCurrentRoute, isTab} from '#/lib/routes/helpers'
 import {makeProfileLink} from '#/lib/routes/links'
@@ -18,7 +17,7 @@ import {useSession} from '#/state/session'
 import {useShellLayout} from '#/state/shell/shell-layout'
 import {Link} from '#/view/com/util/Link'
 import {UserAvatar} from '#/view/com/util/UserAvatar'
-import {atoms as a, useTheme} from '#/alf'
+import {atoms as a, useTheme, web} from '#/alf'
 import {CampusBrandLockup} from '#/components/auth/CampusBrandLockup'
 import {LoggedOutAuthButtons} from '#/components/auth/LoggedOutAuthButtons'
 import {useLoggedOutAuthActions} from '#/components/auth/useLoggedOutAuthActions'
@@ -44,6 +43,7 @@ import {Text} from '#/components/Typography'
 import {useAgeAssurance} from '#/ageAssurance'
 import {useAnalytics} from '#/analytics'
 import {isFollowingV2HomeDotEnabled} from '#/features/followingV2/eligibility'
+import {BottomBarBackground} from './BottomBarBackground'
 import {styles} from './BottomBarStyles'
 
 const LazySwitchAccountDialog = createLazyDialog(
@@ -63,7 +63,6 @@ export function BottomBarWeb() {
   const footerMinimalShellTransform = useMinimalShellFooterTransform()
   const {showSignIn, showCreateAccount} = useLoggedOutAuthActions()
   const {footerHeight} = useShellLayout()
-  const hideBorder = useHideBottomBarBorder()
   const accountSwitchControl = useDialogControl()
   const {data: profile} = useProfileQuery({did: currentAccount?.did})
   const iconWidth = 26
@@ -88,13 +87,15 @@ export function BottomBarWeb() {
         style={[
           styles.bottomBar,
           styles.bottomBarWeb,
-          t.atoms.bg,
-          hideBorder
-            ? {borderColor: t.atoms.bg.backgroundColor}
-            : t.atoms.border_contrast_low,
+          hasSession &&
+            web({
+              backdropFilter: 'blur(6px)',
+              WebkitBackdropFilter: 'blur(6px)',
+            }),
           footerMinimalShellTransform,
         ]}
         onLayout={event => footerHeight.set(event.nativeEvent.layout.height)}>
+        <BottomBarBackground />
         {hasSession ? (
           <>
             <NavItem
@@ -314,6 +315,7 @@ const NavItem: React.FC<{
       accessible={true}
       onBeforePress={onBeforePress}
       onLongPress={onLongPress}>
+      <View pointerEvents="none" style={[styles.iconBackdrop, t.atoms.bg]} />
       {children({isActive})}
       {notificationCount ? (
         <View
