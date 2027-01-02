@@ -27,6 +27,7 @@ suites=(
   src/components/Lightbox/__tests__/localize.test.ts
   src/components/NewPostsPill/__tests__/NewPostsPill.test.tsx
   src/components/useTextCollapse.test.ts
+  src/components/dms/util.test.ts
   src/components/images/__tests__/AuthenticatedImage.test.tsx
   src/components/images/__tests__/AutoSizedImage.test.tsx
   src/lib/strings/__tests__/embed-player.closed.test.ts

@@ -4,7 +4,7 @@ import {useMutation, useQueryClient} from '@tanstack/react-query'
 
 import {logger} from '#/logger'
 import {usePdsClient, useSession} from '#/state/session'
-import {resolveAllowGroupInvites} from '#/components/dms/util'
+import {resolveChatSettings} from '#/components/dms/util'
 import {type app} from '#/lexicons'
 import {
   main as chatBskyActorDeclaration,
@@ -38,24 +38,14 @@ export function useUpdateActorDeclaration({
         queryClient.getQueryData<app.bsky.actor.defs.ProfileViewDetailed>(
           PROFILE_RKEY(currentAccount.did),
         )
-      const allowIncoming =
-        update.allowIncoming ??
-        current?.associated?.chat?.allowIncoming ??
-        'following'
-      const allowGroupInvites = resolveAllowGroupInvites({
-        allowIncoming,
-        allowGroupInvites:
-          update.allowGroupInvites ??
-          current?.associated?.chat?.allowGroupInvites,
-      })
+      if (!current) throw new Error('Profile not loaded')
       const result = await pdsClient.call(comAtprotoRepoPutRecord, {
         repo: currentAccount.did,
         collection: 'chat.bsky.actor.declaration',
         rkey: 'self',
         record: {
           $type: 'chat.bsky.actor.declaration',
-          allowIncoming,
-          allowGroupInvites,
+          ...resolveChatSettings(current.associated?.chat, update),
         },
       })
       return result
@@ -66,26 +56,13 @@ export function useUpdateActorDeclaration({
         PROFILE_RKEY(currentAccount?.did),
         (old?: app.bsky.actor.defs.ProfileViewDetailed) => {
           if (!old) return old
-          const allowIncoming =
-            update.allowIncoming ??
-            old.associated?.chat?.allowIncoming ??
-            'following'
-          // resolve the same concrete value the server will receive, so
-          // optimistic cache and persisted record stay aligned
-          const allowGroupInvites = resolveAllowGroupInvites({
-            allowIncoming,
-            allowGroupInvites:
-              update.allowGroupInvites ??
-              old.associated?.chat?.allowGroupInvites,
-          })
           return {
             ...old,
             associated: {
               ...old.associated,
               chat: {
                 ...old.associated?.chat,
-                allowIncoming,
-                allowGroupInvites,
+                ...resolveChatSettings(old.associated?.chat, update),
               },
             },
           } satisfies app.bsky.actor.defs.ProfileViewDetailed

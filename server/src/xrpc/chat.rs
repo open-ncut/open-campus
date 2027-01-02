@@ -172,12 +172,11 @@ impl Status {
     }
 }
 
-#[derive(Default, Deserialize, Clone, Copy, Serialize)]
+#[derive(Deserialize, Clone, Copy, Serialize)]
 #[serde(rename_all = "lowercase")]
 enum Allow {
     All,
     None,
-    #[default]
     Following,
 }
 
