@@ -1,4 +1,4 @@
-import {type ListViewToken, View} from 'react-native'
+import {type ListViewToken, StyleSheet, View} from 'react-native'
 import {act, render} from '@testing-library/react-native'
 
 import {List} from '#/view/com/util/List'
@@ -45,6 +45,47 @@ jest.mock('react-native-reanimated', () => ({
 }))
 
 const items = [{key: 'first'}, {key: 'second'}]
+
+it('keeps native scroll layout on the content container as rows mount', () => {
+  const screen = render(
+    <List
+      testID="list"
+      data={[]}
+      headerOffset={40}
+      contentContainerStyle={{flexGrow: 1, paddingBottom: 24}}
+    />,
+  )
+  const props = () => screen.getByTestId('list').props
+  expect(StyleSheet.flatten(props().contentContainerStyle)).toMatchObject({
+    overflow: 'scroll',
+    flexGrow: 1,
+    paddingBottom: 24,
+  })
+  expect(StyleSheet.flatten(props().style)).toEqual({paddingTop: 40})
+
+  screen.rerender(
+    <List
+      testID="list"
+      data={items}
+      contentContainerStyle={{paddingTop: 12}}
+    />,
+  )
+  expect(StyleSheet.flatten(props().contentContainerStyle)).toMatchObject({
+    overflow: 'scroll',
+    paddingTop: 12,
+  })
+
+  screen.rerender(
+    <List
+      testID="list"
+      data={items}
+      contentContainerStyle={{overflow: 'visible'}}
+    />,
+  )
+  expect(StyleSheet.flatten(props().contentContainerStyle)).toMatchObject({
+    overflow: 'visible',
+  })
+})
 
 it('forwards native view-token indices, including unavailable indices for legacy consumers', () => {
   const seen: unknown[] = []
