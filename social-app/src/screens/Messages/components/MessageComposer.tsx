@@ -115,10 +115,12 @@ export function MessageComposer({
     }
   }, [pendingText, editable])
 
+  // Changes to the live message (e.g. reactions) shouldn't steal focus.
+  const replyToId = replyTo?.id
   useEffect(() => {
-    if (!replyTo) return
+    if (!replyToId) return
     composerInternalApiRef.current?.input?.focus()
-  }, [replyTo, composerInternalApiRef])
+  }, [replyToId, composerInternalApiRef])
 
   // On web, focus the input once the conversation is ready. The composer also
   // mounts during the loading state (when it isn't editable), so a mount-time
